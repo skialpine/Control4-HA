@@ -8,7 +8,8 @@ installer adds the drivers and chooses the rooms in Composer Pro.
 ## Before you start
 
 - Use driver files from the same build revision. The development packages
-  require Control4 OS 3.3.0 or later. Native testing used a Control4 controller on 3.4.3.
+  require Control4 OS 3.3.0 or later. Native testing used a Control4 controller
+  on 3.4.3.
 - The development tests run Home Assistant 2026.11.1 and 2026.11.2 in Docker
   with a simulated Director connection. Ordinary lights and switches work
   through Home Assistant directly. HA Gesture Bridge 0.1.3 is the optional

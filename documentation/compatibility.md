@@ -5,11 +5,11 @@ The selected template is v0.9.119 at the full revision in
 3.3.0. The suite checks the package's `minimum_os_version` using the template's
 `CheckMinimumVersion` before starting control. A rejected platform gets an
 explicit required/current OS message. LuaJIT, DriverWorks callbacks, persisted
-values, `light_v2` and `uibutton` are required. Director checks on the controller used
-Control4 OS 3.4.3. The [first-demo record](first-demo-packages.md) distinguishes
-completed Director checks from remaining Composer, Navigator and physical
-observations. A separate Director rehearsal also verified the manufacturer label
-update.
+values, `light_v2` and `uibutton` are required. Director checks on the
+controller used Control4 OS 3.4.3. The
+[first-demo record](first-demo-packages.md) distinguishes completed Director
+checks from remaining Composer, Navigator and physical observations. A separate
+Director rehearsal also verified the manufacturer label update.
 
 HA Gesture Bridge 0.1.3 is the optional companion exercised on Home Assistant
 2026.11.1 and 2026.11.2. The isolated matrix exercised the built suite against
@@ -27,13 +27,13 @@ side-by-side development archives used the Control4.HA prefix for Coordinator
 and Light. Existing side-by-side instances have their own identities. Quick
 Setup checks project devices before offering to add a Light.
 
-Use the Coordinator's migration wizard for an installed BP Switch. The the controller
-Replace Obsolete rehearsal kept the project name and device ID. Director created
-no Experience Button proxy. After restart the Coordinator and relay connections
-were gone and the replacement had no Home Assistant selection. The saved
-programs still sent the original BP command names. Adding a fresh replacement
-creates its native proxy and lets the wizard transfer supported settings and
-connections. See the
+Use the Coordinator's migration wizard for an installed BP Switch. The the
+controller Replace Obsolete rehearsal kept the project name and device ID.
+Director created no Experience Button proxy. After restart the Coordinator and
+relay connections were gone and the replacement had no Home Assistant selection.
+The saved programs still sent the original BP command names. Adding a fresh
+replacement creates its native proxy and lets the wizard transfer supported
+settings and connections. See the
 [DriverWorks proxy lifecycle](https://snap-one.github.io/docs-driverworks-fundamentals/#driver-updates).
 
 Native qualification still requires running saved programs and scenes and
@@ -232,14 +232,14 @@ Control4 variable and sends its typed value to the selected light.
 
 ### Existing prototype direct loads
 
-Coordinator build recognizes the pinned Prototype Light 1 and
-Switch 107 on their retained Device Links. A prototype request identifies its
-consumer and active entities. For a direct load, the Coordinator verifies that
-the single requested entity is the bound driver's saved selection. It retains
-the HA timestamp needed by the prototype's state parser and retires released
-selections even during a disconnect. Verified readers of the same entity share
-one subscription until the last reader releases it. Prototype load commands use
-the same HA service-parameter checks as the suite. The shared wire establishes
+Coordinator build recognizes the pinned Prototype Light 1 and Switch 107 on
+their retained Device Links. A prototype request identifies its consumer and
+active entities. For a direct load, the Coordinator verifies that the single
+requested entity is the bound driver's saved selection. It retains the HA
+timestamp needed by the prototype's state parser and retires released selections
+even during a disconnect. Verified readers of the same entity share one
+subscription until the last reader releases it. Prototype load commands use the
+same HA service-parameter checks as the suite. The shared wire establishes
 project scope from verified packages and selections. It carries no independent
 sender credential for a legacy service packet.
 
