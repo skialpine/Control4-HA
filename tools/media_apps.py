@@ -8,6 +8,7 @@ out of date.
 """
 
 import argparse
+from html import escape
 import json
 from pathlib import Path
 import re
@@ -169,7 +170,7 @@ TRANSPORTS = """    <transports>
 
 
 def driver_xml(app):
-    name, pkg = app["name"], package(app)
+    name, pkg = escape(app["name"]), package(app)
     icons = "\n".join(
         f'          <Icon height="{size}" width="{size}">controller://driver/{pkg}/icons/{path}</Icon>'
         for path, size in ICON_SIZES.items()
@@ -311,6 +312,12 @@ def formatted(lua):
     ).stdout
 
 
+# The docs formatter needs the project's Python packages, as build_suite.py's
+# own tools do.
+VENV_PYTHON = ROOT / ".venv/bin/python3"
+DOCS_PYTHON = str(VENV_PYTHON) if VENV_PYTHON.exists() else sys.executable
+
+
 def formatted_md(text):
     """The manual as the repository's docs formatter wraps it."""
     with tempfile.TemporaryDirectory() as directory:
@@ -318,7 +325,7 @@ def formatted_md(text):
         path.write_text(text)
         subprocess.run(
             [
-                sys.executable,
+                DOCS_PYTHON,
                 str(ROOT / "tools/docs.py"),
                 "fmt",
                 "--wrap",

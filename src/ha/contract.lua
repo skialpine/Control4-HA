@@ -6,11 +6,13 @@ local metrics = require("ha.performance").shared
 require("lib.utils")
 local M = { maxEntities = 16 }
 local loadDomains = { light = true, switch = true, input_boolean = true }
-local otherDomains =
-  { event = true, select = true, number = true, input_select = true, button = true, input_button = true, remote = true }
 -- Explicitly selected helpers a family uses beside its primary endpoint. They
 -- never enter a picker or own a driver; the consumer scopes them per instance.
 local auxiliaryDomains = { select = true, input_select = true, button = true, input_button = true, remote = true }
+local otherDomains = { event = true, number = true }
+for domain in pairs(auxiliaryDomains) do
+  otherDomains[domain] = true
+end
 
 function M.integer(value)
   return type(value) == "number" and value > 0 and value == math.floor(value) and value < 2147483648

@@ -33,7 +33,6 @@ local function decode(state, attributes)
     native = status.native,
     battery = batteryStatus,
     batteryLevel = batteryStatus and battery or nil,
-    codeExpected = attributes.code_format == true,
   }
 end
 
@@ -41,7 +40,6 @@ local function same(current, previous)
   return current.state == previous.state
     and current.battery == previous.battery
     and current.batteryLevel == previous.batteryLevel
-    and current.codeExpected == previous.codeExpected
 end
 
 local function publish(current, previous, kind)
@@ -61,6 +59,8 @@ local function publish(current, previous, kind)
   if current and current.batteryLevel then
     values:update("Battery Level", current.batteryLevel, "NUMBER")
     UpdateProperty("Battery level", tostring(current.batteryLevel) .. "%")
+  else
+    UpdateProperty("Battery level", "Unknown")
   end
   if kind == "lost" then
     C4:FireEventByID(1002)
@@ -85,7 +85,7 @@ local function control(owner, action)
   -- Home Assistant apply the default code configured on that entity.
   local code = savedCode()
   return owner:command(action, { code = code }, function(status, latest)
-    if latest and (state.codeExpected or code) and status == "rejected" then
+    if latest and status == "invalid_code" then
       values:update(
         "Last Command Result",
         code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
@@ -103,17 +103,15 @@ local function install(owner)
   for _, command in ipairs({ "ADD_USER", "DELETE_USER", "EDIT_USER", "SET_ADMIN_CODE", "SET_CUSTOM_SETTINGS" }) do
     RFP.suppressDebug[LOCK][command] = true
   end
+  local setState
   owner:handle(RFP, LOCK, function(_, command)
     if command == "LOCK" or command == "UNLOCK" then
       return control(owner, command:lower())
     elseif command == "TOGGLE" then
-      local state = owner:confirmed()
-      if state and (state.state == "locked" or state.state == "unlocked" or state.state == "open") then
-        return control(owner, state.state == "locked" and "unlock" or "lock")
-      end
+      return setState("toggle")
     end
   end)
-  local function setState(action)
+  function setState(action)
     if action == "toggle" then
       local state = owner:confirmed()
       if state and (state.state == "locked" or state.state == "unlocked" or state.state == "open") then

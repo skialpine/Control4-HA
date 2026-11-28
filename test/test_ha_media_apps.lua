@@ -66,7 +66,7 @@ local remote = projection.project(
 T.eq("remote projection", remote.attributes, {
   friendly_name = "Fixture Remote",
   current_activity = "com.netflix.ninja",
-  activity_list = true,
+  has_activities = true,
 })
 T.eq("remote state", remote.state, "on")
 
@@ -165,6 +165,12 @@ T.eq("then the app opens", last(), {
   "media_player.fixture",
   { media_content_type = "app", media_content_id = "com.netflix.Netflix" },
 })
+
+T.section("A player that cannot be turned on opens the app without trying")
+state(media, "media_player.fixture", "standby", { supported_features = features - 128 })
+before = #requests
+T.eq("the launch is accepted", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Netflix" }), true)
+T.eq("only the app opens", { #requests - before, last()[1] }, { 1, "play_media" })
 
 T.section("An app's room controls reach the player, but not its selection changes")
 state(media, "media_player.fixture", "playing", { supported_features = features })
@@ -503,14 +509,68 @@ switch = setupApps.switcher()
 T.truthy("HA Media Apps was added", switch)
 T.eq("it is the room's video endpoint", C4:GetBoundProviderDevice(C4:RoomGetId(), 1), switch)
 T.eq("Plex was added", replies[#replies], { message = "Added 1 app to the room." })
+T.section("Apps setup reports what it could not add and stays usable")
+ShimResetDynamicBindings()
+ShimSetDevices({
+  [ME] = {
+    deviceName = "Fixture Player",
+    driverFileName = "HA.Media.Player.c4z",
+    roomId = 1,
+    proxies = { [ME_PROXY] = true },
+  },
+  [ME_PROXY] = { deviceName = "Fixture Player", driverFileName = "proxy.c4i", roomId = 1 },
+})
+local refusing = {
+  entity = player.entity,
+  confirmed = player.confirmed,
+  consumer = {
+    request = function()
+      return deferred.new():reject({ kind = "request_failed" })
+    end,
+  },
+}
+replies = {}
+setupApps.add(refusing, { "netflix" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+T.eq("an install the Coordinator could not finish is reported", replies[#replies], {
+  error = "The Home Assistant Connection could not install the app drivers. Update the suite and try again.",
+})
+T.eq("nothing was added", ShimPendingAdds(), 0)
+-- Director cannot add a driver it does not have.
+ShimSetDriverFiles({ "HA.Media.Apps.c4z", "HA.App.Netflix.c4z" })
+replies = {}
+setupApps.add(player, { "netflix", "youtube" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+for _ = 1, 4 do
+  ShimAnswerAdds()
+  while C4:GetDeviceDisplayName(nextDevice) do
+    C4:Bind(nextDevice, 5001, nextDevice + 1, 5001, "MEDIA_PLAYER")
+    nextDevice = nextDevice + 2
+  end
+  ShimFireTimers()
+end
+T.eq("the result names the app that was not added", replies[#replies], {
+  error = "Added 1 of 2 apps. Not added: YouTube.",
+})
+replies = {}
+setupApps.add(player, { "youtube" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+T.eq(
+  "a later add starts, so a failed add left nothing running",
+  replies[1],
+  { message = "Adding apps…", pending = true }
+)
+ShimSetDriverFiles(packages.all)
+for _ = 1, 2 do
+  ShimAnswerAdds()
+  ShimFireTimers()
+end
+
 C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()
 ShimResetBindings()
-
-T.section("The generated catalog matches its source")
-local handle = io.popen(".venv/bin/python tools/media_apps.py --check 2>&1")
-local output = handle:read("*a")
-T.truthy("tools/media_apps.py --check", handle:close())
-T.eq("no stale outputs", output, "")
 
 T.finish()

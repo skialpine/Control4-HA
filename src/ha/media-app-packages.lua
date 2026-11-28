@@ -41,9 +41,7 @@ function M.install(files)
   for i, file in ipairs(files) do
     packages[i] = { name = file }
   end
-  return InstallDrivers(packages):next(function()
-    return true
-  end)
+  return InstallDrivers(packages)
 end
 
 return M

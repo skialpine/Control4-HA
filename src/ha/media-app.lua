@@ -5,9 +5,10 @@ require("drivers-common-public.global.lib")
 require("drivers-common-public.global.handlers")
 require("lib.utils")
 local catalog = require("ha.media-app-catalog")
+local topology = require("ha.media-topology")
 
 local M = {}
-local PROXY, OUTPUT = 5001, 3101
+local PROXY, OUTPUT = topology.PROXY, topology.APP_OUTPUT
 
 local function text(value, limit)
   return type(value) == "string" and #value <= (limit or 255) and not value:find("%c") and value or ""
@@ -29,7 +30,7 @@ end
 -- The App output is on this driver's proxy.
 local function switchers()
   local list = {}
-  local proxy = tonumber((C4:GetProxyDevicesById(C4:GetDeviceID())))
+  local proxy = topology.proxyOf()
   for id in pairs(proxy and C4:GetBoundConsumerDevices(proxy, OUTPUT) or {}) do
     list[#list + 1] = tonumber(id)
   end

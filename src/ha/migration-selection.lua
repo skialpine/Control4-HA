@@ -38,8 +38,7 @@ function M.encode(owner, params)
   if params and params.VERIFY_SAVED == "true" then
     value.saved = owner:hasSavedSelection()
   end
-  -- A Coordinator from before family settings sends LIGHT_SETTINGS.
-  local settings = params and (params.MIGRATION_SETTINGS or params.LIGHT_SETTINGS)
+  local settings = params and params.MIGRATION_SETTINGS
   if type(settings) == "string" and #settings <= 2048 then
     local expected = codec.storedObject(settings)
     value.settings_verified = not not (

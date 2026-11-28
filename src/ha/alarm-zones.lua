@@ -24,7 +24,7 @@ local function isOpen(value)
 end
 
 -- Starts following the selected sensors and returns a stop function.
-function M.install(panel, partition)
+function M.install(owner, panel, partition)
   local watched = {}
   local function stop(device)
     local entry = watched[device]
@@ -90,10 +90,9 @@ function M.install(panel, partition)
       end
     end
   end
-  OPC.Alarm_zones = refresh
+  owner:handle(OPC, "Alarm_zones", refresh)
   refresh()
   return function()
-    OPC.Alarm_zones = nil
     for device, entry in pairs(watched) do
       UnregisterVariableListener(device, entry.signal)
       if entry.available then

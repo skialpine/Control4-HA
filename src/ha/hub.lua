@@ -18,6 +18,9 @@ local endpointState = require("ha.endpoint-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
 local mediaAppPackages = require("ha.media-app-packages")
+-- Home Assistant's reasons for refusing an alarm or lock code, so a refused
+-- code is told apart from other refusals.
+local codeRefusals = { invalid_code = true, invalid_code_format = true, add_default_code = true }
 local Hub = {}
 Hub.__index = Hub
 local serial = 0
@@ -648,8 +651,8 @@ function Hub:_installApps(consumer, message)
       })
     end
   end
-  mediaAppPackages.install(files):next(function(complete)
-    reply(complete and "installed" or "request_failed")
+  mediaAppPackages.install(files):next(function()
+    reply("installed")
   end, function()
     reply("request_failed")
   end)
@@ -1097,8 +1100,10 @@ function Hub:_message(message)
       self.pending[message.id] = nil
       pcall(CancelTimer, self.prefix .. message.id)
       local code = codec.isObject(message.error) and message.error.code
+      local reason = codec.isObject(message.error) and message.error.translation_key
       local kind = (code == "unauthorized" or code == "not_allowed") and "permission_denied"
         or code == "not_found" and "not_found"
+        or codeRefusals[reason] and "invalid_code"
         or "rejected"
       callback(message.success == true, message.success == true and message.result or { kind = kind })
     end

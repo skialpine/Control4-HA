@@ -368,7 +368,7 @@ function Setup:activate()
       end
     )
   end
-  if self.adapter and self.adapter.auxiliaries then
+  if self.adapter and self.adapter.definition and self.adapter.definition.auxiliaries then
     local primary = codec.array({})
     for index, entity in ipairs(entities) do
       primary[index] = entity

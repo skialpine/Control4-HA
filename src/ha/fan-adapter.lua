@@ -346,9 +346,11 @@ end
 
 function definition.install(adapter)
   seedPredecessor()
-  adapter:handle(OPC, "Speeds", function()
-    recount(adapter)
-  end)
+  for _, name in ipairs({ "Speeds", "Speed_thresholds" }) do
+    adapter:handle(OPC, name, function()
+      recount(adapter)
+    end)
+  end
   local commands = { Turn_On = power.ON, Turn_Off = power.OFF, Toggle = power.TOGGLE }
   for name, action in pairs(commands) do
     adapter:handle(EC, name, function()

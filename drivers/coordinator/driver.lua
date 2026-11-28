@@ -236,10 +236,6 @@ local resetReleaseCheck, startReleaseCheck = require("ha.release-check").install
         and not file:match("^%.%./")
         and not file:match("^/")
     end
-    if legacySettings() then
-      local usesTrustFiles = (ca and ca ~= "") or (client and (client.cert or client.key))
-      return scheme == "https" and usesTrustFiles and Properties["Directory Start Path"] == "Driver"
-    end
     return scheme == "https"
       and (inDriverFolder(ca) or client ~= nil and (inDriverFolder(client.cert) or inDriverFolder(client.key)))
   end
@@ -336,7 +332,9 @@ end
 
 local function apply()
   if ready and connection then
-    pcall(carryOver)
+    if not pcall(carryOver) then
+      log:warn("Could not carry the earlier connection settings over; check the connection in Properties")
+    end
     updatePropertyVisibility()
     local ok = pcall(function()
       local function stop(message)

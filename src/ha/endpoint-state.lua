@@ -2,7 +2,7 @@
 local codec = require("ha.codec")
 local M = {}
 local fields = {
-  lock = { "lock_battery", "battery_level", "code_format" },
+  lock = { "lock_battery", "battery_level" },
   alarm_control_panel = { "supported_features", "code_format", "code_arm_required" },
   media_player = {
     "supported_features",
@@ -110,7 +110,7 @@ function M.project(state, domain)
       attributes = codec.object({
         friendly_name = safeText(state.attributes.friendly_name),
         current_activity = safeText(state.attributes.current_activity),
-        activity_list = codec.isArray(state.attributes.activity_list) or nil,
+        has_activities = codec.isArray(state.attributes.activity_list) or nil,
       }),
     })
   end

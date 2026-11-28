@@ -104,7 +104,7 @@ T.eq("no inferred access action from stale state", ReceivedFromProxy(5001, "UNLO
 state(lock, "snapshot", "lock.fixture", "locked", { code_format = "^[0-9]{4}$" })
 T.eq("native unlock delegates default code to Home Assistant", ReceivedFromProxy(5001, "UNLOCK"), true)
 T.eq("no code copied to the driver", requests[2].rpc.service_data, {})
-requests[2].promise:reject({ kind = "rejected" })
+requests[2].promise:reject({ kind = "invalid_code" })
 T.eq(
   "lock advises where to verify code settings",
   values:getValue("Last Command Result").value,
@@ -116,7 +116,7 @@ T.eq("the code is sent only to this lock", {
   requests[#requests].rpc.service_data,
   requests[#requests].rpc.target,
 }, { { code = "4821" }, { entity_id = "lock.fixture" } })
-requests[#requests].promise:reject({ kind = "rejected" })
+requests[#requests].promise:reject({ kind = "invalid_code" })
 T.eq(
   "a rejected saved code points to Properties without echoing it",
   values:getValue("Last Command Result").value,
@@ -139,7 +139,7 @@ T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATU
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 requests[3].promise:reject({ kind = "timeout" })
-T.eq("connection loss retires pending lock outcomes", results, { "accepted", "rejected" })
+T.eq("connection loss retires pending lock outcomes", results, { "accepted", "invalid_code" })
 T.eq("connection loss marks the lock unavailable", values:getValue("Available").value, false)
 T.eq("lock commands pause until fresh feedback", ReceivedFromProxy(5001, "LOCK"), false)
 state(lock, "snapshot", "lock.fixture", "jammed")
@@ -167,6 +167,9 @@ T.eq("the battery level is a Programming variable and a property", {
   Properties["Battery level"],
   Properties["Lock state"],
 }, { 64, "64%", "Unlocked" })
+state(lock, "state", "lock.fixture", "unlocked", {})
+T.eq("a lock that stops reporting its battery shows it unknown", Properties["Battery level"], "Unknown")
+state(lock, "state", "lock.fixture", "unlocked", { battery_level = 64 })
 T.truthy("a closed relay locks", ReceivedFromProxy(10, "CLOSE"))
 T.eq("the relay sends Lock", requests[#requests].rpc.service, "lock")
 T.truthy("an opened relay unlocks", ReceivedFromProxy(10, "OPEN"))
@@ -255,7 +258,7 @@ T.eq(
   { arm.rpc.target.entity_id, arm.rpc.service },
   { "alarm_control_panel.fixture", "alarm_arm_away" }
 )
-arm.promise:reject({ kind = "rejected" })
+arm.promise:reject({ kind = "invalid_code" })
 T.eq("rejection reports back to the origin", notification("ARM_FAILED").INTERFACE_ID, "fixture-interface")
 T.eq("a rejected code asks the keypad for it again", notification("ARM_FAILED").ACTION, "keypad")
 T.eq(
@@ -264,16 +267,24 @@ T.eq(
   "Home Assistant rejected the alarm code. Enter the code again."
 )
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
-local stale = requests[2]
+values:update("Last Command Result", "", "STRING")
+requests[#requests].promise:reject({ kind = "rejected" })
+T.eq("another refusal reports back without asking for the code", notification("ARM_FAILED").ACTION, nil)
+T.falsy(
+  "and does not blame the code",
+  tostring(values:getValue("Last Command Result").value):find("alarm code", 1, true)
+)
+ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
+local stale = requests[#requests]
 bind(alarm, "alarm_control_panel.replacement")
 stale.promise:reject({ kind = "timeout" })
-T.eq("stale rejection is ignored", results, { "rejected" })
+T.eq("stale rejection is ignored", results, { "invalid_code", "rejected" })
 state(alarm, "snapshot", "alarm_control_panel.replacement", "armed_away", policy)
 state(alarm, "state", "alarm_control_panel.replacement", "triggered", policy)
 T.eq("triggered state is native", notification("PARTITION_STATE").STATE, "ALARM")
 T.eq("disarm cannot send without required code", ReceivedFromProxy(5002, "PARTITION_DISARM"), false)
 T.eq("disarm after prompt", ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "07913" }), true)
-T.eq("disarm targets replacement", requests[3].rpc.target.entity_id, "alarm_control_panel.replacement")
+T.eq("disarm targets replacement", requests[#requests].rpc.target.entity_id, "alarm_control_panel.replacement")
 requests[3].promise:resolve({})
 T.eq("disarm acceptance does not clear triggered state", notification("PARTITION_STATE").STATE, "ALARM")
 state(alarm, "state", "alarm_control_panel.replacement", "disarmed", policy)
@@ -412,6 +423,7 @@ state(alarm, "state", "alarm_control_panel.fixture", "unavailable", legacyPolicy
 T.eq("delay start and end events and the unavailable event fire in order", events, { 1010, 1011, 1012, 1013, 1002 })
 T.truthy("the saved code is not traced", OPC.suppressDebug["Alarm Code"])
 alarm:destroy()
+T.eq("destroying the panel removes the zone list handler", OPC.Alarm_zones, nil)
 T.eq("destroy stops following the zones", OWVC[33] and OWVC[33][1001], nil)
 ParseDeviceIdPropertyList, C4.GetDeviceVariables = parseList, deviceVariables
 for _, name in ipairs({

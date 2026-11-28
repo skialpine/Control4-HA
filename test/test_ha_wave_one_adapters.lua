@@ -594,7 +594,11 @@ T.eq(
   end)(),
   50
 )
+Properties["Speed thresholds"] = "10,20,30,35,50"
+OnPropertyChanged("Speed thresholds")
+T.eq("changed thresholds apply to the reported speed at once", notices[#notices].params.SPEED, 5)
 Properties["Speed thresholds"] = "15,30,45,60,75"
+OnPropertyChanged("Speed thresholds")
 ReceivedFromProxy(203, "DO_CLICK")
 T.eq("the Cycle Up link raises the speed by one", requests[#requests].arguments.parameters.percentage, 60)
 ReceivedFromProxy(204, "DO_CLICK")
