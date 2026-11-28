@@ -3,6 +3,8 @@ require("drivers-common-public.global.lib")
 local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
+local launch = require("ha.media-launch")
+local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
 local PROXY, ROOM_OUTPUT = 5001, 7000
@@ -45,6 +47,22 @@ local transport = {
 }
 for _, button in ipairs(dashboardButtons) do
   transport[button[1]] = button[2]
+end
+
+-- Commands from a selected app's room controls that reach the player. A
+-- room switching between an app and the player must not turn the player off,
+-- so selection changes stay with the app.
+local passthrough = {
+  OFF = true,
+  PULSE_VOL_UP = true,
+  PULSE_VOL_DOWN = true,
+  SET_VOLUME_LEVEL = true,
+  MUTE_ON = true,
+  MUTE_OFF = true,
+  MUTE_TOGGLE = true,
+}
+for _, button in ipairs(dashboardButtons) do
+  passthrough[button[1]] = true
 end
 
 local function has(state, action)
@@ -223,6 +241,7 @@ local function publish(current, previous)
   dashboard(current)
   progress(current)
   queue(current)
+  rooms.changed(current, previous)
 end
 
 local function install(owner)
@@ -239,14 +258,26 @@ local function install(owner)
       progress(state, params)
     elseif command == "DEVICE_SELECTED" then
       if state and (state.state == "off" or state.state == "standby") then
+        rooms.commanded()
         send(state, "turn_on")
       end
       dashboard(state, params)
       progress(state, params)
+    elseif
+      command == "OFF"
+      and select(2, owner:helper("remote"))
+      and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing"
+    then
+      -- With a remote, the room's Off sends the installer's Room Off action,
+      -- and stops the player as before when the remote cannot take it.
+      return launch.action(owner, Properties["Room Off"])
+        or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif transport[command] then
       return send(state, transport[command])
+    elseif launch.remoteCommand(command) then
+      return launch.navigate(owner, command)
     elseif command == "GET_VOLUME_LEVEL" then
       return state and state.volume
     elseif command == "GET_HAS_DISCRETE_VOLUME" then
@@ -287,6 +318,33 @@ local function install(owner)
   owner:handle(EC, "Select_Source", function(params)
     return proxy(PROXY, "SELECT_SOURCE", params)
   end)
+  owner:handle(EC, "Launch_App", function(params)
+    rooms.commanded()
+    return launch.launch(owner, { name = params.App })
+  end)
+  owner:handle(GCPL, "Launch_App", function(parameter)
+    return parameter == "App" and launch.choices(owner:confirmed()) or {}
+  end)
+  -- From HA Media Apps when a room selects one of its apps.
+  owner:handle(EC, "LAUNCH_APP", function(params)
+    rooms.commanded()
+    return launch.launch(owner, {
+      name = params.APP_NAME,
+      apple_tv = params.APPLE_TV_ID ~= "" and params.APPLE_TV_ID or nil,
+      android_tv = params.ANDROID_TV_ID ~= "" and params.ANDROID_TV_ID or nil,
+    })
+  end)
+  -- The room controls of a selected app, which HA Media Apps passes on.
+  owner:handle(EC, "APP_PASSTHROUGH", function(params)
+    local command = params.COMMAND
+    if passthrough[command] or launch.remoteCommand(command) then
+      return proxy(PROXY, command, params)
+    end
+    return false
+  end)
+  owner:handle(OPC, "Remote_Entity_ID", function()
+    owner:helpersChanged()
+  end)
 end
 
 return {
@@ -298,8 +356,20 @@ return {
       end,
       decode = decode,
       same = same,
+      auxiliaries = function()
+        return { remote = launch.remoteEntity() }
+      end,
       publish = publish,
       install = install,
+      -- BP Media Player 102 registered these before ENTITY_ID. Restore them
+      -- first so an in-place update keeps their Programming variable IDs.
+      restoreVariables = function()
+        for _, name in ipairs({ "MEDIA_TITLE", "MEDIA_ARTIST", "MEDIA_ALBUM", "MEDIA_APP_NAME" }) do
+          if not values:getValue(name) then
+            values:update(name, Variables[name] or "", "STRING", true)
+          end
+        end
+      end,
     })
   end,
 }

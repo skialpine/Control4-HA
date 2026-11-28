@@ -268,4 +268,47 @@ function M.keypad(adapter, bindings, buttonActions, allowTilt)
   end
 end
 
+-- Relay and limit contacts for Control4 relay-controller drivers. The relay
+-- accepts the controller's open, close and toggle requests; each contact is
+-- asserted only on its confirmed limit.
+local relayActions =
+  { OPEN = "open_cover", CLOSE = "close_cover", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
+
+local function publishContact(id, asserted, transition)
+  -- With neither contact asserted, only the HA state identifies motion or loss.
+  local command = asserted and "CLOSED" or "OPENED"
+  C4:SendToProxy(id, transition and command or "STATE_" .. command, {}, "NOTIFY")
+end
+
+function M.limit(state, result)
+  if state == "closed" or (state == "open" and result.position == 100) then
+    return state
+  end
+end
+
+function M.installRelay(adapter, relay, contacts)
+  adapter:handle(RFP, relay, function(_, action)
+    return M.command(adapter, relayActions[action])
+  end)
+  local function initializeContact(id, _, connected)
+    if connected then
+      local state = adapter:confirmed()
+      publishContact(id, state and state.limit == contacts[id], false)
+    end
+  end
+  for id in pairs(contacts) do
+    adapter:handle(OBC, id, initializeContact)
+  end
+end
+
+function M.publishContacts(contacts, state, previous, transition)
+  local limit, oldLimit = state and state.limit, previous and previous.limit
+  for id, active in pairs(contacts) do
+    local asserted, wasAsserted = limit == active, oldLimit == active
+    if not transition or asserted ~= wasAsserted then
+      publishContact(id, asserted, transition)
+    end
+  end
+end
+
 return M

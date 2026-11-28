@@ -81,16 +81,16 @@ represents the slowest sample at this sample count. The separate profiled runs
 used Info and Log Mode Off. The median Light handler time moved from 40 to 37 ms
 over 44 samples per revision. Its binding validation median moved from 13 to 11
 ms over 176 samples per revision. The Switch request and binding medians stayed
-at 5 and 2 ms. The controller verified the upgrade across the suite and preserved
-selections, bindings and programming. Both simulated loads and the diagnostics
-settings returned to their initial values.
+at 5 and 2 ms. The controller verified the upgrade across the suite and
+preserved selections, bindings and programming. Both simulated loads and the
+diagnostics settings returned to their initial values.
 
 ### Revision 2026111923 feedback recovery
 
-The native toggle test used the same simulated dimmer and relay, with Log
-Mode and Latency Diagnostics off. The workstation monotonic clock ran from the
-native proxy request to the independent Home Assistant state push. Each
-direction had ten samples.
+The native toggle test used the same simulated dimmer and relay, with Log Mode
+and Latency Diagnostics off. The workstation monotonic clock ran from the native
+proxy request to the independent Home Assistant state push. Each direction had
+ten samples.
 
 | Native command | Median off→on / on→off | Directional p95 off→on / on→off |
 | -------------- | ---------------------- | ------------------------------- |
@@ -176,12 +176,12 @@ the same level after release and held it on a later read.
 
 ## Revision 2026112101 native reconnect
 
-On the clean project, each of three runs disconnected the Coordinator,
-confirmed all three drivers went offline, and issued the native Connect action.
-The Director client timestamped the acknowledgment and the first connected
-property readback per driver with its monotonic clock. Driver logging and
-runtime profiling were Off. All three drivers were connected afterward, with the
-saved Light and Switch selections intact.
+On the clean project, each of three runs disconnected the Coordinator, confirmed
+all three drivers went offline, and issued the native Connect action. The
+Director client timestamped the acknowledgment and the first connected property
+readback per driver with its monotonic clock. Driver logging and runtime
+profiling were Off. All three drivers were connected afterward, with the saved
+Light and Switch selections intact.
 
 | Connect action to observation   | Median  | Range         |
 | ------------------------------- | ------- | ------------- |
@@ -474,10 +474,11 @@ read before it is sent. Retired work is recorded as such. These spans cover
 background snapshots for confirmed subscriptions. Explicit one-shot reads and
 Home Assistant service commands keep their existing dispatch paths.
 
-On a Control4 controller lab controller running 2026112416, the first reconnect after install
-and a later explicit reconnect each yielded four successful snapshots with
-`C4:GetTickCount`. Both runs used Latency Diagnostics. The table gives median
-and p95 in milliseconds. With four samples, p95 is the observed maximum.
+On a Control4 controller lab controller running 2026112416, the first reconnect
+after install and a later explicit reconnect each yielded four successful
+snapshots with `C4:GetTickCount`. Both runs used Latency Diagnostics. The table
+gives median and p95 in milliseconds. With four samples, p95 is the observed
+maximum.
 
 | Boundary                     | Logging Off, p50 / p95 | Print at Trace, p50 / p95 |
 | ---------------------------- | ---------------------: | ------------------------: |
@@ -533,16 +534,16 @@ project. The normal suite build omits the runner.
 The relay fixture sent real Home Assistant state reports. A lab-only Coordinator
 adapter delayed the first service reply by 2,500 ms. If a second request reached
 the simulated device before that reply, the adapter replaced the first reply
-with a superseded error. The MCP test sent Off after reading the relay's On
-state, while the On service reply was still outstanding.
+with a superseded error. The test sent Off after reading the relay's On state,
+while the On service reply was still outstanding.
 
 One run per revision used `C4:GetTickCount`, Latency Diagnostics On, Log Mode
 Off and Log Level Info. Times are milliseconds.
 
-| the controller revision       | On service outcome / time | Off queue wait | Off service outcome / time |
-| --------------------- | ------------------------- | -------------: | -------------------------- |
-| 2026112419, baseline  | Rejected / 705            |              0 | Accepted / 33              |
-| 2026112420, sequenced | Accepted / 2526           |           1828 | Accepted / 25              |
+| the controller revision | On service outcome / time | Off queue wait | Off service outcome / time |
+| ----------------------- | ------------------------- | -------------: | -------------------------- |
+| 2026112419, baseline    | Rejected / 705            |              0 | Accepted / 33              |
+| 2026112420, sequenced   | Accepted / 2526           |           1828 | Accepted / 25              |
 
 In a separate run on 2026112420, the fixture switched Off and the adapter
 dropped the service reply. The queued On expired after 4,000 ms. The Off request
@@ -566,20 +567,20 @@ affects only the dedicated simulated switch.
 
 ## Common operation matrix
 
-| Operation                                        | Required boundaries                                                                                                                 | Current qualification / remaining gate                                                                                                                          |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Binary Light/Switch On, Off, Toggle              | Request dispatch → HA result, separately → matching confirmed state; app/proxy processing separately                                | Packaged control and native Toggle sampled with simulated loads. Navigator and wall switch checks are grouped in OpenSpec.                               |
-| Dimmer level while off/on                        | Request → result and exact brightness feedback; native slider/report cost separately                                                | Packaged adapter level changes timed against simulated HA dimmers. Physical dimmer timing remains open.                                                         |
-| RGB/xy/CCT and transitions                       | Conversion/validation, service result, confirmed color/temperature/level; requested transition duration distinguished from overhead | Packaged adapters timed against HA Demo color modes and simulated transition feedback. Physical transitions remain open.                                        |
-| Hold, ramp, release/stop                         | Input → first command, cadence/jitter, release → last future command; canceled/overridden outcome                                   | Template engine correctness proven; timing in actual adapter pending tasks 5.3–5.4                                                                              |
+| Operation                                        | Required boundaries                                                                                                                 | Current qualification / remaining gate                                                                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Binary Light/Switch On, Off, Toggle              | Request dispatch → HA result, separately → matching confirmed state; app/proxy processing separately                                | Packaged control and native Toggle sampled with simulated loads. Navigator and wall switch checks are grouped in OpenSpec.                                              |
+| Dimmer level while off/on                        | Request → result and exact brightness feedback; native slider/report cost separately                                                | Packaged adapter level changes timed against simulated HA dimmers. Physical dimmer timing remains open.                                                                 |
+| RGB/xy/CCT and transitions                       | Conversion/validation, service result, confirmed color/temperature/level; requested transition duration distinguished from overhead | Packaged adapters timed against HA Demo color modes and simulated transition feedback. Physical transitions remain open.                                                |
+| Hold, ramp, release/stop                         | Input → first command, cadence/jitter, release → last future command; canceled/overridden outcome                                   | Template engine correctness proven; timing in actual adapter pending tasks 5.3–5.4                                                                                      |
 | Presets, scenes and groups                       | Native dispatch/program execution, target feedback; simultaneous group/scene work and forced synchronization                        | Packaged preset, scene and group dispatch timed. The controller verified saved scenes and group membership with simulated targets. Repeated native timing remains open. |
 | Connected-C4 On/level and paddle target          | Logical On/explicit level dispatch → target call/feedback; synchronous callback work separated                                      | the controller verified On presets with an ordinary target and a Light Group. Repeated native timing remains open.                                                      |
-| Single/multi-press, hold/release, extra buttons  | Decode, validation/programming, property/LED, forwarding and publication phases; HA-clock version-2 acknowledgment separately       | Existing companion protocol reused; new receiver wiring pending task 6.3                                                                                        |
-| LED color/brightness/behavior                    | Validation/dispatch → result and actual indicator feedback, while preserving behavior                                               | Pending task 6.4; include restricted palette and unavailable/rejected controls                                                                                  |
-| Cold picker, warm reopen, revision check, paging | User request → usable options; companion request, scoped metadata, projection and page costs separately                             | Runtime catalog spans wired; repeated UI wall-clock evidence required with task 4.3                                                                             |
-| Selection commit and preparation                 | Choice → validated selection/confirmed state; preparation progress, result and input readiness separately                           | Preparation round-trip hook wired; setup UI and first-use/reuse scenarios pending task 4.4                                                                      |
-| Startup and reconnect                            | Initialization → authenticated connection → fresh selected evidence; backoff, read/subscription costs distinct                      | Connect/auth/subscription/read hooks wired; native/physical and repeated recovery measurements pending                                                          |
-| Release check/install                            | Check/download/verification/reload → usable restored state, interruption and rollback separately                                    | Pending update implementation and qualification                                                                                                                 |
+| Single/multi-press, hold/release, extra buttons  | Decode, validation/programming, property/LED, forwarding and publication phases; HA-clock version-2 acknowledgment separately       | Existing companion protocol reused; new receiver wiring pending task 6.3                                                                                                |
+| LED color/brightness/behavior                    | Validation/dispatch → result and actual indicator feedback, while preserving behavior                                               | Pending task 6.4; include restricted palette and unavailable/rejected controls                                                                                          |
+| Cold picker, warm reopen, revision check, paging | User request → usable options; companion request, scoped metadata, projection and page costs separately                             | Runtime catalog spans wired; repeated UI wall-clock evidence required with task 4.3                                                                                     |
+| Selection commit and preparation                 | Choice → validated selection/confirmed state; preparation progress, result and input readiness separately                           | Preparation round-trip hook wired; setup UI and first-use/reuse scenarios pending task 4.4                                                                              |
+| Startup and reconnect                            | Initialization → authenticated connection → fresh selected evidence; backoff, read/subscription costs distinct                      | Connect/auth/subscription/read hooks wired; native/physical and repeated recovery measurements pending                                                                  |
+| Release check/install                            | Check/download/verification/reload → usable restored state, interruption and rollback separately                                    | Pending update implementation and qualification                                                                                                                         |
 
 Exercise both normal and failure paths: rejection, timeout, unavailable target,
 retired selection and recovery. A diagnostic failure cannot suppress a command,
@@ -695,29 +696,29 @@ IDs matched across 59 replies. The largest reply was 110,684 bytes, and
 workstation render time across the replies was 662 ms. This was a local HA
 runtime measurement, excluding transport, registry and Composer time.
 
-The optional `tools/core1_catalog_benchmark.lua` runner can be included in a
-lab-only Coordinator to measure forced refreshes from the native tick clock.
-Copy it into the isolated build's `src/ha/core1-catalog-benchmark.lua` and wire
-it to the Coordinator's live Hub at the end of the entry point. Use the private
-lab MCP to send `LabCatalogBenchmark` with a count from 1 to 10 and a
-32-character hexadecimal nonce, then read the matching `Latency Report`. The
-timed request is read-only against Home Assistant.
+The optional `tools/catalog_benchmark.lua` runner can be included in a lab-only
+Coordinator to measure forced refreshes from the native tick clock. Copy it into
+the isolated build's `src/ha/catalog-benchmark.lua` and wire it to the
+Coordinator's live Hub at the end of the entry point. Send `LabCatalogBenchmark`
+to the Coordinator with a count from 1 to 10 and a 32-character hexadecimal
+nonce, then read the matching `Latency Report`. The timed request is read-only
+against Home Assistant.
 
 The initial test and rollback archives omitted the lab Coordinator's
 archive-relative CA file. The Coordinator entered reconnect retry after each
 reload. The lab HA and its TLS proxy accepted authenticated WebSocket
 connections with the lab CA. Adding the public CA to the private test archive
-restored the the controller connection with the same saved endpoint and credentials.
-Check for the trust resource in each lab test and rollback archive before
-reloading the driver.
+restored the the controller connection with the same saved endpoint and
+credentials. Check for the trust resource in each lab test and rollback archive
+before reloading the driver.
 
-On the controller, the same Coordinator ran ten forced catalog refreshes against each
-companion version over the verified TLS lab connection. The larger fixture added
-1,000 synthetic lights and switches to the lab's 17 eligible entities. Timings
-use `C4:GetTickCount`, Latency Diagnostics On and Log Mode Off at Info. Each row
-has one cold sample and nine warm samples. The warm p95 is the nearest-rank
-result. These timings cover catalog refresh through verified publication. They
-exclude adding drivers and Composer rendering.
+On the controller, the same Coordinator ran ten forced catalog refreshes against
+each companion version over the verified TLS lab connection. The larger fixture
+added 1,000 synthetic lights and switches to the lab's 17 eligible entities.
+Timings use `C4:GetTickCount`, Latency Diagnostics On and Log Mode Off at Info.
+Each row has one cold sample and nine warm samples. The warm p95 is the
+nearest-rank result. These timings cover catalog refresh through verified
+publication. They exclude adding drivers and Composer rendering.
 
 | Eligible entities | HA freshness support | Cold (ms) | Warm p50 / p95 (ms) | Registry requests per warm refresh |
 | ----------------: | -------------------- | --------: | ------------------: | ---------------------------------: |
@@ -750,9 +751,9 @@ finish the scene. The bench uses a local service stub. Native scene routing,
 connected target confirmation, HA acceptance and physical response require
 separate measurement.
 
-On a lab the controller, Light revision 2026111804 returned its full set of 32 native
-driver properties on ten consecutive GET_PROPERTIES_SYNC requests. Elapsed time
-measured with the client’s Python monotonic clock was 51.83 ms minimum, 53.74 ms
-median, and 61.50 ms nearest-rank p95 and maximum. The driver used Info, logging
-off and latency diagnostics off. This measures the Director request and reply
-through the LAN; Composer rendering is outside this interval.
+On a lab the controller, Light revision 2026111804 returned its full set of 32
+native driver properties on ten consecutive GET_PROPERTIES_SYNC requests.
+Elapsed time measured with the client’s Python monotonic clock was 51.83 ms
+minimum, 53.74 ms median, and 61.50 ms nearest-rank p95 and maximum. The driver
+used Info, logging off and latency diagnostics off. This measures the Director
+request and reply through the LAN; Composer rendering is outside this interval.

@@ -47,25 +47,114 @@ binding. The new drivers use standard Home Assistant cover commands to implement
 that sequence. Exact click behavior and migration of saved references remain to
 be verified on an installed predecessor.
 
-An independent browser review of the 2026112433 Device Setup pages exercised
+## Original BP cover updates and migration
+
+BP Blinds 102 keeps its blind proxy, so the suite Blinds keeps the BP file name,
+model, Device Link input and keypad link numbers, and importing it updates the
+original in place. BP Garage Door 101 had no proxy, and the suite Garage Door
+needs the blind proxy for native control, so it migrates to the suite driver
+through the Coordinator's staged migration, the same workflow as Switch. The
+original is released from the Coordinator only after the replacement is bound
+and has claimed the saved cover. Its keypad links land on the native Open,
+Closed and Toggle links of the replacement's cover proxy, its relay on the
+Garage Door Relay and its closed and open sensors on the limit contacts. Saved
+Programming is listed with the replacement's matching command and must be moved
+before cutover.
+
+BP Blinds 102 cannot position a cover that supports tilt. On such a cover it
+reports and sets only the tilt, and it sends the tilt request with the wrong
+field, which Home Assistant rejects. The suite Blinds reports lift as the level
+and tilt separately.
+
+| Original task                                         | Suite path                                                                                                                              | Evidence                                    |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A BP Blinds or Garage Door is reviewed for migration. | The review identifies the family, saved cover, room and version, and keeps the original in place when anything undeclared is connected. | Lua simulator with Director bindings        |
+| A staged cutover runs on a BP cover.                  | The replacement is bound, the original released, the cover selected and feedback read before naming.                                    | Lua simulator; controller rehearsal pending |
+| A keypad drives the BP Garage Door.                   | The link moves to the replacement proxy's matching native link and returns on undo.                                                     | Lua simulator; controller rehearsal pending |
+
+## Legacy Blind parity and migration
+
+The legacy Blind offers a relay and closed and opened contacts for Control4
+relay-controller blind drivers, a Step-by-Step link and a State Unavailable
+event. The suite Blinds now declares Blind Relay, Closed Limit Contact and Open
+Limit Contact, shares the Garage Door relay and contact behavior, and fires
+Blind became unavailable once when Home Assistant stops reporting the cover. The
+closed contact closes at the closed position and the open contact only at a
+reported position of 100%.
+
+A legacy Blind migrates through the same staged workflow. Its Step-by-Step link,
+relay and contacts move to the suite connections, and its State Unavailable
+event maps to the new event. Control Method and Blind Type carry over as Control
+method and Position control. The replacement stores and reads back those
+settings before the original releases the cover. A saved value without a
+matching choice keeps the original in place.
+
+| Original task                                                 | Suite path                                                                                                    | Evidence                                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A relay-controller driver opens, closes or toggles the blind. | Blind Relay accepts open, close, toggle, trigger and pulse.                                                   | Lua simulator; connections declared on the controller; pairing with a relay-controller driver pending |
+| A relay-controller driver reads the limits.                   | The contacts follow the confirmed limit and neither closes while moving, stopped partway or unavailable.      | Lua simulator                                                                                         |
+| Programming reacts to the blind going offline.                | Blind became unavailable fires once on loss and not on recovery.                                              | Lua simulator                                                                                         |
+| A legacy Blind with non-default settings is replaced.         | Settings are staged on the blank replacement and verified before release; an unmapped value blocks migration. | Lua simulator; controller rehearsal pending                                                           |
+
+An independent browser review of the candidate Device Setup pages exercised
 keyboard navigation, focus after a refused save, and restoring the saved
 position mode on reopening at 480 × 530 and 960 × 720. The transport was
 simulated. Composer Properties, stock controller connections, and Navigator
 still need native verification for Garage Door.
 
-The controller read back the existing Demo selection after the 2026112433 Blinds reload.
-An intermediate target left the Demo state at its starting position in Open and
-close mode. In Automatic, the same native target received HA acceptance and
-Control4 published the confirmed new percentage. A final command restored the
-starting position and an independent HA read verified it.
+The controller read back the existing Demo selection after a candidate Blinds
+reload. An intermediate target left the Demo state at its starting position in
+Open and close mode. In Automatic, the same native target received HA acceptance
+and Control4 published the confirmed new percentage. A final command restored
+the starting position and an independent HA read verified it.
 
 ThermostatV2 uses Home Assistant's configured temperature scale. A thermostat
-whose units are unavailable can still accept a supported mode selection. Preset
-and target humidity use Control4 Programming. Native preset and humidity
-settings, external temperature sensor bindings, explicit verified hold and mode
-helpers, and schedule migration remain pending. For dual setpoints, the driver
-waits for the first service result before sending any later edits together. The
-display updates only from Home Assistant state reports.
+whose units are unavailable can still accept a supported mode selection. For
+dual setpoints, the driver waits for the first service result before sending any
+later edits together. The display updates only from Home Assistant state
+reports.
+
+The Thermostat carries the BP Thermostat 108 comfort workflow on ThermostatV2.
+Native hold modes, schedule presets, Navigator extras, the remote temperature
+input, display and setpoint precision, and the `FORCED_STATE` variable are
+implemented. A scheduled preset becomes one `set_temperature` request that
+includes `hvac_mode`, followed by its fan mode and HA preset. The original
+driver sent separate calls with fixed pauses. A scheduled event is skipped while
+a hold applies. A timed hold survives a reload and presses the clear-hold button
+when it expires. Without scheduling, a manual setpoint change becomes a
+Permanent hold, and the clear-hold button is not pressed.
+
+Helpers are explicit and scoped. The mode selector must be a `select` or
+`input_select`, and the clear-hold button a `button` or `input_button`. Each is
+used only while its feature is enabled. The Coordinator accepts only
+`select_option` or `press` for them, and only for helpers the driver has
+selected. Home, Away and Sleep each need a distinct option the selector
+currently offers. Two names on one option are refused because the current choice
+could not be read back. A lost helper withdraws only its feature and Comfort
+Status names it. A never-pressed button reports `unknown` in Home Assistant and
+still counts as available.
+
+| Home Assistant capability                  | Control4 surface                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| `hvac_modes`, `hvac_mode`                  | `ALLOWED_HVAC_MODES_CHANGED`, `HVAC_MODE_CHANGED`, `SET_MODE_HVAC`   |
+| `hvac_action`                              | `HVAC_STATE_CHANGED` and the Current HVAC action variable            |
+| Feature 1, `temperature`                   | Single setpoint and its limits and resolution                        |
+| Feature 2, `target_temp_low`/`high`        | Heat and cool setpoints, sent together as one range                  |
+| Feature 4, `humidity`                      | Set Target Humidity and the Target humidity variable                 |
+| Feature 8, `fan_modes`                     | `ALLOWED_FAN_MODES_CHANGED`, `SET_MODE_FAN` and the preset fan field |
+| Feature 16, `preset_modes`                 | Set Comfort Setting, Navigator Preset Modes and the preset field     |
+| `current_temperature`, `current_humidity`  | Temperature and humidity, unless a remote sensor is in use           |
+| `min_temp`, `max_temp`, `target_temp_step` | Setpoint limits and the coarser of step and Setpoint Precision       |
+| Selected `select`/`input_select` helper    | Home, Away and Sleep in Set Comfort Setting and Navigator            |
+| Selected `button`/`input_button` helper    | Pressed when a hold is cleared or expires                            |
+
+The comfort simulator suite passed 88 assertions. It covers helper scope and
+projection, timed hold expiry across a reload, a missing clear-hold button,
+mapped and ambiguous comfort names, helper loss with continued control, preset
+storage and application, the remote sensor, precision and the forced state.
+[Comfort tests](../../test/test_ha_climate_comfort.lua) Native schedule
+execution, Navigator extras and in-place update of an installed original need
+controller qualification.
 
 The wave-two adapter suite passed 147 simulated assertions. It ran the pinned
 template's Programming, condition, binding and proxy entry points with synthetic

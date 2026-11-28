@@ -40,6 +40,47 @@ plan, and a restart during removal. A decoded checkpoint can lose the JSON
 object markers on empty scene and group maps. The proof canonicalizes those
 empty maps and still compares the remaining checkpoint data exactly.
 
+### Stored-data migrations
+
+The template's `lib.persist` runs one-time data migrations declared in a
+driver's `src/migrations.lua`: each entry maps a storage key to a function that
+converts the stored value to the new format on the first read after the driver
+starts. The suite does not use it yet. It upgrades its own stored formats in the
+code that reads them, such as the migration checkpoint's renamed settings field.
+Predecessor data from BP and legacy drivers lives in Properties, Variables and
+`PersistData`, outside this library, so it remains the job of the retained
+identity startup code.
+
+Use persist migrations for every future change to a suite storage format, and
+move the existing inline conversions to them, once the pinned template includes
+[template PR 258](https://github.com/finitelabs/control4-driver-template/pull/258).
+Each migration runs at every driver start, so it must accept data already in the
+new format; before that change, such a migration rewrites its key on every
+controller restart.
+
+### Template features not yet adopted
+
+A review of the pinned template found these features unused or only partly used
+where they fit the suite:
+
+- **Write-behind for values.** Every Home Assistant state change rewrites the
+  whole values record to controller storage. `Values:setWriteBehind` with
+  `persist:defer` around state handling would write at most once per interval,
+  with a flush when the driver stops. The existing `persist:flush` calls do
+  nothing without write-behind.
+- **Persist migrations**, described above.
+- **Dynamic conditionals** (`lib.conditionals`) for Programming conditions such
+  as availability or a sensor state, beyond the conditions the drivers declare.
+- **Redaction** (`lib.redact`) to allow trace logging of Home Assistant messages
+  with credentials masked.
+- **Setup page widgets**: the template combobox could replace the hand-written
+  entity search, and `Kit.call` the hand-written request and answer matching in
+  the migration page. Demo mode could run the pages outside Composer for tests.
+- **Dynamic events** (`lib.events` fire and delete) where gestures call the
+  Director event functions directly, except where legacy IDs must be kept.
+- **Build check**: `make verify-clean` confirms a build leaves the checkout
+  unchanged and could run after the suite build in CI.
+
 The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
 selection while exercising the template's socket cache.
@@ -142,27 +183,28 @@ synchronization status.
 ### Advanced Lighting Scene IDs
 
 The pinned library accepts scene ID zero. The suite's added range guard excluded
-it, so the controller could save its first scene but the Light ignored its activation.
-Retain the template's zero-based ID contract when validating incoming IDs. The
-Light adapter regression test saves and activates ID zero after a cold read.
+it, so the controller could save its first scene but the Light ignored its
+activation. Retain the template's zero-based ID contract when validating
+incoming IDs. The Light adapter regression test saves and activates ID zero
+after a cold read.
 
 ### Native Brightness On Mode
 
 The pinned `example_light` and Light Group profiles both enable `defaultOn` and
-`onModes`. The suite originally enabled only `onModes`. The the controller Composer
-screen showed a Default On Brightness spinner where Light Group showed Preset
-and Previous Level choices. Revision 2026111826 adds the template's `defaultOn`
-profile option. The package verifier requires the native On mode and default-on
-capabilities. The adapter test confirms that an ordinary HA On with remembered
-brightness and an unset Control4 mode still leaves brightness to Home Assistant.
-Explicit On presets have their own test.
+`onModes`. The suite originally enabled only `onModes`. The the controller
+Composer screen showed a Default On Brightness spinner where Light Group showed
+Preset and Previous Level choices. Revision 2026111826 adds the template's
+`defaultOn` profile option. The package verifier requires the native On mode and
+default-on capabilities. The adapter test confirms that an ordinary HA On with
+remembered brightness and an unset Control4 mode still leaves brightness to Home
+Assistant. Explicit On presets have their own test.
 
-The controller reported both brightness mode flags enabled and supplied a Previous On
-preset for a fresh test copy of the same driver. Its existing BP-upgraded Light
-reported both flags disabled. A later experiment sent the flags
-through `DYNAMIC_CAPABILITIES_CHANGED`, and the existing proxy continued to
-report them disabled. Revision 2026111828 removes that notification change and
-retains the template profile. Applying it in Composer also left both flags
+The controller reported both brightness mode flags enabled and supplied a
+Previous On preset for a fresh test copy of the same driver. Its existing
+BP-upgraded Light reported both flags disabled. A later experiment sent the
+flags through `DYNAMIC_CAPABILITIES_CHANGED`, and the existing proxy continued
+to report them disabled. Revision 2026111828 removes that notification change
+and retains the template profile. Applying it in Composer also left both flags
 disabled on the existing proxy. Director later reported both flags enabled after
 a controller reboot, and Composer showed both controls on the existing Light.
 
@@ -171,8 +213,8 @@ path. They also use the same two inputs for preset edits. A single
 `SET_PRESET_LEVEL` packet updated the Default On fallback and left the active
 preset level stale until the proxy's follow-up `UPDATE_BRIGHTNESS_PRESET`. Keep
 those values in sync in the shared settings library. The regression exercises
-both edit commands, ordinary On and the preservation of a different On mode.
-The controller's complete native command sequence already includes the follow-up.
+both edit commands, ordinary On and the preservation of a different On mode. The
+controller's complete native command sequence already includes the follow-up.
 
 An upgraded Light can expose Default On Brightness without a named On mode. The
 template already chooses its saved fallback level in that case. The HA adapter
@@ -305,9 +347,9 @@ missing, a group that reappears and an overlapping group that remains active.
 
 ### Native brightness and color rate readback
 
-The controller returned a 750 ms default brightness rate and a separate 0 ms color rate
-for the lab dimmer. The template's setup reader applied both fields as
-shared-rate edits, so the color field overwrote the brightness default. The
+The controller returned a 750 ms default brightness rate and a separate 0 ms
+color rate for the lab dimmer. The template's setup reader applied both fields
+as shared-rate edits, so the color field overwrote the brightness default. The
 suite now restores both reported fields independently and uses the available
 rate for both defaults when the reply has only one. The existing command
 handlers still apply explicit shared-rate edits. The adapter regression

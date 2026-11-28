@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Reproducible simulation for every additional family
-Qualification for all nine families SHALL use an isolated, resettable HA lab with the built-in Demo platforms and targeted simulators for cases Demo cannot reproduce. A simulator SHALL accept the relevant standard action where applicable and produce observable state changes or intentional faults.
+Qualification for every released family SHALL use an isolated, resettable HA lab with the built-in Demo platforms and targeted simulators for cases Demo cannot reproduce. A simulator SHALL accept the relevant standard action where applicable and produce observable state changes or intentional faults.
 
 #### Scenario: The tester has no physical garage door opener
 - **WHEN** the tester starts qualification from the lab seed

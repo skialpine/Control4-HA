@@ -9,6 +9,7 @@ local persist = require("lib.persist")
 local codec = require("ha.codec")
 local metrics = require("ha.performance").shared
 local Commissioning = require("ha.commissioning")
+local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
 local connection
 local hub
@@ -100,10 +101,30 @@ local function legacyTLS()
   end
 end
 
+-- Each piece of TLS material can be pasted, which is kept in driver storage, or
+-- named as a file path. A pasted value is used ahead of its path.
+local tlsFields = {
+  { property = "CA Certificate", kind = "ca", path = "CA Certificate Path", label = "CA certificate" },
+  { property = "Client Certificate", kind = "cert", path = "Certificate Path", label = "client certificate" },
+  { property = "Client Private Key", kind = "key", path = "Private Key Path", label = "client private key" },
+}
+
+local function trustPath(name)
+  local file = Properties[name]
+  return type(file) == "string" and file ~= "" and file or nil
+end
+
 local function connectionSettings()
   if not legacySettings() then
     local url = splitSettings() and splitURL() or Properties["HA URL"]
-    return url, Properties["HA Token"], Properties["CA Certificate Path"]
+    local _, scheme = Connection.authority(url)
+    -- Certificate files apply only to HTTPS, as in the original driver.
+    local files = {}
+    for _, field in ipairs(tlsFields) do
+      files[field.kind] = scheme == "https" and (trust.path(field.kind) or trustPath(field.path)) or nil
+    end
+    local client = (files.cert or files.key) and { cert = files.cert, key = files.key } or nil
+    return url, Properties["HA Token"], files.ca or Properties["CA Certificate Path"], client
   end
   local host = Properties["Home Assistant URL"] or ""
   local tls = legacyTLS()
@@ -116,11 +137,85 @@ local function connectionSettings()
     return url, token
   end
   local prefix = Properties["Directory Start Path"] == "Driver" and "./" or "../../../../"
-  local function path(name)
+  -- A certificate kept from its file is used before the file's path.
+  local function path(name, kind)
     local file = Properties[name]
-    return file and file ~= "" and prefix .. file or nil
+    return trust.path(kind) or (file and file ~= "" and prefix .. file or nil)
   end
-  return url, token, path("CA Certificate Path"), { cert = path("Certificate Path"), key = path("Private Key Path") }
+  return url,
+    token,
+    path("CA Certificate Path", "ca"),
+    { cert = path("Certificate Path", "cert"), key = path("Private Key Path", "key") }
+end
+
+-- Every Coordinator shows one connection form. Carry an earlier driver's saved
+-- connection into it once: a suite prerelease's single HA URL, or a BP
+-- Coordinator's address, SSL choice, token and certificate paths. The original
+-- fields are cleared only after the new value reads back.
+local function moveProperty(from, to, value)
+  UpdateProperty(to, value)
+  if Properties[to] == value then
+    UpdateProperty(from, "")
+    return true
+  end
+end
+
+-- A saved address without a port used the scheme's default port.
+local function portFor(port, secure)
+  return port ~= "" and port or (secure and "443" or "80")
+end
+
+local function carryOver()
+  local url = Properties["HA URL"] or ""
+  local scheme, host, port = url:match("^(https?)://([%w%.%-]+):?(%d*)/*$")
+  if scheme then
+    UpdateProperty("HA Protocol", scheme == "https" and "HTTPS" or "HTTP")
+    UpdateProperty("HA Port", portFor(port, scheme == "https"))
+    persist:delete(DISCOVERED_PORT)
+    moveProperty("HA URL", "HA Host", host)
+  end
+  local address = Properties["Home Assistant URL"] or ""
+  local tls = legacyTLS()
+  -- Each original field moves only into an empty shared field, so two saved
+  -- connections are never merged.
+  if address ~= "" and tls ~= nil and (Properties["HA Host"] or "") == "" and (Properties["HA URL"] or "") == "" then
+    local scheme, rest = address:match("^(https?)://(.*)$")
+    local host, port = (rest or address):match("^([%w%.%-]+):?(%d*)/*$")
+    if host then
+      local secure = scheme and scheme == "https" or not scheme and tls
+      if secure then
+        -- BP resolved its certificate files from the controller root or its own folder.
+        local prefix = Properties["Directory Start Path"] == "Driver" and "./" or "../../../../"
+        for _, name in ipairs({ "CA Certificate Path", "Certificate Path", "Private Key Path" }) do
+          local file = trustPath(name)
+          if file then
+            UpdateProperty(name, prefix .. file)
+          end
+        end
+      end
+      UpdateProperty("HA Protocol", secure and "HTTPS" or "HTTP")
+      UpdateProperty("HA Port", portFor(port, secure))
+      moveProperty("Home Assistant URL", "HA Host", host)
+    end
+  end
+  local token = Properties["Long Lived Access Token"] or ""
+  if token ~= "" and (Properties["HA Token"] or "") == "" then
+    moveProperty("Long Lived Access Token", "HA Token", token)
+  end
+  -- Keep readable certificate and key files the same way as pasted ones.
+  for _, field in ipairs(tlsFields) do
+    local file = trustPath(field.path)
+    if file and Properties[field.property] == "" then
+      local pem = trust.readFile(file, field.kind)
+      if pem then
+        local pasted = pem:gsub("\n", " ")
+        UpdateProperty(field.property, pasted)
+        if Properties[field.property] == pasted and trust.save(pasted, field.kind) then
+          UpdateProperty(field.path, "")
+        end
+      end
+    end
+  end
 end
 
 local resetReleaseCheck, startReleaseCheck = require("ha.release-check").installActions(
@@ -131,10 +226,22 @@ local resetReleaseCheck, startReleaseCheck = require("ha.release-check").install
   function()
     local url, _, ca, client = connectionSettings()
     local _, scheme = Connection.authority(url)
-    local usesTrustFiles = (ca and ca ~= "") or (client and (client.cert or client.key))
+    -- A driver update replaces the driver's own folder, so files kept there
+    -- need an installer-managed update.
+    local function inDriverFolder(file)
+      -- The pasted certificate is rewritten from driver storage on every start.
+      return type(file) == "string"
+        and file ~= ""
+        and not trust.managed(file)
+        and not file:match("^%.%./")
+        and not file:match("^/")
+    end
+    if legacySettings() then
+      local usesTrustFiles = (ca and ca ~= "") or (client and (client.cert or client.key))
+      return scheme == "https" and usesTrustFiles and Properties["Directory Start Path"] == "Driver"
+    end
     return scheme == "https"
-      and usesTrustFiles
-      and (not legacySettings() or Properties["Directory Start Path"] == "Driver")
+      and (inDriverFolder(ca) or client ~= nil and (inDriverFolder(client.cert) or inDriverFolder(client.key)))
   end
 )
 
@@ -202,15 +309,21 @@ local function updatePropertyVisibility()
   for _, name in ipairs({ "Home Assistant URL", "Long Lived Access Token", "Use SSL" }) do
     SetPropertyVisible(name, legacy)
   end
-  for _, name in ipairs({ "Directory Start Path", "Certificate Path", "Private Key Path" }) do
-    SetPropertyVisible(name, legacySecure)
-  end
-  -- A previously entered CA path is still validated in the suite configuration.
-  -- Keep it accessible for correction even after a change to the address.
-  SetPropertyVisible(
+  SetPropertyVisible("Directory Start Path", legacySecure)
+  -- Certificate files are offered on every HTTPS connection. A saved path stays
+  -- visible for correction even after a change to the address.
+  for _, name in ipairs({
+    "CA Certificate",
     "CA Certificate Path",
-    legacySecure or not legacy and (scheme == "https" or (Properties["CA Certificate Path"] or "") ~= "")
-  )
+    "Client Certificate",
+    "Certificate Path",
+    "Client Private Key",
+    "Private Key Path",
+  }) do
+    if Properties[name] ~= nil then
+      SetPropertyVisible(name, legacySecure or not legacy and (scheme == "https" or trustPath(name) ~= nil))
+    end
+  end
   for _, name in ipairs({ "Driver Version", "Log Level", "Log Mode", "Latency Diagnostics" }) do
     SetPropertyVisible(name, true)
   end
@@ -223,8 +336,41 @@ end
 
 local function apply()
   if ready and connection then
+    pcall(carryOver)
     updatePropertyVisibility()
     local ok = pcall(function()
+      local function stop(message)
+        cancelPortSearch()
+        connection:configure(nil, nil)
+        UpdateProperty("Driver Status", message)
+      end
+      for _, field in ipairs(tlsFields) do
+        local saved, reason = trust.save(Properties[field.property], field.kind)
+        if not saved then
+          return stop(
+            reason == "encrypted" and ("%s is encrypted. Paste the unencrypted %s."):format(field.property, field.label)
+              or ("%s is not a PEM %s. Paste the full text including its BEGIN and END lines."):format(
+                field.property,
+                field.label
+              )
+          )
+        end
+      end
+      if not legacySettings() and Properties["HA Protocol"] == "HTTPS" then
+        for _, field in ipairs(tlsFields) do
+          local missing = not trust.stored(field.kind) and trust.missingDriverFile(Properties[field.path])
+          if missing then
+            return stop(
+              ("%s %s is not in the driver's folder. A driver update replaces that folder. Paste the %s into %s, or move the file outside the driver's folder."):format(
+                field.path,
+                missing,
+                field.label,
+                field.property
+              )
+            )
+          end
+        end
+      end
       if not legacySettings() and splitSettings() then
         refreshDiscoveredPort()
       end
@@ -325,6 +471,9 @@ for _, name in ipairs({
   "HA Port",
   "HA Token",
   "CA Certificate Path",
+  "CA Certificate",
+  "Client Certificate",
+  "Client Private Key",
   "Home Assistant URL",
   "Long Lived Access Token",
   "Use SSL",

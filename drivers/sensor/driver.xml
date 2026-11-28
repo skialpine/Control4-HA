@@ -105,7 +105,7 @@
         <type>LIST</type>
         <default>Off</default>
         <attributes>1</attributes>
-        <description>Turn off the periodic refresh retained from this project's previous sensor driver.</description>
+        <description>Refresh the sensor's state from Home Assistant every 30 seconds in addition to its live updates.</description>
         <items>
           <item>Off</item>
           <item>On</item>

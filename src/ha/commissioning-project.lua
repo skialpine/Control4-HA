@@ -14,8 +14,9 @@ local light, interimLight, switch = ids.packages.light, ids.packages.interimLigh
 local packages = { [light.file] = "light", [interimLight.file] = "interimLight", [switch.file] = "switch" }
 local files = { light.file, interimLight.file, switch.file, "HA.Switch.c4z" }
 for _, family in ipairs(families.order) do
-  local file = families[family].file
-  packages[file], files[#files + 1] = family, file
+  for _, file in ipairs(families.files(family)) do
+    packages[file], files[#files + 1] = family, file
+  end
 end
 local projectFiles = table.concat(files, ",")
 
@@ -102,7 +103,7 @@ local function identified(id, row, outputs)
   end
   return {
     id = id,
-    file = package.file,
+    file = row.driverFileName,
     input = input,
     family = family == "interimLight" and "light" or family,
     room_id = tonumber(row.roomId),

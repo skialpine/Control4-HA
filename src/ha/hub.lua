@@ -17,6 +17,7 @@ local SnapshotQueue = require("ha.snapshot-queue")
 local endpointState = require("ha.endpoint-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
+local mediaAppPackages = require("ha.media-app-packages")
 local Hub = {}
 Hub.__index = Hub
 local serial = 0
@@ -96,7 +97,7 @@ function Hub:_consumerState(state)
   if domain == "climate" then
     return self.connection:addClimateScale(state)
   end
-  return endpointState.project(state, domain)
+  return endpointState.project(state, domain or contract.auxiliaryDomain(state.entity_id))
 end
 
 function Hub:_emit(consumer, kind, data)
@@ -138,7 +139,7 @@ function Hub:_members(entry, kind, data, legacyStamp)
 end
 
 local function available(state)
-  return state ~= nil and state.state ~= "unavailable" and state.state ~= "unknown"
+  return state ~= nil and contract.reportsAvailable(state.entity_id, state.state)
 end
 
 function Hub:_readiness(entry, consumer)
@@ -623,7 +624,42 @@ function Hub:_switchService(rpc, reply, consumer, requestId)
   self:_advanceSwitch(entity, lane)
 end
 
+-- A Media Player asks for the HA Media Apps and Media App packages it is about
+-- to add. Only the Coordinator carries them, so it installs them here.
+function Hub:_installApps(consumer, message)
+  local files = mediaAppPackages.files(type(message.arguments) == "table" and message.arguments.files)
+  if
+    not integer(message.request_id)
+    or message.request_id <= (consumer.lastRequest or 0)
+    or not consumer.entities[message.entity_id]
+    or not files
+  then
+    return false
+  end
+  consumer.lastRequest = message.request_id
+  local device = consumer.device
+  local function reply(status)
+    if not self.destroyed and self.consumers[device] == consumer then
+      self:_emit(consumer, "result", {
+        entity_id = message.entity_id,
+        request_id = message.request_id,
+        operation = message.operation,
+        status = status,
+      })
+    end
+  end
+  mediaAppPackages.install(files):next(function(complete)
+    reply(complete and "installed" or "request_failed")
+  end, function()
+    reply("request_failed")
+  end)
+  return true
+end
+
 function Hub:_operation(consumer, message)
+  if message.operation == "install_apps" then
+    return self:_installApps(consumer, message)
+  end
   local browsing = message.operation == "catalog"
   local resolving = message.operation == "resolve"
   local verifying = message.operation == "verify_target"

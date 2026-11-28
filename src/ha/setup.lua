@@ -139,14 +139,14 @@ function Setup.new(family, publish, adapter)
         and not self.config
         and (not self.pending or self.pending.choice_id == key)
     end,
-    stageLightSettings = adapter and adapter.stageMigrationSettings,
-    applyCommission = function(config, lightSettings)
+    stageSettings = adapter and adapter.stageMigrationSettings,
+    applyCommission = function(config, settings)
       if
-        lightSettings ~= nil
+        settings ~= nil
         and (
           not adapter
           or not adapter.verifyMigrationSettings
-          or not adapter.verifyMigrationSettings(config.key, lightSettings)
+          or not adapter.verifyMigrationSettings(config.key, settings)
         )
       then
         return false
@@ -358,7 +358,7 @@ function Setup:activate()
       function(status)
         values:update(
           "Last Command Result",
-          status == "accepted" and "Accepted by Home Assistant" or Setup.explain(status),
+          status == "accepted" and "Accepted by Home Assistant" or setupPage.explainCommand(status),
           "STRING"
         )
       end,
@@ -367,6 +367,28 @@ function Setup:activate()
         self:render()
       end
     )
+  end
+  if self.adapter and self.adapter.auxiliaries then
+    local primary = codec.array({})
+    for index, entity in ipairs(entities) do
+      primary[index] = entity
+    end
+    self.adapter.reselect = function()
+      -- A helper edit keeps the primary binding and only refreshes the
+      -- Coordinator's scope for this driver.
+      local scoped = codec.array({})
+      for index, entity in ipairs(primary) do
+        scoped[index] = entity
+      end
+      for _, entity in ipairs(self.adapter:auxiliaries()) do
+        scoped[#scoped + 1] = entity
+      end
+      self.consumer:select(scoped)
+      self:render()
+    end
+    for _, entity in ipairs(self.adapter:auxiliaries()) do
+      entities[#entities + 1] = entity
+    end
   end
   self.consumer:select(entities)
   self:render()

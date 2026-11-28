@@ -9,21 +9,23 @@ WebSocket, timer and logging helpers. Configure these Composer properties:
 | HA Protocol         | Choose **HTTP** or **HTTPS** to match the address you use to open Home Assistant.                                                                                                                                                                                  |
 | HA Port             | Enter your port, or leave it blank to check `80` and `8123` over HTTP or `443` and `8123` over HTTPS. The Coordinator fills it in when exactly one port answers with the Home Assistant authentication prompt. If none or several answer, enter the port yourself. |
 | HA Token            | HA long-lived access token, entered in the password-protected property. Never paste it into logs, programming or support reports.                                                                                                                                  |
-| CA Certificate Path | Optional CA bundle for the Home Assistant HTTPS connection, relative to the driver location. Leave empty to use Director's trust configuration. |
+| CA Certificate Path | Optional CA bundle for the Home Assistant HTTPS connection, relative to the driver location. Leave empty to use Director's trust configuration.                                                                                                                    |
 
 Port detection leaves the access token in Properties. If you change the host or
 protocol, the Coordinator checks common ports again when it picked the previous
 port. A manually entered port stays in place. An existing suite installation
 with a saved **HA URL** continues to show and use the full URL.
 
-An existing BP or prototype Coordinator keeps its original **Home Assistant
-URL**, **Long Lived Access Token** and **Use SSL** settings. Enter the host and
-port in that address field. Choose **Yes** for **Use SSL** when the server
-requires HTTPS. Advanced settings expose the original certificate, private-key
-and CA file paths for secure connections. The directory selection applies to all
-three. Both the WebSocket and HTTP requests use the saved certificate
-configuration. If both sets of credentials are populated, the driver pauses the
-connection and shows both sets so the installer can clear the obsolete one.
+Every Coordinator shows the same connection fields. An existing BP or prototype
+Coordinator's saved **Home Assistant URL**, **Use SSL**, **Long Lived Access
+Token** and certificate files move into **HA Host**, **HA Port**, **HA
+Protocol**, **HA Token**, **CA Certificate Path**, **Certificate Path** and
+**Private Key Path** on its first start, with the original directory choice
+written into each path. An earlier suite installation's single **HA URL** moves
+into the same fields. Each value moves only into an empty field. If two complete
+sets of credentials are saved, the driver pauses the connection and shows both
+so the installer can clear the obsolete one. Certificate files apply only to
+HTTPS.
 
 The **Connect to Home Assistant** and **Disconnect from Home Assistant** actions
 operate the current connection. Disconnect also cancels pending automatic

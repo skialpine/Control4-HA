@@ -2108,6 +2108,14 @@ do
   peers[10][21].bindingid = 999
   inputPeers[21].deviceid = 11
   T.eq("wrong reciprocal provider device cannot enter the suite", contract.provider(21), nil)
+  inputPeers[21].deviceid = 10
+  T.eq("the restored retained edge is accepted again", contract.provider(21), 10)
+  installed[21] = { driverFileName = "HA.Thermostat.c4z", model = "HA Thermostat" }
+  T.eq("every retained-input family may keep its predecessor's wire", contract.provider(21), 10)
+  installed[21] = { driverFileName = "HA.Fan.4-speed.c4z", model = "HA Fan" }
+  T.eq("a BP Fan speed variant keeps its predecessor's wire", contract.provider(21), 10)
+  installed[21] = { driverFileName = "Control4.HA.GarageDoor.c4z", model = "Control4.HA.GarageDoor" }
+  T.eq("a family without a retained input cannot use the legacy wire", contract.provider(21), nil)
   f.close()
 end
 

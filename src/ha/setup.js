@@ -19,6 +19,8 @@
     focusRecovery();
   }) : function () {};
 
+  var mediaApps = typeof installMediaApps === "function" ? installMediaApps(requestId) : null;
+
   function el(id) {
     return document.getElementById(id);
   }
@@ -570,9 +572,16 @@
           message("setup-message", "");
         }
         renderState();
+        if (mediaApps) mediaApps.refresh();
         if (restore) focusRecovery();
       },
       HA_SETUP_PAGE: receivePage,
+      HA_MEDIA_APPS: function (data) {
+        if (mediaApps) mediaApps.view(data);
+      },
+      HA_MEDIA_APPS_RESULT: function (data) {
+        if (mediaApps) mediaApps.result(data);
+      },
       HA_MIGRATION_RESULT: migrationResult,
       HA_SETUP_RESULT: function (data) {
         if (!pending || data.request !== pending.request) return;
@@ -601,6 +610,7 @@
     },
     onConnect: function () {
       readState(true);
+      if (mediaApps) mediaApps.refresh();
     },
   });
 })();

@@ -294,6 +294,42 @@ for index, name in ipairs(names) do
   })
 end
 
+T.section("A suite update leaves a BP original under a shared file name for the installer's import")
+do
+  local families = require("ha.endpoint-families")
+  local deviceData = C4.GetDeviceData
+  local originals = {}
+  for index, family in ipairs({ "climate", "binary_sensor", "sensor" }) do
+    local package = families[family]
+    originals[40 + index] = { model = package.model, manufacturer = "BP", version = package.predecessorVersion }
+  end
+  function C4:GetDeviceData(id, tag)
+    local original = originals[id]
+    if original then
+      return original[tag]
+    end
+    return deviceData(self, id, tag)
+  end
+  reset()
+  for index, family in ipairs({ "climate", "binary_sensor", "sensor" }) do
+    installed[families[family].file] = { [40 + index] = families[family].predecessorVersion }
+  end
+  result = outcome("Production", { draft(tag) }, check.prepare)
+  T.eq(
+    "only the suite's own packages are qualified and written",
+    { result.kind, #(result.assets or {}) },
+    { "available", 3 }
+  )
+  for _, row in ipairs(result.assets or {}) do
+    T.truthy("no BP original appears in the batch: " .. row.name, not originals[next(row.instances)])
+  end
+  originals[41].manufacturer = "Someone else"
+  result = outcome("Production", { draft(tag) })
+  T.eq("an unverified same-version driver still blocks an incomplete release", result.kind, "incomplete")
+  C4.GetDeviceData = deviceData
+  reset()
+end
+
 T.section("Replacing an instance at the same version invalidates preparation")
 reset()
 complete = draft(tag)

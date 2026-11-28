@@ -1,0 +1,391 @@
+<devicedata>
+  <name>HA Media Apps</name>
+  <version />
+  <manufacturer>SkiAlpine Labs</manufacturer>
+  <model>HA Media Apps</model>
+  <creator>skialpine</creator>
+  <control>lua_gen</control>
+  <driver>DriverWorks</driver>
+  <copyright>Copyright 2026 skialpine. Template components copyright Finite Labs and their respective authors.</copyright>
+  <created>11/28/2026 12:00:00 PM</created>
+  <modified />
+  <minimum_os_version>3.3.0</minimum_os_version>
+  <composer_categories><category>Other</category></composer_categories>
+  <conditionals />
+  <events />
+  <config>
+    <script file="driver.lua" jit="1" />
+    <documentation file="www/documentation/index.html" />
+    <properties>
+      <property>
+        <name>Passthrough Mode</name>
+        <type>LIST</type>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+        <default>On</default>
+        <readonly>false</readonly>
+        <description>On keeps the app selected in the room and passes its controls to the player. Off selects the player in the room once the app opens.</description>
+      </property>
+      <property>
+        <name>Media Player</name>
+        <type>STRING</type>
+        <default>Not connected</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Last App</name>
+        <type>STRING</type>
+        <default />
+        <readonly>true</readonly>
+      </property>
+    </properties>
+  </config>
+  <capabilities />
+  <proxies qty="1">
+    <proxy proxybindingid="5001" name="App Switcher" primary="True">avswitch</proxy>
+  </proxies>
+  <connections>
+    <connection>
+      <id>5001</id>
+      <type>2</type>
+      <connectionname>AVSWITCH</connectionname>
+      <consumer>False</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>AVSWITCH</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>2100</id>
+      <type>5</type>
+      <connectionname>Player Video In</connectionname>
+      <consumer>True</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>HDMI</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>4100</id>
+      <type>6</type>
+      <connectionname>Player Audio In</connectionname>
+      <consumer>True</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>STEREO</classname></class>
+        <class><classname>DIGITAL_COAX</classname></class>
+        <class><classname>DIGITAL_OPTICAL</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>2110</id>
+      <type>5</type>
+      <connectionname>Video Out</connectionname>
+      <consumer>False</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>HDMI</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>4110</id>
+      <type>6</type>
+      <connectionname>Audio Out</connectionname>
+      <consumer>False</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>STEREO</classname></class>
+        <class><classname>DIGITAL_COAX</classname></class>
+        <class><classname>DIGITAL_OPTICAL</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>7000</id>
+      <type>7</type>
+      <connectionname>Room Selection</connectionname>
+      <consumer>False</consumer>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>VIDEO_SELECTION</classname></class>
+        <class><classname>AUDIO_SELECTION</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3101</id>
+      <type>5</type>
+      <connectionname>App 1</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3102</id>
+      <type>5</type>
+      <connectionname>App 2</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3103</id>
+      <type>5</type>
+      <connectionname>App 3</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3104</id>
+      <type>5</type>
+      <connectionname>App 4</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3105</id>
+      <type>5</type>
+      <connectionname>App 5</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3106</id>
+      <type>5</type>
+      <connectionname>App 6</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3107</id>
+      <type>5</type>
+      <connectionname>App 7</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3108</id>
+      <type>5</type>
+      <connectionname>App 8</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3109</id>
+      <type>5</type>
+      <connectionname>App 9</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3110</id>
+      <type>5</type>
+      <connectionname>App 10</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3111</id>
+      <type>5</type>
+      <connectionname>App 11</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3112</id>
+      <type>5</type>
+      <connectionname>App 12</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3113</id>
+      <type>5</type>
+      <connectionname>App 13</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3114</id>
+      <type>5</type>
+      <connectionname>App 14</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3115</id>
+      <type>5</type>
+      <connectionname>App 15</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3116</id>
+      <type>5</type>
+      <connectionname>App 16</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3117</id>
+      <type>5</type>
+      <connectionname>App 17</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3118</id>
+      <type>5</type>
+      <connectionname>App 18</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3119</id>
+      <type>5</type>
+      <connectionname>App 19</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3120</id>
+      <type>5</type>
+      <connectionname>App 20</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3121</id>
+      <type>5</type>
+      <connectionname>App 21</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3122</id>
+      <type>5</type>
+      <connectionname>App 22</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3123</id>
+      <type>5</type>
+      <connectionname>App 23</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3124</id>
+      <type>5</type>
+      <connectionname>App 24</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+    <connection proxybindingid="5001">
+      <id>3125</id>
+      <type>5</type>
+      <connectionname>App 25</connectionname>
+      <consumer>True</consumer>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>RF_MINI_APP</classname></class>
+        <class><classname>RF_HOMEASSISTANT_APP</classname></class>
+      </classes>
+    </connection>
+  </connections>
+</devicedata>

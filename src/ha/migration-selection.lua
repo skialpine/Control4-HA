@@ -38,7 +38,8 @@ function M.encode(owner, params)
   if params and params.VERIFY_SAVED == "true" then
     value.saved = owner:hasSavedSelection()
   end
-  local settings = params and params.LIGHT_SETTINGS
+  -- A Coordinator from before family settings sends LIGHT_SETTINGS.
+  local settings = params and (params.MIGRATION_SETTINGS or params.LIGHT_SETTINGS)
   if type(settings) == "string" and #settings <= 2048 then
     local expected = codec.storedObject(settings)
     value.settings_verified = not not (
@@ -63,7 +64,7 @@ function M.read(id, settings, verifySaved)
   local ok, value = pcall(function()
     -- The template's traced wrapper includes the request parameters.
     local params =
-      { VERIFY_SAVED = verifySaved and "true" or nil, LIGHT_SETTINGS = settings and codec.encode(settings) }
+      { VERIFY_SAVED = verifySaved and "true" or nil, MIGRATION_SETTINGS = settings and codec.encode(settings) }
     local body
     if settings then
       body = C4:SendUIRequest(id, "HA_SELECTION_IDENTITY", params)
@@ -84,7 +85,7 @@ function M.read(id, settings, verifySaved)
     and type(value.stable) == "boolean"
     and type(value.buttons) == "boolean"
     and (value.mode == "Buttons only" or value.mode == "Home Assistant device" or value.mode == "Connected Control4 light")
-    and (value.load == nil or contract.loadDomain(value.load))
+    and (value.load == nil or contract.endpointDomain(value.load))
     and (value.gesture == nil or contract.entity(value.gesture))
     and (not value.buttons or value.gesture ~= nil)
     and (value.device == nil or contract.registryId(value.device))

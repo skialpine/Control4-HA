@@ -4,6 +4,9 @@ local Endpoint = require("ha.endpoint-adapter")
 local values = require("lib.values")
 
 local LOCK = 5001
+-- The legacy lock's relay output: a closed relay locks and an open one unlocks.
+local RELAY = 10
+local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
 local states = {
   locked = { label = "Locked", native = "locked" },
   unlocked = { label = "Unlocked", native = "unlocked" },
@@ -19,7 +22,7 @@ local function decode(state, attributes)
   if not status then
     return nil
   end
-  local battery = tonumber(attributes.lock_battery)
+  local battery = tonumber(attributes.lock_battery) or tonumber(attributes.battery_level)
   local batteryStatus
   if battery and battery >= 0 and battery <= 100 then
     batteryStatus = battery > 50 and "normal" or battery > 25 and "warning" or "critical"
@@ -29,6 +32,7 @@ local function decode(state, attributes)
     label = status.label,
     native = status.native,
     battery = batteryStatus,
+    batteryLevel = batteryStatus and battery or nil,
     codeExpected = attributes.code_format == true,
   }
 end
@@ -36,6 +40,7 @@ end
 local function same(current, previous)
   return current.state == previous.state
     and current.battery == previous.battery
+    and current.batteryLevel == previous.batteryLevel
     and current.codeExpected == previous.codeExpected
 end
 
@@ -52,6 +57,23 @@ local function publish(current, previous, kind)
   if current and previous and kind == "state" and current.state == "jammed" and previous.state ~= "jammed" then
     C4:FireEventByID(1000)
   end
+  UpdateProperty("Lock state", current and current.label or "Unavailable")
+  if current and current.batteryLevel then
+    values:update("Battery Level", current.batteryLevel, "NUMBER")
+    UpdateProperty("Battery level", tostring(current.batteryLevel) .. "%")
+  end
+  if kind == "lost" then
+    C4:FireEventByID(1002)
+  end
+end
+
+-- The optional Lock Code from BP Lock 102. It is sent only with this lock's own
+-- request and is never logged, shown or exported.
+local function savedCode()
+  local code = Properties["Lock Code"]
+  if type(code) == "string" and #code > 0 and #code <= 64 and not code:find("%c") then
+    return code
+  end
 end
 
 local function control(owner, action)
@@ -59,16 +81,24 @@ local function control(owner, action)
   if not state then
     return false
   end
-  -- The Lock proxy has no per-action PIN field. Home Assistant can apply a
-  -- default lock code configured on that entity without sharing it with C4.
-  return owner:command(action, {}, function(status, latest)
-    if latest and state.codeExpected and status == "rejected" then
-      values:update("Last Command Result", "Check the lock and its default code in Home Assistant.", "STRING")
+  -- The Lock proxy has no per-action PIN field. Use the saved Lock Code, or let
+  -- Home Assistant apply the default code configured on that entity.
+  local code = savedCode()
+  return owner:command(action, { code = code }, function(status, latest)
+    if latest and (state.codeExpected or code) and status == "rejected" then
+      values:update(
+        "Last Command Result",
+        code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
+          or "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant.",
+        "STRING"
+      )
     end
   end)
 end
 
 local function install(owner)
+  OPC.suppressDebug = OPC.suppressDebug or {}
+  OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}
   for _, command in ipairs({ "ADD_USER", "DELETE_USER", "EDIT_USER", "SET_ADMIN_CODE", "SET_CUSTOM_SETTINGS" }) do
     RFP.suppressDebug[LOCK][command] = true
@@ -82,6 +112,22 @@ local function install(owner)
         return control(owner, state.state == "locked" and "unlock" or "lock")
       end
     end
+  end)
+  local function setState(action)
+    if action == "toggle" then
+      local state = owner:confirmed()
+      if state and (state.state == "locked" or state.state == "unlocked" or state.state == "open") then
+        return control(owner, state.state == "locked" and "unlock" or "lock")
+      end
+      return false
+    end
+    return action and control(owner, action) or false
+  end
+  owner:handle(RFP, RELAY, function(_, command)
+    return setState(relayActions[command])
+  end)
+  owner:handle(EC, "Set_Lock_State", function(params)
+    return setState(({ Lock = "lock", Unlock = "unlock", Toggle = "toggle" })[params.State])
   end)
   owner:handle(TC, "IS_JAMMED", function()
     local state = owner:confirmed()

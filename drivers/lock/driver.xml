@@ -1,8 +1,8 @@
 <devicedata>
-  <name>Home Assistant Lock</name>
+  <name>HA Lock</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.Lock</model>
+  <model>HA Lock</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
@@ -23,14 +23,58 @@
   </conditionals>
   <events>
     <event><id>1000</id><name>Lock jammed</name><description>When NAME reports a jam</description></event>
+    <event><id>1002</id><name>Device became unavailable</name><description>When NAME becomes unavailable in Home Assistant</description></event>
   </events>
   <config>
     <script file="driver.lua" jit="1" />
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
+      <property>
+        <name>Lock state</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default />
+      </property>
+      <property>
+        <name>Battery level</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default />
+      </property>
+      <property>
+        <name>Lock Code</name>
+        <type>STRING</type>
+        <password>true</password>
+        <default />
+        <tooltip>Optional. The code Home Assistant needs to lock or unlock this lock. Leave it empty to use the default code set in Home Assistant.</tooltip>
+      </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
+    <commands>
+      <command>
+        <name>Set Lock State</name>
+        <description>Set NAME to PARAM1</description>
+        <params>
+          <param>
+            <name>State</name>
+            <type>LIST</type>
+            <items>
+              <item>Lock</item>
+              <item>Unlock</item>
+              <item>Toggle</item>
+            </items>
+          </param>
+        </params>
+      </command>
+    </commands>
     <actions>
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
     </actions>
@@ -44,18 +88,23 @@
   </proxies>
   <connections>
     <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+        <class>
+          <classname>HA_DEVICE</classname>
+          <autobind>True</autobind>
+        </class>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
       </classes>
-      <hidden>False</hidden>
     </connection>
     <connection>
       <id>5001</id>
@@ -70,6 +119,19 @@
         <class><classname>LOCK</classname></class>
       </classes>
       <hidden>True</hidden>
+    </connection>
+    <connection>
+      <id>10</id>
+      <facing>6</facing>
+      <connectionname>Lock State</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>RELAY</classname></class>
+      </classes>
     </connection>
   </connections>
 </devicedata>

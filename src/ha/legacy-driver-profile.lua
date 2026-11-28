@@ -1,5 +1,9 @@
 -- Declared interfaces for legacy HA drivers that require staged replacement.
+-- Each profile is the family adapter for the shared migration engine: identity,
+-- gateway link, proxies, connection roles, event map, selection domains and the
+-- native commands with a verified Programming mapping.
 local ids = require("ha.identities")
+local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
 local Connection = require("ha.connection")
 
@@ -14,35 +18,192 @@ for _, aspect in ipairs({ { "Brightness", 81 }, { "White temperature", 82 }, { "
   end
 end
 
+local gatewayFile = identity.file("gateway")
+-- The separate legacy suite reaches Home Assistant through its own gateway.
+local legacyGateway = { input = 5, class = "HOMEASSISTANT_DEVICES", port = 5, files = { gatewayFile } }
+
 local profiles = {
-  ["chowmain_homeassistant_light.c4z"] = {
+  [identity.file("light")] = {
     family = "light",
     model = "Home Assistant Light",
     manufacturer = "Home Assistant",
     version = "20261008",
-    proxy = "light_v2.c4i",
-    input = 5,
+    proxies = { "light_v2.c4i" },
+    gateway = legacyGateway,
     bindings = lightRoles,
     events = { [1] = ids.lightUnavailableEvent },
+    nativePower = { ON = "TurnOn", OFF = "TurnOff" },
+    scenes = true,
   },
-  ["chowmain_homeassistant_switch.c4z"] = {
+  [identity.file("switch")] = {
     family = "switch",
     model = "Home Assistant Switch",
     manufacturer = "Home Assistant",
     version = "20261008",
-    proxy = "uibutton.c4i",
-    input = 5,
+    proxies = { "uibutton.c4i" },
+    gateway = legacyGateway,
     bindings = {
       [5] = input,
       [10] = { class = "RELAY", name = "Relay", provider = true, new = ids.relay },
       [5001] = { class = "UIBUTTON", name = "Switch", provider = true },
     },
     events = { [1] = ids.events.stateOn, [2] = ids.events.stateOff, [3] = ids.events.unavailable },
+    domains = { switch = true, input_boolean = true },
+    nativePower = { Select = "Toggle" },
   },
 }
 
+-- Settings a legacy driver saved, translated to the suite driver's properties.
+-- A value outside the declared choices leaves the original for review.
+local function choices(map)
+  return function(properties)
+    local settings, original, changed = {}, {}, false
+    for legacy, rule in pairs(map) do
+      local value = properties[legacy]
+      local mapped = value == nil and rule.default or rule.values[value]
+      if not mapped then
+        return nil, false
+      end
+      settings[rule.property], original[legacy] = mapped, value
+      changed = changed or mapped ~= rule.default
+    end
+    if changed then
+      return settings, true, original
+    end
+    return nil, true
+  end
+end
+
+profiles[identity.file("blind")] = {
+  family = "blinds",
+  model = "Home Assistant Blind",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = { "blind.c4i" },
+  gateway = legacyGateway,
+  bindings = {
+    [5] = input,
+    [5001] = { class = "BLIND", name = "Blind", provider = true },
+    [90] = { class = "BUTTON_LINK", name = "Step-by-step", provider = true, new = 203 },
+    [91] = { class = "RELAY", name = "Relay", provider = true, new = 4 },
+    [92] = { class = "CONTACT_SENSOR", name = "Closed contact", provider = true, new = 2 },
+    [93] = { class = "CONTACT_SENSOR", name = "Opened contact", provider = true, new = 3 },
+  },
+  events = { [1] = 1004 },
+  domains = { cover = true },
+  settings = choices({
+    ["Control Method"] = {
+      property = "Control method",
+      default = "Automatic",
+      values = { ["Auto Detect"] = "Automatic", Default = "Lift", Tilt = "Tilt" },
+    },
+    ["Blind Type"] = {
+      property = "Position control",
+      default = "Automatic",
+      values = { ["Auto Detect"] = "Automatic", Positional = "Positional", ["Non-Positional"] = "Open and close" },
+    },
+  }),
+}
+
+-- The legacy sensor has no proxy and no settings beyond its selection.
+profiles[identity.file("sensor")] = {
+  family = "sensor",
+  model = "Home Assistant Sensor",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input },
+  events = { [1] = 1002 },
+  domains = { sensor = true },
+}
+
+-- The legacy 2-6 speed fans pin their speed count, thresholds and power-on
+-- behavior on the suite Fan.
+local powerStates = { ["Previous State"] = "Previous speed", Preset = "Preset speed" }
+local function fanSettings(count)
+  return function(properties)
+    local tops = {}
+    for speed = 1, count - 1 do
+      local value = tonumber(properties[("Speed %d Threshold (1-100)"):format(speed)])
+      if not value or value ~= math.floor(value) or value < 1 or value > 99 or (tops[#tops] or 0) >= value then
+        return nil, false
+      end
+      tops[#tops + 1] = value
+    end
+    local power = powerStates[properties["Default Fan Power State"] or "Previous State"]
+    if not power then
+      return nil, false
+    end
+    local original = { ["Default Fan Power State"] = properties["Default Fan Power State"] }
+    for speed = 1, count - 1 do
+      local name = ("Speed %d Threshold (1-100)"):format(speed)
+      original[name] = properties[name]
+    end
+    return { Speeds = tostring(count), ["Speed thresholds"] = table.concat(tops, ","), ["Power on speed"] = power },
+      true,
+      original
+  end
+end
+for count = 2, 6 do
+  profiles[identity.file(("fan_%d_speed"):format(count))] = {
+    family = "fan",
+    model = "Home Assistant",
+    manufacturer = identity.vendor,
+    version = "20261008",
+    proxies = { "fan.c4i" },
+    gateway = legacyGateway,
+    bindings = {
+      [5] = input,
+      [5001] = { class = "FAN", name = "Fan", provider = true },
+      -- The manual does not describe this link; its name suggests on, each
+      -- speed in turn, then off, which the suite Cycle Button Link does.
+      [90] = { class = "BUTTON_LINK", name = "Toggle / cycle", provider = true, new = 205 },
+      [91] = { class = "BUTTON_LINK", name = "Cycle up", provider = true, new = 203 },
+      [92] = { class = "BUTTON_LINK", name = "Cycle down", provider = true, new = 204 },
+    },
+    events = { [1] = 1002 },
+    domains = { fan = true },
+    settings = fanSettings(count),
+  }
+end
+
+-- Original BP drivers reach Home Assistant through the suite Coordinator.
+local coordinatorLink =
+  { input = 999, class = "HA_DEVICE", port = ids.coordinatorBinding, files = { ids.packages.coordinator.file } }
+local coordinatorInput = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false }
+-- Keypad links land on the suite driver's own links, or with onProxy on the
+-- native Open, Closed and Toggle links of the replacement's cover proxy.
+local function buttonLinks(roles, open, close, ports, onProxy)
+  ports = ports or { 200, 201, 202 }
+  roles[200] = { class = "BUTTON_LINK", name = open .. " button", provider = true, new = ports[1], onProxy = onProxy }
+  roles[201] = { class = "BUTTON_LINK", name = close .. " button", provider = true, new = ports[2], onProxy = onProxy }
+  roles[202] = { class = "BUTTON_LINK", name = "Toggle button", provider = true, new = ports[3], onProxy = onProxy }
+  return roles
+end
+
+-- An original BP family migrates only when its suite driver needs a proxy the
+-- original never had. Garage Door gains the blind proxy; every other BP family
+-- keeps its package and updates in place.
+profiles["HA.Garage.Door.c4z"] = {
+  family = "garage",
+  model = "HA Garage Door",
+  manufacturer = "BP",
+  versions = { ["101"] = true },
+  proxies = {},
+  gateway = coordinatorLink,
+  selectionProperty = "Entity ID",
+  bindings = buttonLinks({
+    [999] = coordinatorInput,
+    [1] = { class = "RELAY", name = "Relay", provider = true, new = 4 },
+    [2] = { class = "CONTACT_SENSOR", name = "Closed sensor", provider = true, new = 2 },
+    [3] = { class = "CONTACT_SENSOR", name = "Open sensor", provider = true, new = 3 },
+  }, "Top", "Bottom", { 300, 301, 302 }, true),
+  events = {},
+  domains = { cover = true },
+}
+
 local M = {}
-local gatewayFile = "chowmain_homeassistant_gateway.c4z"
 
 function M.contains(filename)
   return profiles[filename] ~= nil
@@ -59,30 +220,35 @@ function M.gateway(source)
   if not profile then
     return
   end
-  return M.gatewayAt(source.id, profile.input)
+  return M.gatewayAt(source.id, profile.gateway)
 end
 
-function M.gatewayAt(id, input)
-  local rows = GetDeviceBindings(id, nil, false, nil, "HOMEASSISTANT_DEVICES")
-  local row = type(rows) == "table" and rows[input]
+-- Returns the gateway device, 0 when the link is verifiably empty, or nil when
+-- the link cannot be proven. `link` defaults to the separate legacy gateway.
+function M.gatewayAt(id, link)
+  link = type(link) == "table" and link or legacyGateway
+  local rows = GetDeviceBindings(id, nil, false, nil, link.class)
+  local row = type(rows) == "table" and rows[link.input]
   if not row or tonumber(row.deviceid) ~= id then
     return
   end
   local peer = Select(row, "boundprovider", "bound")
-  local bound = tonumber(C4:GetBoundProviderDevice(id, input))
+  local bound = tonumber(C4:GetBoundProviderDevice(id, link.input))
   if bound == 0 and not peer and not row.isbound then
     return 0
   end
   if
     not contract.integer(bound)
     or tonumber(Select(peer, "deviceid")) ~= bound
-    or tonumber(Select(peer, "bindingid")) ~= 5
+    or tonumber(Select(peer, "bindingid")) ~= link.port
   then
     return
   end
-  local gateways = C4:GetDevicesByC4iName(gatewayFile) or {}
-  if gateways[bound] or gateways[tostring(bound)] then
-    return bound
+  for _, file in ipairs(link.files) do
+    local gateways = C4:GetDevicesByC4iName(file) or {}
+    if gateways[bound] or gateways[tostring(bound)] then
+      return bound
+    end
   end
 end
 
@@ -149,7 +315,7 @@ function M.identify(filename, model, manufacturer, version)
     and type(model) == "string"
     and model:match("^%s*(.-)%s*$") == profile.model
     and manufacturer == profile.manufacturer
-    and tostring(version) == profile.version
+    and (profile.versions and profile.versions[tostring(version)] or tostring(version) == profile.version)
   then
     return profile
   end
@@ -164,9 +330,24 @@ function M.files()
   return table.concat(result, ",")
 end
 
-function M.selection(properties, family)
+-- A target outside the profile's domains is never returned.
+local function selectable(profile, value)
+  local accepted = profile and profile.domains
+  if accepted then
+    local domain = contract.endpointDomain(value)
+    return domain ~= nil and accepted[domain] == true
+  end
+  return contract.loadDomain(value) ~= nil
+end
+
+function M.selection(properties, profile)
   if type(properties) ~= "table" then
     return
+  end
+  if profile and profile.selectionProperty then
+    -- Original BP drivers keep one saved Entity ID.
+    local value = properties[profile.selectionProperty]
+    return selectable(profile, value) and value or nil
   end
   local mode = properties["Device Address Selection"]
   local manual, automatic = properties["Entity ID"], properties["Entity ID Selected"]
@@ -182,8 +363,7 @@ function M.selection(properties, family)
     end
   end
   local value = mode == "Manual" and manual or mode == "Automatic" and automatic or nil
-  local domain = contract.loadDomain(value)
-  if domain and (family == "light" or domain == "switch" or domain == "input_boolean") then
+  if selectable(profile, value) then
     if mode == "Manual" and automatic ~= nil and automatic ~= "" and automatic ~= value then
       return nil, true
     end
@@ -199,6 +379,18 @@ local lightTypes = {
   ["Color Only"] = "Color",
   ["Color / CCT"] = "Color and white temperature",
 }
+
+-- Returns the suite settings to stage, or nil when the defaults apply; false
+-- when a saved setting has no verified equivalent; and the original values.
+function M.familySettings(properties, profile)
+  if not (profile and profile.settings) then
+    return nil, true
+  end
+  if type(properties) ~= "table" then
+    return nil, false
+  end
+  return profile.settings(properties)
+end
 
 function M.lightSettings(properties)
   if type(properties) ~= "table" then

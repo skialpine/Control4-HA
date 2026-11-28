@@ -1,8 +1,8 @@
 <devicedata>
-  <name>Home Assistant Media Player</name>
+  <name>HA Media Player</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.MediaPlayer</model>
+  <model>HA Media Player</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
@@ -18,6 +18,346 @@
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
+      <property>
+        <name>Remote Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <description>The player's remote entity in Home Assistant, such as remote.living_room_apple_tv. Enables navigation from the room and app launching on Android TV.</description>
+      </property>
+      <property>
+        <name>Player Type</name>
+        <type>LIST</type>
+        <items>
+          <item>Automatic</item>
+          <item>Apple TV</item>
+          <item>Android TV</item>
+        </items>
+        <default>Automatic</default>
+        <readonly>false</readonly>
+        <description>How apps open and which remote keys are sent. Automatic recognizes Android TV from its remote entity.</description>
+      </property>
+      <property>
+        <name>Auto Power Rooms</name>
+        <type>DEVICE_SELECTOR</type>
+        <items>
+          <item>roomdevice.c4i</item>
+        </items>
+        <multiselect>true</multiselect>
+        <readonly>false</readonly>
+        <description>Rooms that are off watch the player when it turns on by itself, such as from its own remote.</description>
+      </property>
+      <property>
+        <name>Delay For Auto Off</name>
+        <type>LIST</type>
+        <items>
+          <item>Disabled</item>
+          <item>10 seconds</item>
+          <item>15 seconds</item>
+          <item>30 seconds</item>
+          <item>45 seconds</item>
+          <item>1 minute</item>
+          <item>2 minutes</item>
+          <item>5 minutes</item>
+          <item>10 minutes</item>
+          <item>15 minutes</item>
+          <item>30 minutes</item>
+        </items>
+        <default>Disabled</default>
+        <readonly>false</readonly>
+        <description>After the player turns off, Auto Power Rooms still watching it or one of its apps turn off once this time passes.</description>
+      </property>
+      <property>
+        <name>Room Off</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Home</default>
+        <readonly>false</readonly>
+        <description>What the room turning off sends to the player through its remote. Without a remote, the room stops or turns off the player.</description>
+      </property>
+      <property>
+        <name>Home Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Home</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Menu Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Top_Menu</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Custom 1 Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Custom 2 Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Custom 3 Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Red Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Green Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Yellow Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Blue Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Star Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Pound Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Info Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Do Nothing</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Guide Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Home</default>
+        <readonly>false</readonly>
+      </property>
+      <property>
+        <name>Prev Button</name>
+        <type>LIST</type>
+        <items>
+          <item>Do Nothing</item>
+          <item>Wakeup</item>
+          <item>Suspend</item>
+          <item>Home</item>
+          <item>Top_Menu</item>
+          <item>Menu</item>
+          <item>Select</item>
+          <item>Play</item>
+          <item>Pause</item>
+          <item>Home (Hold)</item>
+          <item>Select (Hold)</item>
+        </items>
+        <default>Menu</default>
+        <readonly>false</readonly>
+      </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
     <commands>
@@ -25,6 +365,11 @@
         <name>Select Source</name>
         <description>Switch NAME to source PARAM1</description>
         <params><param><name>Source</name><type>STRING</type></param></params>
+      </command>
+      <command>
+        <name>Launch App</name>
+        <description>Open PARAM1 on NAME</description>
+        <params><param><name>App</name><type>DYNAMIC_LIST</type></param></params>
       </command>
     </commands>
     <actions>
@@ -108,18 +453,23 @@
   </proxies>
   <connections>
     <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+        <class>
+          <classname>HA_DEVICE</classname>
+          <autobind>True</autobind>
+        </class>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
       </classes>
-      <hidden>False</hidden>
     </connection>
     <connection proxybindingid="5001">
       <id>2001</id>

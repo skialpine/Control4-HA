@@ -79,6 +79,19 @@ function M.explainManual(kind)
   return manualExplanations[kind] or M.explain(kind)
 end
 
+-- Results of a native command on an already configured device; setup wording would misdirect the installer.
+local commandExplanations = {
+  rejected = "Home Assistant rejected the command. Check the device in Home Assistant.",
+  invalid_response = "Home Assistant sent an unexpected reply. Check the device in Home Assistant, then try again.",
+  not_found = "Home Assistant could not find this device. Check it in Home Assistant, or choose it again in Device Setup.",
+  unavailable = "This device is unavailable in Home Assistant. Check it there, then try again.",
+}
+function M.explainCommand(kind)
+  return commandExplanations[kind]
+    or explanations[kind]
+    or "Home Assistant could not complete the command. Check the device in Home Assistant."
+end
+
 function M.commands(current)
   local function register(command, answer, handler)
     UIR.suppressDebug[command] = true

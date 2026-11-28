@@ -1,8 +1,8 @@
 <devicedata>
-  <name>Home Assistant Alarm Panel</name>
+  <name>HA Alarm Panel</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.AlarmPanel</model>
+  <model>HA Alarm Panel</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
@@ -13,11 +13,113 @@
   <composer_categories><category>Other</category></composer_categories>
   <conditionals />
   <events />
+  <events>
+    <event><id>1002</id><name>Device became unavailable</name><description>When NAME becomes unavailable in Home Assistant</description></event>
+    <event><id>1010</id><name>Exit delay started</name><description>When NAME starts its exit delay</description></event>
+    <event><id>1011</id><name>Exit delay ended</name><description>When NAME's exit delay ends</description></event>
+    <event><id>1012</id><name>Entry delay started</name><description>When NAME starts its entry delay</description></event>
+    <event><id>1013</id><name>Entry delay ended</name><description>When NAME's entry delay ends</description></event>
+  </events>
   <config>
     <script file="driver.lua" jit="1" />
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>Alarm zones</name>
+        <type>DEVICE_SELECTOR</type>
+        <items>
+          <item>HA.Binary.Sensor.c4z</item>
+        </items>
+        <multiselect>true</multiselect>
+        <description>Binary sensors to show as zones on the security panel.</description>
+      </property>
+      <property>
+        <name>Exit delay (seconds)</name>
+        <type>RANGED_INTEGER</type>
+        <minimum>0</minimum>
+        <maximum>600</maximum>
+        <default>60</default>
+        <description>Length of the exit countdown shown while the alarm is arming.</description>
+      </property>
+      <property>
+        <name>Entry delay (seconds)</name>
+        <type>RANGED_INTEGER</type>
+        <minimum>0</minimum>
+        <maximum>600</maximum>
+        <default>60</default>
+        <description>Length of the entry countdown shown before the alarm sounds.</description>
+      </property>
+      <property>
+        <name>Require code to arm</name>
+        <type>LIST</type>
+        <default>Automatic</default>
+        <items>
+          <item>Automatic</item>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+        <description>Automatic follows Home Assistant's setting for this alarm.</description>
+      </property>
+      <property>
+        <name>Alarm Code</name>
+        <type>STRING</type>
+        <password>true</password>
+        <default />
+        <description>Optional. Sent to Home Assistant when the keypad sends no code.</description>
+      </property>
+      <property>
+        <name>Offer arm home</name>
+        <type>LIST</type>
+        <default>On</default>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+      </property>
+      <property>
+        <name>Offer arm away</name>
+        <type>LIST</type>
+        <default>On</default>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+      </property>
+      <property>
+        <name>Offer arm night</name>
+        <type>LIST</type>
+        <default>On</default>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+      </property>
+      <property>
+        <name>Offer arm vacation</name>
+        <type>LIST</type>
+        <default>On</default>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+      </property>
+      <property>
+        <name>Offer arm custom bypass</name>
+        <type>LIST</type>
+        <default>On</default>
+        <items>
+          <item>On</item>
+          <item>Off</item>
+        </items>
+      </property>
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
     <actions>
@@ -37,18 +139,23 @@
   </proxies>
   <connections>
     <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+        <class>
+          <classname>HA_DEVICE</classname>
+          <autobind>True</autobind>
+        </class>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
       </classes>
-      <hidden>False</hidden>
     </connection>
     <connection>
       <id>5001</id>

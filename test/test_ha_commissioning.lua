@@ -64,8 +64,13 @@ local originalBindings, originalAdd, originalBind = C4.GetBindingsByDevice, C4.A
 local function consumerInput(id)
   local row = C4:GetDevices({ DeviceIds = tostring(id) })[id]
   local file = row and row.driverFileName
-  if file == lightFile or file == ids.packages.binary_sensor.file or file == ids.packages.sensor.file then
+  if file == lightFile then
     return ids.lightCoordinatorBinding
+  end
+  for _, package in pairs(ids.packages) do
+    if package.retainsLegacyInput and package.file == file then
+      return ids.lightCoordinatorBinding
+    end
   end
   return ids.coordinatorBinding
 end
@@ -605,7 +610,7 @@ do
   local profile = require("ha.legacy-driver-profile")
   local assess, gateway = assessment.assess, profile.gateway
   local bound = 31
-  local file = "chowmain_homeassistant_switch.c4z"
+  local file = require("ha.legacy-identity").file("switch")
   commissioning = start({ [20] = { deviceName = "Legacy switch", driverFileName = file, roomId = 11 } })
   assessment.assess = function(id, options)
     if id == 20 then

@@ -6,7 +6,11 @@ local metrics = require("ha.performance").shared
 require("lib.utils")
 local M = { maxEntities = 16 }
 local loadDomains = { light = true, switch = true, input_boolean = true }
-local otherDomains = { event = true, select = true, number = true }
+local otherDomains =
+  { event = true, select = true, number = true, input_select = true, button = true, input_button = true, remote = true }
+-- Explicitly selected helpers a family uses beside its primary endpoint. They
+-- never enter a picker or own a driver; the consumer scopes them per instance.
+local auxiliaryDomains = { select = true, input_select = true, button = true, input_button = true, remote = true }
 
 function M.integer(value)
   return type(value) == "number" and value > 0 and value == math.floor(value) and value < 2147483648
@@ -31,6 +35,20 @@ end
 function M.endpointDomain(value)
   local domain = entityDomain(value)
   return (loadDomains[domain] or families.domains[domain]) and domain or nil
+end
+
+function M.auxiliaryDomain(value)
+  local domain = entityDomain(value)
+  return auxiliaryDomains[domain] and domain or nil
+end
+
+-- A stateless helper such as a button reports "unknown" until its first press.
+function M.reportsAvailable(entity, state)
+  if state == "unavailable" or type(state) ~= "string" then
+    return false
+  end
+  local domain = M.auxiliaryDomain(entity)
+  return state ~= "unknown" or domain == "button" or domain == "input_button"
 end
 
 function M.family(value)
@@ -112,18 +130,33 @@ end
 
 local function retainedPair(device, provider)
   local found = C4:GetDevices({ DeviceIds = device .. "," .. provider }) or {}
-  local function matches(id, expected)
+  local function matches(id, expected, family)
     local row = found[id] or found[tostring(id)]
+    local file = row and row.driverFileName
+    local known = file == expected.file
+    if not known and family then
+      for _, candidate in ipairs(families.files(family)) do
+        known = known or candidate == file
+      end
+    end
     return row
-      and row.driverFileName == expected.file
+      and known
       and not (type(row.protocol) == "table" and next(row.protocol))
       and C4:GetDeviceData(id, "model") == expected.model
   end
-  return (
-    matches(device, ids.packages.light)
-    or matches(device, ids.packages.binary_sensor)
-    or matches(device, ids.packages.sensor)
-  ) and matches(provider, ids.packages.coordinator)
+  if not matches(provider, ids.packages.coordinator) then
+    return false
+  end
+  -- Every package that keeps its predecessor's input may use the legacy edge.
+  for family, package in pairs(ids.packages) do
+    if
+      (family == "light" or package.retainsLegacyInput)
+      and matches(device, package, families[family] and family or nil)
+    then
+      return true
+    end
+  end
+  return false
 end
 
 -- Share the native binding projection within one synchronous inspection.

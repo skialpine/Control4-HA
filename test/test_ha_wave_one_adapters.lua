@@ -163,30 +163,43 @@ T.eq(
   { 500, "VALUE_UNAVAILABLE" }
 )
 T.eq("humidity publication has percentage value", { notices[11].binding, notices[11].params.VALUE }, { 600, 42 })
+T.eq(
+  "the legacy reading variables follow every reading",
+  { value("Sensor Value"), value("Sensor String") },
+  { 42, "42" }
+)
 report("state", "Comfortable")
 T.eq("text readings stay strings", { value("Reading"), value("Reading Is Numeric") }, { "Comfortable", false })
+T.eq("a text reading updates the legacy string variable", value("Sensor String"), "Comfortable")
 T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), refreshes }, { true, 1 })
 clock.run(31000)
 T.eq("a fresh sensor does not poll", refreshes, 1)
 adapter:unbind()
 T.eq("refresh without an endpoint is inert", { EC.REFRESH(), refreshes }, { false, 1 })
 
-T.section("Generic Sensor resumes polling only with a saved opt-in")
+T.section("Every Generic Sensor can poll on request")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
 clock.run(29999)
-T.eq("legacy poll waits a full interval", refreshes, 0)
+T.eq("polling waits a full interval", refreshes, 0)
 clock.run(1)
-T.eq("old opt-in refreshes the selected sensor", refreshes, 1)
+T.eq("polling refreshes the selected sensor", refreshes, 1)
+T.truthy("the setting is offered", adapter.definition.offersProperty(adapter, "Poll Timer"))
 Properties["Poll Timer"] = "Off"
 OnPropertyChanged("Poll Timer")
 clock.run(30000)
-T.eq("turning the legacy setting off cancels the recurring refresh", refreshes, 1)
+T.eq("turning polling off cancels the recurring refresh", refreshes, 1)
+Properties["Poll Timer"] = "On"
+OnPropertyChanged("Poll Timer")
+clock.run(30000)
+T.eq("a sensor that started without polling can turn it on", refreshes, 2)
+Properties["Poll Timer"] = "Off"
+OnPropertyChanged("Poll Timer")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
 adapter:destroy()
 clock.run(30000)
-T.eq("retiring the driver disposes of the legacy timer", refreshes, 0)
+T.eq("retiring the driver disposes of the poll timer", refreshes, 0)
 
 T.section("Fan power and nine discrete speeds use native commands and confirmed feedback")
 begin("ha.fan-adapter", "fan.workshop")
@@ -492,4 +505,141 @@ T.eq("fresh acceptance stays separate from the replacement's confirmed off state
   value("State"),
 }, { "accepted", "Off" })
 adapter:destroy()
+T.section("A BP Fan variant keeps its speed count and full-speed buttons after an in-place update")
+local persist = require("lib.persist")
+local packageFile = "HA.Fan.3-speed.c4z"
+local driverFileName, updateProperty = C4.GetDriverFileName, C4.UpdateProperty
+function C4:GetDriverFileName()
+  return packageFile
+end
+function C4:UpdateProperty(name, value)
+  Properties[name] = value
+end
+local function freshFan(file, entityId)
+  packageFile = file
+  persist:delete("HA.Fan.SpeedsSeeded")
+  Properties["Speeds"], Properties["Toggle and button speed"] = "Automatic", "Power on speed"
+  Properties["Power on speed"], Properties["Speed thresholds"] = "Previous speed", ""
+  Properties["Entity ID"] = entityId or ""
+  begin("ha.fan-adapter", "fan.porch")
+end
+freshFan("HA.Fan.3-speed.c4z", "fan.porch")
+T.eq("the 3-speed variant fixes three speeds and full-speed buttons", {
+  Properties["Speeds"],
+  Properties["Toggle and button speed"],
+}, { "3", "Full speed" })
+report("snapshot", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 67 })
+T.check(
+  "the native setup keeps the variant's three speeds",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>3</speeds_count>", 1, true)
+)
+T.eq("feedback maps to the variant's speed", notices[#notices].params.SPEED, 2)
+ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "1" })
+T.eq(
+  "saved speed 1 sets the same percentage the BP driver did",
+  requests[#requests].arguments.parameters.percentage,
+  33
+)
+ReceivedFromProxy(200, "DO_CLICK")
+T.eq("the Top link turns the fan on at full speed", {
+  requests[#requests].arguments.action,
+  requests[#requests].arguments.parameters.percentage,
+}, { "set_percentage", 100 })
+ReceivedFromProxy(5001, "TOGGLE")
+T.eq("Toggle turns a running fan off", requests[#requests].arguments.action, "turn_off")
+report("state", "off", { supported_features = 49, percentage_step = 100 / 6, percentage = 0 })
+ReceivedFromProxy(202, "DO_CLICK")
+T.eq("the Toggle link starts a stopped fan at full speed", requests[#requests].arguments.parameters.percentage, 100)
+ReceivedFromProxy(5001, "ON")
+T.eq("the proxy On still lets Home Assistant resume", requests[#requests].arguments.action, "turn_on")
+
+T.section("Changing Speeds republishes the native speed count without a new report")
+report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 67 })
+Properties["Speeds"] = "Automatic"
+OnPropertyChanged("Speeds")
+T.check(
+  "Automatic returns to the count Home Assistant reports",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
+)
+T.eq("the current speed is recounted", notices[#notices].params.SPEED, 4)
+
+T.section("Only a BP predecessor is seeded")
+freshFan("HA.Fan.c4z", "fan.porch")
+T.eq("the default BP Fan keeps its six speeds", Properties["Speeds"], "6")
+freshFan("HA.Fan.c4z", "")
+T.eq("a new suite Fan stays automatic", { Properties["Speeds"], Properties["Toggle and button speed"] }, {
+  "Automatic",
+  "Power on speed",
+})
+Properties["Speeds"] = "4"
+begin("ha.fan-adapter", "fan.porch")
+T.eq("seeding runs once and keeps the installer's later choice", Properties["Speeds"], "4")
+T.section("Legacy fan thresholds, preset power-on, cycle links and Programming commands")
+freshFan("HA.Fan.c4z", "")
+Properties["Speeds"], Properties["Speed thresholds"] = "6", "15,30,45,60,75"
+local legacy =
+  { supported_features = 59, percentage = 40, oscillating = false, preset_modes = codec.array({ "breeze", "sleep" }) }
+report("snapshot", "on", legacy)
+T.eq("a reported percentage maps through the thresholds", notices[#notices].params.SPEED, 3)
+ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2" })
+T.eq("a speed below the top one sets its threshold", requests[#requests].arguments.parameters.percentage, 30)
+ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "6" })
+T.eq("the top speed sets full speed", requests[#requests].arguments.parameters.percentage, 100)
+Properties["Speed thresholds"] = "15,30,30,60,75"
+T.eq(
+  "thresholds that do not rise fall back to even steps",
+  (function()
+    ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "3" })
+    return requests[#requests].arguments.parameters.percentage
+  end)(),
+  50
+)
+Properties["Speed thresholds"] = "15,30,45,60,75"
+ReceivedFromProxy(203, "DO_CLICK")
+T.eq("the Cycle Up link raises the speed by one", requests[#requests].arguments.parameters.percentage, 60)
+ReceivedFromProxy(204, "DO_CLICK")
+T.eq("the Cycle Down link lowers it by one", requests[#requests].arguments.parameters.percentage, 30)
+report("state", "off", legacy)
+ReceivedFromProxy(205, "DO_CLICK")
+T.eq("the Cycle link turns a stopped fan on", requests[#requests].arguments.action, "turn_on")
+report("state", "on", legacy)
+ReceivedFromProxy(205, "DO_CLICK")
+T.eq("the next press steps up one speed", requests[#requests].arguments.parameters.percentage, 60)
+report("state", "on", { supported_features = 59, percentage = 100, oscillating = false })
+ReceivedFromProxy(205, "DO_CLICK")
+T.eq("a press at the top speed turns the fan off", requests[#requests].arguments.action, "turn_off")
+report("state", "on", legacy)
+T.truthy("the fan control can designate a preset", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "4" }))
+T.eq("the preset is reported to the proxy", { notices[#notices].command, notices[#notices].params.SPEED }, {
+  "PRESET_SPEED",
+  4,
+})
+T.check(
+  "setup reports the preset",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<preset_speed>4</preset_speed>", 1, true)
+)
+T.falsy("a preset above the speed count is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "7" }))
+report("state", "off", legacy)
+ReceivedFromProxy(5001, "ON")
+T.eq("Previous speed lets Home Assistant resume", requests[#requests].arguments.action, "turn_on")
+Properties["Power on speed"] = "Preset speed"
+ReceivedFromProxy(5001, "ON")
+T.eq("Preset speed starts at the preset", requests[#requests].arguments.parameters.percentage, 60)
+ExecuteCommand("Toggle", {})
+T.eq("Toggle from off also starts at the preset", requests[#requests].arguments.parameters.percentage, 60)
+report("state", "on", legacy)
+ExecuteCommand("Oscillate", { Oscillation = "True" })
+T.eq("Oscillate uses the legacy command and value", {
+  requests[#requests].arguments.action,
+  requests[#requests].arguments.parameters.oscillating,
+}, { "oscillate", true })
+T.eq("Set Preset lists the device presets", GetCommandParamList("Set Preset", "Preset"), { "breeze", "sleep" })
+ExecuteCommand("Set Preset", { Preset = "sleep" })
+T.eq("Set Preset sends the chosen preset", requests[#requests].arguments.parameters.preset_mode, "sleep")
+T.falsy("an unknown preset sends nothing", ExecuteCommand("Set Preset", { Preset = "turbo" }))
+Properties["Power on speed"], Properties["Speed thresholds"] = nil, nil
+adapter:destroy()
+C4.GetDriverFileName, C4.UpdateProperty = driverFileName, updateProperty
+Properties["Speeds"], Properties["Toggle and button speed"], Properties["Entity ID"] = nil, nil, nil
+
 T.finish()

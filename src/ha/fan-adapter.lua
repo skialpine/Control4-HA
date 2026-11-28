@@ -4,13 +4,33 @@ local bit = require("bit")
 local codec = require("ha.codec")
 local Adapter = require("ha.endpoint-adapter")
 local values = require("lib.values")
+local families = require("ha.endpoint-families")
+local persist = require("lib.persist")
 
 local proxy = 5001
 local power = { ON = "turn_on", OFF = "turn_off", TOGGLE = "toggle" }
 local buttons = { [200] = "turn_on", [201] = "turn_off", [202] = "toggle" }
+local cycleButtons = { [203] = 1, [204] = -1 }
+local cycleThrough = 205
 local definition = { family = "fan" }
 local setSpeedFeature, oscillateFeature, presetFeature = 1, 2, 8
 local oscillationOn, oscillationOff, presetPrefix = "Oscillation on", "Oscillation off", "Preset · "
+
+-- Legacy fan Speeds, thresholds and power-on setting carry over during migration.
+local speedChoices = {}
+for count = 2, 9 do
+  speedChoices[tostring(count)] = true
+end
+definition.migrationSettings = {
+  domain = "fan",
+  properties = {
+    Speeds = speedChoices,
+    ["Speed thresholds"] = function(value)
+      return type(value) == "string" and #value <= 64 and (value == "" or value:match("^[%d,]+$") ~= nil)
+    end,
+    ["Power on speed"] = { ["Previous speed"] = true, ["Preset speed"] = true },
+  },
+}
 
 function definition.supports(entity)
   return type(entity) == "string" and entity:match("^fan%.[a-z0-9_]+$") ~= nil
@@ -29,7 +49,62 @@ local function reportedFeatures(features)
   return features
 end
 
-local function levels(features, step)
+-- An installer or BP variant can fix the speed count Programming uses.
+local function fixedSpeeds()
+  local count = tonumber(Properties["Speeds"])
+  if count and count >= 2 and count <= 9 and count == math.floor(count) then
+    return count
+  end
+end
+
+-- Optional installer thresholds: the highest percentage of each speed below
+-- the top one, as the legacy fan drivers saved them. Blank uses even steps.
+local function thresholds(count)
+  local raw = Properties["Speed thresholds"]
+  if not fixedSpeeds() or type(raw) ~= "string" or raw == "" or count < 2 then
+    return nil
+  end
+  local list, last = {}, 0
+  for item in (raw .. ","):gmatch("%s*([^,]*)%s*,") do
+    local value = tonumber(item)
+    if not value or value ~= math.floor(value) or value <= last or value >= 100 then
+      return nil
+    end
+    list[#list + 1], last = value, value
+  end
+  return #list == count - 1 and list or nil
+end
+
+local function speedFor(percentage, count)
+  if count == 0 then
+    return percentage
+  end
+  local steps = thresholds(count)
+  if steps then
+    for speed, top in ipairs(steps) do
+      if percentage <= top then
+        return speed
+      end
+    end
+    return count
+  end
+  return math.max(1, math.floor(percentage * count / 100 + 0.5))
+end
+
+local function percentFor(speed, count)
+  if count == 0 then
+    return speed
+  end
+  local steps = thresholds(count)
+  if steps then
+    return steps[speed] or 100
+  end
+  -- Home Assistant maps each ordered speed to its integer percentage boundary.
+  return math.floor(speed * 100 / count)
+end
+
+-- The speed count Home Assistant reports.
+local function reportedCount(features, step)
   if bit.band(features, setSpeedFeature) == 0 then
     return 1
   end
@@ -64,7 +139,8 @@ function definition.decode(raw, attributes)
     return nil
   end
   local features = reportedFeatures(attributes.supported_features)
-  local count = levels(features, attributes.percentage_step)
+  local reportedLevels = reportedCount(features, attributes.percentage_step)
+  local count = reportedLevels ~= 1 and fixedSpeeds() or reportedLevels
   local on = raw == "on"
   local percentage, speed
   if not on then
@@ -75,7 +151,7 @@ function definition.decode(raw, attributes)
     local reported = percent(attributes.percentage)
     if reported and reported > 0 then
       percentage = reported
-      speed = count == 0 and percentage or math.max(1, math.floor(percentage * count / 100 + 0.5))
+      speed = speedFor(percentage, count)
     end
   end
   local label = not on and "Off" or percentage and ("On · " .. percentage .. "%") or "On"
@@ -90,6 +166,7 @@ function definition.decode(raw, attributes)
     percentage = percentage,
     speed = speed,
     levels = count,
+    reportedLevels = reportedLevels,
     label = label,
     canOscillate = canOscillate,
     oscillating = oscillating,
@@ -149,9 +226,7 @@ local function setSpeed(adapter, state, speed)
   elseif state.levels == 1 then
     return adapter:command("turn_on", {})
   end
-  -- Home Assistant maps each ordered speed to its integer percentage boundary.
-  local percentage = state.levels == 0 and speed or math.floor(speed * 100 / state.levels)
-  return adapter:command("set_percentage", { percentage = percentage })
+  return adapter:command("set_percentage", { percentage = percentFor(speed, state.levels) })
 end
 
 local function publishProxy(state, previous)
@@ -169,11 +244,115 @@ local function publishProxy(state, previous)
   end
 end
 
+local presetKey = "HA.Fan.PresetSpeed"
+
+-- The Control4 preset speed, defaulting to the highest available speed.
+local function presetSpeed(state)
+  local saved = tonumber(persist:get(presetKey))
+  local top = state and state.levels > 1 and state.levels or nil
+  if saved and top and saved >= 1 and saved <= top then
+    return saved
+  end
+  return top
+end
+
+-- The speed a power-on request starts at: nil lets Home Assistant resume.
+local function onPercentage(state, fromButton)
+  if not state or state.levels == 1 then
+    return nil
+  end
+  -- BP Fan sent full speed from Toggle and the Top button link.
+  if fromButton and Properties["Toggle and button speed"] == "Full speed" then
+    return 100
+  end
+  -- The legacy fans could start at the Control4 preset speed.
+  if Properties["Power on speed"] == "Preset speed" then
+    local preset = presetSpeed(state)
+    return preset and state.levels > 1 and percentFor(preset, state.levels) or nil
+  end
+end
+
+-- Without a chosen starting speed, Home Assistant's own on and toggle apply.
+local function powerAction(adapter, action, fromButton)
+  local state = adapter:confirmed()
+  local percentage = onPercentage(state, fromButton or action == "toggle")
+  if not percentage then
+    return adapter:command(action, {})
+  elseif action == "toggle" and state.on then
+    return adapter:command("turn_off", {})
+  end
+  return adapter:command("set_percentage", { percentage = percentage })
+end
+
+local function cycle(adapter, step)
+  local state = adapter:confirmed()
+  if not (state and state.speed and state.levels > 1) then
+    return false
+  end
+  local target = state.speed + step
+  if target < 0 or target > state.levels then
+    return false
+  end
+  return setSpeed(adapter, state, target)
+end
+
+local seededKey = "HA.Fan.SpeedsSeeded"
+
+-- On the first suite start, keep the speed count and button behavior of the
+-- BP package this device was updated from.
+local function seedPredecessor()
+  if persist:get(seededKey) then
+    return
+  end
+  persist:set(seededKey, true)
+  -- GetDriverFileName is absent on some controller OS versions.
+  local file = C4.GetDriverFileName and C4:GetDriverFileName()
+  if type(file) ~= "string" then
+    local device = C4:GetDeviceID()
+    local rows = C4:GetDevices({ DeviceIds = tostring(device) }) or {}
+    local row = rows[device] or rows[tostring(device)]
+    file = row and row.driverFileName
+  end
+  local package, speeds = families.fan, nil
+  for _, variant in ipairs(package.variants) do
+    if variant.file == file then
+      speeds = variant.speeds
+    end
+  end
+  if not speeds and file == package.file and (Properties["Entity ID"] or "") ~= "" then
+    speeds = package.speeds
+  end
+  if speeds and Properties["Speeds"] ~= nil then
+    UpdateProperty("Speeds", tostring(speeds))
+    UpdateProperty("Toggle and button speed", "Full speed")
+  end
+end
+
+local function recount(adapter)
+  local state = adapter.state
+  if not state or state.levels == 1 then
+    return
+  end
+  local previous = {}
+  for key, value in pairs(state) do
+    previous[key] = value
+  end
+  state.levels = fixedSpeeds() or state.reportedLevels
+  if state.percentage then
+    state.speed = speedFor(state.percentage, state.levels)
+  end
+  adapter:publish(state, previous, "state")
+end
+
 function definition.install(adapter)
+  seedPredecessor()
+  adapter:handle(OPC, "Speeds", function()
+    recount(adapter)
+  end)
   local commands = { Turn_On = power.ON, Turn_Off = power.OFF, Toggle = power.TOGGLE }
   for name, action in pairs(commands) do
     adapter:handle(EC, name, function()
-      return adapter:command(action, {})
+      return action == power.OFF and adapter:command(action, {}) or powerAction(adapter, action)
     end)
   end
   adapter:handle(GCPL, "Set_Fan_Option", function(parameter)
@@ -182,10 +361,47 @@ function definition.install(adapter)
   adapter:handle(EC, "Set_Fan_Option", function(params)
     return setOption(adapter, params.Option)
   end)
+  -- The legacy fans' Programming commands, kept under their names.
+  adapter:handle(EC, "Oscillate", function(params)
+    local state = adapter:confirmed()
+    local value = params.Oscillation
+    if state and state.canOscillate and (value == "True" or value == "False") then
+      return adapter:command("oscillate", { oscillating = value == "True" })
+    end
+    return false
+  end)
+  adapter:handle(GCPL, "Set_Preset", function(parameter)
+    local state = adapter:confirmed()
+    return parameter == "Preset" and state and state.presets or {}
+  end)
+  adapter:handle(EC, "Set_Preset", function(params)
+    return setOption(adapter, presetPrefix .. tostring(params.Preset))
+  end)
   for binding, action in pairs(buttons) do
     adapter:handle(RFP, binding, function(_, command, params)
       if command == "DO_CLICK" or (command == "BUTTON_ACTION" and tonumber(params.ACTION) == 2) then
-        return adapter:command(action, {})
+        return action == power.OFF and adapter:command(action, {}) or powerAction(adapter, action, true)
+      end
+    end)
+  end
+  -- Each press turns the fan on, steps up a speed, then turns it off after the top speed.
+  adapter:handle(RFP, cycleThrough, function(_, command, params)
+    if command == "DO_CLICK" or (command == "BUTTON_ACTION" and tonumber(params.ACTION) == 2) then
+      local state = adapter:confirmed()
+      if not state then
+        return false
+      elseif not state.on then
+        return powerAction(adapter, power.ON)
+      elseif state.speed and state.levels > 1 and state.speed < state.levels then
+        return setSpeed(adapter, state, state.speed + 1)
+      end
+      return adapter:command(power.OFF, {})
+    end
+  end)
+  for binding, step in pairs(cycleButtons) do
+    adapter:handle(RFP, binding, function(_, command, params)
+      if command == "DO_CLICK" or (command == "BUTTON_ACTION" and tonumber(params.ACTION) == 2) then
+        return cycle(adapter, step)
       end
     end)
   end
@@ -193,30 +409,44 @@ function definition.install(adapter)
     return adapter:confirmed() ~= nil
   end)
   adapter:handle(RFP, proxy, function(_, command, params)
-    if power[command] then
+    if command == "ON" or command == "TOGGLE" then
+      return powerAction(adapter, power[command])
+    elseif power[command] then
       return adapter:command(power[command], {})
+    elseif command == "DESIGNATE_PRESET" then
+      local preset = tonumber(params.PRESET)
+      local current = adapter:confirmed()
+      if preset and preset == math.floor(preset) and preset >= 1 and (not current or preset <= current.levels) then
+        persist:set(presetKey, preset)
+        C4:SendToProxy(proxy, "PRESET_SPEED", { SPEED = preset }, "NOTIFY")
+        return true
+      end
+      return false
     end
     local state = adapter:confirmed()
     if command == "GET_CURRENT_STATE" then
       publishProxy(state)
     elseif command == "GET_SETUP" then
       local count = state and state.levels or 1
+      local preset = presetSpeed(state)
       return (
         "<fan_setup><speeds_count>%d</speeds_count><can_reverse>false</can_reverse>"
-        .. "<can_set_preset>false</can_set_preset></fan_setup>"
-      ):format(count)
+        .. "<can_set_preset>%s</can_set_preset>%s</fan_setup>"
+      ):format(
+        count,
+        preset and "true" or "false",
+        preset and ("<preset_speed>%d</preset_speed>"):format(preset) or ""
+      )
     elseif command == "GET_STATE" then
       if state and state.speed then
         return ("<fan_state><current_speed>%d</current_speed></fan_state>"):format(state.speed)
       end
     elseif state and command == "SET_SPEED" then
       return setSpeed(adapter, state, tonumber(params.SPEED))
-    elseif state and state.speed and state.levels > 1 then
-      if command == "CYCLE_SPEED_UP" and state.speed < state.levels then
-        return setSpeed(adapter, state, state.speed + 1)
-      elseif command == "CYCLE_SPEED_DOWN" and state.speed > 0 then
-        return setSpeed(adapter, state, state.speed - 1)
-      end
+    elseif command == "CYCLE_SPEED_UP" then
+      return cycle(adapter, 1)
+    elseif command == "CYCLE_SPEED_DOWN" then
+      return cycle(adapter, -1)
     end
   end)
 end

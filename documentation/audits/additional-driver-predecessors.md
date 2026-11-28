@@ -32,32 +32,64 @@ The pinned Fan 104 source and nine-speed variant do not have matching published
 archive evidence. Test those with a provided archive before qualifying any
 in-place update.
 
-Binary Sensor and Generic Sensor now have in-place candidates using their
-original package and model, input 999, sensor outputs and saved Programming
-variables. Simulated startup and reload verify the retained variable IDs,
-settings and selected target. Native project update and saved Programming
+Every BP family whose suite driver keeps the original proxy updates in place:
+Binary Sensor, Generic Sensor, Thermostat, Fan (one package per original file
+name), Blinds, Lock, Alarm Panel and Media Player keep their original package
+and model, input 999, connection numbers and saved Programming variables. Switch
+and Garage Door migrate because their suite drivers need a proxy the originals
+never had. Binary Sensor and Generic Sensor were the first in-place candidates
+using their original package and model, input 999, sensor outputs and saved
+Programming variables. Simulated startup and reload verify the retained variable
+IDs, settings and selected target. Native project update and saved Programming
 readback remain qualification steps. The remaining candidates need individual
-retained-identity review or a verified replacement path. Thermostat uses the
-replacement path.
+retained-identity review or a verified replacement path. Thermostat now uses a
+retained identity like the sensors.
 
-### Thermostat replacement checks
+### In-place updates on the lab controller
+
+Each published BP package was installed, linked to the Coordinator and given a
+saved entity, then updated by importing the suite package under the same file
+name.
+
+| Original                                            | Result after the update                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fan 102 and the 3-, 4-, 5- and 6-speed 103 packages | Same devices, Device Link, proxy and ENTITY_ID variable, all connected. Saved Programming on the fan proxy remained. Speed 1 on the 3-speed fan set 33%. On a fan Home Assistant reports as a percentage scale, speed 1 on the 4-speed fan set 25% and read back as speed 1, as in the BP driver. |
+| Blinds 102                                          | Same device, Device Link, proxy and saved cover. A native position target moved the cover from 30% to 50% and reported it.                                                                                                                                                                        |
+| Lock 102                                            | Same device and saved lock. Unlock and lock were confirmed by Home Assistant.                                                                                                                                                                                                                     |
+| Alarm Panel 101                                     | Same device, both proxies and saved panel, connected. Partition room selection is not yet exercised.                                                                                                                                                                                              |
+| Media Player 102                                    | Same device and saved player. MEDIA_TITLE, MEDIA_ARTIST, MEDIA_ALBUM, MEDIA_APP_NAME and ENTITY_ID kept variable IDs 1001 to 1005 and now report the playing media. Audio and video routing is not yet exercised.                                                                                 |
+
+The nine-speed Fan 104 has no published archive to install, so its update is
+covered only by the package checks.
+
+### Thermostat in-place update
+
+The candidate keeps `HA.Thermostat.c4z`, model `HA Thermostat`, Device Link
+input 999, temperature input 1, ThermostatV2 5001 and room selection 7000. It
+also keeps the property names, Set Comfort Setting command and the
+`FORCED_STATE` then `ENTITY_ID` variable order. An original is distinguished
+from an updated instance by manufacturer BP and version 108, so routine suite
+updates never update an original automatically. The installer updates it by
+importing the package. Simulated startup verifies the saved entity selection and
+settings. Native update, saved schedule and Programming readback, and rollback
+to the archived 108 package remain qualification steps.
+
+The checks below describe the original behavior that the update must preserve.
 
 The released revision 108 archive declares scheduling, hold modes, a clear-hold
 button and an external mode selector. The archived runtime enables native
 scheduling when configured, saves named presets and suppresses scheduled preset
 changes during an active hold. A timed hold clears through the selected HA
 button when it expires. The external mode selector provides options for the
-saved Home, Away and Sleep mappings. The native climate preset and the separately
-configured selector are distinct operations.
+saved Home, Away and Sleep mappings. The native climate preset and the
+separately configured selector are distinct operations.
 
-The replacement rehearsal needs one fixture with those options enabled. Confirm
-the original runs a saved schedule and a saved Programming comfort command.
-Record the primary climate target, separately selected helper roles and option
-mappings, room assignments, preset fields and hold state. Then verify the
-replacement executes the same tasks, handles an unavailable helper while primary
-temperature control remains available, and restores the original route and
-references on rollback. Preview leaves the original connected and lists any
-setting or reference that the replacement cannot transfer.
+The rehearsal needs one fixture with those options enabled. Confirm the original
+runs a saved schedule and a saved Programming comfort command. Record the
+primary climate target, separately selected helper roles and option mappings,
+room assignments, preset fields and hold state. Then update in place and verify
+the same tasks, an unavailable helper while primary temperature control remains
+available, and the original package and references after rollback.
 
-[Legacy driver task matrix](legacy-driver-parity.md) records the separate
-a later build compatibility scope.
+[Legacy driver task matrix](legacy-driver-parity.md) records the separate a
+later build compatibility scope.

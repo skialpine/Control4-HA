@@ -197,14 +197,10 @@ function M.install(family, makeAdapter)
     SetPropertyVisible("Selected Device", true)
     UpdateProperty("Controls", target or "")
     SetPropertyVisible("Controls", target ~= nil)
-    local legacyButtonMode = family == "light"
-      and setup.config
-      and setup.config.prototype_picker
-      and setup.config.gesture_entity_id ~= nil
-      and setup.config.prototype_mode ~= nil
-      and setup.override == "Automatic"
     if family == "light" then
-      SetPropertyVisible("Operation Mode", legacyButtonMode or false)
+      -- Every Light uses Button behavior. A prototype's saved Operation Mode
+      -- only seeds the starting behavior, so its own property stays hidden.
+      SetPropertyVisible("Operation Mode", false)
       local hasColors = programs.nativeColors(setup)
       for _, name in ipairs({ "LED Indicator", "LED On Color", "LED Off Color" }) do
         SetPropertyVisible(name, hasColors == true)
@@ -247,7 +243,12 @@ function M.install(family, makeAdapter)
       "Control method",
     }) do
       if Properties[name] ~= nil then
-        SetPropertyVisible(name, (name ~= "Button behavior" or not legacyButtonMode) and offered(name) or false)
+        SetPropertyVisible(name, offered(name) or false)
+      end
+    end
+    for _, name in ipairs(endpoint and adapter.definition.managedProperties or {}) do
+      if Properties[name] ~= nil then
+        SetPropertyVisible(name, offered(name) or false)
       end
     end
     if family == "light" then
@@ -325,6 +326,11 @@ function M.install(family, makeAdapter)
   require("ha.switch-migration").install(register, family, function()
     return setup
   end)
+  if family == "media_player" then
+    require("ha.media-apps-setup").install(register, function()
+      return setup
+    end)
+  end
   register("HA_SETUP_GET", "HA_SETUP_STATE", function(owner, _, done)
     visible = true
     local state = owner:view()

@@ -1,0 +1,13 @@
+# Home Assistant Plex App
+
+Selecting **Plex** in a room opens Plex on the Media Player it is connected to,
+waking the player first.
+
+Add Media Apps from **Device Setup** on a Home Assistant Media Player: under
+**Apps**, choose the apps the player has and select **Add apps**. Each app is
+added to the player's room and connected to the player's HA Media Apps driver.
+To connect one by hand, connect its **App** output to a free **App** input on HA
+Media Apps.
+
+In the room, the transport, navigation and menu buttons control the player.
+**Connected Players** shows the players the app is connected to.

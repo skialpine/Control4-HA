@@ -1828,6 +1828,12 @@ function C4:GetDeviceVariables(deviceId)
   return variables
 end
 
+--- Another device's variable value by numeric id, as on a controller.
+function C4:GetDeviceVariable(deviceId, variableId)
+  local variable = (C4:GetDeviceVariables(deviceId) or {})[tostring(variableId)]
+  return variable and variable.value or nil
+end
+
 --- A device's variable by id, as listed by C4:GetDeviceVariables. Nil when it has none by that id.
 function C4:GetVariable(deviceId, variableId)
   local variable = (C4:GetDeviceVariables(deviceId) or {})[tostring(variableId)]

@@ -99,7 +99,7 @@ end
 function definition.offersProperty(adapter, name)
   local state = adapter.state
   if name == "Poll Timer" then
-    return adapter.legacyPolling and Properties["Poll Timer"] == "On"
+    return true
   end
   return state ~= nil and (name == "Sensor Type" or name == "Unit Fallback" and state.canUseFallback)
 end
@@ -126,10 +126,9 @@ function definition.install(adapter)
   local function refresh()
     return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
   end
-  -- Resume a previously saved opt-in. The property is hidden on fresh installations.
-  adapter.legacyPolling = Properties["Poll Timer"] == "On"
+  -- Every Generic Sensor can refresh its state every 30 seconds, as BP offered.
   local function pollChanged()
-    if adapter.legacyPolling and Properties["Poll Timer"] == "On" then
+    if Properties["Poll Timer"] == "On" then
       SetTimer(pollTimer, 30000, refresh, true)
     else
       CancelTimer(pollTimer)
@@ -193,10 +192,13 @@ function definition.publish(state, previous, kind)
   values:update("Reading Is Numeric", state ~= nil and state.number ~= nil, "BOOL")
   if state then
     values:update("SENSOR_STATE", state.raw, "STRING")
+    -- The legacy sensors' reading variables, offered on every Generic Sensor.
+    values:update("Sensor String", state.raw, "STRING")
     UpdateProperty("Value", state.raw)
   end
   if state and state.number ~= nil then
     values:update("Numeric Reading", state.number, "NUMBER")
+    values:update("Sensor Value", state.number, "FLOAT")
     -- The legacy integer alias rounded toward +infinity at an exact half step.
     values:update("SENSOR_STATE_INT", math.floor(state.number + 0.5), "INT")
     values:update("SENSOR_STATE_FLOAT", state.number, "FLOAT")

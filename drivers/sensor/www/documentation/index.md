@@ -24,7 +24,11 @@ humidity connections, and Programming variables. The last confirmed numeric
 values stay available through the legacy numeric aliases. Use **Sensor is
 available** or **Reading is numeric** to guard these readings.
 
-Existing installations that enabled **Poll Timer** retain a periodic refresh of
-their selected sensor. Turn it off under **Troubleshooting** to use Home
-Assistant updates. Fresh installations use Home Assistant updates by default.
-Verify the selected sensor and connected inputs after an in-place update.
+The sensor follows Home Assistant's live updates. Turn on **Poll Timer** under
+**Troubleshooting** to also refresh it every 30 seconds. A BP Generic Sensor
+that had Poll Timer on keeps it on after an in-place update. Verify the selected
+sensor and connected inputs after an in-place update.
+
+Programming can also read **Sensor Value** (the numeric reading) and **Sensor
+String** (the reading as text). Quick Setup can replace a legacy sensor driver;
+its unavailable event moves to **Device became unavailable**.

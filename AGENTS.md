@@ -51,6 +51,23 @@ For every template update, review the old-to-new diff under
 corresponding suite paths. Record the fix, its regression test and any
 inapplicable changes in `documentation/template-reuse.md`.
 
+# Predecessor drivers
+
+Each suite driver offers one feature set: the superset of its BP, legacy and
+suite predecessors, available to every installation. Never show, hide, enable or
+restrict a feature, setting, connection or Programming item based on which
+predecessor a device came from. An updated or migrated device may start with its
+predecessor's saved values, which the installer can change like any other
+setting. A new installation, an in-place update and a migration must look the
+same: the same properties, names, order, connections and Programming items.
+
+Update each original BP driver in place by keeping its file name, model, proxy
+type, connection IDs, property names and Programming IDs. Replace a device
+through migration only when a functional change cannot be made to the existing
+device, such as a different proxy type, and record that reason. Package
+independence is not a reason to replace a device; the goal is the smoothest
+customer path from the predecessor.
+
 # Legacy migration
 
 Legacy-driver/project migration must start only from an explicit user-requested

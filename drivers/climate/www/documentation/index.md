@@ -10,11 +10,58 @@ use the single setting or heat and cool bounds shown by the thermostat. The
 driver uses the temperature units reported by Home Assistant and waits for
 updated feedback after accepting a request.
 
-When supported, use **Set Comfort Setting** in Composer **Programming** to
-select a Home Assistant preset. Use **Set Target Humidity** to request a
-supported humidity level. **Target humidity** shows the reported target
-percentage. A value of −1 means the target is unknown.
+## Comfort settings and presets
 
-For a BP Thermostat replacement, document its schedules, hold clearing, mode
-selectors, external temperature sensor, and Programming. Verify the
-replacement's controls and feedback before approving any cutover.
+Navigator's thermostat extras list the thermostat's Home Assistant presets. In
+Composer **Programming**, **Set Comfort Setting** selects one of them. **Set
+Target Humidity** requests a supported humidity level. **Target humidity** shows
+the reported target percentage. A value of −1 means the target is unknown.
+
+Some thermostats choose Home, Away and Sleep through a separate Home Assistant
+select. To use one, set **Mode States Enabled** to True and enter its entity ID
+in **Mode Selection Entity ID**. Then choose the option used for **Home**,
+**Away** and **Sleep**. Each name needs its own option. **Set Comfort Setting**
+and Navigator then offer Home, Away and Sleep first. If the select becomes
+unavailable, those three names are withdrawn and **Comfort Status** explains
+why. Ordinary thermostat control continues.
+
+## Schedules and holds
+
+Set **Scheduling Enabled** to True to let the Control4 thermostat schedule apply
+its saved presets. A preset can set the mode, setpoints, fan mode and a Home
+Assistant preset. A scheduled preset is skipped while a hold applies.
+
+Set **Hold Modes Enabled** to True to offer Off, Permanent, 2 Hours and 4 Hours
+holds. Timed holds continue after a driver restart and return to Off when they
+expire. If the thermostat has a Home Assistant button that clears its own hold,
+enter it in **Clear Hold Entity ID**. Choosing Off, or the end of a timed hold,
+presses that button. Without scheduling, a manual setpoint change becomes a
+Permanent hold.
+
+## Other settings
+
+Connect a Control4 temperature sensor to **Temperature** and select it as the
+thermostat's remote sensor to show its reading instead of the thermostat's own.
+If that sensor stops reporting, the thermostat's reading returns.
+
+**Display Precision** sets how finely the current temperature is shown.
+**Setpoint Precision** sets the smallest setpoint change Control4 offers. If the
+thermostat accepts only coarser steps, Control4 uses the thermostat's step
+instead.
+
+The **FORCED_STATE** variable lets Programming override the HVAC state shown on
+the thermostat until Home Assistant reports a different one.
+
+To keep setpoints within a narrower range than Home Assistant allows, set
+**Custom setpoint limits** to On and enter **Custom setpoint minimum** and
+**Custom setpoint maximum** in Home Assistant's temperature unit. The limits
+never widen Home Assistant's own range. In Programming, **Device became
+unavailable** fires once when Home Assistant stops reporting the thermostat.
+
+## Updating a BP Thermostat
+
+This driver keeps the BP Thermostat's file name, model, connections and setting
+names. Importing it updates an existing BP Thermostat 108 in place. The room,
+connections, Programming, schedule and settings are kept, and the saved climate
+entity remains selected. After the update, open **Device Setup** to confirm the
+selected thermostat and its current state.

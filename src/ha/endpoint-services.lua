@@ -68,6 +68,7 @@ local enabled = {
     volume_set = { volume_level = bounded(0, 1) },
     volume_mute = { is_volume_muted = boolean },
     select_source = { source = label },
+    play_media = { media_content_type = label, media_content_id = label },
     shuffle_set = { shuffle = boolean },
     repeat_set = {
       ["repeat"] = function(value)
@@ -76,8 +77,20 @@ local enabled = {
     },
   },
 }
-local temperature = { temperature = decimal }
-local temperatureRange = { target_temp_low = decimal, target_temp_high = decimal }
+local option = { option = label }
+enabled.select = { select_option = option }
+enabled.input_select = { select_option = option }
+enabled.button = { press = noParameters }
+-- A media player's remote: navigation keys and, on Android TV, opening an app.
+-- A long press adds hold_secs.
+enabled.remote = { send_command = { command = label, hold_secs = bounded(0, 5) }, turn_on = { activity = label } }
+local optional = { hvac_mode = true, hold_secs = true }
+enabled.input_button = { press = noParameters }
+local hvacMode = function(value)
+  return label(value) and #value <= 64
+end
+local temperature = { temperature = decimal, hvac_mode = hvacMode }
+local temperatureRange = { target_temp_low = decimal, target_temp_high = decimal, hvac_mode = hvacMode }
 
 function M.allowed(domain, action, parameters)
   local actions = enabled[domain]
@@ -95,7 +108,7 @@ function M.allowed(domain, action, parameters)
   end
   if checks ~= credential then
     for field in pairs(checks) do
-      if parameters[field] == nil then
+      if parameters[field] == nil and not optional[field] then
         return false
       end
     end
