@@ -87,7 +87,7 @@ function M.transferred(cp, replacement)
 end
 
 function M.destinationIssue(cp, replacement, undo)
-  local reviewed = {}
+  local reviewed, proxyReviewed, proxyDevice = {}, {}, nil
   for _, edge in ipairs(connections(cp)) do
     local device = undo and cp.source.id or M.target(edge, replacement)
     local port = undo and edge.from or edge.to
@@ -96,13 +96,23 @@ function M.destinationIssue(cp, replacement, undo)
       return undo and "An original driver connection port could not be verified."
         or "A replacement connection port could not be verified."
     end
-    if not edge.proxy then
-      reviewed[port] = reviewed[port] or {}
-      reviewed[port][key(edge)] = true
-    end
+    local scope = edge.proxy and proxyReviewed or reviewed
+    scope[port] = scope[port] or {}
+    scope[port][key(edge)] = true
+    proxyDevice = edge.proxy and device or proxyDevice
   end
   if undo then
     return
+  end
+  -- A link that lands on the replacement's proxy shares its port with nothing
+  -- but the reviewed links.
+  for port, keys in pairs(proxyReviewed) do
+    local binding = proxyDevice and GetDeviceBindings(proxyDevice)[port]
+    for _, peer in pairs(binding and binding.boundconsumers or {}) do
+      if not keys[key({ device = peer.deviceid, port = peer.bindingid })] then
+        return "Review the extra connections on the replacement in Composer, then recheck migration."
+      end
+    end
   end
   local bindings = GetDeviceBindings(replacement)
   local inputId = cp.source.family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding

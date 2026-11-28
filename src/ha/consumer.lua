@@ -193,6 +193,7 @@ function Consumer:request(operation, entity, arguments)
   local verifying = operation == "verify_target"
   local reading = operation == "read_load"
   local installing = operation == "install_apps"
+  local files = installing and mediaAppPackages.files(arguments.files)
   local setup = browsing or resolving or verifying
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
     promise:reject({ kind = "unbound" })
@@ -203,7 +204,7 @@ function Consumer:request(operation, entity, arguments)
     or (resolving and not Selection.query(arguments))
     or (verifying and not operations.verifyTarget(entity, arguments))
     or (reading and not operations.readLoad(entity, arguments))
-    or (installing and not mediaAppPackages.files(arguments.files))
+    or (installing and not files)
     or (not setup and not reading and not installing and not operations.build(operation, entity, arguments))
   then
     promise:reject({ kind = "invalid_request" })
@@ -224,7 +225,7 @@ function Consumer:request(operation, entity, arguments)
       event_registry_id = arguments.event_registry_id,
       load_entity = arguments.load_entity,
       load_registry_id = arguments.load_registry_id,
-      files = installing and mediaAppPackages.files(arguments.files) or nil,
+      files = files or nil,
     },
   }
   self.pending[id] = request
@@ -365,11 +366,7 @@ function Consumer:receive(message)
     end
     local offer = self.commissionOffer
     self.commissionOffer = nil
-    -- A Coordinator from before family settings names the field light_settings.
     local settings = data.settings
-    if settings == nil then
-      settings = data.light_settings
-    end
     if
       not offer
       or offer.ticket ~= data.ticket
@@ -492,6 +489,7 @@ function Consumer:receive(message)
         filtered_registry_failed = true,
         unsupported_endpoint = true,
         indicator_unavailable = true,
+        invalid_code = true,
         unsupported_preparation_version = true,
       }
       if data.operation == "prepare" then

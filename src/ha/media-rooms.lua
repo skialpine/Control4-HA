@@ -3,10 +3,9 @@
 -- Rooms that are off watch it. When it turns off, after Delay For Auto Off,
 -- those rooms still watching it or one of its apps turn off.
 require("drivers-common-public.global.timer")
-local apps = require("ha.media-apps-setup")
+local topology = require("ha.media-topology")
 
 local M = {}
-local ROOM_VIDEO_DEVICE = 1000
 local TIMER = "HA.MediaRooms.Off"
 -- How long after Control4 wakes the player its turning on is Control4's, not
 -- the player's own.
@@ -37,12 +36,10 @@ local function active(state)
   return state ~= nil and state.state ~= "off" and state.state ~= "standby"
 end
 
-local function playerProxy()
-  return tonumber((C4:GetProxyDevicesById(C4:GetDeviceID())))
-end
+local playerProxy = topology.proxyOf
 
 local function showing(room)
-  return tonumber(C4:GetDeviceVariable(room, ROOM_VIDEO_DEVICE)) or 0
+  return tonumber(C4:GetDeviceVariable(room, topology.ROOM_VIDEO_DEVICE)) or 0
 end
 
 -- The player's proxy and its connected apps' proxies.
@@ -52,9 +49,9 @@ local function watched()
   if proxy then
     set[proxy] = true
   end
-  local switcher = apps.switcher()
+  local switcher = topology.switcher()
   if switcher then
-    for _, id in pairs((apps.connected(switcher))) do
+    for _, id in pairs((topology.connected(switcher))) do
       set[id] = true
     end
   end

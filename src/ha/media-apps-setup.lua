@@ -9,61 +9,13 @@ local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local packages = require("ha.media-app-packages")
 
-local M = {}
--- Media Player's outputs, which pass through HA Media Apps to the display.
-M.PLAYER_VIDEO, M.PLAYER_AUDIO = 2001, 4001
--- HA Media Apps' player inputs, its outputs and its App inputs.
-M.VIDEO_IN, M.AUDIO_IN, M.SWITCH_VIDEO, M.SWITCH_AUDIO = 2100, 4100, 2110, 4110
-M.FIRST_INPUT, M.LAST_INPUT = 3101, 3125
--- HA Media Apps' room selection output, and a room's video endpoints: its
--- Video End-Point, then the Additional Video End-Point newer rooms have.
-M.ROOM_SELECTION, M.ROOM_VIDEO_ENDPOINTS = 7000, { 1, 1000 }
--- A Media App's output, on its proxy.
-M.APP_OUTPUT = 3101
+local topology = require("ha.media-topology")
+
+local M = setmetatable({}, { __index = topology })
 local ADD_TIMEOUT_MS, ADD_SPACING_MS = 30000, 3000
 
 local running = false
-
-local function proxyOf(deviceId)
-  return tointeger((C4:GetProxyDevicesById(deviceId)))
-end
-
-local function deviceRow(id)
-  return id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
-end
-
--- HA Media Apps' proxy, when this player's video output passes through one.
-function M.switcher()
-  local player = proxyOf(C4:GetDeviceID())
-  for id in pairs(player and C4:GetBoundConsumerDevices(player, M.PLAYER_VIDEO) or {}) do
-    id = tointeger(id)
-    if id and tointeger(C4:GetBoundProviderDevice(id, M.VIDEO_IN)) == player then
-      return id
-    end
-  end
-end
-
--- The Media Apps on a switcher, by driver file, and its free App inputs. An
--- App input is bound to an app's proxy; its file is the driver's behind it.
-function M.connected(switcher)
-  local files, free = {}, {}
-  for input = M.FIRST_INPUT, M.LAST_INPUT do
-    local id = switcher and tointeger(C4:GetBoundProviderDevice(switcher, input))
-    if id and id ~= 0 then
-      local row = deviceRow(id)
-      if not (row and tostring(row.driverFileName):match("%.c4z$")) then
-        local protocol = tointeger(C4:GetBoundProviderDevice(id, 5001))
-        row = protocol and protocol ~= 0 and deviceRow(protocol) or row
-      end
-      if row and row.driverFileName then
-        files[row.driverFileName] = id
-      end
-    else
-      free[#free + 1] = input
-    end
-  end
-  return files, free
-end
+local proxyOf = topology.proxyOf
 
 function M.view(adapter)
   local state = adapter and adapter:confirmed()

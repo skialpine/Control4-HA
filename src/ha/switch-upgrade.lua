@@ -2837,7 +2837,7 @@ function Upgrade:applyAdditional(record, device, evidence)
         return cutover(verifyStage(current.state, current.evidence))
       end)
     end, function()
-      traceLegacy("check rejected: replacement light settings readback")
+      traceLegacy("check rejected: replacement settings readback")
       return reviewSettings(
         "Quick Setup could not verify the settings on the new driver. The original stays connected."
           .. " Check the new driver’s settings before retrying."

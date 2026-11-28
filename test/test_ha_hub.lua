@@ -958,6 +958,70 @@ do
   f.close()
 end
 
+T.section("A refused alarm or lock code is told apart from other refusals")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  local function refuse(id, reason)
+    at(10, function()
+      f.connection.onMessage(wire({
+        type = "result",
+        id = id,
+        success = false,
+        error = { code = "service_validation_error", translation_key = reason, message = "private" },
+      }))
+    end)
+  end
+  local refused = service(f, a)
+  refuse(2, "invalid_code")
+  T.eq("Home Assistant's code refusal reaches the driver", refused.failure, { kind = "invalid_code" })
+  local other = service(f, a)
+  refuse(3, "zone_open")
+  T.eq("any other refusal stays a plain rejection", other.failure, { kind = "rejected" })
+  f.close()
+end
+
+T.section("A Media Player's app install reaches the Coordinator only for Media App packages")
+do
+  local savedInstall = InstallDrivers
+  local installs, answer = {}, nil
+  function InstallDrivers(packages)
+    installs[#installs + 1] = packages
+    answer = deferred.new()
+    return answer
+  end
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "media_player.lab" }))
+  end)
+  f.ack(1)
+  local files = { "HA.Media.Apps.c4z", "HA.App.Plex.c4z" }
+  local result = operation(f, a, "install_apps", "media_player.lab", { files = files })
+  T.eq("the Coordinator installs exactly the requested packages", installs, {
+    { { name = "HA.Media.Apps.c4z" }, { name = "HA.App.Plex.c4z" } },
+  })
+  answer:resolve({ "HA.Media.Apps.c4z", "HA.App.Plex.c4z" })
+  T.eq("the player hears they are installed", result.value, { status = "installed" })
+  local failed = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.App.Plex.c4z" } })
+  answer:reject("could not write the driver store")
+  T.eq("a failed install is reported as failed", failed.failure, { kind = "request_failed" })
+  local foreign = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.Coordinator.c4z" } })
+  T.eq("another suite package is refused before the Coordinator", foreign.failure, { kind = "invalid_request" })
+  local unselected = operation(f, a, "install_apps", "media_player.other", { files = files })
+  T.eq("an entity the player did not select is refused", unselected.failure, { kind = "unbound" })
+  T.eq("neither refusal reached the Coordinator", #installs, 2)
+  local slow = operation(f, a, "install_apps", "media_player.lab", { files = files })
+  clock.run(45000)
+  T.eq("an install with no answer times out", slow.failure, { kind = "timeout" })
+  InstallDrivers = savedInstall
+  f.close()
+end
+
 T.section("selection and lifetime changes retire outstanding service and preparation replies")
 do
   local f = fixture()

@@ -77,6 +77,15 @@ T.eq("the undo completes", relays.move(plan, replacement, true, save), {})
 T.eq("the keypad returns to the original's link", links[keypad .. ".1"], { original, 200 })
 T.eq("the relay returns to the original's relay", links[keypad .. ".2"], { original, 1 })
 
+T.section("An unreviewed link already on the proxy's port blocks the move")
+links["91.1"] = { proxy, 300 }
+T.eq(
+  "another keypad on the proxy's Open link must be reviewed first",
+  relays.destinationIssue(plan, replacement, false),
+  "Review the extra connections on the replacement in Composer, then recheck migration."
+)
+links["91.1"] = nil
+
 T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()
   return nil

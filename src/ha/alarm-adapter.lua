@@ -181,8 +181,8 @@ local function alarmCommand(owner, disarm, params)
   end
   return owner:command(action, { code = hasCode and code or nil }, function(status, latest)
     if latest and status ~= "accepted" then
-      -- With a code required or supplied, a rejection is the code: ask the keypad for it again.
-      local badCode = status == "rejected" and (hasCode or requiresCode)
+      -- Home Assistant refused the code: ask the keypad for it again.
+      local badCode = status == "invalid_code"
       if badCode then
         values:update("Last Command Result", "Home Assistant rejected the alarm code. Enter the code again.", "STRING")
       end
@@ -231,7 +231,7 @@ local function install(owner)
   OPC.suppressDebug["Alarm Code"] = true
   C4:SendToProxy(PARTITION, "PARTITION_ENABLED", { ENABLED = "true" }, "NOTIFY")
   C4:SendToProxy(PANEL, "PANEL_INITIALIZED", {}, "NOTIFY")
-  owner.stopZones = zones.install(PANEL, PARTITION)
+  owner.stopZones = zones.install(owner, PANEL, PARTITION)
 end
 
 local function destroy(owner)

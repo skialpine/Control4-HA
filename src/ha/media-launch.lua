@@ -6,7 +6,7 @@ local bit = require("bit")
 local catalog = require("ha.media-app-catalog")
 
 local M = {}
-local PLAY_MEDIA = 512
+local PLAY_MEDIA, TURN_ON = 512, 128
 local WAKE_DELAY_MS = 2000
 
 -- Remote keys per platform, from the Apple TV and Android TV Remote
@@ -98,7 +98,7 @@ function M.platform(owner)
     return nil
   end
   local attributes = remote and remote.attributes or {}
-  if attributes.current_activity ~= nil or attributes.activity_list ~= nil then
+  if attributes.current_activity ~= nil or attributes.has_activities ~= nil then
     return "android_tv"
   end
   return "apple_tv"
@@ -194,7 +194,7 @@ function M.launch(owner, request)
   if not M.plan(owner, state, request) then
     return false
   end
-  if state.state == "off" or state.state == "standby" then
+  if (state.state == "off" or state.state == "standby") and bit.band(state.features or 0, TURN_ON) ~= 0 then
     owner:command("turn_on", {})
     SetTimer("HA.MediaLaunch", WAKE_DELAY_MS, open)
     return true

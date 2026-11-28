@@ -4,12 +4,15 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+from media_apps import load as load_media_apps
+from media_apps import outputs as media_app_outputs
 from media_apps import packages as media_app_packages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +69,8 @@ PACKAGE_MODELS.update(ENDPOINT_MODELS)
 # have no Home Assistant connection or Device Setup page of their own.
 COMPANION_MODELS = media_app_packages()
 PACKAGE_MODELS.update(COMPANION_MODELS)
+# A certificate or key: a PEM header followed by its base64 body.
+PEM_BLOCK = re.compile(rb"-----BEGIN [A-Z ]+-----\s*[A-Za-z0-9+/=]{40}")
 FORBIDDEN_MODULES = (
     "lib.drivercentral",
     "cloud-client-byte",
@@ -231,6 +236,21 @@ assert(#forbidden == 0, table.concat(forbidden, ', '))
                     env=env,
                     check=True,
                 )
+
+
+def check_generated():
+    """The Media App drivers and catalog match resources/media-apps.
+
+    They are generated; a hand edit or a stale generation would ship drivers
+    that disagree with their source.
+    """
+    stale = [
+        str(path.relative_to(ROOT))
+        for path, text in media_app_outputs(load_media_apps()).items()
+        if not path.exists() or path.read_text() != text
+    ]
+    if stale:
+        raise ValueError(f"Run tools/media_apps.py; out of date: {', '.join(stale)}")
 
 
 def check(directory=ROOT / "dist/oss/c4z"):
@@ -433,6 +453,12 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 raise ValueError(
                     f"{name}: released package contains certificate or key material"
                 )
+            if any(
+                PEM_BLOCK.search(package.read(member))
+                for member in names
+                if not member.endswith((".png", ".gif", ".jpg"))
+            ):
+                raise ValueError(f"{name}: released package contains PEM material")
             if "Control4-HA-Base" in lua or "Control4-HA-Base" in str(names):
                 raise ValueError(f"{name}: legacy Base dependency")
             for member, source in PACKAGE_NOTICES.items():
@@ -478,6 +504,7 @@ if __name__ == "__main__":
         retire_interim_outputs(ROOT / "dist/oss/c4z", ROOT / ".cache/interim-packages")
     elif len(sys.argv) == 1:
         try:
+            check_generated()
             check()
         except subprocess.CalledProcessError as error:
             detail = error.stderr or error.stdout or str(error)

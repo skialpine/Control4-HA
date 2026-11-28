@@ -9,19 +9,12 @@ require("drivers-common-public.global.handlers")
 require("drivers-common-public.global.timer")
 require("lib.utils")
 
+local topology = require("ha.media-topology")
+
 local M = {}
-local PROXY, PLAYER_IN, FIRST, LAST = 5001, 2100, 3101, 3125
-local ROOM_VIDEO_DEVICE = 1000
-
-local function number(value)
-  value = tonumber(value)
-  return value and value ~= 0 and value or nil
-end
-
--- This driver's App Switcher proxy.
-local function switcher()
-  return number((C4:GetProxyDevicesById(C4:GetDeviceID())))
-end
+local PROXY, PLAYER_IN = topology.PROXY, topology.VIDEO_IN
+local FIRST, LAST = topology.FIRST_INPUT, topology.LAST_INPUT
+local number, switcher = topology.id, topology.proxyOf
 
 -- The Media Player whose output comes in on Player Video In: its driver and
 -- proxy.
@@ -92,7 +85,7 @@ local function selectPlayer(app)
   end
   SetTimer("HA.MediaApps.Select", 500, function()
     for room in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
-      if number(C4:GetDeviceVariable(room, ROOM_VIDEO_DEVICE)) == app.device then
+      if number(C4:GetDeviceVariable(room, topology.ROOM_VIDEO_DEVICE)) == app.device then
         C4:SendToDevice(room, "SELECT_VIDEO_DEVICE", { deviceid = playerProxy })
       end
     end

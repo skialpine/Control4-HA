@@ -1,0 +1,69 @@
+-- How a Media Player, its HA Media Apps switcher and its Media Apps connect,
+-- shared by the three drivers and Media Player's Apps setup.
+local M = {}
+
+-- The proxy binding of each driver.
+M.PROXY = 5001
+-- Media Player's outputs, which pass through HA Media Apps to the display.
+M.PLAYER_VIDEO, M.PLAYER_AUDIO = 2001, 4001
+-- HA Media Apps' player inputs, its outputs and its App inputs.
+M.VIDEO_IN, M.AUDIO_IN, M.SWITCH_VIDEO, M.SWITCH_AUDIO = 2100, 4100, 2110, 4110
+M.FIRST_INPUT, M.LAST_INPUT = 3101, 3125
+-- HA Media Apps' room selection output, and a room's video endpoints: its
+-- Video End-Point, then the Additional Video End-Point newer rooms have.
+M.ROOM_SELECTION, M.ROOM_VIDEO_ENDPOINTS = 7000, { 1, 1000 }
+-- A Media App's output, on its proxy.
+M.APP_OUTPUT = 3101
+-- A room's variable naming the video device it is watching.
+M.ROOM_VIDEO_DEVICE = 1000
+
+-- A device ID from Director, or nil for none.
+function M.id(value)
+  value = tonumber(value)
+  return value and value > 0 and value == math.floor(value) and value or nil
+end
+
+-- A driver's proxy: this driver's when no device is given.
+function M.proxyOf(device)
+  return M.id((C4:GetProxyDevicesById(device or C4:GetDeviceID())))
+end
+
+local function deviceRow(id)
+  return id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
+end
+
+-- From Media Player: HA Media Apps' proxy, when the player's video output
+-- passes through one.
+function M.switcher()
+  local player = M.proxyOf()
+  for id in pairs(player and C4:GetBoundConsumerDevices(player, M.PLAYER_VIDEO) or {}) do
+    id = M.id(id)
+    if id and M.id(C4:GetBoundProviderDevice(id, M.VIDEO_IN)) == player then
+      return id
+    end
+  end
+end
+
+-- The Media Apps on a switcher, by driver file, and its free App inputs. An
+-- App input is bound to an app's proxy; its file is the driver's behind it.
+function M.connected(switcher)
+  local files, free = {}, {}
+  for input = M.FIRST_INPUT, M.LAST_INPUT do
+    local id = switcher and M.id(C4:GetBoundProviderDevice(switcher, input))
+    if id then
+      local row = deviceRow(id)
+      if not (row and tostring(row.driverFileName):match("%.c4z$")) then
+        local protocol = M.id(C4:GetBoundProviderDevice(id, M.PROXY))
+        row = protocol and deviceRow(protocol) or row
+      end
+      if row and row.driverFileName then
+        files[row.driverFileName] = id
+      end
+    else
+      free[#free + 1] = input
+    end
+  end
+  return files, free
+end
+
+return M
