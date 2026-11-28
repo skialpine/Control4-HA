@@ -1,5 +1,6 @@
 -- A legacy sensor is assessed for migration to the suite Generic Sensor.
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local assessment = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local identity = require("ha.legacy-identity")
@@ -14,29 +15,8 @@ local properties = {
   ["Entity ID Selected"] = "sensor.head_temp",
   ["Entity ID"] = "",
 }
-local bindings = { [5] = { bindingclasses = { { class = "HOMEASSISTANT_DEVICES" } }, provider = false } }
-
-function C4:GetDevices(filter)
-  local found = {}
-  for id, row in pairs(devices) do
-    if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
-      found[id] = row
-    end
-  end
-  return found
-end
-
-function C4:GetDeviceData(id, field)
-  return id == 70 and metadata[field] or nil
-end
-
-function GetDeviceBindings(id)
-  return id == 70 and bindings or {}
-end
-
-function GetDeviceProperties(id)
-  return id == 70 and properties or nil
-end
+local bindings = { [5] = { "HOMEASSISTANT_DEVICES", false } }
+fixtures.project({ [70] = { row = devices[70], metadata = metadata, properties = properties, bindings = bindings } })
 
 T.section("A legacy sensor without a proxy is assessed for staged replacement")
 local sensor = assessment.assess(70, { skipPrograms = true })

@@ -83,16 +83,15 @@ T.eq("verified manual selection resolves", inspect().entity, "light.stale_manual
 properties["Entity ID Selected"] = "[No Devices Selected]"
 T.eq("the live empty automatic selector does not conflict with a manual entity", inspect().entity, "light.stale_manual")
 properties["Entity ID Selected"] = "light.stale_manual"
-T.eq("unreadable compatibility settings stay unresolved", inspect().compatibility, nil)
+T.eq("unreadable capability settings have no verified equivalent", inspect().settingsMapped, false)
 properties["Light Type"] = "Color / CCT"
 properties["Preferred Color Mode"] = "HS"
 properties["Color Temperature (K) - Minimum"] = "2750"
 properties["Color Temperature (K) - Maximum"] = "5500"
-T.eq("review projects only recognized settings", inspect().compatibility, {
+T.eq("review projects only recognized settings", inspect().settings, {
   kind = "Color and white temperature",
   format = "HS",
-  minK = 2750,
-  maxK = 5500,
+  range = "2750-5500",
 })
 
 T.section("Incoming native proxy actions keep their known semantics")
@@ -499,5 +498,37 @@ do
   request:resolve({})
   T.truthy("reconnection allows resume without an unrelated browse", reply.resumed)
 end
+
+T.section("A legacy light's saved capabilities map through the shared settings hook")
+local profiles = require("ha.legacy-driver-profile")
+local lightProfile = profiles.identify(filename, "Home Assistant Light", "Home Assistant", "20261008")
+local colorProperties = {
+  ["Light Type"] = "Color / CCT",
+  ["Preferred Color Mode"] = "HS",
+  ["Color Temperature (K) - Minimum"] = "2700",
+  ["Color Temperature (K) - Maximum"] = "5500",
+}
+local settings, mapped, original = profiles.familySettings(colorProperties, lightProfile, "light.lamp")
+T.eq("a color light's type, format and range become its overrides", { settings, mapped }, {
+  { kind = "Color and white temperature", format = "HS", range = "2700-5500" },
+  true,
+})
+T.eq("the original values are kept for the review", original, {
+  kind = "Color and white temperature",
+  format = "HS",
+  range = "2700-5500",
+})
+colorProperties["Light Type"] = "Auto Detect"
+T.eq(
+  "an automatic type has no verified equivalent",
+  { profiles.familySettings(colorProperties, lightProfile, "light.lamp") },
+  { nil, false, { kind = "Automatic" } }
+)
+colorProperties["Light Type"] = "On/Off Only"
+T.eq(
+  "an on/off light controlling a switch needs no overrides",
+  { profiles.familySettings(colorProperties, lightProfile, "switch.lamp") },
+  { nil, true, { kind = "On/off" } }
+)
 
 T.finish()

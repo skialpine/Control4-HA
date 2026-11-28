@@ -14,7 +14,6 @@ local ids = require("ha.identities")
 local deferred = require("deferred")
 local contract = require("ha.contract")
 local codec = require("ha.codec")
-local compatibility = require("ha.light-compatibility")
 local metrics = require("ha.performance").shared
 
 local readLighting = lighting.read
@@ -488,7 +487,7 @@ do
   local rows = scenario.wizard:list()
   T.eq("a legacy Blind with mapped settings is ready for review", rows[1].state, "ready")
   local preview = scenario.wizard:review({ 51 })
-  T.eq("review shows the original and new settings", preview.rows[1].familySettings, {
+  T.eq("review shows the original and new settings", preview.rows[1].settings, {
     original = { ["Control Method"] = "Tilt", ["Blind Type"] = "Non-Positional" },
     replacement = { ["Control method"] = "Tilt", ["Position control"] = "Open and close" },
   })
@@ -557,8 +556,11 @@ T.section("Explicit Light settings are staged and confirmed before releasing the
 local function colorLight()
   local scenario = fixture()
   scenario.original.entity = "light.lamp"
-  scenario.original.compatibility = { kind = "Color and white temperature", format = "HS", minK = 2700, maxK = 5500 }
-  scenario.record.settings = compatibility.migrationSettings(scenario.original.entity, scenario.original.compatibility)
+  -- As the light profile's settings reach the assessment.
+  local reviewed = { kind = "Color and white temperature", format = "HS", range = "2700-5500" }
+  scenario.record.settings = codec.object(reviewed)
+  scenario.original.settings, scenario.original.settingsMapped = scenario.record.settings, true
+  scenario.original.settingsOriginal = reviewed
   scenario.settings = settings(62, 750)
   scenario.settingsReceipt = deferred.new()
   scenario.feedback = function()
@@ -594,14 +596,14 @@ do
   local rows = scenario.wizard:list()
   T.eq("an explicit supported light can be selected for review", rows[1].state, "ready")
   local preview = scenario.wizard:review({ 51 })
-  T.eq("review displays the original and proposed overrides", preview.rows[1].lightSettings, {
+  T.eq("review displays the original and proposed overrides", preview.rows[1].settings, {
     original = { kind = "Color and white temperature", format = "HS", range = "2700-5500" },
     replacement = { kind = "Color and white temperature", format = "HS", range = "2700-5500" },
   })
-  scenario.original.compatibility.kind = "Automatic"
+  scenario.original.settings, scenario.original.settingsMapped = nil, false
   rows = scenario.wizard:list()
   T.eq("an unqualified legacy capability setting is visibly blocked", rows[1].state, "blocked")
-  T.contains("the row identifies the unsupported settings", rows[1].message, "verified mapping")
+  T.contains("the row identifies the unsupported settings", rows[1].message, "no verified equivalent")
   assess.sources, project.inventory, lighting.snapshot = sources, inventory, lightingSnapshot
 end
 

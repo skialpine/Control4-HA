@@ -1,5 +1,6 @@
 -- Legacy 2-6 speed fans are assessed for migration to the suite Fan with their speed settings.
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local assessment = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local identity = require("ha.legacy-identity")
@@ -25,41 +26,14 @@ local properties = {
   ["Speed 5 Threshold (1-100)"] = "75",
   ["Default Fan Power State"] = "Preset",
 }
-local function binding(class, provider)
-  return { bindingclasses = { { class = class } }, provider = provider }
-end
 local bindings = {
-  [5] = binding("HOMEASSISTANT_DEVICES", false),
-  [5001] = binding("FAN", true),
-  [90] = binding("BUTTON_LINK", true),
-  [91] = binding("BUTTON_LINK", true),
-  [92] = binding("BUTTON_LINK", true),
+  [5] = { "HOMEASSISTANT_DEVICES", false },
+  [5001] = { "FAN", true },
+  [90] = { "BUTTON_LINK", true },
+  [91] = { "BUTTON_LINK", true },
+  [92] = { "BUTTON_LINK", true },
 }
-
-function C4:GetDevices(filter)
-  local found = {}
-  for id, row in pairs(devices) do
-    if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
-      found[id] = row
-    end
-  end
-  if filter.DeviceIds == "61" then
-    found[61] = { protocol = { [60] = true }, driverFileName = "fan.c4i" }
-  end
-  return found
-end
-
-function C4:GetDeviceData(id, field)
-  return id == 60 and metadata[field] or nil
-end
-
-function GetDeviceBindings(id)
-  return id == 60 and bindings or {}
-end
-
-function GetDeviceProperties(id)
-  return id == 60 and properties or nil
-end
+fixtures.project({ [60] = { row = devices[60], metadata = metadata, properties = properties, bindings = bindings } })
 
 T.section("A legacy 6-speed fan is assessed for staged replacement")
 local fan = assessment.assess(61, { skipPrograms = true })
@@ -90,7 +64,7 @@ properties["Default Fan Power State"] = "Preset"
 
 T.section("The combined Toggle / Cycle link moves to the suite Cycle Button Link")
 T.eq("it lands on the Cycle Button Link", assessment.destination(90, fan).new, 205)
-bindings[94] = binding("BUTTON_LINK", true)
+bindings[94] = { "BUTTON_LINK", true }
 T.falsy(
   "an undeclared connection still leaves the original in place",
   assessment.assess(61, { skipPrograms = true }).interfaces

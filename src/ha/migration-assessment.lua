@@ -472,12 +472,8 @@ function M.assess(requested, options)
   local ok, props = pcall(GetDeviceProperties, id)
   if profile then
     report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
-    if profile.family == "light" then
-      report.compatibility = legacyProfile.lightSettings(ok and props)
-    else
-      report.settings, report.settingsMapped, report.settingsOriginal =
-        legacyProfile.familySettings(ok and props, profile)
-    end
+    report.settings, report.settingsMapped, report.settingsOriginal =
+      legacyProfile.familySettings(ok and props, profile, report.entity)
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
       local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }

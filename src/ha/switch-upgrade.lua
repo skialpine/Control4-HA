@@ -141,12 +141,8 @@ end
 local function restorableBatch()
   local batch = savedBatch()
   for index, record in ipairs(batch and batch.records or {}) do
-    -- Builds before family settings saved a Light's reviewed settings by this name.
-    if record.lightSettings ~= nil and record.settings == nil then
-      record.settings, record.lightSettings = record.lightSettings, nil
-    end
-    -- Builds that first introduced the removal intent saved this recheck result
-    -- as a message. Preserve that result on refresh and across an upgrade.
+    -- A recheck after the scene move saves its result as this message; the
+    -- restored record keeps it as the verified flag.
     if record.sceneAttempted and record.phase == "prepared" and record.message == movedScenesVerified then
       record.sceneMoveVerified = true
     end
@@ -275,7 +271,6 @@ local function sameSource(planned, now, buttonMigration)
       or (
         now.origin == planned.origin
         and sameProxies(now, planned)
-        and codec.encode(now.compatibility) == codec.encode(planned.compatibility)
         and sameSettings(now.settings, planned.settings)
         and now.settingsMapped == planned.settingsMapped
       )
@@ -843,18 +838,9 @@ local function view(record, preview)
     unresolvedConnections = record.connectionLabels ~= nil and record.mappedConnections == nil or nil,
   }
   if s.origin == "Legacy HA" then
-    row.lightType = preview and s.compatibility and s.compatibility.kind or nil
-    if preview and record.settings and s.family ~= "light" then
-      row.familySettings = { original = s.settingsOriginal, replacement = record.settings }
-    elseif preview and record.settings then
-      row.lightSettings = {
-        original = {
-          kind = s.compatibility.kind,
-          format = record.settings.format and s.compatibility.format or nil,
-          range = record.settings.range and (s.compatibility.minK .. "-" .. s.compatibility.maxK) or nil,
-        },
-        replacement = record.settings,
-      }
+    row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
+    if preview and record.settings then
+      row.settings = { original = s.settingsOriginal, replacement = record.settings }
     end
     row.lighting = {}
     row.lightingReview = record.phase == "review" and record.lightingReview or nil
@@ -1342,14 +1328,7 @@ function Upgrade:list(evidence, revision)
         end
         local record =
           { source = source, phase = "ready", gateway = gateway, mappedConnections = additionalPlan(source) }
-        local binaryLight = source.compatibility
-          and source.compatibility.kind == "On/off"
-          and contract.loadDomain(source.entity) ~= "light"
-        if source.family == "light" and not binaryLight then
-          record.settings = compatibility.migrationSettings(source.entity, source.compatibility)
-        elseif source.family ~= "light" then
-          record.settings = source.settings
-        end
+        record.settings = source.settings
         local endpointIssue
         if gateway and gateway ~= 0 and load then
           networkAddresses = networkAddresses or legacyProfile.networkAddresses()
@@ -1394,8 +1373,6 @@ function Upgrade:list(evidence, revision)
           record.message = blockedProgramming
         elseif not owned then
           record.message = ownershipMessage(peer, true)
-        elseif source.family == "light" and not binaryLight and not record.settings then
-          record.message = "This Light's saved capability settings need a verified mapping before migration."
         elseif source.settingsMapped == false then
           record.message = "A saved setting on the original driver has no verified equivalent."
             .. " Check its Properties in Composer, then refresh the list."
@@ -2326,90 +2303,11 @@ local function sameEndpoint(expected, current)
     and expected.unregistered == current.unregistered
 end
 
-function Upgrade:applyAdditional(record, device, evidence)
-  self:showProgress("Checking the project and Home Assistant connection…")
-  local installation = self.hub.installation
-  local function freshScope(operation)
-    if installation then
-      return timeEvidence(operation, function()
-        local sources = {}
-        for _, source in ipairs(assess.sources(nil, true)) do
-          if source.origin == "Legacy HA" then
-            sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
-          end
-        end
-        return installation:prepare(sources, record.gateway)
-      end)
-    end
-    local work = deferred.new()
-    work:resolve({})
-    return work
-  end
-  if installation and not evidence then
-    return freshScope("migration.preflight_installation"):next(function(result)
-      if not self.closed then
-        return self:applyAdditional(record, device, result)
-      end
-    end)
-  end
-  local source, target = record.source, additionalLoad(record)
-  -- Read the original topology before using the saved scene and connection plans.
-  local original, new = assess.assess(source.id, { skipLighting = true }), project.device(device)
-  local proxy, extraProxy = C4:GetProxyDevicesById(device)
-  proxy = tonumber(proxy)
-  if record.phase == "cutover" then
-    traceLegacy("stopped: interrupted cutover")
-    error("Interrupted legacy cutover")
-  end
-  record.cutoverStep = nil
-  if programmingBlock(source.programs, source) then
-    traceLegacy("check rejected: saved programming")
-    record.phase, record.message =
-      "recovery",
-      "Quick Setup cannot verify the saved programming for this replacement. Restore the project backup to undo staging and any Composer edits."
-    self:save()
-    return
-  end
-  if not lighting.complete(source.lighting) then
-    traceLegacy("check rejected: saved lighting snapshot incomplete")
-    record.phase, record.message =
-      "recovery",
-      "Quick Setup cannot verify all saved lighting references for this replacement. Restore the project backup before trying again."
-    self:save()
-    return
-  end
-  if not sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, evidence)) then
-    traceLegacy("check rejected: approved Home Assistant endpoint")
-    record.phase, record.message =
-      "attention",
-      "Quick Setup could not verify the original Home Assistant connection and device. Check the connection and retry driver setup."
-    self:save()
-    return
-  end
-  assert(
-    migrationCheck(sameOriginal(record, original), "original before migration")
-      and migrationCheck(blankStage(record, new, self.coordinator), "staged replacement identity")
-      and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement has exactly one proxy")
-      and migrationCheck(legacyProfile.gateway(original) == record.gateway, "original gateway still connected")
-      and migrationCheck(
-        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
-        "staged driver release"
-      ),
-    "Review the staged legacy driver again."
-  )
-  local verification = metrics:start("migration.dependencies")
-  self:showProgress("Checking saved scenes and project references…")
-  local ok, issue, approvedMoves, currentLighting = additionalLighting(record, proxy, self.batch.records)
-  if record.sceneMoveVerified and not ok then
-    metrics:finish(verification, "rejected")
-    record.phase, record.message = "recovery", restoredControlRecovery
-    self:save()
-    return
-  end
-  local references = source.lighting and source.lighting.members
-  local referencesMoved = ok and references and (next(references.scenes) or next(references.groups))
-  local scenePlan = not ok
-    and source.family == "light"
+-- The direct scene plan an interrupted or new light migration can still run:
+-- nil unless the staged scenes are intact and match this attempt.
+local function resumableScenePlan(record, proxy, approvedMoves, currentLighting, revision)
+  local source = record.source
+  local scenePlan = source.family == "light"
     and lighting.directScenePlan(source.lighting, source.proxies[1].id, approvedMoves)
   if scenePlan then
     local intact, hasAddition, compatible = lighting.intactSceneStage(scenePlan, proxy, currentLighting)
@@ -2417,7 +2315,7 @@ function Upgrade:applyAdditional(record, device, evidence)
       and compatible
       and (
         not record.sceneAttempted and not hasAddition
-        or record.sceneAttempted and (hasAddition or record.sceneAttempted ~= self.batch.revision)
+        or record.sceneAttempted and (hasAddition or record.sceneAttempted ~= revision)
       )
     pcall(
       log.trace,
@@ -2430,30 +2328,257 @@ function Upgrade:applyAdditional(record, device, evidence)
     )
     scenePlan = eligible and scenePlan
   end
-  local function connectionIssue(live)
-    if not record.mappedConnections or not relays.canRestore(record, device, { edges = additionalEdges(live) }) then
-      traceLegacy("check rejected: saved connections cannot be restored")
-      return "Review the old and new driver connections in Composer before moving control."
+  return scenePlan
+end
+
+-- Why the reviewed connections cannot move yet, or nil.
+local function additionalConnectionIssue(record, device, live)
+  local source = record.source
+  if not record.mappedConnections or not relays.canRestore(record, device, { edges = additionalEdges(live) }) then
+    traceLegacy("check rejected: saved connections cannot be restored")
+    return "Review the old and new driver connections in Composer before moving control."
+  end
+  for _, edge in ipairs(additionalEdges(live)) do
+    local role = assess.destination(edge.binding, source)
+    if not (role and role.new and edge.owner == source.id and edge.direction == "output") then
+      traceLegacy("check rejected: unreviewed original connection")
+      return "An unreviewed connection is still present on the original driver."
     end
-    for _, edge in ipairs(additionalEdges(live)) do
-      local role = assess.destination(edge.binding, source)
-      if not (role and role.new and edge.owner == source.id and edge.direction == "output") then
-        traceLegacy("check rejected: unreviewed original connection")
-        return "An unreviewed connection is still present on the original driver."
+  end
+  local problem = relays.destinationIssue(record, device, false)
+  migrationCheck(not problem, "replacement connection layout")
+  return problem
+end
+
+-- A lighting problem, with how to fix it in Composer.
+local function lightingReviewMessage(record, message)
+  local source = record.source
+  return message
+    .. " In Composer, open Agents → Advanced Lighting or the listed load group. Replace "
+    .. source.name
+    .. " with "
+    .. record.name
+    .. " and keep the saved settings, then return to Quick Setup to check your changes."
+end
+
+-- What must hold before an additional migration starts. Returns false after
+-- recording on the record why it stops.
+function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
+  local record, device, proxy = plan.record, plan.device, plan.proxy
+  local source = record.source
+  if record.phase == "cutover" then
+    traceLegacy("stopped: interrupted cutover")
+    error("Interrupted legacy cutover")
+  end
+  record.cutoverStep = nil
+  if programmingBlock(source.programs, source) then
+    traceLegacy("check rejected: saved programming")
+    record.phase, record.message =
+      "recovery",
+      "Quick Setup cannot verify the saved programming for this replacement. Restore the project backup to undo staging and any Composer edits."
+    self:save()
+    return false
+  end
+  if not lighting.complete(source.lighting) then
+    traceLegacy("check rejected: saved lighting snapshot incomplete")
+    record.phase, record.message =
+      "recovery",
+      "Quick Setup cannot verify all saved lighting references for this replacement. Restore the project backup before trying again."
+    self:save()
+    return false
+  end
+  if not sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, evidence)) then
+    traceLegacy("check rejected: approved Home Assistant endpoint")
+    record.phase, record.message =
+      "attention",
+      "Quick Setup could not verify the original Home Assistant connection and device. Check the connection and retry driver setup."
+    self:save()
+    return false
+  end
+  assert(
+    migrationCheck(sameOriginal(record, original), "original before migration")
+      and migrationCheck(blankStage(record, new, self.coordinator), "staged replacement identity")
+      and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement has exactly one proxy")
+      and migrationCheck(legacyProfile.gateway(original) == record.gateway, "original gateway still connected")
+      and migrationCheck(
+        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
+        "staged driver release"
+      ),
+    "Review the staged legacy driver again."
+  )
+  return true
+end
+
+-- Moves the saved scenes to the replacement after cutover. Resolves true once
+-- the moved scenes verify; otherwise records review or recovery and resolves
+-- false.
+function Upgrade:moveAdditionalScenes(plan)
+  local record, device, proxy, scenePlan = plan.record, plan.device, plan.proxy, plan.scenePlan
+  local previousSceneAttempt = plan.previousSceneAttempt
+  local source = record.source
+  self:showProgress("Moving the saved scenes to the new driver…")
+  local span = metrics:start("migration.scene_move")
+  local clearRemovalIntent
+  local function readyForRemoval()
+    return not self.closed
+      and legacyProfile.gateway(source) == 0
+      and contract.provider(device) == self.coordinator
+      and additionalStatus(record)
+  end
+  return lighting
+    .moveDirectScenes(
+      scenePlan,
+      source.proxies[1].id,
+      proxy,
+      function()
+        return not self.closed
+      end,
+      previousSceneAttempt,
+      function()
+        if not readyForRemoval() then
+          local rejected = deferred.new()
+          rejected:reject({ reason = "replacement_feedback_lost" })
+          return rejected
+        end
+        local receipt
+        receipt, clearRemovalIntent = self:checkpointSceneRemoval(record)
+        return receipt
+      end,
+      readyForRemoval
+    )
+    :next(function(result)
+      metrics:finish(span, result.moved and "ok" or "rejected")
+      if self.closed then
+        return false
       end
+      record.movingScenes = nil
+      if result.moved then
+        record.phase = "scene_transfer"
+        assert(additionalLighting(record, proxy, self.batch.records), "The moved scenes could not be verified.")
+        assert(additionalStatus(record), "Replacement feedback was lost after the scene transfer.")
+        record.sceneMoveVerified = true
+        return true
+      end
+      pcall(
+        log.warn,
+        log,
+        "Advanced Lighting migration stopped. Check: %s. Differing fields: %s.",
+        result.reason,
+        result.fields or "none identified"
+      )
+      if result.originalScenesVerified then
+        if clearRemovalIntent then
+          clearRemovalIntent()
+        end
+        record.sceneAttempted = result.stagedAddition and record.sceneAttempted or nil
+        if self:restoreControl(record, result.stagedAddition) then
+          if result.reason ~= "scene_checkpoint_unavailable" and result.reason ~= "replacement_feedback_lost" then
+            record.lightingReview = true
+            record.phase, record.message =
+              "review",
+              lightingReviewMessage(
+                record,
+                result.scene and ("Check " .. result.scene .. " in Composer.")
+                  or "Quick Setup could not verify an automatic scene move."
+              )
+          end
+        end
+      else
+        record.movingScenes = true
+        record.phase, record.message = "recovery", sceneRecoveryMessage
+      end
+      self:save()
+      return false
+    end)
+end
+
+-- Releases the original's gateway once the cutover checkpoint is confirmed and
+-- the lighting still verifies. Resolves whether it was released.
+function Upgrade:releaseAdditionalGateway(plan, active)
+  local record, proxy, scenePlan = plan.record, plan.proxy, plan.scenePlan
+  local source = record.source
+  record.cutoverStep = "release original gateway"
+  return self:confirmCutover(record, active):next(function(confirmed)
+    if
+      not confirmed
+      or not active()
+      or self.closed
+      or not migrationCheck(legacyProfile.gateway(source) == record.gateway, "original gateway before release")
+    then
+      return false
     end
-    local problem = relays.destinationIssue(record, device, false)
-    migrationCheck(not problem, "replacement connection layout")
-    return problem
+    local verified, _, _, evidence = additionalLighting(record, proxy, self.batch.records, true)
+    if scenePlan then
+      local intact, _, compatible = lighting.intactSceneStage(scenePlan, proxy, evidence)
+      verified = intact and compatible
+    end
+    if not migrationCheck(verified, "lighting before gateway release") then
+      return false
+    end
+    traceLegacy("cutover checkpoint saved. Releasing the original gateway.")
+    C4:Unbind(source.id, 5)
+    return migrationCheck(legacyProfile.gateway(source) == 0, "original gateway released")
+  end)
+end
+
+-- Everything that must hold once control has moved to the replacement. Names
+-- the first check that failed on the record before raising.
+function Upgrade:verifyAdditionalCutover(plan, proof)
+  local record, device, proxy, scenePlan = plan.record, plan.device, plan.proxy, plan.scenePlan
+  local source, target = record.source, additionalLoad(record)
+  local function verify(passed, check)
+    if not passed then
+      record.cutoverStep = check
+    end
+    return migrationCheck(passed, check)
   end
-  local function lightingIssue(message)
-    return message
-      .. " In Composer, open Agents → Advanced Lighting or the listed load group. Replace "
-      .. source.name
-      .. " with "
-      .. record.name
-      .. " and keep the saved settings, then return to Quick Setup to check your changes."
+  record.cutoverStep = "verify project references after cutover"
+  local current = assess.assess(source.id, { skipLighting = true })
+  local liveProxy, otherProxy = C4:GetProxyDevicesById(device)
+  assert(
+    verify(proof[1], "Home Assistant registry after cutover")
+      and verify(tonumber(liveProxy) == proxy and not otherProxy, "replacement proxy after cutover")
+      and verify(sameOriginal(record, current), "original identity after cutover")
+      and verify(legacyProfile.gateway(current) == 0, "original gateway after cutover")
+      and verify(contract.provider(device) == self.coordinator, "replacement provider after cutover")
+      and verify(
+        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
+        "driver release after cutover"
+      )
+      and verify(additionalStatus(record), "replacement state after cutover")
+      and verify(
+        sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, proof[2])),
+        "Home Assistant endpoint after cutover"
+      )
+      and verify(scenePlan or additionalLighting(record, proxy, self.batch.records), "lighting after cutover")
+      and verify(additionalProgramming(source, current, device), "programming after cutover")
+      and verify(
+        self:checkOwnership(record, device, { entity_id = target }, nil, nil, proof[2]),
+        "target ownership after cutover"
+      )
+      and verify(not additionalConnectionIssue(record, device, current), "connection layout after cutover"),
+    "The replacement or its project references changed during cutover."
+  )
+end
+
+-- The saved scenes, Programming and connections an additional migration
+-- depends on. Notes on the plan the scene plan and whether references already
+-- moved; returns false after recording the review or recovery the record needs.
+function Upgrade:additionalDependencies(plan, original)
+  local record, device, proxy = plan.record, plan.device, plan.proxy
+  local source = record.source
+  local verification = metrics:start("migration.dependencies")
+  self:showProgress("Checking saved scenes and project references…")
+  local ok, issue, approvedMoves, currentLighting = additionalLighting(record, proxy, self.batch.records)
+  if record.sceneMoveVerified and not ok then
+    metrics:finish(verification, "rejected")
+    record.phase, record.message = "recovery", restoredControlRecovery
+    self:save()
+    return false
   end
+  local references = source.lighting and source.lighting.members
+  local referencesMoved = ok and references and (next(references.scenes) or next(references.groups))
+  local scenePlan = not ok and resumableScenePlan(record, proxy, approvedMoves, currentLighting, self.batch.revision)
   record.lightingReview = nil
   if not additionalProgramming(source, original, device) then
     traceLegacy("check rejected: current programming references")
@@ -2461,334 +2586,280 @@ function Upgrade:applyAdditional(record, device, evidence)
   elseif not ok and not scenePlan then
     traceLegacy("stopped for scene review: automatic scene transfer unavailable")
     record.lightingReview = true
-    issue = lightingIssue(issue)
+    issue = lightingReviewMessage(record, issue)
   else
-    issue = connectionIssue(original)
+    issue = additionalConnectionIssue(record, device, original)
   end
   metrics:finish(verification, issue and "rejected" or "ok")
   if issue then
     record.phase, record.message = "review", issue
     self:save()
-    return
+    return false
   end
   record.message = nil
   traceLegacy("initial checks passed. Scene transfer: %s", scenePlan and "required" or "complete")
-  local function verifyRegistry(operation)
-    local endpoint = record.endpoint
-    return timeEvidence(operation, function()
-      return self.hub.catalog:verifyLoadRegistry(
-        target,
-        endpoint.registry,
-        endpoint.unregistered,
-        endpoint.entity and source.entity,
-        endpoint.source_registry
-      )
-    end)
+  plan.scenePlan, plan.referencesMoved = scenePlan or nil, referencesMoved
+  return true
+end
+
+-- Selects the load on the replacement: the saved selection after releasing
+-- the original, or a new selection that releases it just before applying.
+function Upgrade:sendAdditionalSelection(plan, staged)
+  local record, device = plan.record, plan.device
+  local source, target = record.source, additionalLoad(record)
+  local function releaseGateway(active)
+    return self:releaseAdditionalGateway(plan, active)
   end
-  local function readApprovedLoad(scope, retried)
-    local checkedScope = scope and reply(scope) or freshScope("migration.preflight_installation")
-    local state = timeEvidence("migration.preflight_state", function()
-      return readMigrationLoad(self.hub.connection, target)
+  local work
+  if record.resumeSelection then
+    work = releaseGateway(function()
+      local live = project.device(device)
+      return live
+        and live.provider == 0
+        and additionalIdentity(record, migrationSelection.read(device, record.settings, true))
+    end):next(function(released)
+      assert(released and not self.closed, "The original gateway could not be released for the saved selection.")
+      self:bindReplacement(device, source.room_id, staged.input)
     end)
-    local registry = verifyRegistry("migration.preflight_registry"):next(function(matches)
-      assert(
-        migrationCheck(matches, "Home Assistant registry identity"),
-        "The reviewed Home Assistant device could not be verified."
-      )
+  else
+    if staged.provider == 0 then
+      self:bindReplacement(device, source.room_id, staged.input)
+    end
+    traceLegacy("replacement Coordinator binding verified")
+    record.cutoverStep = "send replacement selection"
+    work = self.hub.transfer:directLoad(device, source.family, target, record.deviceName, record.settings, {
+      beforeApply = releaseGateway,
+      applied = function()
+        return not self.closed and legacyProfile.gateway(source) == 0 and additionalStatus(record, false)
+      end,
+    })
+  end
+  return work
+end
+
+-- Moves the remaining reviewed connections, then names both drivers.
+function Upgrade:finishAdditionalTransfer(plan, scope)
+  local record, device, proxy, scenePlan = plan.record, plan.device, plan.proxy, plan.scenePlan
+  local source = record.source
+  if next(record.mappedConnections) then
+    record.cutoverStep = "transfer remaining connections"
+    local moved = relays.move(record, device, false, function()
+      record.relayStarted = true
+      self:save()
     end)
-    return deferred.all({ state, registry, checkedScope }):next(function(results)
-      traceLegacy("Home Assistant state and registry reads completed")
-      return { state = results[1], evidence = results[3] }
-    end, function(failures)
-      local failure = failures[1]
-      local kind = type(failure) == "table" and failure.migrationLoad
-      if kind == "timeout" and not retried and not self.closed and not failures[2] and not failures[3] then
-        traceLegacy("Home Assistant state read timed out before cutover. Checking state and identity again.")
-        return readApprovedLoad(nil, true)
+    assert(migrationCheck(not moved.error, "connection transfer"), moved.error)
+  end
+  traceLegacy("cutover verified. Applying driver names.")
+  self:showProgress("Applying driver names…")
+  record.cutoverStep = nil
+  record.phase = "naming"
+  record.retiredName = oldDriverName(source)
+  self:save()
+  -- Reuse the cutover proof only when no scene or connection writes
+  -- intervened. Independently resumed naming always reads it again.
+  local verifiedProxy = not scenePlan and not next(record.mappedConnections) and proxy or nil
+  self:finishRecordNames(record, nil, scope, verifiedProxy)
+end
+
+-- Moves control to the replacement: binds and selects it, releases the
+-- original, verifies the result, moves scenes and connections, then names the
+-- drivers.
+function Upgrade:additionalCutover(plan, staged)
+  local record, scenePlan = plan.record, plan.scenePlan
+  local referencesMoved = plan.referencesMoved
+  self:showProgress("Moving control to the new driver…")
+  if referencesMoved then
+    record.sceneMoveVerified = true
+  end
+  if scenePlan then
+    -- Make the scene attempt durable with the gateway checkpoint. Director can
+    -- still return this batch when the later removal intent must be checked.
+    record.sceneAttempted, record.movingScenes = self.batch.revision, true
+    record.sceneRemovalAttempt = (record.sceneRemovalAttempt or 0) + 1
+  end
+  record.phase = "cutover"
+  record.cutoverStep = "bind replacement to Coordinator"
+  self:save()
+  return self
+    :sendAdditionalSelection(plan, staged)
+    :next(function()
+      self:showProgress("Waiting for the new driver to report its state…")
+      traceLegacy("replacement selection accepted. Waiting for feedback.")
+      record.cutoverStep = "read replacement feedback"
+      return self:waitReady(record)
+    end, function(problem)
+      local reason = type(problem) == "table" and problem.kind
+      if
+        type(problem) == "table"
+        and problem.step ~= "releasing"
+        and (reason == "timeout" or reason == "configuration_unconfirmed" or reason == "target_changed")
+      then
+        local step = problem.step
+        record.cutoverStep = "send replacement selection: " .. reason .. (step and " (" .. step .. ")" or "")
       end
-      traceLegacy(
-        "Home Assistant evidence read failed: %s",
-        loadRetryMessages[kind] and kind
-          or failures[1] and "load state"
-          or failures[2] and "registry lookup"
-          or failures[3] and "installation identity"
-          or "request rejected"
-      )
-      error(failures[1] or failures, 0)
+      traceLegacy("check rejected: %s", record.cutoverStep)
+      error(problem, 0)
     end)
-  end
-  local function verifyStage(state, scope)
-    local live, staged = assess.assess(source.id, { skipLighting = true }), project.device(device)
-    assert(
-      migrationCheck(
-        contract.state(state, target) and (state.state == "on" or state.state == "off"),
-        "live Home Assistant load state"
-      )
-        and migrationCheck(sameOriginal(record, live), "original identity before cutover")
-        and migrationCheck(blankStage(record, staged, self.coordinator), "replacement identity before cutover")
-        and migrationCheck(legacyProfile.gateway(live) == record.gateway, "original gateway before cutover")
-        and migrationCheck(
-          sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, scope)),
-          "Home Assistant endpoint before cutover"
-        )
-        and migrationCheck(
-          installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
-          "driver release before cutover"
-        )
-        and migrationCheck(additionalProgramming(source, live, device), "programming before cutover")
-        and not connectionIssue(live)
-        and migrationCheck(
-          self:checkOwnership(record, device, { entity_id = target }, nil, nil, scope),
-          "target ownership before cutover"
-        ),
-      "The project or Home Assistant target changed."
-    )
-    traceLegacy("project preflight verified before gateway release")
-    return staged
-  end
-  local previousSceneAttempt = not not record.sceneAttempted
-  local function moveScenes()
-    self:showProgress("Moving the saved scenes to the new driver…")
-    local span = metrics:start("migration.scene_move")
-    local clearRemovalIntent
-    local function readyForRemoval()
-      return not self.closed
-        and legacyProfile.gateway(source) == 0
-        and contract.provider(device) == self.coordinator
-        and additionalStatus(record)
-    end
-    return lighting
-      .moveDirectScenes(
-        scenePlan,
-        source.proxies[1].id,
-        proxy,
-        function()
-          return not self.closed
-        end,
-        previousSceneAttempt,
-        function()
-          if not readyForRemoval() then
-            local rejected = deferred.new()
-            rejected:reject({ reason = "replacement_feedback_lost" })
-            return rejected
-          end
-          local receipt
-          receipt, clearRemovalIntent = self:checkpointSceneRemoval(record)
-          return receipt
-        end,
-        readyForRemoval
-      )
-      :next(function(result)
-        metrics:finish(span, result.moved and "ok" or "rejected")
-        if self.closed then
-          return false
-        end
-        record.movingScenes = nil
-        if result.moved then
-          record.phase = "scene_transfer"
-          assert(additionalLighting(record, proxy, self.batch.records), "The moved scenes could not be verified.")
-          assert(additionalStatus(record), "Replacement feedback was lost after the scene transfer.")
-          record.sceneMoveVerified = true
-          return true
-        end
-        pcall(
-          log.warn,
-          log,
-          "Advanced Lighting migration stopped. Check: %s. Differing fields: %s.",
-          result.reason,
-          result.fields or "none identified"
-        )
-        if result.originalScenesVerified then
-          if clearRemovalIntent then
-            clearRemovalIntent()
-          end
-          record.sceneAttempted = result.stagedAddition and record.sceneAttempted or nil
-          if self:restoreControl(record, result.stagedAddition) then
-            if result.reason ~= "scene_checkpoint_unavailable" and result.reason ~= "replacement_feedback_lost" then
-              record.lightingReview = true
-              record.phase, record.message =
-                "review",
-                lightingIssue(
-                  result.scene and ("Check " .. result.scene .. " in Composer.")
-                    or "Quick Setup could not verify an automatic scene move."
-                )
-            end
-          end
-        else
-          record.movingScenes = true
-          record.phase, record.message = "recovery", sceneRecoveryMessage
-        end
-        self:save()
-        return false
-      end)
-  end
-  local function cutover(staged)
-    self:showProgress("Moving control to the new driver…")
-    if referencesMoved then
-      record.sceneMoveVerified = true
-    end
-    if scenePlan then
-      -- Make the scene attempt durable with the gateway checkpoint. Director can
-      -- still return this batch when the later removal intent must be checked.
-      record.sceneAttempted, record.movingScenes = self.batch.revision, true
-      record.sceneRemovalAttempt = (record.sceneRemovalAttempt or 0) + 1
-    end
-    record.phase = "cutover"
-    record.cutoverStep = "bind replacement to Coordinator"
-    self:save()
-    local function releaseGateway(active)
-      record.cutoverStep = "release original gateway"
-      return self:confirmCutover(record, active):next(function(confirmed)
-        if
-          not confirmed
-          or not active()
-          or self.closed
-          or not migrationCheck(legacyProfile.gateway(source) == record.gateway, "original gateway before release")
-        then
-          return false
-        end
-        local verified, _, _, evidence = additionalLighting(record, proxy, self.batch.records, true)
-        if scenePlan then
-          local intact, _, compatible = lighting.intactSceneStage(scenePlan, proxy, evidence)
-          verified = intact and compatible
-        end
-        if not migrationCheck(verified, "lighting before gateway release") then
-          return false
-        end
-        traceLegacy("cutover checkpoint saved. Releasing the original gateway.")
-        C4:Unbind(source.id, 5)
-        return migrationCheck(legacyProfile.gateway(source) == 0, "original gateway released")
-      end)
-    end
-    local work
-    if record.resumeSelection then
-      work = releaseGateway(function()
-        local live = project.device(device)
-        return live
-          and live.provider == 0
-          and additionalIdentity(record, migrationSelection.read(device, record.settings, true))
-      end):next(function(released)
-        assert(released and not self.closed, "The original gateway could not be released for the saved selection.")
-        self:bindReplacement(device, source.room_id, staged.input)
-      end)
-    else
-      if staged.provider == 0 then
-        self:bindReplacement(device, source.room_id, staged.input)
-      end
-      traceLegacy("replacement Coordinator binding verified")
-      record.cutoverStep = "send replacement selection"
-      work = self.hub.transfer:directLoad(device, source.family, target, record.deviceName, record.settings, {
-        beforeApply = releaseGateway,
-        applied = function()
-          return not self.closed and legacyProfile.gateway(source) == 0 and additionalStatus(record, false)
-        end,
-      })
-    end
-    return work
-      :next(function()
-        self:showProgress("Waiting for the new driver to report its state…")
-        traceLegacy("replacement selection accepted. Waiting for feedback.")
-        record.cutoverStep = "read replacement feedback"
-        return self:waitReady(record)
-      end, function(problem)
-        local reason = type(problem) == "table" and problem.kind
-        if
-          type(problem) == "table"
-          and problem.step ~= "releasing"
-          and (reason == "timeout" or reason == "configuration_unconfirmed" or reason == "target_changed")
-        then
-          local step = problem.step
-          record.cutoverStep = "send replacement selection: " .. reason .. (step and " (" .. step .. ")" or "")
-        end
-        traceLegacy("check rejected: %s", record.cutoverStep)
-        error(problem, 0)
-      end)
-      :next(function()
-        if not self.closed then
-          self:showProgress("Verifying the new driver and its project references…")
-          traceLegacy("replacement feedback verified")
-          record.cutoverStep = "read Home Assistant evidence after cutover"
-          return deferred
-            .all({
-              verifyRegistry("migration.post_cutover_registry"),
-              freshScope("migration.post_cutover_installation"),
-            })
-            :next(nil, function(failures)
-              local failed = failures[1] and "registry lookup" or "installation identity"
-              record.cutoverStep = "read Home Assistant evidence after cutover: " .. failed
-              traceLegacy("post-cutover evidence read failed: %s", failed)
-              error(failures, 0)
-            end)
-        end
-      end)
-      :next(function(proof)
-        if self.closed then
-          return
-        end
-        local function verify(passed, check)
-          if not passed then
-            record.cutoverStep = check
-          end
-          return migrationCheck(passed, check)
-        end
-        record.cutoverStep = "verify project references after cutover"
-        local current = assess.assess(source.id, { skipLighting = true })
-        local liveProxy, otherProxy = C4:GetProxyDevicesById(device)
-        assert(
-          verify(proof[1], "Home Assistant registry after cutover")
-            and verify(tonumber(liveProxy) == proxy and not otherProxy, "replacement proxy after cutover")
-            and verify(sameOriginal(record, current), "original identity after cutover")
-            and verify(legacyProfile.gateway(current) == 0, "original gateway after cutover")
-            and verify(contract.provider(device) == self.coordinator, "replacement provider after cutover")
-            and verify(
-              installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
-              "driver release after cutover"
-            )
-            and verify(additionalStatus(record), "replacement state after cutover")
-            and verify(
-              sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, proof[2])),
-              "Home Assistant endpoint after cutover"
-            )
-            and verify(scenePlan or additionalLighting(record, proxy, self.batch.records), "lighting after cutover")
-            and verify(additionalProgramming(source, current, device), "programming after cutover")
-            and verify(
-              self:checkOwnership(record, device, { entity_id = target }, nil, nil, proof[2]),
-              "target ownership after cutover"
-            )
-            and verify(not connectionIssue(current), "connection layout after cutover"),
-          "The replacement or its project references changed during cutover."
-        )
-        local sceneWork = scenePlan and moveScenes() or reply(true)
-        return sceneWork:next(function(scenesVerified)
-          if scenesVerified and not self.closed then
-            return proof[2]
-          end
-        end)
-      end)
-      :next(function(scope)
-        if not scope or self.closed then
-          return
-        end
-        if next(record.mappedConnections) then
-          record.cutoverStep = "transfer remaining connections"
-          local moved = relays.move(record, device, false, function()
-            record.relayStarted = true
-            self:save()
+    :next(function()
+      if not self.closed then
+        self:showProgress("Verifying the new driver and its project references…")
+        traceLegacy("replacement feedback verified")
+        record.cutoverStep = "read Home Assistant evidence after cutover"
+        return deferred
+          .all({
+            self:verifyAdditionalRegistry(plan, "migration.post_cutover_registry"),
+            self:additionalScope(plan, "migration.post_cutover_installation"),
+          })
+          :next(nil, function(failures)
+            local failed = failures[1] and "registry lookup" or "installation identity"
+            record.cutoverStep = "read Home Assistant evidence after cutover: " .. failed
+            traceLegacy("post-cutover evidence read failed: %s", failed)
+            error(failures, 0)
           end)
-          assert(migrationCheck(not moved.error, "connection transfer"), moved.error)
+      end
+    end)
+    :next(function(proof)
+      if self.closed then
+        return
+      end
+      self:verifyAdditionalCutover(plan, proof)
+      local sceneWork = scenePlan and self:moveAdditionalScenes(plan) or reply(true)
+      return sceneWork:next(function(scenesVerified)
+        if scenesVerified and not self.closed then
+          return proof[2]
         end
-        traceLegacy("cutover verified. Applying driver names.")
-        self:showProgress("Applying driver names…")
-        record.cutoverStep = nil
-        record.phase = "naming"
-        record.retiredName = oldDriverName(source)
-        self:save()
-        -- Reuse the cutover proof only when no scene or connection writes
-        -- intervened. Independently resumed naming always reads it again.
-        local verifiedProxy = not scenePlan and not next(record.mappedConnections) and proxy or nil
-        self:finishRecordNames(record, nil, scope, verifiedProxy)
       end)
+    end)
+    :next(function(scope)
+      if scope and not self.closed then
+        self:finishAdditionalTransfer(plan, scope)
+      end
+    end)
+end
+
+-- Reads the approved Home Assistant load's state, its registry identity and
+-- the installation scope together, retrying one timed-out state read.
+function Upgrade:readApprovedLoad(plan, scope, retried)
+  local target = additionalLoad(plan.record)
+  local checkedScope = scope and reply(scope) or self:additionalScope(plan, "migration.preflight_installation")
+  local state = timeEvidence("migration.preflight_state", function()
+    return readMigrationLoad(self.hub.connection, target)
+  end)
+  local registry = self:verifyAdditionalRegistry(plan, "migration.preflight_registry"):next(function(matches)
+    assert(
+      migrationCheck(matches, "Home Assistant registry identity"),
+      "The reviewed Home Assistant device could not be verified."
+    )
+  end)
+  return deferred.all({ state, registry, checkedScope }):next(function(results)
+    traceLegacy("Home Assistant state and registry reads completed")
+    return { state = results[1], evidence = results[3] }
+  end, function(failures)
+    local failure = failures[1]
+    local kind = type(failure) == "table" and failure.migrationLoad
+    if kind == "timeout" and not retried and not self.closed and not failures[2] and not failures[3] then
+      traceLegacy("Home Assistant state read timed out before cutover. Checking state and identity again.")
+      return self:readApprovedLoad(plan, nil, true)
+    end
+    traceLegacy(
+      "Home Assistant evidence read failed: %s",
+      loadRetryMessages[kind] and kind
+        or failures[1] and "load state"
+        or failures[2] and "registry lookup"
+        or failures[3] and "installation identity"
+        or "request rejected"
+    )
+    error(failures[1] or failures, 0)
+  end)
+end
+
+-- Everything that must still hold just before control moves. Returns the
+-- staged replacement.
+function Upgrade:verifyAdditionalStage(plan, state, scope)
+  local record, device = plan.record, plan.device
+  local source, target = record.source, additionalLoad(record)
+  local live, staged = assess.assess(source.id, { skipLighting = true }), project.device(device)
+  assert(
+    migrationCheck(
+      contract.state(state, target) and (state.state == "on" or state.state == "off"),
+      "live Home Assistant load state"
+    )
+      and migrationCheck(sameOriginal(record, live), "original identity before cutover")
+      and migrationCheck(blankStage(record, staged, self.coordinator), "replacement identity before cutover")
+      and migrationCheck(legacyProfile.gateway(live) == record.gateway, "original gateway before cutover")
+      and migrationCheck(
+        sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, scope)),
+        "Home Assistant endpoint before cutover"
+      )
+      and migrationCheck(
+        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
+        "driver release before cutover"
+      )
+      and migrationCheck(additionalProgramming(source, live, device), "programming before cutover")
+      and not additionalConnectionIssue(record, device, live)
+      and migrationCheck(
+        self:checkOwnership(record, device, { entity_id = target }, nil, nil, scope),
+        "target ownership before cutover"
+      ),
+    "The project or Home Assistant target changed."
+  )
+  traceLegacy("project preflight verified before gateway release")
+  return staged
+end
+
+-- The scope and registry reads an additional migration repeats.
+function Upgrade:additionalScope(plan, operation)
+  local installation = self.hub.installation
+  if installation then
+    return timeEvidence(operation, function()
+      local sources = {}
+      for _, source in ipairs(assess.sources(nil, true)) do
+        if source.origin == "Legacy HA" then
+          sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
+        end
+      end
+      return installation:prepare(sources, plan.record.gateway)
+    end)
   end
+  return reply({})
+end
+
+function Upgrade:verifyAdditionalRegistry(plan, operation)
+  local record = plan.record
+  local endpoint, source = record.endpoint, record.source
+  return timeEvidence(operation, function()
+    return self.hub.catalog:verifyLoadRegistry(
+      additionalLoad(record),
+      endpoint.registry,
+      endpoint.unregistered,
+      endpoint.entity and source.entity,
+      endpoint.source_registry
+    )
+  end)
+end
+
+function Upgrade:applyAdditional(record, device, evidence)
+  self:showProgress("Checking the project and Home Assistant connection…")
+  local plan = { record = record, device = device }
+  if self.hub.installation and not evidence then
+    return self:additionalScope(plan, "migration.preflight_installation"):next(function(result)
+      if not self.closed then
+        return self:applyAdditional(record, device, result)
+      end
+    end)
+  end
+  local source, target = record.source, additionalLoad(record)
+  -- Read the original topology before using the saved scene and connection plans.
+  local original, new = assess.assess(source.id, { skipLighting = true }), project.device(device)
+  local proxy, extraProxy = C4:GetProxyDevicesById(device)
+  plan.proxy = tonumber(proxy)
+  if
+    not self:additionalPreflight(plan, evidence, original, new, extraProxy)
+    or not self:additionalDependencies(plan, original)
+  then
+    return
+  end
+  plan.previousSceneAttempt = not not record.sceneAttempted
   local function reviewSettings(message)
     if not self.closed then
       record.phase, record.message = "review", message
@@ -2797,16 +2868,16 @@ function Upgrade:applyAdditional(record, device, evidence)
   end
   local feedbackMessage = "In Home Assistant, check that the light is available and supports the settings you reviewed."
     .. " The original stays connected. Return to Quick Setup to check your changes."
-  local observed = readApprovedLoad(evidence)
+  local observed = self:readApprovedLoad(plan, evidence)
   return observed:next(function(proof)
     if self.closed then
       return
     end
     local state = proof.state
     if not record.settings then
-      return cutover(verifyStage(state, proof.evidence))
+      return self:additionalCutover(plan, self:verifyAdditionalStage(plan, state, proof.evidence))
     end
-    local staged = verifyStage(state, proof.evidence)
+    local staged = self:verifyAdditionalStage(plan, state, proof.evidence)
     -- Light settings change how HA reports the load; other families' settings
     -- are driver-side only.
     local isLight = source.family == "light"
@@ -2815,7 +2886,7 @@ function Upgrade:applyAdditional(record, device, evidence)
       return reviewSettings(feedbackMessage)
     end
     if record.resumeSelection then
-      return cutover(staged)
+      return self:additionalCutover(plan, staged)
     end
     if staged.provider == 0 then
       -- A blank child needs the Coordinator link to save settings. Its load
@@ -2826,7 +2897,7 @@ function Upgrade:applyAdditional(record, device, evidence)
       if self.closed then
         return
       end
-      return readApprovedLoad():next(function(current)
+      return self:readApprovedLoad(plan):next(function(current)
         if self.closed then
           return
         end
@@ -2834,7 +2905,7 @@ function Upgrade:applyAdditional(record, device, evidence)
           traceLegacy("check rejected: Home Assistant feedback after staging light settings")
           return reviewSettings(feedbackMessage)
         end
-        return cutover(verifyStage(current.state, current.evidence))
+        return self:additionalCutover(plan, self:verifyAdditionalStage(plan, current.state, current.evidence))
       end)
     end, function()
       traceLegacy("check rejected: replacement settings readback")

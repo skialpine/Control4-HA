@@ -1,4 +1,5 @@
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
 local deferred = require("deferred")
 local operations = require("ha.operations")
@@ -73,18 +74,7 @@ T.eq("remote state", remote.state, "on")
 -- Media Player ---------------------------------------------------------------
 local requests = {}
 local function bind(owner, entities)
-  local consumer = { readiness = {} }
-  function consumer:_current()
-    return true
-  end
-  function consumer.readiness:view(entity)
-    return { evidence_ready = entities[entity] == true }
-  end
-  function consumer:request(operation, entity, args)
-    local promise = deferred.new()
-    requests[#requests + 1] = { rpc = assert(operations.build(operation, entity, args)), promise = promise }
-    return promise
-  end
+  local consumer = fixtures.consumer(requests, entities)
   owner:bind(consumer, "media_player.fixture", function() end)
 end
 local function state(owner, entity, label, attributes)

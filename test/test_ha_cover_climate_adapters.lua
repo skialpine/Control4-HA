@@ -1,4 +1,5 @@
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
 local deferred = require("deferred")
 local operations = require("ha.operations")
@@ -18,18 +19,7 @@ end
 local function adapter(family, entity)
   notes, events, requests, results = {}, {}, {}, {}
   local owner = require("ha." .. family .. "-adapter").new()
-  local consumer = { readiness = {} }
-  function consumer.readiness:view(target)
-    return { evidence_ready = target == entity }
-  end
-  function consumer:_current()
-    return true
-  end
-  function consumer:request(operation, target, arguments)
-    local result = deferred.new()
-    requests[#requests + 1] = { rpc = assert(operations.build(operation, target, arguments)), result = result }
-    return result
-  end
+  local consumer = fixtures.consumer(requests, entity)
   owner:start()
   owner:bind(consumer, entity, function(status)
     results[#results + 1] = status
@@ -81,7 +71,7 @@ T.eq("Current lift recorded independently", Variables.Position, "39")
 T.eq("Current tilt recorded independently", Variables["Tilt Position"], "27")
 T.truthy("Set tilt via Programming", ExecuteCommand("Set Tilt", { Percent = "65" }))
 T.eq("Only tilt is commanded", lastRequest().service_data, { tilt_position = 65 })
-requests[#requests].result:resolve({})
+requests[#requests].promise:resolve({})
 T.eq("HA acceptance reaches diagnostics", results, { "accepted" })
 T.eq("Accepting a tilt request retains old tilt until HA confirms", Variables["Tilt Position"], "27")
 sendBlind("state", "open", { supported_features = 255, current_position = 39, current_tilt_position = 65 })
@@ -261,7 +251,7 @@ sendGarage("state", "unavailable", garageAttrs)
 T.eq("Lost feedback displayed", Properties["Door status"], "Unavailable")
 T.eq("Movement and loss are separate events", events, { 1002, 1004 })
 T.eq("Neither limit asserts on loss", { Variables["Open limit"], Variables["Closed limit"] }, { "0", "0" })
-requests[1].result:resolve({})
+requests[1].promise:resolve({})
 T.eq("A service response from before signal loss is retired", results, {})
 sendGarage("snapshot", "open", garageAttrs)
 T.eq("Opening without position still reports the door state", Properties["Door status"], "Open")
@@ -401,7 +391,7 @@ T.truthy(
 T.eq("HA receives converted range", lastRequest().service_data, { target_temp_low = 20, target_temp_high = 25 })
 T.falsy("Inverted range is rejected", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 16 }))
 T.eq("Inverted range sends no write", #requests, 1)
-requests[#requests].result:resolve({})
+requests[#requests].promise:resolve({})
 local before = #notes
 attrs.target_temp_low = 20
 sendClimate("state", "heat_cool", attrs)
@@ -532,7 +522,7 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
     ReceivedFromProxy(5001, "SET_SETPOINT_" .. second, { CELSIUS = edits[second] })
   )
   T.eq("Only one range write is in flight", #requests, 1)
-  requests[1].result:resolve({})
+  requests[1].promise:resolve({})
   T.eq("The next service merges both changes into the same pair", lastRequest().service_data, {
     target_temp_low = 20,
     target_temp_high = 24,
@@ -541,7 +531,7 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
     lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
   }, { "18", "25" })
-  requests[2].result:resolve({})
+  requests[2].promise:resolve({})
   sendClimate("state", "heat_cool", reportedRange(20, 24))
   T.eq("Confirmed feedback updates both native bounds", {
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
@@ -558,13 +548,13 @@ T.truthy(
   "The first heat edit can be accepted before feedback",
   ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 20 })
 )
-requests[1].result:resolve({})
+requests[1].promise:resolve({})
 T.truthy("A cool edit before feedback is available", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 }))
 T.eq("The accepted heat edit remains in the pending pair", lastRequest().service_data, {
   target_temp_low = 20,
   target_temp_high = 24,
 })
-requests[2].result:resolve({})
+requests[2].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(20, 25))
 T.truthy(
   "A delayed first acknowledgement allows another edit",
@@ -578,7 +568,7 @@ T.truthy(
   "Another cool edit waits behind the active request",
   ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
 )
-requests[3].result:reject({ kind = "rejected" })
+requests[3].promise:reject({ kind = "rejected" })
 T.eq("A rejected write discards its dependent follow-up", #requests, 3)
 T.eq("The original rejection still reaches command feedback", results[#results], "rejected")
 T.truthy(
@@ -595,7 +585,7 @@ function consumer.readiness:view(target)
   return { evidence_ready = target == replacement }
 end
 climate:bind(consumer, replacement)
-requests[4].result:resolve({})
+requests[4].promise:resolve({})
 T.eq("Retired command acceptance cannot dispatch a queued edit to the replacement", #requests, 4)
 sendClimate("snapshot", "heat_cool", reportedRange(16, 27), replacement)
 T.truthy("The new thermostat uses its own range", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
@@ -604,7 +594,7 @@ T.eq("The retired pair cannot contaminate the new thermostat's range", lastReque
   target_temp_high = 25,
 })
 T.eq("The new command belongs to the replacement thermostat", lastRequest().target.entity_id, replacement)
-requests[5].result:resolve({})
+requests[5].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
 T.truthy(
   "The replacement can be controlled after an external range change",
@@ -614,7 +604,7 @@ T.eq("Authoritative external feedback overrides earlier accepted values", lastRe
   target_temp_low = 18,
   target_temp_high = 26,
 })
-requests[6].result:resolve({})
+requests[6].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(18, 26), replacement)
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
 T.truthy(
