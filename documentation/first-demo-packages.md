@@ -99,8 +99,7 @@ subscriptions and the saved Composer action.
 On each of Home Assistant 2026.11.1 and 2026.11.2, the staged packages passed
 1,131 family checks, 12 picker checks and ten paired recovery checks. All six
 reports match the staged Light, Switch and Coordinator digests. Both temporary
-HA labs were removed. The primary Home Assistant lab and project were
-preserved.
+HA labs were removed. The primary Home Assistant lab and project were preserved.
 
 The exact packaged Light and Coordinator replayed the native 750 ms brightness
 and zero color defaults with lab Home Assistant. The light reached the requested
@@ -123,8 +122,8 @@ archive comparison and 217 release checks passed for these exact packages.
 
 The exact packages passed 1,131 family, 12 picker and ten paired recovery checks
 on each of Home Assistant 2026.11.1 and 2026.11.2. All three archive hashes
-matched both HA runs and the the controller installation receipt. The recovery tests
-covered reconnect, reload and lost feedback. Both temporary HA labs were
+matched both HA runs and the the controller installation receipt. The recovery
+tests covered reconnect, reload and lost feedback. Both temporary HA labs were
 removed. The packaged Coordinator passed 139 mixed-project checks against the
 pinned BP and prototype consumers.
 
@@ -145,15 +144,15 @@ Remaining lower-severity work includes a positive packaged round-trip of the
 prepared Switch identity for migration, and reducing repeated replacement
 binding reads during large connection maps if native timing justifies it.
 
-The installer authorized separate the controller rehearsals for Prototype Switch 107 and
-BP Switch 106 using the same disposable HA load. For each source, Quick Setup
-transferred the Coordinator connection to the 2026112017 replacement, preserved
-the display name and room, and offered the old driver for removal after testing
-and reference review. The original and the replacement each completed an on/off
-round trip. The helper then removed the test replacement, restored the original
-name, selection and Coordinator connection, and verified control through the
-original Switch. Fixture cleanup restored the initial project inventory and HA
-load state after each rehearsal.
+The installer authorized separate the controller rehearsals for Prototype Switch
+107 and BP Switch 106 using the same disposable HA load. For each source, Quick
+Setup transferred the Coordinator connection to the 2026112017 replacement,
+preserved the display name and room, and offered the old driver for removal
+after testing and reference review. The original and the replacement each
+completed an on/off round trip. The helper then removed the test replacement,
+restored the original name, selection and Coordinator connection, and verified
+control through the original Switch. Fixture cleanup restored the initial
+project inventory and HA load state after each rehearsal.
 
 Director initially loaded its cached 107 package when the helper staged BP 106
 under their shared filename. The installer loaded the pinned BP 106 in Composer
@@ -172,13 +171,13 @@ old driver through Composer. Director then reported no pending migration. The
 saved Light event ran both actions, the scene reached 55% in Control4 and
 140/255 in Home Assistant, and the isolated loads were restored.
 
-The installed 2026112017 suite also passed the the controller cold-reload checks. The
-simulated dimmer kept its saved selection, indicator readback, bindings,
-programming and proxy after an acknowledged native reload. The two baseline
-Light fixtures kept their saved rooms, bindings, presets, programming and scenes
-through an update to the same candidate Lua. The Advanced Lighting agent still
-drove the separate test load to 55% and 62% before and after. The alias archives
-change only the model in the candidate XML.
+The installed 2026112017 suite also passed the the controller cold-reload
+checks. The simulated dimmer kept its saved selection, indicator readback,
+bindings, programming and proxy after an acknowledged native reload. The two
+baseline Light fixtures kept their saved rooms, bindings, presets, programming
+and scenes through an update to the same candidate Lua. The Advanced Lighting
+agent still drove the separate test load to 55% and 62% before and after. The
+alias archives change only the model in the candidate XML.
 
 A fresh isolated HA 2026.11.1 run without HA Gesture Bridge passed 380 checks
 for native helper selection and control across both driver families. Each of the
@@ -190,8 +189,8 @@ programming intact.
 ## Revision 2026112016 qualification
 
 The three C4Zs passed release verification and the first-demo archive
-comparison. The controller confirmed all four suite instances on revision 2026112016
-with their project identities and connections preserved.
+comparison. The controller confirmed all four suite instances on revision
+2026112016 with their project identities and connections preserved.
 
 Director returned the older-driver review entry for blank Light and Switch
 fixtures and for a configured Switch with an unfinished migration. It hid the
@@ -201,9 +200,10 @@ were removed, and the project inventory matched its starting state.
 An independent browser review at 1000 × 550 and 320 × 300 checked the same
 visibility rules and keyboard focus when closing a completed review. The code
 review covered the saved checkpoint, the setup response, and the completed
-review's refresh and focus behavior. The installer's the controller Composer screenshots
-confirm that the simulated dimmer and simulated wall switch hide **Review an
-older driver**, and that a Switch with an unfinished migration still offers it.
+review's refresh and focus behavior. The installer's the controller Composer
+screenshots confirm that the simulated dimmer and simulated wall switch hide
+**Review an older driver**, and that a Switch with an unfinished migration still
+offers it.
 
 The exact archives passed 1,131 family, 12 picker and ten paired recovery checks
 on each of Home Assistant 2026.11.1 and 2026.11.2. These checks used real
@@ -267,12 +267,12 @@ A separate HA 2026.11.1 lab exercised `input_boolean` control with HA Gesture
 Bridge absent. Light passed 64 checks and Switch passed 124 checks, with 20
 command samples per family. The temporary lab was removed.
 
-The controller reported the same revision on all four installed suite instances. Its
-saved Bottom double-tap program still turned off the lab Light. The saved custom
-brightness preset preset also ramped from 37% to 64%, keeping the 64% target
-throughout all 23 Director ramp samples. Home Assistant received one brightness
-command with a 0.75-second transition. Both tests restored the starting lab load
-state.
+The controller reported the same revision on all four installed suite instances.
+Its saved Bottom double-tap program still turned off the lab Light. The saved
+custom brightness preset preset also ramped from 37% to 64%, keeping the 64%
+target throughout all 23 Director ramp samples. Home Assistant received one
+brightness command with a 0.75-second transition. Both tests restored the
+starting lab load state.
 
 ## Reference archives
 
@@ -344,8 +344,8 @@ Light retains input 999 and its original connection class. The original BP input
 also requested automatic binding. That behavior still needs reconciliation with
 selection of the intended Coordinator during setup. The isolated Home Assistant
 fixture run passed 1,064 checks using these packaged drivers and a simulated
-Director binding graph. It did not exercise a saved project or establish
-full baseline parity.
+Director binding graph. It did not exercise a saved project or establish full
+baseline parity.
 
 ### Native rehearsal baseline
 
@@ -432,12 +432,12 @@ This build adopts template v0.9.112. The archive comparison passed against all
 six predecessors, and the packaged Light tests preserved brightness presets,
 click and hold rates, and configured keypad colors across reload.
 
-The controller updated the three packages in place. Both Light and Switch recovered
-their selected Home Assistant devices with the same proxy IDs and Coordinator
-bindings. Director retained the Switch's saved **Bottom - 2 taps → Turn off HA
-Light** program. A synthetic double tap delivered one gesture and turned off the
-fixture light. Its original state was restored, and the Switch load stayed
-unchanged.
+The controller updated the three packages in place. Both Light and Switch
+recovered their selected Home Assistant devices with the same proxy IDs and
+Coordinator bindings. Director retained the Switch's saved **Bottom - 2 taps →
+Turn off HA Light** program. A synthetic double tap delivered one gesture and
+turned off the fixture light. Its original state was restored, and the Switch
+load stayed unchanged.
 
 Connected Light keypad and group routing have automated coverage. A physical
 keypad and a Navigator group still need a native acceptance check.
@@ -447,16 +447,16 @@ Mode → Off** returns **Log Level** to **Info** on all three drivers. The
 three-hour timeout was exercised with a virtual clock.
 
 Home Assistant 2026.11.1 and 2026.11.2 each passed 1,131 family, 12 browser
-setup and eight shared-Coordinator checks with the same packages as the controller. The
-runtime and browser runs used isolated Home Assistant containers with simulated
-Director and proxy behavior.
+setup and eight shared-Coordinator checks with the same packages as the
+controller. The runtime and browser runs used isolated Home Assistant containers
+with simulated Director and proxy behavior.
 
 ### Revision 2026111816 qualification
 
-Revision 2026111816 passed the six predecessor archive comparisons. The controller kept
-the existing Light and Switch selections, proxy IDs and bindings during
-child-first updates, followed by a Coordinator update. Both devices returned to
-**Device connected**.
+Revision 2026111816 passed the six predecessor archive comparisons. The
+controller kept the existing Light and Switch selections, proxy IDs and bindings
+during child-first updates, followed by a Coordinator update. Both devices
+returned to **Device connected**.
 
 The operator later saved **Bottom - 2 taps → Turn off HA Light** in Composer.
 Director reported one attached action on the Switch. A synthetic bottom double
@@ -486,9 +486,9 @@ python3 tools/check_first_demo.py --version 2026111816 --match-evidence \
 ### Revision 2026111815 qualification
 
 Revision 2026111815 passed the archive comparison against all six predecessor
-packages. The controller loaded the Coordinator and both current child packages at that
-revision. The existing Light and suite Switch returned to their saved Home
-Assistant selections after the Coordinator reloaded. Their bindings were
+packages. The controller loaded the Coordinator and both current child packages
+at that revision. The existing Light and suite Switch returned to their saved
+Home Assistant selections after the Coordinator reloaded. Their bindings were
 preserved.
 
 The gesture check used the isolated Switch fixture. Four taps delivered no
@@ -589,10 +589,10 @@ The user observed Advanced Properties opening to Device Setup on the preceding
 revision. The outer Properties pane showed the dimmer editor, preset controls
 and rates. Its On mode only showed a brightness field. An independent review
 confirmed the profile change matches the pinned Light example and Light Group,
-and identified native selection and save/reopen as the remaining checks. The controller
-retained the Light and proxy identities, selection, bindings and `ENTITY_ID`.
-Director and HA again confirmed the saved scene reached 100%, and the fixture
-returned to its prior settings.
+and identified native selection and save/reopen as the remaining checks. The
+controller retained the Light and proxy identities, selection, bindings and
+`ENTITY_ID`. Director and HA again confirmed the saved scene reached 100%, and
+the fixture returned to its prior settings.
 
 The next Composer screenshot still showed only the brightness field. Director's
 `GET_SETUP` reported both brightness modes disabled for Light's proxy. On a
@@ -634,16 +634,16 @@ simulated Example Light. The source, group and member all reported 27%, Off and
 100%. The checks took 381, 335 and 223 ms through Director and polling. The
 group was then set to a 47% On preset. The linked On command kept 47% and
 readback took 168 ms. The linked source's scene moved the group and its member
-to 69%. The controller became unreachable during the first attempt. After the operator
-rebooted it, the interrupted fixtures were removed and the retry completed. The
-retry fixtures were also removed.
+to 69%. The controller became unreachable during the first attempt. After the
+operator rebooted it, the interrupted fixtures were removed and the retry
+completed. The retry fixtures were also removed.
 
 ### Navigator Off and the Default On preset
 
-On the controller, the HA Light and Light Group sent the same brightness target and Off
-preset ID during a 36% to Off transition. The published Light Group revision
-2026111801 reported a 0% target. The in-place HA Light reported 43690. Home
-Assistant recorded one ordinary Off request with a 750 ms transition and no
+On the controller, the HA Light and Light Group sent the same brightness target
+and Off preset ID during a 36% to Off transition. The published Light Group
+revision 2026111801 reported a 0% target. The in-place HA Light reported 43690.
+Home Assistant recorded one ordinary Off request with a 750 ms transition and no
 brightness increase. A direct ramp to 0% on the same HA Light reported the
 correct target.
 
@@ -699,12 +699,12 @@ this to the three affected built-in presets. The adapter tests check the numeric
 targets and verify that a custom preset still carries its identity during a
 ramp.
 
-On the controller, the normal revision 2026111834 package kept the same Light and proxy.
-Across 33 Director samples for Default On at 55% and 34 for Previous Level at
-37%, every reported target matched the selected mode. The preceding Off runs
-reported only 0% targets. Home Assistant received one request per operation, and
-the operator's saved preset and fixture state were restored. The operator then
-confirmed that the On bounce was gone in the Control4 app.
+On the controller, the normal revision 2026111834 package kept the same Light
+and proxy. Across 33 Director samples for Default On at 55% and 34 for Previous
+Level at 37%, every reported target matched the selected mode. The preceding Off
+runs reported only 0% targets. Home Assistant received one request per
+operation, and the operator's saved preset and fixture state were restored. The
+operator then confirmed that the On bounce was gone in the Control4 app.
 
 Light Group's 2026111801 settings also reproduced the Default On mismatch in an
 offline test. With preset 1 active at 75%, `SET_PRESET_LEVEL` saved 55% while
@@ -720,13 +720,13 @@ five repetitions, packaged HTML and driver Lua, simulated Director IPC and
 native proxy calls, and real HA services. Light passed 749 checks and Switch
 passed 367. Logging was Off. The package hashes matched the build inventory.
 
-A separate the controller rehearsal pushed a 55% scene to a temporary proxy running the
-original BP 106 scene handlers. Director stored the parsed scene and kept the
-record intact after the protocol driver updated to 2026111834. The upgraded
-driver received `CLEAR_ALL_SCENES` during reload. Advanced Lighting did not send
-the synthetic scene back because it had no saved project scene. An ordinary
-level command still reached the linked example light. The rehearsal established
-storage and routing preservation.
+A separate the controller rehearsal pushed a 55% scene to a temporary proxy
+running the original BP 106 scene handlers. Director stored the parsed scene and
+kept the record intact after the protocol driver updated to 2026111834. The
+upgraded driver received `CLEAR_ALL_SCENES` during reload. Advanced Lighting did
+not send the synthetic scene back because it had no saved project scene. An
+ordinary level command still reached the linked example light. The rehearsal
+established storage and routing preservation.
 
 The native repeat used a one-light scene saved in Composer at 55%. Before the
 update, the BP 106 scene handlers stored the scene and its level under the
@@ -737,12 +737,12 @@ both the upgraded proxy and its isolated linked Example Light to 55%. The test
 used a temporary package alias and simulated load. The original Light was
 verified at 2026111834 and was outside this rehearsal.
 
-For the prototype repeat, the controller installed the pinned Light 1 code under a
-temporary alias with a lab-only binding action. The original Top Controller Link
-drove an independent Example Light to 37%. Director reported the selected Home
-Assistant paddle, the connected-light mode, and dimming and ramp support. With
-suite Coordinator 2026111828, the prototype reported that its selected entity
-snapshot timed out. Its `HA_GET_STATE` request includes consumer and
+For the prototype repeat, the controller installed the pinned Light 1 code under
+a temporary alias with a lab-only binding action. The original Top Controller
+Link drove an independent Example Light to 37%. Director reported the selected
+Home Assistant paddle, the connected-light mode, and dimming and ramp support.
+With suite Coordinator 2026111828, the prototype reported that its selected
+entity snapshot timed out. Its `HA_GET_STATE` request includes consumer and
 active-entity fields. The suite's legacy receiver accepts only the stock BP
 single-field request. The fixture can route brightness to the linked test light,
 and the original proxy's feedback and mixed-version Home Assistant state still
@@ -760,8 +760,8 @@ outside the measurement.
 
 ### Revision 2026111837 template fade verification
 
-The suite now uses template v0.9.114 with upstream PR #242. On the controller (OS
-3.4.3), the existing Light and proxy kept their Home Assistant selection and
+The suite now uses template v0.9.114 with upstream PR #242. On the controller
+(OS 3.4.3), the existing Light and proxy kept their Home Assistant selection and
 native preset settings after the update. Director reported only 0% in both Off
 fades, 55% across 22 Default On samples, and 37% across 21 Previous Level
 samples. Each transition produced one Home Assistant service call, and both
@@ -770,10 +770,11 @@ state were restored.
 
 The adapter regression applies custom preset 42 and verifies that the proxy
 shows 64% throughout its fade and receives preset 42 on completion. A separate
-The controller probe used two disposable Example Lights and a 750 ms ramp from 37% to
-64%. With synthetic preset ID 42 in the old fade notification, the proxy kept
-showing 37% until the fade finished. With v0.9.114, all 14 active ramp samples
-showed 64%. Both settled at 64%. This tested the native proxy notification.
+The controller probe used two disposable Example Lights and a 750 ms ramp from
+37% to 64%. With synthetic preset ID 42 in the old fade notification, the proxy
+kept showing 37% until the fade finished. With v0.9.114, all 14 active ramp
+samples showed 64%. Both settled at 64%. This tested the native proxy
+notification.
 
 The operator then saved a custom brightness preset at 64% in Composer and
 reselected the Light. Director reported the saved preset as ID 1000. A native
@@ -922,9 +923,10 @@ programming-only mode, test gestures and indicator behavior, and keep the
 original until the replacement is tested. The physical walkthrough is still
 open.
 
-All four suite instances on the the controller lab controller upgraded to 2026111912 in
-one batch. Their names, rooms, selections, bindings and saved programming were
-preserved. The migrated Switch retained its verified Turn On action.
+All four suite instances on the the controller lab controller upgraded to
+2026111912 in one batch. Their names, rooms, selections, bindings and saved
+programming were preserved. The migrated Switch retained its verified Turn On
+action.
 
 The pinned Prototype Switch 107 archive was then installed in a disposable
 fixture on the same Coordinator. Quick Setup listed **Control HA Device** as
@@ -1003,15 +1005,15 @@ type. The retry screen named the exact staged Switch and kept removal hidden
 while the operation was pending. Fresh setup, stale Entity ID and missing-room
 recovery passed. These browser tests simulated Director replies.
 
-The same 2026111914 archives were staged together and installed on the the controller
-lab controller. Director verified all four instance revisions, selected devices,
-names, rooms, proxies, connections, gesture programming and the saved Turn On
-action on the migrated Switch. Quick Setup found three devices already in
-Control4 and ten available to add. The migration section was hidden with no
-remaining sources or cleanup. The saved Advanced Lighting scene produced 100% on
-the isolated HA dimmer, and the existing Switch double tap triggered the saved
-Off action. Both project definitions remained intact and the test restored the
-HA dimmer's starting state.
+The same 2026111914 archives were staged together and installed on the the
+controller lab controller. Director verified all four instance revisions,
+selected devices, names, rooms, proxies, connections, gesture programming and
+the saved Turn On action on the migrated Switch. Quick Setup found three devices
+already in Control4 and ten available to add. The migration section was hidden
+with no remaining sources or cleanup. The saved Advanced Lighting scene produced
+100% on the isolated HA dimmer, and the existing Switch double tap triggered the
+saved Off action. Both project definitions remained intact and the test restored
+the HA dimmer's starting state.
 
 Local regressions verify that an interrupted add resumes the exact staged
 driver, a hidden driver that still has a provider cannot be duplicated, and a
@@ -1096,10 +1098,10 @@ without a separate Home Assistant lookup to approve the cached choice. Quick
 Setup rereads eligibility before it creates or connects a driver. Its preflight
 rejected a removed load before contacting Director to add it.
 
-On the the controller lab controller, all installed suite drivers reported 2026111919
-after staging and updating the coordinated package set. Director retained
-project names, selections, bindings and saved programming, including the
-migrated Switch action. A read-only request to the installed Device Setup
+On the the controller lab controller, all installed suite drivers reported
+2026111919 after staging and updating the coordinated package set. Director
+retained project names, selections, bindings and saved programming, including
+the migrated Switch action. A read-only request to the installed Device Setup
 handlers found 13 Light choices and 6 Switch choices. The simulated relay ID
 found one enhanced wall switch in each list, the binary light appeared in Light,
 and the unknown ID was absent from both. Explicit reload found the same enhanced
@@ -1129,8 +1131,9 @@ Prototype 107, the wizard returned the existing connection and relay to the old
 driver. The edited programming still pointed to the prepared replacement. The
 wizard kept old-driver removal unavailable and identified when to restore the
 project backup and how to retry. A retry used the same driver and verified the
-moved actions. This was a scripted Director simulation. The earlier the controller
-manual BP programming move and native prototype rollback are separate runs.
+moved actions. This was a scripted Director simulation. The earlier the
+controller manual BP programming move and native prototype rollback are separate
+runs.
 
 An independent browser review of the exact 2026111920 Coordinator archive
 checked the rollback message and instructions at 1024 by 650 and 520 by 420
@@ -1139,11 +1142,12 @@ pressing Enter submitted one request. Recovery with no programs to move showed
 only the retry instructions. If the old driver's return could not be verified,
 the page directed the installer to the backup and hid retry.
 
-The controller accepted the coordinated 2026111920 update and reopened the saved project
-with the original names, selections, bindings, migration record and programming.
-A simulated fourth tap and following triple tap on button five advanced Last
-Sequence twice and Gesture Count once for each installed family. Last Gesture
-reported the triple tap, and both saved loads and programs remained in place.
+The controller accepted the coordinated 2026111920 update and reopened the saved
+project with the original names, selections, bindings, migration record and
+programming. A simulated fourth tap and following triple tap on button five
+advanced Last Sequence twice and Gesture Count once for each installed family.
+Last Gesture reported the triple tap, and both saved loads and programs remained
+in place.
 
 An installed-picker benchmark used the Python monotonic clock from the Director
 command request to its correlated first-page response. Measurement started after
@@ -1158,9 +1162,9 @@ Director and the simulated HA lab.
 | Switch | Warm open       | 36 ms   | 37 ms  | 83 ms           |
 | Switch | Explicit reload | 69 ms   | 72 ms  | 82 ms           |
 
-The controller also ran five Light Programming requests each for indicator color,
-brightness, behavior, and bulk color against the simulated wall dimmer. The
-requested field changed independently and all original values were restored.
+The controller also ran five Light Programming requests each for indicator
+color, brightness, behavior, and bulk color against the simulated wall dimmer.
+The requested field changed independently and all original values were restored.
 Median Director replies were 94, 153, 160 and 179 ms, respectively. Median times
 to independent HA readback were 106, 164, 171 and 190 ms. Both intervals used
 the test host's monotonic clock. These checks cover one simulated indicator
@@ -1181,14 +1185,15 @@ archive was detected after creating a Docker container. Provisioning now checks
 the existing private seed before Docker writes. The regression verifies that a
 conflict preserves the original backup and creates no resources.
 
-A disposable Light V2 driver on the controller played a looping flash through the
-simulated binary light. The test observed six alternating HA state transitions,
-then verified that native Stop halted the loop and Remove prevented the scene
-from starting again. The first confirmed state arrived in 602 ms. Five observed
-transition intervals ranged from 704 to 786 ms, with a 757 ms median and 786 ms
-p95. These intervals use the host monotonic clock at independent HA readback and
-include the programmed scene delay. The test removed the temporary driver,
-restored the starting light state and compared the saved project and programs.
+A disposable Light V2 driver on the controller played a looping flash through
+the simulated binary light. The test observed six alternating HA state
+transitions, then verified that native Stop halted the loop and Remove prevented
+the scene from starting again. The first confirmed state arrived in 602 ms. Five
+observed transition intervals ranged from 704 to 786 ms, with a 757 ms median
+and 786 ms p95. These intervals use the host monotonic clock at independent HA
+readback and include the programmed scene delay. The test removed the temporary
+driver, restored the starting light state and compared the saved project and
+programs.
 
 ## Revision 2026111921 programming confirmation
 
@@ -1207,21 +1212,21 @@ clears it and restores heading focus. The mapped On-only example continued with
 its existing programming check. The live Composer walkthrough of this new
 confirmation remains open.
 
-All installed suite drivers on the controller reported 2026111921 after the update. The
-saved migration status and programming survived. The candidate passed 139
-mixed-predecessor checks and 1,131 family checks, 12 picker checks, and 9 paired
-checks on each supported HA version. The package hashes match the installed and
-Docker receipts.
+All installed suite drivers on the controller reported 2026111921 after the
+update. The saved migration status and programming survived. The candidate
+passed 139 mixed-predecessor checks and 1,131 family checks, 12 picker checks,
+and 9 paired checks on each supported HA version. The package hashes match the
+installed and Docker receipts.
 [Toggle timing](performance-contract.md#linked-toggle-comparison-on-2026111921)
 
 ## Revision 2026111922 Light reload checks
 
-On the the controller lab controller, the installed canonical Light kept its 57% On
-preset and its custom brightness preset. Using the native proxy, Home Assistant
-confirmed both levels on the simulated dimmer. The saved Advanced Lighting scene
-reached 100%, and the existing Bottom double-tap program turned the light off.
-Native readback confirmed that the saved scene and programming stayed intact.
-The dimmer returned to its initial power and brightness.
+On the the controller lab controller, the installed canonical Light kept its 57%
+On preset and its custom brightness preset. Using the native proxy, Home
+Assistant confirmed both levels on the simulated dimmer. The saved Advanced
+Lighting scene reached 100%, and the existing Bottom double-tap program turned
+the light off. Native readback confirmed that the saved scene and programming
+stayed intact. The dimmer returned to its initial power and brightness.
 
 The saved Prototype Light rehearsal updated in place from its earlier 2026111834
 rehearsal build to 2026111922. Director retained the same protocol and proxy
