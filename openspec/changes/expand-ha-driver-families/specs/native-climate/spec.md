@@ -19,3 +19,10 @@ Optional schedules, hold clearing and mode-selection mappings SHALL preserve the
 #### Scenario: A saved mode-selection helper is unavailable
 - **WHEN** the configured helper becomes unavailable and the climate entity still reports state
 - **THEN** Control4 identifies the affected setting and continues to offer supported thermostat control
+
+### Requirement: Humidifier on the thermostat surface
+A Humidifier driver SHALL present a Home Assistant humidifier through the native Control4 thermostat surface. It SHALL reflect power, supported modes, current and target humidity and availability. It SHALL accept target humidity only within the entity's reported limits and modes only from its reported list.
+
+#### Scenario: A target outside the reported range
+- **WHEN** Programming requests a target humidity above the entity's reported maximum
+- **THEN** the driver sends no action and reports the accepted range

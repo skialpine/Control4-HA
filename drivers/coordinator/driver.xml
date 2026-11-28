@@ -100,6 +100,19 @@
         <tooltip>Starting folder for the certificate and key paths.</tooltip>
       </property>
       <property>
+        <name>Client Certificate</name>
+        <type>STRING</type>
+        <default />
+        <tooltip>If Home Assistant requires a client certificate, paste its PEM text here. It is kept by the driver and survives driver updates.</tooltip>
+      </property>
+      <property>
+        <name>Client Private Key</name>
+        <type>STRING</type>
+        <password>true</password>
+        <default />
+        <tooltip>Paste the unencrypted PEM private key for the client certificate. It is stored encrypted by the driver.</tooltip>
+      </property>
+      <property>
         <name>Certificate Path</name>
         <type>STRING</type>
         <default />
@@ -116,6 +129,12 @@
         <type>STRING</type>
         <default />
         <readonly>true</readonly>
+      </property>
+      <property>
+        <name>CA Certificate</name>
+        <type>STRING</type>
+        <default />
+        <tooltip>Paste the PEM text of the certificate authority that signed Home Assistant's certificate. It is kept by the driver and survives driver updates.</tooltip>
       </property>
       <property>
         <name>CA Certificate Path</name>

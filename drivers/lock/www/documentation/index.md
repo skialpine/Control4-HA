@@ -5,9 +5,27 @@ unlock it. The current state comes from Home Assistant. A reported jam marks the
 lock as faulted and makes the **Lock jammed** Programming event and **Lock is
 jammed** condition available.
 
-If your lock needs a code, set its **Default code** on the lock entity in Home
-Assistant, when that option is available.
+If your lock needs a code, enter it in **Lock Code** in Properties. The code is
+sent only with this lock's requests and is never shown or logged. You can
+instead leave **Lock Code** empty and set a **Default code** on the lock entity
+in Home Assistant, when that option is available. If Home Assistant rejects the
+code, **Last Command Result** says which setting to check.
 
 Use **Quick Setup** on the Home Assistant Connection to add the driver in a
 room. To reconnect an existing driver, choose the lock in **Device Setup**.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
+
+**Lock State** in Composer Connections is a relay output for Control4 relay
+drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
+switches the lock. In Programming, **Set Lock State** locks, unlocks or toggles
+the lock, **Battery Level** reports the lock's battery percentage when Home
+Assistant provides it, and **Device became unavailable** fires once when Home
+Assistant stops reporting the lock.
+
+## Updating a BP Lock
+
+This driver keeps the BP Lock file name, model, connections and setting names.
+Importing it updates an existing BP Lock 102 in place. The room, connections and
+Programming are kept, and the saved entity remains selected. The saved **Lock
+Code** stays in place. After the update, open **Device Setup** to confirm the
+selected device and its current state.

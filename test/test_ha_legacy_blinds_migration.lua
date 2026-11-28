@@ -1,0 +1,146 @@
+-- Legacy Blind assessment, connection destinations and settings carried to the suite Blinds driver.
+local T = require("testlib")
+local assessment = require("ha.migration-assessment")
+local legacyProfile = require("ha.legacy-driver-profile")
+local identity = require("ha.legacy-identity")
+
+local file = identity.file("blind")
+local devices = {
+  [90] = {
+    roomId = 4,
+    roomName = "Study",
+    deviceName = "Study blind driver",
+    driverFileName = file,
+    proxies = { [91] = { driverFileName = "blind.c4i", deviceName = "Study blind" } },
+  },
+}
+local metadata = { manufacturer = "Home Assistant", model = "Home Assistant Blind", version = "20261008" }
+local properties = {
+  ["Device Address Selection"] = "Manual",
+  ["Entity ID"] = "cover.study",
+  ["Control Method"] = "Tilt",
+  ["Blind Type"] = "Non-Positional",
+}
+local function binding(class, provider)
+  return { bindingclasses = { { class = class } }, provider = provider }
+end
+local bindings = {
+  [5] = binding("HOMEASSISTANT_DEVICES", false),
+  [5001] = binding("BLIND", true),
+  [90] = binding("BUTTON_LINK", true),
+  [91] = binding("RELAY", true),
+  [92] = binding("CONTACT_SENSOR", true),
+  [93] = binding("CONTACT_SENSOR", true),
+}
+
+function C4:GetDevices(filter)
+  local found = {}
+  for id, row in pairs(devices) do
+    if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
+      found[id] = row
+    end
+  end
+  if filter.DeviceIds == "91" then
+    found[91] = { protocol = { [90] = true }, driverFileName = "blind.c4i" }
+  end
+  return found
+end
+
+function C4:GetDeviceData(id, field)
+  return id == 90 and metadata[field] or nil
+end
+
+function GetDeviceBindings(id)
+  return id == 90 and bindings or {}
+end
+
+function GetDeviceProperties(id)
+  return id == 90 and properties or nil
+end
+
+T.section("A legacy Blind is assessed for staged replacement")
+local blind = assessment.assess(91, { skipPrograms = true })
+T.truthy("its declared connections and blind proxy are recognized", blind and blind.interfaces)
+T.eq("it keeps its family, saved target and room", { blind.family, blind.entity, blind.room_id }, {
+  "blinds",
+  "cover.study",
+  4,
+})
+T.eq("step-by-step, relay and both contacts land on the suite ports", {
+  assessment.destination(90, blind).new,
+  assessment.destination(91, blind).new,
+  assessment.destination(92, blind).new,
+  assessment.destination(93, blind).new,
+}, { 203, 4, 2, 3 })
+
+T.section("Saved settings map to the suite Blinds properties")
+T.eq("Tilt and Non-Positional carry over", blind.settings, {
+  ["Control method"] = "Tilt",
+  ["Position control"] = "Open and close",
+})
+T.eq("the review shows the original values", blind.settingsOriginal, {
+  ["Control Method"] = "Tilt",
+  ["Blind Type"] = "Non-Positional",
+})
+local profile = legacyProfile.forSource(blind)
+local defaults, mapped = legacyProfile.familySettings({ ["Control Method"] = "Auto Detect" }, profile)
+T.eq("default settings need no staging", { defaults, mapped }, { nil, true })
+defaults, mapped =
+  legacyProfile.familySettings({ ["Control Method"] = "Default", ["Blind Type"] = "Positional" }, profile)
+T.eq("Default lift and Positional map to their suite names", defaults, {
+  ["Control method"] = "Lift",
+  ["Position control"] = "Positional",
+})
+properties["Blind Type"] = "Venetian"
+local unknown = assessment.assess(91, { skipPrograms = true })
+T.eq("an unrecognized saved setting is not guessed", { unknown.settings, unknown.settingsMapped }, { nil, false })
+properties["Blind Type"] = "Non-Positional"
+
+T.section("Anything the profile does not declare blocks automatic migration")
+bindings[94] = binding("BUTTON_LINK", true)
+T.falsy(
+  "an undeclared connection leaves the original for review",
+  assessment.assess(91, { skipPrograms = true }).interfaces
+)
+bindings[94] = nil
+
+T.section("The suite Blinds driver stages and verifies reviewed settings")
+Properties["Control method"], Properties["Position control"] = "Automatic", "Automatic"
+function C4:UpdateProperty(name, value)
+  Properties[name] = value
+end
+local adapter = require("ha.blinds-adapter").new()
+local settings = { ["Control method"] = "Tilt", ["Position control"] = "Open and close" }
+T.falsy("settings are not yet in place", adapter.verifyMigrationSettings("cover.study", settings))
+local staged
+adapter.stageMigrationSettings("cover.study", settings, function(applied)
+  staged = applied
+end)
+T.truthy("staging reports success", staged)
+T.eq("both properties now hold the reviewed values", {
+  Properties["Control method"],
+  Properties["Position control"],
+}, { "Tilt", "Open and close" })
+T.truthy("the readback verifies the same settings", adapter.verifyMigrationSettings("cover.study", settings))
+local refused = {}
+for label, case in pairs({
+  ["another domain"] = { "light.study", settings },
+  ["an undeclared property"] = { "cover.study", { ["Entity ID"] = "cover.other" } },
+  ["an undeclared choice"] = { "cover.study", { ["Control method"] = "Sideways" } },
+  ["an empty set"] = { "cover.study", {} },
+}) do
+  adapter.stageMigrationSettings(case[1], case[2], function(applied)
+    refused[label] = applied
+  end)
+end
+T.eq("invalid settings are refused without writing", refused, {
+  ["another domain"] = false,
+  ["an undeclared property"] = false,
+  ["an undeclared choice"] = false,
+  ["an empty set"] = false,
+})
+T.eq("refused settings leave the staged values", Properties["Control method"], "Tilt")
+adapter:destroy()
+Properties["Control method"], Properties["Position control"] = nil, nil
+
+T.finish()

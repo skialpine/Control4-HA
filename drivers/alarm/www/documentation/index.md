@@ -12,3 +12,25 @@ Use **Quick Setup** on the Home Assistant Connection to add the driver in a
 room. The installer verifies room selection and the code prompt using a test
 panel before configuring a live alarm.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
+
+Under **Properties**, **Alarm zones** selects Home Assistant Binary Sensor
+drivers to show as zones on the security panel; each zone follows its sensor.
+**Exit delay (seconds)** and **Entry delay (seconds)** set the countdown shown
+while the alarm arms and before it sounds, since Home Assistant does not report
+them. The **Offer arm** settings hide arm modes you do not want offered; they
+cannot add a mode Home Assistant does not support. **Require code to arm** can
+follow Home Assistant or always or never ask for a code, and an optional **Alarm
+Code** is sent when the keypad sends none.
+
+In Programming, **Exit delay started**, **Exit delay ended**, **Entry delay
+started** and **Entry delay ended** follow the alarm's delays, and **Device
+became unavailable** fires once when Home Assistant stops reporting the alarm.
+Emergency buttons are accepted but do not trigger the alarm.
+
+## Updating a BP Alarm Panel
+
+This driver keeps the BP Alarm Panel file name, model, connections and setting
+names. Importing it updates an existing BP Alarm Panel 101 or 102 in place. The
+room, connections and Programming are kept, and the saved entity remains
+selected. The partition room selection is kept. After the update, open **Device
+Setup** to confirm the selected device and its current state.

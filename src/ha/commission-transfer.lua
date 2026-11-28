@@ -68,7 +68,7 @@ function Transfer:retryOffer(job, attempt)
   end)
 end
 
-function Transfer:_start(device, query, verified, lightSettings, stageSettings, migration)
+function Transfer:_start(device, query, verified, settings, stageSettings, migration)
   local promise = deferred.new()
   query = codec.object(query)
   local blocked
@@ -93,7 +93,7 @@ function Transfer:_start(device, query, verified, lightSettings, stageSettings, 
     verified = verified,
     promise = promise,
     phase = "waiting",
-    lightSettings = lightSettings,
+    settings = settings,
     stageSettings = stageSettings,
     migration = migration,
   }
@@ -112,16 +112,20 @@ end
 
 -- The upgrade operation reads this exact load from HA before releasing the
 -- source. Use the existing session-scoped child offer and acknowledgment.
-function Transfer:directLoad(device, family, entity, name, lightSettings, migration)
+function Transfer:directLoad(device, family, entity, name, settings, migration)
   local query = { choice_id = entity, family = family }
   local config = Selection.directLoad(family, entity, name)
   assert(Selection.valid(config, query), "Invalid direct load selection")
-  return self:_start(device, query, config, lightSettings, nil, migration)
+  return self:_start(device, query, config, settings, nil, migration)
 end
 
-function Transfer:stageLightSettings(device, entity, settings)
-  assert(contract.loadDomain(entity) == "light" and codec.isObject(settings), "Invalid Light settings transfer")
-  return self:_start(device, { choice_id = entity, family = "light" }, true, settings, true)
+-- Stages a migrating driver's reviewed settings on its blank replacement.
+function Transfer:stageSettings(device, family, entity, settings)
+  assert(
+    type(family) == "string" and type(entity) == "string" and codec.isObject(settings),
+    "Invalid migration settings transfer"
+  )
+  return self:_start(device, { choice_id = entity, family = family }, true, settings, true)
 end
 
 function Transfer:directSwitch(device, entity, name)
@@ -194,7 +198,7 @@ function Transfer:receive(consumer, message)
       self.hub:_emit(consumer, "commission_apply", {
         ticket = job.ticket,
         config = not job.stageSettings and job.verified or nil,
-        light_settings = job.lightSettings,
+        settings = job.settings,
       })
       self:checkApplied(job, 4)
     end

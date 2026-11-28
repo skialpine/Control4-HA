@@ -9,6 +9,7 @@ local lifetime = require("ha.lifetime")
 local log = require("lib.logging")
 local metrics = require("ha.performance").shared
 local Selection = require("ha.selection")
+local mediaAppPackages = require("ha.media-app-packages")
 require("lib.utils")
 local Consumer = {}
 Consumer.__index = Consumer
@@ -191,6 +192,7 @@ function Consumer:request(operation, entity, arguments)
   local resolving = operation == "resolve"
   local verifying = operation == "verify_target"
   local reading = operation == "read_load"
+  local installing = operation == "install_apps"
   local setup = browsing or resolving or verifying
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
     promise:reject({ kind = "unbound" })
@@ -201,7 +203,8 @@ function Consumer:request(operation, entity, arguments)
     or (resolving and not Selection.query(arguments))
     or (verifying and not operations.verifyTarget(entity, arguments))
     or (reading and not operations.readLoad(entity, arguments))
-    or (not setup and not reading and not operations.build(operation, entity, arguments))
+    or (installing and not mediaAppPackages.files(arguments.files))
+    or (not setup and not reading and not installing and not operations.build(operation, entity, arguments))
   then
     promise:reject({ kind = "invalid_request" })
     return promise
@@ -221,21 +224,26 @@ function Consumer:request(operation, entity, arguments)
       event_registry_id = arguments.event_registry_id,
       load_entity = arguments.load_entity,
       load_registry_id = arguments.load_registry_id,
+      files = installing and mediaAppPackages.files(arguments.files) or nil,
     },
   }
   self.pending[id] = request
   if operation == "prepare" then
     self.readiness:prepare(entity, "pending")
   end
-  SetTimer(self.prefix .. id, operation == "resolve" and 45000 or operation == "prepare" and 35000 or 15000, function()
-    if self.pending[id] == request then
-      self.pending[id] = nil
-      if operation == "prepare" then
-        self.readiness:prepare(entity, "failed", "timeout")
+  SetTimer(
+    self.prefix .. id,
+    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or 15000,
+    function()
+      if self.pending[id] == request then
+        self.pending[id] = nil
+        if operation == "prepare" then
+          self.readiness:prepare(entity, "failed", "timeout")
+        end
+        promise:reject({ kind = "timeout" })
       end
-      promise:reject({ kind = "timeout" })
     end
-  end)
+  )
   if
     not self:_send("request", { request_id = id, operation = operation, entity_id = entity, arguments = arguments })
     and self.pending[id] == request
@@ -348,7 +356,7 @@ function Consumer:receive(message)
     end
     if message.kind == "commission_offer" then
       local stage = data.stage_settings == true
-      local accept = (not stage or data.family == "light" and self.options.stageLightSettings ~= nil)
+      local accept = (not stage or self.options.stageSettings ~= nil)
         and self.options.mayCommission(data.family, data.key)
       self.commissionOffer = accept
           and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
@@ -357,10 +365,15 @@ function Consumer:receive(message)
     end
     local offer = self.commissionOffer
     self.commissionOffer = nil
+    -- A Coordinator from before family settings names the field light_settings.
+    local settings = data.settings
+    if settings == nil then
+      settings = data.light_settings
+    end
     if
       not offer
       or offer.ticket ~= data.ticket
-      or (offer.stageSettings and (data.config ~= nil or not codec.isObject(data.light_settings)))
+      or (offer.stageSettings and (data.config ~= nil or not codec.isObject(settings)))
       or (not offer.stageSettings and not Selection.valid(data.config, offer))
     then
       return false
@@ -372,7 +385,7 @@ function Consumer:receive(message)
       return acknowledge(false)
     end
     if offer.stageSettings then
-      return self.options.stageLightSettings(offer.choice_id, data.light_settings, function(applied)
+      return self.options.stageSettings(offer.choice_id, settings, function(applied)
         if
           self.selection == message.selection
           and self.boot == message.boot
@@ -383,7 +396,7 @@ function Consumer:receive(message)
         end
       end)
     end
-    return acknowledge(self.options.applyCommission(data.config, data.light_settings))
+    return acknowledge(self.options.applyCommission(data.config, settings))
   end
   local operation = message.data.operation
   local setup = operation == "catalog" or operation == "resolve" or operation == "verify_target"
@@ -395,7 +408,7 @@ function Consumer:receive(message)
     local request = self.pending[data.request_id]
     if
       not contract.integer(data.request_id)
-      or (not setup and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load")
+      or (not setup and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps")
       or type(data.status) ~= "string"
     then
       return false
@@ -421,6 +434,8 @@ function Consumer:receive(message)
       and data.catalog.family == request.arguments.family
     then
       request.promise:resolve(data.catalog)
+    elseif data.status == "installed" and data.operation == "install_apps" then
+      request.promise:resolve({ status = "installed" })
     elseif data.status == "accepted" and (data.operation == "service" or data.operation == "indicator") then
       request.promise:resolve({ status = "accepted" })
     elseif
@@ -494,7 +509,7 @@ function Consumer:receive(message)
       kind = "snapshot"
     end
     self.readiness:state(data)
-    if data.state == "unknown" or data.state == "unavailable" then
+    if not contract.reportsAvailable(data.entity_id, data.state) then
       self:_invalidate("entity", data.entity_id)
     end
   elseif kind == "readiness" then

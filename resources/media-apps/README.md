@@ -1,0 +1,12 @@
+# Media App sources
+
+`apps.json` lists each Media App: its name, the other names Home Assistant may
+list it under, its Apple TV and Android TV app IDs and its icon. Run
+`tools/media_apps.py --icons` after editing it. That regenerates the
+`drivers/app-*` drivers, their icons and `src/ha/media-app-catalog.lua`.
+`make test` fails when they are out of date.
+
+The SVG marks come from [Simple Icons](https://simpleicons.org), released under
+CC0 1.0. Disney+ and the Custom App use a text label because Simple Icons has no
+mark for them. Each mark is a trademark of its owner, used only to identify the
+service a Media App opens.

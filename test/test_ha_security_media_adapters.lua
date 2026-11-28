@@ -108,8 +108,24 @@ requests[2].promise:reject({ kind = "rejected" })
 T.eq(
   "lock advises where to verify code settings",
   values:getValue("Last Command Result").value,
-  "Check the lock and its default code in Home Assistant."
+  "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant."
 )
+Properties["Lock Code"] = "4821"
+T.eq("a saved Lock Code accompanies the request", ReceivedFromProxy(5001, "UNLOCK"), true)
+T.eq("the code is sent only to this lock", {
+  requests[#requests].rpc.service_data,
+  requests[#requests].rpc.target,
+}, { { code = "4821" }, { entity_id = "lock.fixture" } })
+requests[#requests].promise:reject({ kind = "rejected" })
+T.eq(
+  "a rejected saved code points to Properties without echoing it",
+  values:getValue("Last Command Result").value,
+  "Home Assistant rejected the lock code. Check Lock Code in Properties."
+)
+T.truthy("changing the Lock Code is not traced", OPC.suppressDebug["Lock Code"])
+Properties["Lock Code"] = nil
+table.remove(requests)
+table.remove(results)
 state(lock, "state", "lock.fixture", "opening", { lock_battery = 50 })
 T.eq("opening remains unknown to the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
 T.eq("50 percent is a battery warning", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "warning")
@@ -127,9 +143,45 @@ T.eq("connection loss retires pending lock outcomes", results, { "accepted", "re
 T.eq("connection loss marks the lock unavailable", values:getValue("Available").value, false)
 T.eq("lock commands pause until fresh feedback", ReceivedFromProxy(5001, "LOCK"), false)
 state(lock, "snapshot", "lock.fixture", "jammed")
-T.eq("recovering into an existing jam does not fire another event", events, { 1000 })
+local jams = 0
+for _, event in ipairs(events) do
+  jams = jams + (event == 1000 and 1 or 0)
+end
+T.eq("recovering into an existing jam does not fire another jam event", jams, 1)
+T.eq("each loss of the lock fired the unavailable event", events[#events], 1002)
 lock:destroy()
 T.eq("destroy removes native lock control", ReceivedFromProxy(5001, "LOCK"), nil)
+
+T.section("The legacy lock's relay, Set Lock State and battery level are on every Lock")
+notes, requests, results = {}, {}, {}
+function C4:UpdateProperty(name, value)
+  Properties[name] = value
+end
+Properties["Lock state"], Properties["Battery level"] = "", ""
+lock = require("ha.lock-adapter").new()
+lock:start()
+bind(lock, "lock.fixture")
+state(lock, "snapshot", "lock.fixture", "unlocked", { battery_level = 64 })
+T.eq("the battery level is a Programming variable and a property", {
+  values:getValue("Battery Level").value,
+  Properties["Battery level"],
+  Properties["Lock state"],
+}, { 64, "64%", "Unlocked" })
+T.truthy("a closed relay locks", ReceivedFromProxy(10, "CLOSE"))
+T.eq("the relay sends Lock", requests[#requests].rpc.service, "lock")
+T.truthy("an opened relay unlocks", ReceivedFromProxy(10, "OPEN"))
+T.eq("the relay sends Unlock", requests[#requests].rpc.service, "unlock")
+T.truthy("a relay pulse toggles from unlocked", ReceivedFromProxy(10, "PULSE"))
+T.eq("the pulse locks the unlocked lock", requests[#requests].rpc.service, "lock")
+T.truthy("Set Lock State Unlock is a Programming command", ExecuteCommand("Set Lock State", { State = "Unlock" }))
+T.eq("it sends Unlock", requests[#requests].rpc.service, "unlock")
+state(lock, "state", "lock.fixture", "locked", { battery_level = 64 })
+T.truthy("Set Lock State Toggle flips a locked lock", ExecuteCommand("Set Lock State", { State = "Toggle" }))
+T.eq("the toggle unlocks", requests[#requests].rpc.service, "unlock")
+T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Open" }))
+lock:destroy()
+T.eq("destroy removes the relay handler", RFP[10], nil)
+Properties["Lock state"], Properties["Battery level"] = nil, nil
 
 T.section("A superseded security reply cannot replace the current result")
 notes, requests, results = {}, {}, {}
@@ -205,6 +257,12 @@ T.eq(
 )
 arm.promise:reject({ kind = "rejected" })
 T.eq("rejection reports back to the origin", notification("ARM_FAILED").INTERFACE_ID, "fixture-interface")
+T.eq("a rejected code asks the keypad for it again", notification("ARM_FAILED").ACTION, "keypad")
+T.eq(
+  "a rejected code names the code, not setup, and does not echo it",
+  values:getValue("Last Command Result").value,
+  "Home Assistant rejected the alarm code. Enter the code again."
+)
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
 local stale = requests[2]
 bind(alarm, "alarm_control_panel.replacement")
@@ -278,6 +336,93 @@ state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed")
 T.eq("restored snapshot initializes the native partition", notification("PARTITION_STATE_INIT").STATE, "DISARMED_READY")
 T.eq("restored snapshot does not replay the last action", #requests, 6)
 alarm:destroy()
+
+T.section("The legacy alarm's delays, mode choices, saved code and zones are on every Alarm Panel")
+notes, requests, results = {}, {}, {}
+local parseList, deviceVariables = ParseDeviceIdPropertyList, C4.GetDeviceVariables
+local zoneSignals, zoneAvailable = { [33] = "0" }, { [33] = "1" }
+function ParseDeviceIdPropertyList(name, callback)
+  if name == "Alarm zones" then
+    for device in pairs(zoneSignals) do
+      callback(device, { deviceName = "Front door" }, 1)
+    end
+  end
+end
+function C4:GetDeviceVariables(device)
+  if zoneSignals[device] then
+    return {
+      ["1001"] = { name = "Signal Active", variableId = 1001, value = zoneSignals[device] },
+      ["1002"] = { name = "Available", variableId = 1002, value = zoneAvailable[device] },
+    }
+  end
+  return deviceVariables(self, device)
+end
+Properties["Exit delay (seconds)"], Properties["Entry delay (seconds)"] = "45", "30"
+Properties["Offer arm night"], Properties["Require code to arm"], Properties["Alarm Code"] = "Off", "Off", "2468"
+alarm = require("ha.alarm-adapter").new()
+alarm:start()
+T.eq("a selected binary sensor becomes a panel zone", {
+  notification("PANEL_ZONE_INFO").ID,
+  notification("PANEL_ZONE_INFO").NAME,
+  notification("HAS_ZONE").ZONE_ID,
+}, { 33, "Front door", 33 })
+T.eq("a closed sensor's zone reads closed", notification("ZONE_STATE").ZONE_OPEN, false)
+zoneSignals[33] = "1"
+OnWatchedVariableChanged(33, 1001, "1")
+T.eq(
+  "the zone follows the sensor",
+  { notification("ZONE_STATE").ZONE_OPEN, notification("PANEL_ZONE_STATE").ZONE_OPEN },
+  {
+    true,
+    true,
+  }
+)
+zoneSignals[33], zoneAvailable[33] = "0", "0"
+OnWatchedVariableChanged(33, 1002, "0")
+T.eq("a sensor that stops reporting reads open, not its last reading", notification("ZONE_STATE").ZONE_OPEN, true)
+zoneAvailable[33] = "1"
+OnWatchedVariableChanged(33, 1002, "1")
+T.eq("it reads closed again once it reports", notification("ZONE_STATE").ZONE_OPEN, false)
+bind(alarm, "alarm_control_panel.fixture")
+local legacyPolicy = { supported_features = 7, code_format = "number", code_arm_required = true }
+state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
+T.eq("a mode the installer turned off is not offered", values:getValue("Supported arm modes").value, "Home, Away")
+T.eq("the code-to-arm choice overrides Home Assistant", notification("CODE_REQUIRED").CODE_REQUIRED_TO_ARM, false)
+T.falsy("a hidden mode cannot be armed", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Night" }))
+T.truthy(
+  "arming without a keypad code uses the saved code",
+  ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away" })
+)
+T.eq("the saved code accompanies the request", requests[#requests].rpc.service_data, { code = "2468" })
+events = {}
+state(alarm, "state", "alarm_control_panel.fixture", "arming", legacyPolicy)
+T.eq("the exit countdown uses the installer's delay", {
+  notification("PARTITION_STATE").DELAY_TIME_TOTAL,
+  notification("PARTITION_STATE").DELAY_TIME_REMAINING,
+}, { 45, 45 })
+state(alarm, "state", "alarm_control_panel.fixture", "armed_away", legacyPolicy)
+state(alarm, "state", "alarm_control_panel.fixture", "pending", legacyPolicy)
+T.eq("the entry countdown uses the installer's delay", notification("PARTITION_STATE").DELAY_TIME_TOTAL, 30)
+state(alarm, "state", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
+local before = #requests
+T.truthy("an emergency button is accepted", ReceivedFromProxy(5002, "EXECUTE_EMERGENCY", { EmergencyType = "Police" }))
+T.eq("an emergency never triggers the alarm in Home Assistant", #requests, before)
+state(alarm, "state", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
+state(alarm, "state", "alarm_control_panel.fixture", "unavailable", legacyPolicy)
+T.eq("delay start and end events and the unavailable event fire in order", events, { 1010, 1011, 1012, 1013, 1002 })
+T.truthy("the saved code is not traced", OPC.suppressDebug["Alarm Code"])
+alarm:destroy()
+T.eq("destroy stops following the zones", OWVC[33] and OWVC[33][1001], nil)
+ParseDeviceIdPropertyList, C4.GetDeviceVariables = parseList, deviceVariables
+for _, name in ipairs({
+  "Exit delay (seconds)",
+  "Entry delay (seconds)",
+  "Offer arm night",
+  "Require code to arm",
+  "Alarm Code",
+}) do
+  Properties[name] = nil
+end
 
 T.section("Media dashboard, playback payloads and exact source selection")
 notes, requests, results = {}, {}, {}

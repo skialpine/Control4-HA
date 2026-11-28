@@ -8,7 +8,13 @@ import re
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_STORED, ZipFile
 
-from check_packages import ENDPOINT_PROXIES, PACKAGE_MODELS
+from check_packages import (
+    COMPANION_MODELS,
+    ENDPOINT_PROXIES,
+    FAN_VARIANTS,
+    PACKAGE_MODELS,
+    RETAINED_IDENTITIES,
+)
 from release_version import validate
 
 NAME = "ha-suite-release.json"
@@ -22,11 +28,17 @@ PROXIES.update(
     {
         f"Control4.HA.{name}.c4z": proxies
         for name, proxies in ENDPOINT_PROXIES.items()
-        if name not in {"BinarySensor", "Sensor"}
+        if name not in RETAINED_IDENTITIES
     }
 )
-PROXIES["HA.Binary.Sensor.c4z"] = ENDPOINT_PROXIES["BinarySensor"]
-PROXIES["HA.Generic.Sensor.c4z"] = ENDPOINT_PROXIES["Sensor"]
+for name, (file, _) in RETAINED_IDENTITIES.items():
+    PROXIES[file] = ENDPOINT_PROXIES[name]
+for variant in FAN_VARIANTS:
+    PROXIES[variant] = ENDPOINT_PROXIES["Fan"]
+for file in COMPANION_MODELS:
+    PROXIES[file] = {
+        "5001": "avswitch" if file == "HA.Media.Apps.c4z" else "media_player"
+    }
 
 
 def manifest(directory, revision):

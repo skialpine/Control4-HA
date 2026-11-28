@@ -96,11 +96,12 @@ end
 function M.source(id, row)
   local package = row and ids.legacyPrototypes[row.driverFileName]
   if row and not package and legacyProfile.contains(row.driverFileName) then
+    local installedVersion = tostring(C4:GetDeviceData(id, "version"))
     local profile = legacyProfile.identify(
       row.driverFileName,
       C4:GetDeviceData(id, "model"),
       C4:GetDeviceData(id, "manufacturer"),
-      C4:GetDeviceData(id, "version")
+      installedVersion
     )
     if profile then
       local proxyId, proxy = next(row.proxies or {})
@@ -111,7 +112,7 @@ function M.source(id, row)
         model = profile.model,
         family = profile.family,
         origin = "Legacy HA",
-        version = profile.version,
+        version = installedVersion,
         room = row.roomName,
         room_id = numeric(row.roomId),
         name = name,
@@ -442,8 +443,14 @@ function M.assess(requested, options)
   report.bindingsVerified = report.interfaces
   local profile = legacyProfile.forSource(report)
   if profile then
-    if #report.proxies ~= 1 or report.proxies[1].file ~= profile.proxy then
+    if #report.proxies ~= #profile.proxies then
       report.interfaces = false
+    else
+      for index, file in ipairs(profile.proxies) do
+        if report.proxies[index].file ~= file then
+          report.interfaces = false
+        end
+      end
     end
   elseif report.family == "switch" and #report.proxies > 0 then
     report.interfaces = false
@@ -464,23 +471,22 @@ function M.assess(requested, options)
   end)
   local ok, props = pcall(GetDeviceProperties, id)
   if profile then
-    report.entity, report.selection_disagrees, report.selectedName =
-      legacyProfile.selection(ok and props, report.family)
-    if report.family == "light" then
+    report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
+    if profile.family == "light" then
       report.compatibility = legacyProfile.lightSettings(ok and props)
+    else
+      report.settings, report.settingsMapped, report.settingsOriginal =
+        legacyProfile.familySettings(ok and props, profile)
     end
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
-      local nativePower = proxy
-        and {
-          [proxy] = report.family == "light" and { ON = "TurnOn", OFF = "TurnOff" } or { Select = "Toggle" },
-        }
+      local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
       report.programs = readProgramming(
         members,
         options and options.programming,
         nativePower,
         true,
-        profile.family == "light" and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil
+        profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil
       )
       if not (options and options.skipLighting) then
         report.lighting = lighting.checkpoint(

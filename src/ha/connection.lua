@@ -45,7 +45,7 @@ local function validateOrigin(url, ca, clientTLS)
   end
   if clientTLS then
     if scheme ~= "https" then
-      return nil, "Check Use SSL before connecting with a client certificate."
+      return nil, "Choose HTTPS in HA Protocol to use a client certificate."
     end
     for _, path in pairs(clientTLS) do
       if type(path) ~= "string" or path:find("[%c]") then

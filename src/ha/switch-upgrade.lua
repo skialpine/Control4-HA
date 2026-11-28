@@ -4,6 +4,7 @@ local codec = require("ha.codec")
 local companions = require("lib.companions")
 local contract = require("ha.contract")
 local deferred = require("deferred")
+local families = require("ha.endpoint-families")
 local ids = require("ha.identities")
 local installed = require("ha.installed-suite")
 local legacyProfile = require("ha.legacy-driver-profile")
@@ -140,6 +141,10 @@ end
 local function restorableBatch()
   local batch = savedBatch()
   for index, record in ipairs(batch and batch.records or {}) do
+    -- Builds before family settings saved a Light's reviewed settings by this name.
+    if record.lightSettings ~= nil and record.settings == nil then
+      record.settings, record.lightSettings = record.lightSettings, nil
+    end
     -- Builds that first introduced the removal intent saved this recheck result
     -- as a message. Preserve that result on refresh and across an upgrade.
     if record.sceneAttempted and record.phase == "prepared" and record.message == movedScenesVerified then
@@ -220,6 +225,42 @@ local function hasMovedSceneRecovery(batch)
   return false
 end
 
+local function sameProxies(a, b)
+  if #a.proxies ~= #b.proxies then
+    return false
+  end
+  for index, proxy in ipairs(a.proxies) do
+    if proxy.id ~= b.proxies[index].id then
+      return false
+    end
+  end
+  return true
+end
+
+-- The device shown in the room carries the project name: its proxy, or the
+-- driver itself when the original has no proxy.
+local function namedDevice(source)
+  return source.proxies[1] and source.proxies[1].id or source.id
+end
+
+-- Reviewed settings are flat name-to-value tables.
+local function sameSettings(a, b)
+  if a == nil or b == nil then
+    return a == b
+  end
+  for name, value in pairs(a) do
+    if b[name] ~= value then
+      return false
+    end
+  end
+  for name in pairs(b) do
+    if a[name] == nil then
+      return false
+    end
+  end
+  return true
+end
+
 local function sameSource(planned, now, buttonMigration)
   return now
     and now.family == planned.family
@@ -233,10 +274,10 @@ local function sameSource(planned, now, buttonMigration)
       planned.origin ~= "Legacy HA"
       or (
         now.origin == planned.origin
-        and now.proxies[1]
-        and planned.proxies[1]
-        and now.proxies[1].id == planned.proxies[1].id
+        and sameProxies(now, planned)
         and codec.encode(now.compatibility) == codec.encode(planned.compatibility)
+        and sameSettings(now.settings, planned.settings)
+        and now.settingsMapped == planned.settingsMapped
       )
     )
 end
@@ -272,13 +313,20 @@ local function connectionPlan(source, peers, reviewedEdges, replacement)
         and source.bindingsVerified
       if movable then
         local owner, port = relays.provider(edge.device, edge.port, role.class)
-        local alreadyMoved = replacement ~= nil and owner == replacement and port == role.new
+        local destination = replacement and relays.target({ proxy = role.onProxy }, replacement)
+        local alreadyMoved = destination ~= nil and owner == destination and port == role.new
         movable = (owner == source.id and port == edge.binding) or alreadyMoved
         moved = moved or alreadyMoved
       end
       if movable then
-        mapped[#mapped + 1] =
-          { from = edge.binding, to = role.new, device = edge.device, port = edge.port, class = role.class }
+        mapped[#mapped + 1] = {
+          from = edge.binding,
+          to = role.new,
+          device = edge.device,
+          port = edge.port,
+          class = role.class,
+          proxy = role.onProxy,
+        }
       else
         complete = false
       end
@@ -541,7 +589,7 @@ end
 local function blankStage(record, device, coordinator)
   if record.source.origin == "Legacy HA" then
     local selection = device
-      and migrationSelection.read(device.id, record.resumeSelection and record.lightSettings, record.resumeSelection)
+      and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
     return sameStage(record, device)
       and (device.provider == 0 or device.provider == coordinator)
       and selection
@@ -662,7 +710,7 @@ local function oldDriverName(source)
   if type(source.name) == "string" and #source.name + #suffix <= 128 then
     return source.name .. suffix
   end
-  return "Old " .. (source.family == "light" and "light" or "switch") .. " driver " .. source.id
+  return "Old " .. families.noun(source.family) .. " driver " .. source.id
 end
 
 local function additionalEdges(source)
@@ -796,14 +844,16 @@ local function view(record, preview)
   }
   if s.origin == "Legacy HA" then
     row.lightType = preview and s.compatibility and s.compatibility.kind or nil
-    if preview and record.lightSettings then
+    if preview and record.settings and s.family ~= "light" then
+      row.familySettings = { original = s.settingsOriginal, replacement = record.settings }
+    elseif preview and record.settings then
       row.lightSettings = {
         original = {
           kind = s.compatibility.kind,
-          format = record.lightSettings.format and s.compatibility.format or nil,
-          range = record.lightSettings.range and (s.compatibility.minK .. "-" .. s.compatibility.maxK) or nil,
+          format = record.settings.format and s.compatibility.format or nil,
+          range = record.settings.range and (s.compatibility.minK .. "-" .. s.compatibility.maxK) or nil,
         },
-        replacement = record.lightSettings,
+        replacement = record.settings,
       }
     end
     row.lighting = {}
@@ -1296,7 +1346,9 @@ function Upgrade:list(evidence, revision)
           and source.compatibility.kind == "On/off"
           and contract.loadDomain(source.entity) ~= "light"
         if source.family == "light" and not binaryLight then
-          record.lightSettings = compatibility.migrationSettings(source.entity, source.compatibility)
+          record.settings = compatibility.migrationSettings(source.entity, source.compatibility)
+        elseif source.family ~= "light" then
+          record.settings = source.settings
         end
         local endpointIssue
         if gateway and gateway ~= 0 and load then
@@ -1342,8 +1394,11 @@ function Upgrade:list(evidence, revision)
           record.message = blockedProgramming
         elseif not owned then
           record.message = ownershipMessage(peer, true)
-        elseif source.family == "light" and not binaryLight and not record.lightSettings then
+        elseif source.family == "light" and not binaryLight and not record.settings then
           record.message = "This Light's saved capability settings need a verified mapping before migration."
+        elseif source.settingsMapped == false then
+          record.message = "A saved setting on the original driver has no verified equivalent."
+            .. " Check its Properties in Composer, then refresh the list."
         else
           record.reviewedLoad = {
             load = target or source.entity,
@@ -1611,7 +1666,7 @@ function Upgrade:restoreControl(record, stagedScenes)
     return false
   end
   if record.source.origin == "Legacy HA" then
-    local selection = migrationSelection.read(record.destination, record.lightSettings, true)
+    local selection = migrationSelection.read(record.destination, record.settings, true)
     record.resumeSelection = additionalIdentity(record, selection) or nil
     if
       (not record.sceneAttempted or stagedScenes)
@@ -1663,7 +1718,7 @@ function Upgrade:waitReady(record)
     if not legacy then
       return replacementStatus(record) == "ready"
     end
-    local selection = migrationSelection.read(record.destination, record.lightSettings, true)
+    local selection = migrationSelection.read(record.destination, record.settings, true)
     if additionalIdentity(record, selection) then
       if selectionSpan and not afterSelectionSpan then
         metrics:finish(selectionSpan, "ok")
@@ -1829,11 +1884,11 @@ function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
       return false
     end
     if original.name == source.name then
-      RenameDevice(source.proxies[1].id, record.retiredName)
+      RenameDevice(namedDevice(source), record.retiredName)
     end
     if
       not migrationCheck(
-        C4:GetDeviceDisplayName(source.proxies[1].id) == record.retiredName,
+        C4:GetDeviceDisplayName(namedDevice(source)) == record.retiredName,
         "retired driver name readback"
       )
     then
@@ -2153,11 +2208,11 @@ function additionalIdentity(record, value)
     and value.load == target
     and not value.buttons
     and value.saved == true
-    and (not record.lightSettings or value.settings_verified == true)
+    and (not record.settings or value.settings_verified == true)
 end
 
 function additionalStatus(record, requireReady)
-  local value = migrationSelection.read(record.destination, record.lightSettings, true)
+  local value = migrationSelection.read(record.destination, record.settings, true)
   return additionalIdentity(record, value) and (requireReady == false or value.ready)
 end
 
@@ -2197,6 +2252,11 @@ end
 
 function additionalLighting(record, proxy, records, verifyAllScenes)
   local source, replacement = record.source, record.destination
+  local profile = legacyProfile.forSource(source)
+  if not (profile and profile.scenes) then
+    -- Only Lights take part in Advanced Lighting scenes.
+    return true, nil, {}, nil
+  end
   local old = source.proxies[1].id
   local savedScenes = lighting.complete(source.lighting) and source.lighting.members.scenes or nil
   local full = verifyAllScenes and source.family == "light"
@@ -2222,7 +2282,8 @@ function Upgrade:additionalEndpoint(record, addresses, evidence, target, targetR
   elseif
     not current
     or not self.hub.online
-    or legacyProfile.gatewayOrigin(record.gateway, addresses or legacyProfile.networkAddresses()) ~= current
+    or record.gateway ~= self.coordinator
+      and legacyProfile.gatewayOrigin(record.gateway, addresses or legacyProfile.networkAddresses()) ~= current
   then
     return nil, "connection"
   end
@@ -2605,7 +2666,7 @@ function Upgrade:applyAdditional(record, device, evidence)
         local live = project.device(device)
         return live
           and live.provider == 0
-          and additionalIdentity(record, migrationSelection.read(device, record.lightSettings, true))
+          and additionalIdentity(record, migrationSelection.read(device, record.settings, true))
       end):next(function(released)
         assert(released and not self.closed, "The original gateway could not be released for the saved selection.")
         self:bindReplacement(device, source.room_id, staged.input)
@@ -2616,7 +2677,7 @@ function Upgrade:applyAdditional(record, device, evidence)
       end
       traceLegacy("replacement Coordinator binding verified")
       record.cutoverStep = "send replacement selection"
-      work = self.hub.transfer:directLoad(device, source.family, target, record.deviceName, record.lightSettings, {
+      work = self.hub.transfer:directLoad(device, source.family, target, record.deviceName, record.settings, {
         beforeApply = releaseGateway,
         applied = function()
           return not self.closed and legacyProfile.gateway(source) == 0 and additionalStatus(record, false)
@@ -2742,11 +2803,14 @@ function Upgrade:applyAdditional(record, device, evidence)
       return
     end
     local state = proof.state
-    if not record.lightSettings then
+    if not record.settings then
       return cutover(verifyStage(state, proof.evidence))
     end
     local staged = verifyStage(state, proof.evidence)
-    if not compatibility.migrationFeedback(target, record.lightSettings, state) then
+    -- Light settings change how HA reports the load; other families' settings
+    -- are driver-side only.
+    local isLight = source.family == "light"
+    if isLight and not compatibility.migrationFeedback(target, record.settings, state) then
       traceLegacy("check rejected: Home Assistant feedback for reviewed light settings")
       return reviewSettings(feedbackMessage)
     end
@@ -2758,7 +2822,7 @@ function Upgrade:applyAdditional(record, device, evidence)
       -- remains unselected until the original has released control.
       self:bindReplacement(device, source.room_id, staged.input)
     end
-    return self.hub.transfer:stageLightSettings(device, target, record.lightSettings):next(function()
+    return self.hub.transfer:stageSettings(device, source.family, target, record.settings):next(function()
       if self.closed then
         return
       end
@@ -2766,7 +2830,7 @@ function Upgrade:applyAdditional(record, device, evidence)
         if self.closed then
           return
         end
-        if not compatibility.migrationFeedback(target, record.lightSettings, current.state) then
+        if isLight and not compatibility.migrationFeedback(target, record.settings, current.state) then
           traceLegacy("check rejected: Home Assistant feedback after staging light settings")
           return reviewSettings(feedbackMessage)
         end
@@ -3527,8 +3591,7 @@ function Upgrade:run(reviewed)
             record.phase, record.message =
               "attention", "Check the original driver’s name, room and Home Assistant connection in Composer."
           elseif loadRetry then
-            local family = record.source.family == "light" and "light" or "switch"
-            record.phase, record.message = "attention", loadRetry:format(family)
+            record.phase, record.message = "attention", loadRetry:format(families.noun(record.source.family))
           else
             record.phase, record.message =
               "attention", "The old driver remains in place. Check the Home Assistant connection and new driver."

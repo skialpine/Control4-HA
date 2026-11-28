@@ -3,7 +3,7 @@ local T = require("testlib")
 local codec = require("ha.codec")
 local Scope = require("ha.installation-scope")
 
-local legacySwitch = "chowmain_homeassistant_switch.c4z"
+local legacySwitch = require("ha.legacy-identity").file("switch")
 local nonce, sameProof, otherProof = string.rep("a", 32), string.rep("b", 64), string.rep("c", 64)
 local challenge = codec.object({ version = 1, nonce = nonce, proof = sameProof })
 local suffix = "/api/ha_gesture_bridge/installation_proof/" .. nonce
@@ -104,6 +104,17 @@ do
   T.eq("the normalized exact route is same-installation evidence", scope:relation(10, outcome.evidence), "same")
   hub.online = false
   T.eq("an offline Coordinator has no route evidence", scope:relation(10, outcome.evidence), nil)
+end
+
+T.section("An original linked to this Coordinator shares its installation without route proof")
+do
+  local scope = fixture()
+  local self = tonumber(C4:GetDeviceID())
+  local original = { file = legacySwitch, legacy_provider = self }
+  local outcome = prepare(scope, { original }, self)
+  T.eq("no challenge or HTTP request for the Coordinator's own link", { #websocket, #transfers }, { 0, 0 })
+  T.eq("the Coordinator's own link is the same installation", scope:relation(self, outcome.evidence), "same")
+  T.eq("another device ID is not treated as the Coordinator", scope:relation(self + 1, outcome.evidence), nil)
 end
 
 T.section("Distinct origins require proof even when they can share a network address")

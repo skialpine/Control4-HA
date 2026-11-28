@@ -10,6 +10,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+from media_apps import packages as media_app_packages
+
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NOTICES = {
     "www/NOTICE.txt": ROOT / "NOTICE",
@@ -31,14 +33,39 @@ ENDPOINT_PROXIES = {
     "AlarmPanel": {"5001": "securitypanel", "5002": "security"},
     "MediaPlayer": {"5001": "media_service"},
 }
+RETAINED_IDENTITIES = {
+    "BinarySensor": ("HA.Binary.Sensor.c4z", "HA Binary Sensor"),
+    "Sensor": ("HA.Generic.Sensor.c4z", "HA Generic Sensor"),
+    "Thermostat": ("HA.Thermostat.c4z", "HA Thermostat"),
+    "Fan": ("HA.Fan.c4z", "HA Fan"),
+    "Blinds": ("HA.Blinds.c4z", "HA Blinds"),
+    "Lock": ("HA.Lock.c4z", "HA Lock"),
+    "AlarmPanel": ("HA.Alarm.Panel.c4z", "HA Alarm Panel"),
+    "MediaPlayer": ("HA.Media.Player.c4z", "HA Media Player"),
+}
+# BP shipped one Fan package per speed count. Each is the suite Fan under the
+# original file name so its devices update in place.
+FAN_VARIANTS = (
+    "HA.Fan.3-speed.c4z",
+    "HA.Fan.4-speed.c4z",
+    "HA.Fan.5-speed.c4z",
+    "HA.Fan.6-speed.c4z",
+    "HA.Fan.9-speed.c4z",
+)
 ENDPOINT_MODELS = {
     f"Control4.HA.{name}.c4z": f"Control4.HA.{name}"
     for name in ENDPOINT_PROXIES
-    if name not in {"BinarySensor", "Sensor"}
+    if name not in RETAINED_IDENTITIES
 }
-ENDPOINT_MODELS["HA.Binary.Sensor.c4z"] = "HA Binary Sensor"
-ENDPOINT_MODELS["HA.Generic.Sensor.c4z"] = "HA Generic Sensor"
+# These packages keep the original BP file and model so an installed original
+# updates in place with its connections, Programming and settings.
+ENDPOINT_MODELS.update(RETAINED_IDENTITIES.values())
+ENDPOINT_MODELS.update({variant: "HA Fan" for variant in FAN_VARIANTS})
 PACKAGE_MODELS.update(ENDPOINT_MODELS)
+# HA Media Apps and the Media Apps a Media Player's Device Setup adds. They
+# have no Home Assistant connection or Device Setup page of their own.
+COMPANION_MODELS = media_app_packages()
+PACKAGE_MODELS.update(COMPANION_MODELS)
 FORBIDDEN_MODULES = (
     "lib.drivercentral",
     "cloud-client-byte",
@@ -50,6 +77,40 @@ FORBIDDEN_MODULES = (
     'package.preload["protobuf"]',
     'package.preload["noiseprotocol"]',
 )
+
+
+def boot_companion(lua, xml):
+    """A Media App or HA Media Apps starts with no control traffic."""
+    properties = {
+        p.findtext("name"): p.findtext("default") or ""
+        for p in xml.findall("config/properties/property")
+    }
+    setup = (
+        "require('c4_shim')\n"
+        f"Properties = {{{','.join(f'[{json.dumps(k)}]={json.dumps(v)}' for k, v in properties.items())}}}\n"
+        "local sent = {}\n"
+        "function C4:SendToDevice(_, command) sent[#sent + 1] = command end\n"
+        "function C4:SendToProxy(_, command) sent[#sent + 1] = command end\n"
+        "assert(loadfile(arg[1]))()\n"
+        "if OnDriverInit then OnDriverInit() end\n"
+        "OnDriverLateInit()\n"
+        "assert(#sent == 0, table.concat(sent, ', '))\n"
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "driver.lua"
+        path.write_text(lua)
+        runner = Path(directory) / "boot.lua"
+        runner.write_text(setup)
+        env = os.environ.copy()
+        env["LUA_PATH"] = str(ROOT / "test/?.lua") + ";;"
+        subprocess.run(
+            ["luajit", str(runner), str(path)],
+            cwd=ROOT,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
 
 def boot(lua, xml, version, *, exercise_controls=True):
@@ -97,7 +158,7 @@ function C4:SendToProxy(binding, command, params, kind)
   local offlineSwitch = config.model == 'Control4.HA.Switch' and tonumber(binding) == 5001
     and command == 'ICON_CHANGED' and params.icon == 'unavailable'
   local newEndpoint = {json.dumps(config["model"] in ENDPOINT_MODELS.values())}
-  local offlineMedia = config.model == 'Control4.HA.MediaPlayer' and tonumber(binding) == 5001
+  local offlineMedia = config.model == 'HA Media Player' and tonumber(binding) == 5001
     and kind == 'COMMAND' and (command == 'UPDATE_MEDIA_INFO' or command == 'SEND_EVENT')
   if (not newEndpoint or kind ~= 'NOTIFY') and not offlineLight and not offlineSwitch and not offlineMedia then
     table.insert(forbidden, tostring(command))
@@ -185,8 +246,15 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 for member in names
                 if member.startswith("c4z/") and not member.endswith("/")
             }
+            if name in FAN_VARIANTS:
+                # A variant is byte-for-byte the suite Fan under its BP file name.
+                if (directory / name).read_bytes() != (
+                    directory / "HA.Fan.c4z"
+                ).read_bytes():
+                    raise ValueError(f"{name}: must be identical to HA.Fan.c4z")
             if name == "HA.Coordinator.c4z":
-                standalone = expected - {name}
+                # Quick Setup adds the default Fan; variants exist only for updates.
+                standalone = expected - {name} - set(FAN_VARIANTS)
                 if carried != {f"c4z/{child}" for child in standalone} or any(
                     package.read(f"c4z/{child}") != (directory / child).read_bytes()
                     for child in standalone
@@ -229,6 +297,13 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 and xml.find("capabilities") is None
             ):
                 raise ValueError(f"{name}: expected exactly one capabilities section")
+            tabs = xml.findall("config/tabs/tab")
+            title = "Quick Setup" if name == "HA.Coordinator.c4z" else "Device Setup"
+            if name not in COMPANION_MODELS and not any(
+                tab.get("name") == title and tab.get("file") == "html/index.html"
+                for tab in tabs
+            ):
+                raise ValueError(f"{name}: expected a {title} tab for html/index.html")
             if name == "Control4.HA.GarageDoor.c4z":
                 proxy = xml.find("proxies/proxy")
                 for tag, size in (("small", 16), ("large", 32)):
@@ -280,13 +355,28 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     raise ValueError(
                         f"{name}: only Step-by-Step should be declared alongside native keypad links"
                     )
-            tabs = xml.findall("config/tabs/tab")
-            title = "Quick Setup" if name == "HA.Coordinator.c4z" else "Device Setup"
-            if not any(
-                tab.get("name") == title and tab.get("file") == "html/index.html"
-                for tab in tabs
-            ):
-                raise ValueError(f"{name}: expected a {title} tab for html/index.html")
+            if name == "HA.Blinds.c4z":
+                outputs = {
+                    node.findtext("id"): node.findtext("classes/class/classname")
+                    for node in xml.findall("connections/connection")
+                    if (node.findtext("consumer") or "").lower() == "false"
+                }
+                if any(
+                    outputs.get(binding) != cls
+                    for binding, cls in {
+                        "2": "CONTACT_SENSOR",
+                        "3": "CONTACT_SENSOR",
+                        "4": "RELAY",
+                    }.items()
+                ):
+                    raise ValueError(
+                        f"{name}: expected the relay and limit outputs for relay-controller drivers"
+                    )
+                if not any(
+                    node.findtext("id") == "1004"
+                    for node in xml.findall("events/event")
+                ):
+                    raise ValueError(f"{name}: expected the unavailable event")
             if name == "HA.Light.c4z":
                 native = xml.find("capabilities")
                 for key, expected_value in {
@@ -335,11 +425,22 @@ def check(directory=ROOT / "dist/oss/c4z"):
             for module in FORBIDDEN_MODULES:
                 if module in lua:
                     raise ValueError(f"{name}: unexpected module {module}")
+            # Trust material belongs to an installation, never to a released package.
+            if any(
+                member.lower().endswith((".pem", ".crt", ".key", ".p12"))
+                for member in names
+            ):
+                raise ValueError(
+                    f"{name}: released package contains certificate or key material"
+                )
             if "Control4-HA-Base" in lua or "Control4-HA-Base" in str(names):
                 raise ValueError(f"{name}: legacy Base dependency")
             for member, source in PACKAGE_NOTICES.items():
                 if member not in names or package.read(member) != source.read_bytes():
                     raise ValueError(f"{name}: missing or changed notice {member}")
+            if name in COMPANION_MODELS:
+                boot_companion(lua, xml)
+                continue
             for version in ("3.2.4", "3.3.0"):
                 boot(lua, xml, version, exercise_controls=name not in ENDPOINT_MODELS)
     print(
@@ -355,7 +456,16 @@ def check(directory=ROOT / "dist/oss/c4z"):
 
 def retire_interim_outputs(directory, archive):
     """Keep previous side-by-side builds out of incremental package output."""
-    for family in ("Coordinator", "Light"):
+    for family in (
+        "Coordinator",
+        "Light",
+        "Thermostat",
+        "Fan",
+        "Blinds",
+        "Lock",
+        "AlarmPanel",
+        "MediaPlayer",
+    ):
         old = directory / f"Control4.HA.{family}.c4z"
         if old.is_file():
             bucket = archive / hashlib.sha256(old.read_bytes()).hexdigest()

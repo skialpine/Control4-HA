@@ -175,9 +175,13 @@ updatable installations.
 
 Start with Binary Sensor, Generic Sensor and Fan to prove common read-only
 feedback and native control. Follow with Blinds, Garage Door and Thermostat to
-exercise richer Control4 surfaces and the known replacement case. Finish with
+exercise richer Control4 surfaces and the thermostat's retained identity. Finish with
 Lock, Alarm Panel and Media Player, where native routing, credentials and media
-retrieval need their own proof. A wave can qualify and release once its own
+retrieval need their own proof. A fourth wave adds Event, Select and Humidifier
+and the Media Player's remote navigation and Apple TV and Android TV mini-app
+inputs, so every driver in the separate legacy suite has a destination. Event
+and Select are Programming-first drivers with entity-derived events; Humidifier
+reuses the ThermostatV2 surface. A wave can qualify and release once its own
 requirements pass. The initial milestone's remaining stable promotion and
 handoff evidence stays in the existing change.
 
@@ -220,6 +224,48 @@ Standard behavior can qualify against those fixtures. Physical motion,
 provider radio behavior and hardware indicators need corresponding evidence
 before they are listed as hardware-qualified.
 
+### 8. Migrate every legacy family through one engine with family adapters
+
+Reuse the existing staged migration engine for every legacy family instead of
+adding a second one. Its backup acknowledgment, explicit Start, journal,
+staged replacement, gateway installation check, connection plan with restore,
+cutover verification, naming, rollback and removal review stay shared. Each
+family supplies an adapter for what differs: recognizing the legacy driver,
+reading its Home Assistant selection and settings, mapping connection ports,
+pairing its proxy events and commands with the replacement's, confirming the
+replacement's readiness and feedback, scene support and the destination
+package. Light and Switch move onto adapters first with no behavior change, and
+their existing migration tests gate every later adapter.
+
+Programming is guided and verified, as in the Switch workflow. The preview
+lists each Programming reference with the replacement's matching event or
+command, which is one-to-one when the proxy types match. Cutover waits until
+the original has no remaining references, then verifies the replacement
+responds. Automated Programming edits stay limited to the cases already
+qualified for Light and Switch.
+
+### 9. Keep Home Assistant trust certificates in persistent storage
+
+The original BP Coordinator passes certificate paths to DriverWorks and leaves
+the installer to place files on the controller, either on a fixed root path or
+inside its own driver folder. An update replaces the driver folder, so files
+stored there are lost. Most installers cannot copy files to the controller at
+all. The legacy gateway offers only an SSL switch with no certificate setting.
+The Coordinator therefore accepts the CA certificate as pasted PEM text in a
+protected property, keeps it in driver persistent storage and writes it to a
+certificate file before each connect. An update replaces the driver's folder before the new
+driver runs, so it cannot copy files kept there. A CA certificate file it can
+still read is saved the same way as a pasted one; a removed file is reported
+with how to paste it. Root-path files keep their saved paths. Verification stays on, and a server the controller cannot
+verify leaves the connection offline with a clear status. Prove on a controller
+that DriverWorks accepts a driver-written certificate file and that it survives
+an update and a restart before relying on it.
+
+
+### Decision: Media Apps are separate drivers behind an HA Media Apps switcher
+
+Each service is its own Media App driver with its name and logo, as the legacy suite shipped them, so a room shows only the apps the installer adds. An app connects to a player through HA Media Apps, a small avswitch driver, because Director adds neither proxies nor connections to an instance on update: the BP Media Player keeps its single proxy and original connections. The player's output passes through HA Media Apps to the display, so a room routing a Media App sends SET_INPUT to the switcher, which asks the player to open the app. Media Player's Device Setup offers the apps Home Assistant lists for the player and adds only the chosen ones; the Coordinator, which carries every package, installs them on request. The app list, app IDs and icons come from one source file, resources/media-apps/apps.json, and the icons from Simple Icons (CC0) where it has the mark.
+
 ## Risks / Trade-offs
 
 - **Shared refactoring can break working drivers.** Add coverage to the existing
@@ -235,9 +281,19 @@ before they are listed as hardware-qualified.
 - **More domains increase catalog cost.** Project only the needed selectors at
   HA where available, keep stable bound checks, and benchmark both cold and warm
   mixed-family views.
+- **A suite driver and a retained original can share a file name.** Director
+  updates every instance of a file together, so a project that has both a suite
+  Thermostat and an original BP Thermostat cannot update one without the other.
+  Surface this before an update writes the shared file.
 - **Compatibility declarations are weaker than native proof.** A declared
   proxy, event or binding does not prove existing programming still runs.
   Keep unresolved behavior visible in the per-family evidence.
+
+- **A legacy installation may rely on unverified HTTPS.** The legacy gateway
+  has no certificate setting. If it connects without verifying the server, the
+  suite's verified connection will refuse that server after migration. Report
+  the need for a trusted certificate before cutover instead of disabling
+  verification.
 
 ## Migration Plan
 
@@ -246,9 +302,37 @@ before they are listed as hardware-qualified.
    and mixed projects in the regression suite.
 2. Qualify clean setup first. Use in-place upgrades only after installed
    identity, version ordering, native programming and connection behavior pass.
-   Extend the existing explicit migration workflow for Thermostat. For any
-   other family requiring replacement, preview changes and require explicit
-   approval before staging.
+   Thermostat keeps the BP file, model, connections, property names and
+   variable order so the installer's explicit import updates an original in
+   place. Its comfort, hold and schedule workflow is carried on the same
+   ThermostatV2 proxy. For any family requiring replacement, preview changes
+   and require explicit approval before staging. A suite update never counts
+   or writes a retained BP original; only the installer's import updates it.
+
+   In-place update is the default for every original BP driver. A migration
+   is used only when the suite driver needs a functional change an update
+   cannot make to the existing device, such as a new proxy type. BP Switch and
+   Garage Door had no native proxy, so their suite drivers replace them. Every
+   other BP family keeps its file name, model, proxy, connection IDs, property
+   names and Programming IDs. Package independence is not a reason to replace
+   a device; the smoothest customer path from BP is the goal.
+
+   Every legacy driver has a path; none is left with detection only:
+
+   | Legacy driver | Path |
+   | --- | --- |
+   | BP Light 106, prototype Light 1, BP Thermostat 108, Binary Sensor 102, Generic Sensor 110 | In place |
+   | BP Fan 102, 103 (3–6 speed) and 104 (9 speed), one package per original file name | In place |
+   | BP Blinds 102, Lock 102, Alarm Panel 101/102, Media Player 102 | In place |
+   | BP Switch 106/107 | Migration → Switch (needs the UI button proxy) |
+   | BP Garage Door 101 | Migration → Garage Door (needs the blind proxy) |
+   | Legacy suite light, switch | Migration → Light, Switch |
+   | Legacy suite binary sensor, sensor, climate, blind, lock, alarm, 2–6 speed fans | Migration → matching family |
+   | Legacy suite Android TV and Apple TV media players and their mini-apps | Migration → Media Player with mini-app inputs |
+   | Legacy suite event, select, humidifier | Migration → Event, Select, Humidifier |
+
+   Migration of a legacy-suite driver first verifies that its gateway reaches
+   the same Home Assistant installation as the Coordinator.
 3. Verify the replacement's selection, confirmed feedback, settings,
    connections and required programming before removal is considered. Use the
    existing journal and backups to recover a partially applied operation.

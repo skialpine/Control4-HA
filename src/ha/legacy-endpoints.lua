@@ -2,6 +2,7 @@
 local ids = require("ha.identities")
 local contract = require("ha.contract")
 local legacy = require("ha.legacy-driver-profile")
+local identity = require("ha.legacy-identity")
 local M = {}
 local originals = {}
 local function original(family, model, versions, files)
@@ -28,7 +29,7 @@ original("media_player", "HA Media Player", { ["102"] = true })
 original("climate", "HA Thermostat", { ["108"] = true })
 
 local function external(suffix, family, model, manufacturer)
-  originals["chowmain_homeassistant_" .. suffix .. ".c4z"] = {
+  originals[identity.file(suffix)] = {
     family = family,
     model = model,
     manufacturer = manufacturer or "Home Assistant",
@@ -36,16 +37,16 @@ local function external(suffix, family, model, manufacturer)
     separateGateway = true,
   }
 end
-external("alarm", "alarm_control_panel", "Home Assistant Alarm Control Panel", "Chowmain")
+external("alarm", "alarm_control_panel", "Home Assistant Alarm Control Panel", identity.vendor)
 external("binarysensor", "binary_sensor", "Home Assistant Binary Sensor")
 external("blind", "blinds", "Home Assistant Blind")
 external("climate", "climate", "Home Assistant Climate")
 external("lock", "lock", "Home Assistant Lock")
 external("sensor", "sensor", "Home Assistant Sensor")
-external("media_player_androidtv", "media_player", "Home Assistant Media Player - AndroidTV", "Chowmain")
-external("media_player_appletv", "media_player", "Home Assistant Media Player - AppleTV", "Chowmain")
+external("media_player_androidtv", "media_player", "Home Assistant Media Player - AndroidTV", identity.vendor)
+external("media_player_appletv", "media_player", "Home Assistant Media Player - AppleTV", identity.vendor)
 for count = 2, 6 do
-  external("fan_" .. count .. "_speed", "fan", "Home Assistant", "Chowmain")
+  external("fan_" .. count .. "_speed", "fan", "Home Assistant", identity.vendor)
 end
 
 function M.files()
@@ -59,7 +60,8 @@ end
 
 function M.inspect(id, file)
   local profile = originals[file]
-  if not profile then
+  -- A driver with a migration profile is offered for migration instead.
+  if not profile or legacy.contains(file) then
     return nil
   end
   local model = C4:GetDeviceData(id, "model")
@@ -85,7 +87,7 @@ function M.inspect(id, file)
   end
   local provider
   if profile.separateGateway then
-    provider = legacy.gatewayAt(id, 5)
+    provider = legacy.gatewayAt(id)
   else
     local input = GetDeviceBindings(id, nil, false, nil, ids.legacyCoordinatorClass)[ids.lightCoordinatorBinding]
     local peer = input and tonumber(C4:GetBoundProviderDevice(id, ids.lightCoordinatorBinding))

@@ -282,7 +282,7 @@ do
     end
   end
   at(coordinator, function()
-    observe(hub.transfer:stageLightSettings(consumer, entity, planned))
+    observe(hub.transfer:stageSettings(consumer, "light", entity, planned))
   end)
   T.eq("a queued write has not been accepted", outcome, nil)
   clock.run(100)
@@ -291,7 +291,7 @@ do
   T.eq("failed staging leaves the child unselected", { #connection.sent, persist:get(saved, nil, true) }, { 0 })
   outcome = nil
   at(coordinator, function()
-    observe(hub.transfer:stageLightSettings(consumer, entity, planned))
+    observe(hub.transfer:stageSettings(consumer, "light", entity, planned))
   end)
   T.eq("the receipt waits for Director storage", outcome, nil)
   ShimPersistLand()
@@ -678,6 +678,28 @@ for _, family in ipairs({ "light", "switch" }) do
   )
 end
 
+T.section("A failed command on a configured device never reads as a setup failure")
+do
+  local page = require("ha.setup-page")
+  local setupWording = "Device setup could not finish"
+  for _, kind in ipairs({ "rejected", "invalid_response", "not_found", "unavailable", "something_new" }) do
+    local message = page.explainCommand(kind)
+    T.truthy(kind .. " has an actionable command message", type(message) == "string" and #message > 0)
+    T.falsy(kind .. " is not described as setup", message:find(setupWording, 1, true))
+  end
+  T.eq(
+    "a rejection names Home Assistant",
+    page.explainCommand("rejected"),
+    "Home Assistant rejected the command. Check the device in Home Assistant."
+  )
+  T.eq(
+    "shared connection guidance is reused",
+    page.explainCommand("permission_denied"),
+    page.explain("permission_denied")
+  )
+  T.eq("timeouts keep the shared guidance", page.explainCommand("timeout"), page.explain("timeout"))
+end
+
 T.section("Technical identifiers stay in Advanced")
 do
   local names = require("ha.setup-page").basicNames
@@ -930,6 +952,9 @@ do
 end
 
 T.section("Manual cover selection keeps the verified device when the new class is wrong")
+-- Each driver has its own storage on a controller. Blinds keeps the BP
+-- ENTITY_ID variable, so keep it out of the Light fixtures that follow.
+local priorValues, priorEntity = persist:get("Values"), Variables.ENTITY_ID
 for _, familyName in ipairs({ "garage", "blinds" }) do
   local c = fixture(familyName)
   local garage = familyName == "garage"
@@ -943,6 +968,12 @@ for _, familyName in ipairs({ "garage", "blinds" }) do
   T.eq("the approved selection stays saved", persist:get(saved, nil, true), savedSelection)
   T.truthy("the installer gets a compatible device recovery action", view().manual_status:find("driver type", 1, true))
 end
+if priorValues == nil then
+  persist:delete("Values")
+else
+  persist:set("Values", priorValues)
+end
+Variables.ENTITY_ID = priorEntity
 
 T.section("Light and Switch operate a manually selected toggle helper without HA Gesture Bridge")
 for _, familyName in ipairs({ "light", "switch" }) do
@@ -1964,9 +1995,9 @@ do
   end
   prior("Programming Events Only")
   T.eq(
-    "a restored prototype button exposes its original mode selector",
+    "a restored prototype button uses the same Button behavior setting as every Light",
     { attribs["Operation Mode"], attribs["Button behavior"] },
-    { 0, constants.HIDE_PROPERTY }
+    { constants.HIDE_PROPERTY, constants.SHOW_PROPERTY }
   )
   Properties["Operation Mode"] = "Control HA Device"
   OnPropertyChanged("Operation Mode")

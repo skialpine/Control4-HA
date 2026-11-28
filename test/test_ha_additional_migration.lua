@@ -34,41 +34,44 @@ local function settings(id, rate)
   }
 end
 local emptyPrograms = { readable = true, incoming = {}, attached = {} }
-local function fixture(family)
+local function fixture(family, options)
   family = family or "light"
+  options = options or {}
+  -- A BP original reaches Home Assistant through the Coordinator itself.
+  local link = options.gateway or gateway
   local savedLighting = family == "light" and settings(52, 750)
     or { version = 2, scenes = {}, groups = {}, members = { scenes = {}, groups = {} } }
   local original = {
     id = 51,
-    file = "chowmain_homeassistant_" .. family .. ".c4z",
+    file = options.file or require("ha.legacy-identity").file(family),
     name = "Light",
     family = family,
-    version = "20261008",
+    version = options.version or "20261008",
     origin = "Legacy HA",
     room_id = 7,
     room = "Room",
     interfaces = true,
-    entity = "switch.lamp",
+    entity = options.entity or "switch.lamp",
     compatibility = family == "light" and { kind = "On/off" } or nil,
-    proxies = { { id = 52 } },
+    proxies = options.proxies or { { id = 52 } },
     lighting = lighting.checkpoint(savedLighting),
     edges = {},
     programs = emptyPrograms,
   }
-  local input = family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
+  local input = options.input or (family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding)
   local replacement = { id = 61, family = family, room_id = 7, name = "New Driver", input = input, provider = 0 }
   local record = {
     source = original,
     name = replacement.name,
     destination = replacement.id,
-    gateway = gateway,
+    gateway = link,
     endpoint = { origin = "https://ha.test:443", unregistered = true },
     phase = "prepared",
     mappedConnections = {},
     deviceName = "Lamp",
   }
   local f = {
-    link = gateway,
+    link = link,
     settings = savedLighting,
     calls = {},
     record = record,
@@ -159,7 +162,7 @@ local function fixture(family)
       return not f.duplicate
     end,
     bindReplacement = function()
-      T.eq("only a blank replacement can bind before gateway release", f.link, f.selected and 0 or gateway)
+      T.eq("only a blank replacement can bind before gateway release", f.link, f.selected and 0 or link)
       f.calls[#f.calls + 1] = "bind replacement"
       replacement.provider = coordinator
     end,
@@ -213,18 +216,19 @@ local function fixture(family)
         end,
       },
       transfer = {
-        stageLightSettings = function(_, _, entity, proposed)
+        stageSettings = function(_, _, family, entity, proposed)
+          f.stagedFamily = family
           T.eq("settings stay on the blank replacement while the original controls the load", {
             entity,
             proposed,
             f.link,
             f.selected,
-          }, { original.entity, record.lightSettings, gateway })
+          }, { original.entity, record.settings, link })
           f.calls[#f.calls + 1] = "stage settings"
           return f.settingsReceipt or resolved(true)
         end,
         directLoad = function(_, _, deviceFamily, entity, _, proposed, migration)
-          T.eq("the original remains connected until the replacement claims the selection", f.link, gateway)
+          T.eq("the original remains connected until the replacement claims the selection", f.link, link)
           return migration
             .beforeApply(function()
               return true
@@ -239,8 +243,8 @@ local function fixture(family)
                 { deviceFamily, entity },
                 { family, f.target or original.entity }
               )
-              if record.lightSettings then
-                T.eq("selection can check the same saved settings", proposed, record.lightSettings)
+              if record.settings then
+                T.eq("selection can check the same saved settings", proposed, record.settings)
                 T.eq("selection only follows release of the original", f.link, 0)
               end
               f.calls[#f.calls + 1] = "select"
@@ -417,6 +421,101 @@ T.eq("cutover releases, configures and verifies in safe order", f.calls, {
 })
 T.eq("names remain a separate resumable phase", f.record.phase, "naming")
 
+T.section("An original BP Garage Door without a proxy migrates the same way")
+f = fixture("garage", {
+  file = "HA.Garage.Door.c4z",
+  version = "101",
+  entity = "cover.garage_door",
+  gateway = coordinator,
+  proxies = {},
+})
+f.wizard:applyAdditional(f.record, 61)
+T.eq("a driver without a proxy follows the same safe order", f.calls, {
+  "read HA",
+  "bind replacement",
+  "release old",
+  "select",
+  "read feedback",
+  "verify names",
+})
+T.eq("the garage door reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+
+T.section("A legacy Blind stages its reviewed settings under its own family before release")
+local function legacyBlind()
+  local scenario = fixture("blinds", { entity = "cover.study", proxies = { { id = 52 } } })
+  scenario.original.settings = { ["Control method"] = "Tilt", ["Position control"] = "Open and close" }
+  scenario.record.settings = scenario.original.settings
+  scenario.settingsReceipt = deferred.new()
+  return scenario
+end
+f = legacyBlind()
+f.wizard:applyAdditional(f.record, 61)
+T.eq("the blank replacement is bound and receives the settings first", f.calls, {
+  "read HA",
+  "bind replacement",
+  "stage settings",
+})
+T.eq("the settings are staged for the Blinds family", f.stagedFamily, "blinds")
+T.eq("the original stays connected while the settings save", f.link, gateway)
+f.settingsReceipt:resolve(true)
+T.eq("cutover follows without a Light capability check", f.calls, {
+  "read HA",
+  "bind replacement",
+  "stage settings",
+  "read HA",
+  "release old",
+  "select",
+  "read feedback",
+  "verify names",
+})
+T.eq("the Blind reaches naming", f.record.phase, "naming")
+do
+  local scenario = legacyBlind()
+  local sources, inventory, lightingSnapshot = assess.sources, project.inventory, lighting.snapshot
+  assess.sources = function(_, includeAdditional)
+    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  end
+  project.inventory = function()
+    return {}
+  end
+  lighting.snapshot = function()
+    return {}
+  end
+  scenario.wizard.hub.catalog.exactLoadChoice = function()
+    return { name = "Study blind" }
+  end
+  scenario.original.settingsOriginal = { ["Control Method"] = "Tilt", ["Blind Type"] = "Non-Positional" }
+  local rows = scenario.wizard:list()
+  T.eq("a legacy Blind with mapped settings is ready for review", rows[1].state, "ready")
+  local preview = scenario.wizard:review({ 51 })
+  T.eq("review shows the original and new settings", preview.rows[1].familySettings, {
+    original = { ["Control Method"] = "Tilt", ["Blind Type"] = "Non-Positional" },
+    replacement = { ["Control method"] = "Tilt", ["Position control"] = "Open and close" },
+  })
+  scenario.original.settings, scenario.original.settingsMapped = nil, false
+  rows = scenario.wizard:list()
+  T.eq("an unmapped saved setting blocks migration", rows[1].state, "blocked")
+  T.contains("the row explains what to check", rows[1].message, "no verified equivalent")
+  assess.sources, project.inventory, lighting.snapshot = sources, inventory, lightingSnapshot
+end
+f = legacyBlind()
+f.wizard:applyAdditional(f.record, 61)
+f.settingsReceipt:reject({ kind = "configuration_unconfirmed" })
+T.eq("a rejected settings write keeps the original", { f.record.phase, f.link, f.selected }, { "review", gateway })
+
+T.section("A legacy sensor without a proxy migrates through the same staged cutover")
+f = fixture("sensor", { entity = "sensor.head_temp", proxies = {} })
+f.wizard:applyAdditional(f.record, 61)
+T.eq("the legacy gateway is released only after the replacement is bound", f.calls, {
+  "read HA",
+  "bind replacement",
+  "release old",
+  "select",
+  "read feedback",
+  "verify names",
+})
+T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+
 T.section("Immediate naming reuses read-only cutover checks")
 do
   local scenario = fixture()
@@ -459,8 +558,7 @@ local function colorLight()
   local scenario = fixture()
   scenario.original.entity = "light.lamp"
   scenario.original.compatibility = { kind = "Color and white temperature", format = "HS", minK = 2700, maxK = 5500 }
-  scenario.record.lightSettings =
-    compatibility.migrationSettings(scenario.original.entity, scenario.original.compatibility)
+  scenario.record.settings = compatibility.migrationSettings(scenario.original.entity, scenario.original.compatibility)
   scenario.settings = settings(62, 750)
   scenario.settingsReceipt = deferred.new()
   scenario.feedback = function()
@@ -1885,7 +1983,7 @@ do
   local otherOrigin = "https://other.test:443"
   local other = {
     id = 90,
-    file = "chowmain_homeassistant_switch.c4z",
+    file = require("ha.legacy-identity").file("switch"),
     legacy = true,
     legacy_provider = 33,
     selected = f.original.entity,

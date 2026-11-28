@@ -3,6 +3,7 @@ local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local values = require("lib.values")
+local zones = require("ha.alarm-zones")
 
 local PANEL, PARTITION = 5001, 5002
 local states = {
@@ -26,6 +27,29 @@ for _, mode in ipairs(modes) do
   states["armed_" .. name] = { "Armed " .. label:lower(), "ARMED", label }
 end
 
+-- The legacy alarm let the installer hide arm modes; these never add a mode
+-- Home Assistant does not support.
+local function offered(label)
+  return Properties["Offer arm " .. label:lower()] ~= "Off"
+end
+
+local function armCodeRequired(attributes)
+  local choice = Properties["Require code to arm"]
+  if choice == "On" then
+    return true
+  elseif choice == "Off" then
+    return false
+  end
+  return attributes.code_arm_required == true
+end
+
+local function delaySeconds(name)
+  local seconds = tonumber(Properties[name])
+  if seconds and seconds >= 0 and seconds <= 600 and seconds == math.floor(seconds) then
+    return seconds
+  end
+end
+
 local function decode(state, attributes)
   local native = states[state]
   if not native then
@@ -38,7 +62,11 @@ local function decode(state, attributes)
   local supported = {}
   for _, mode in ipairs(modes) do
     if bit.band(features, mode[3]) ~= 0 then
-      supported[#supported + 1] = mode[1]
+      if offered(mode[1]) then
+        supported[#supported + 1] = mode[1]
+      else
+        features = features - mode[3]
+      end
     end
   end
   local codeFormat = attributes.code_format
@@ -50,7 +78,7 @@ local function decode(state, attributes)
     state = state,
     features = features,
     modes = table.concat(supported, ", "),
-    armCode = attributes.code_arm_required == true,
+    armCode = armCodeRequired(attributes),
     disarmCode = disarmCode,
     numericCode = codeFormat == "number",
   }
@@ -64,7 +92,24 @@ local function same(current, previous)
     and current.numericCode == previous.numericCode
 end
 
+local delayEvents = {
+  arming = { started = 1010, ended = 1011 },
+  pending = { started = 1012, ended = 1013 },
+}
+
 local function publish(current, previous, kind)
+  if kind == "state" and current and previous and current.state ~= previous.state then
+    local ended, started = delayEvents[previous.state], delayEvents[current.state]
+    if ended then
+      C4:FireEventByID(ended.ended)
+    end
+    if started then
+      C4:FireEventByID(started.started)
+    end
+  end
+  if kind == "lost" then
+    C4:FireEventByID(1002)
+  end
   values:update("Supported arm modes", current and current.modes or "", "STRING")
   if not previous or not current or current.armCode ~= previous.armCode then
     C4:SendToProxy(
@@ -78,11 +123,15 @@ local function publish(current, previous, kind)
     local command = kind == "state" and previous and "PARTITION_STATE" or "PARTITION_STATE_INIT"
     local state = current and current.native or "OFFLINE"
     local detail = current and current.nativeType or ""
-    C4:SendToProxy(PARTITION, command, {
-      STATE = state,
-      TYPE = detail,
-      CODE_REQUIRED_TO_CLEAR = current and current.disarmCode or false,
-    }, "NOTIFY")
+    local params = { STATE = state, TYPE = detail, CODE_REQUIRED_TO_CLEAR = current and current.disarmCode or false }
+    -- Home Assistant reports no delay length; the installer's setting drives the countdown.
+    local delay = state == "EXIT_DELAY" and delaySeconds("Exit delay (seconds)")
+      or state == "ENTRY_DELAY" and delaySeconds("Entry delay (seconds)")
+      or nil
+    if delay then
+      params.DELAY_TIME_TOTAL, params.DELAY_TIME_REMAINING = delay, delay
+    end
+    C4:SendToProxy(PARTITION, command, params, "NOTIFY")
     C4:SendToProxy(PANEL, "PANEL_PARTITION_STATE", { PARTITION_ID = 1, STATE = state, TYPE = detail }, "NOTIFY")
   end
 end
@@ -114,6 +163,11 @@ local function alarmCommand(owner, disarm, params)
     end
   end
   local code = params.UserCode
+  -- A saved Alarm Code stands in when the keypad sends none, as the Lock Code does.
+  local saved = Properties["Alarm Code"]
+  if (code == nil or code == "") and type(saved) == "string" and saved ~= "" then
+    code = saved
+  end
   local requiresCode = (disarm and state.disarmCode) or (not disarm and state.armCode)
   local hasCode = type(code) == "string"
     and #code > 0
@@ -127,12 +181,30 @@ local function alarmCommand(owner, disarm, params)
   end
   return owner:command(action, { code = hasCode and code or nil }, function(status, latest)
     if latest and status ~= "accepted" then
-      failed(false)
+      -- With a code required or supplied, a rejection is the code: ask the keypad for it again.
+      local badCode = status == "rejected" and (hasCode or requiresCode)
+      if badCode then
+        values:update("Last Command Result", "Home Assistant rejected the alarm code. Enter the code again.", "STRING")
+      end
+      failed(badCode)
     end
   end)
 end
 
 local function install(owner)
+  -- Reread the panel so a changed arm-mode or code option applies at once.
+  for _, name in ipairs({
+    "Require code to arm",
+    "Offer arm home",
+    "Offer arm away",
+    "Offer arm night",
+    "Offer arm vacation",
+    "Offer arm custom bypass",
+  }) do
+    owner:handle(OPC, (name:gsub("%W+", "_")), function()
+      return owner.consumer ~= nil and owner.entity ~= nil and owner.consumer:refreshSelected()
+    end)
+  end
   -- The native handler traces parameters before checking where a message belongs.
   for _, binding in ipairs({ PANEL, PARTITION }) do
     RFP.suppressDebug[binding] = RFP.suppressDebug[binding] or {}
@@ -149,10 +221,24 @@ local function install(owner)
   owner:handle(RFP, PARTITION, function(_, command, params)
     if command == "PARTITION_ARM" or command == "PARTITION_DISARM" then
       return alarmCommand(owner, command == "PARTITION_DISARM", params)
+    elseif command == "EXECUTE_EMERGENCY" then
+      -- Like the original BP driver, accept emergency buttons without acting:
+      -- triggering a real alarm is not an allowed Home Assistant action.
+      return true
     end
   end)
+  OPC.suppressDebug = OPC.suppressDebug or {}
+  OPC.suppressDebug["Alarm Code"] = true
   C4:SendToProxy(PARTITION, "PARTITION_ENABLED", { ENABLED = "true" }, "NOTIFY")
   C4:SendToProxy(PANEL, "PANEL_INITIALIZED", {}, "NOTIFY")
+  owner.stopZones = zones.install(PANEL, PARTITION)
+end
+
+local function destroy(owner)
+  if owner.stopZones then
+    owner.stopZones()
+    owner.stopZones = nil
+  end
 end
 
 return {
@@ -166,6 +252,7 @@ return {
       same = same,
       publish = publish,
       install = install,
+      destroy = destroy,
     })
   end,
 }

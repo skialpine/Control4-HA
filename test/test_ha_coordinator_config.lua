@@ -121,11 +121,13 @@ Properties["HA URL"] = "https://ha.test"
 OnPropertyChanged("HA URL")
 clock.run(250)
 T.eq("HTTPS offers custom trust without a separate action", visibility["CA Certificate Path"], 0)
-T.eq(
-  "saved full URL remains editable and hides the split host",
-  { visibility["HA URL"], visibility["HA Host"] },
-  { 0, 1 }
-)
+T.eq("an earlier single URL moves into the shared connection fields", {
+  Properties["HA Host"],
+  Properties["HA Protocol"],
+  Properties["HA Port"],
+  Properties["HA URL"],
+}, { "ha.test", "HTTPS", "443", "" })
+T.eq("every Coordinator shows the same connection form", { visibility["HA URL"], visibility["HA Host"] }, { 1, 0 })
 Properties["HA URL"] = "http://ha.test"
 OnPropertyChanged("HA URL")
 clock.run(250)
@@ -244,6 +246,9 @@ end
 
 C4.CreateNetworkConnection = createNetworkConnection
 runtime = "3.3.0"
+-- Changing the controller OS restarts the driver, which clears the cached
+-- property visibility the unsupported-OS check bypassed.
+PropertyVisibility = nil
 OnDriverInit()
 OnDriverLateInit()
 local socket = openSocket(1)
@@ -281,33 +286,54 @@ T.eq("driver teardown and reload create no transition", fired, { 1, 2, 1, 2, 1 }
 authenticate(socket)
 T.eq("reloaded driver reports its own first authentication", fired, { 1, 2, 1, 2, 1, 1 })
 
-T.section("an in-place upgrade uses only the original address and token")
+T.section("an in-place upgrade carries the original connection into the shared form")
 OnDriverDestroyed()
 clock.run(3000)
 Properties["Home Assistant URL"] = "secure.test:8123"
 Properties["Long Lived Access Token"] = ""
 Properties["Use SSL"] = "Yes"
-Properties["Directory Start Path"] = "Driver"
+Properties["Directory Start Path"] = "Root"
 Properties["Certificate Path"] = "client.crt"
 Properties["Private Key Path"] = "client.key"
 Properties["CA Certificate Path"] = "local-ca.pem"
-Properties["HA URL"], Properties["HA Token"] = "", ""
+Properties["HA URL"], Properties["HA Token"], Properties["HA Host"], Properties["HA Port"] = "", "", "", ""
 OnDriverInit()
 OnDriverLateInit()
+T.eq("the original address, SSL choice and certificate files fill the shared fields", {
+  Properties["HA Host"],
+  Properties["HA Port"],
+  Properties["HA Protocol"],
+  Properties["CA Certificate Path"],
+  Properties["Certificate Path"],
+  Properties["Private Key Path"],
+  Properties["Home Assistant URL"],
+}, {
+  "secure.test",
+  "8123",
+  "HTTPS",
+  "../../../../local-ca.pem",
+  "../../../../client.crt",
+  "../../../../client.key",
+  "",
+})
 T.eq(
-  "empty legacy token remains unconfigured",
+  "an empty original token asks for the shared token",
   Properties["Driver Status"],
-  "Enter your Home Assistant address in Home Assistant URL and your access token in Long Lived Access Token."
+  "Enter your Home Assistant access token in HA Token."
 )
 T.eq(
-  "only original connection controls visible",
-  { visibility["Home Assistant URL"], visibility["HA Token"] },
-  { 0, 1 }
+  "the upgraded Coordinator shows the same form as a new one",
+  { visibility["Home Assistant URL"], visibility["Use SSL"], visibility["HA Host"], visibility["HA Token"] },
+  { 1, 1, 0, 0 }
 )
-T.eq("saved TLS client settings visible", visibility["Private Key Path"], 0)
+T.eq("client certificate files are visible on HTTPS", visibility["Private Key Path"], 0)
 Properties["Long Lived Access Token"] = "private-bp-saved-token"
 OnPropertyChanged("Long Lived Access Token")
 clock.run(251)
+T.eq("the original token moves to HA Token", {
+  Properties["HA Token"],
+  Properties["Long Lived Access Token"],
+}, { "private-bp-saved-token", "" })
 local _, secured = next(WebSocket.Sockets or {})
 T.eq("original URL and transport", { secured.host, secured.protocol }, { "secure.test", "wss" })
 T.eq("certificate identity preserved", {
@@ -315,17 +341,10 @@ T.eq("certificate identity preserved", {
   secured.wssOptions.PRIVATE_KEY,
   secured.wssOptions.CACERTFILE,
   secured.wssOptions.VERIFY_MODE,
-}, { "./client.crt", "./client.key", "./local-ca.pem", "peer" })
-Properties["Home Assistant URL"] = "https://secure.test:8123"
-OnPropertyChanged("Home Assistant URL")
-clock.run(250)
-T.check(
-  "old address error describes host-only input",
-  Properties["Driver Status"]:find("Choose HTTPS using Use SSL", 1, true) ~= nil
-)
+}, { "../../../../client.crt", "../../../../client.key", "../../../../local-ca.pem", "peer" })
 T.eq("old token suppresses debug", OPC.suppressDebug["Long Lived Access Token"], true)
-Properties["HA Token"] = "separate-connection-token"
-OnPropertyChanged("HA Token")
+Properties["Long Lived Access Token"] = "second-saved-token"
+OnPropertyChanged("Long Lived Access Token")
 clock.run(250)
 T.check(
   "ambiguous credentials require an explicit choice",
@@ -336,7 +355,7 @@ T.eq(
   { visibility["Long Lived Access Token"], visibility["HA Token"] },
   { 0, 0 }
 )
-Properties["HA Token"], Properties["Home Assistant URL"] = "", "secure.test:8123"
+Properties["Long Lived Access Token"] = ""
 EC.WS_CONNECT()
 socket = openSocket(3001)
 receive(socket, '{"type":"auth_required"}')
@@ -499,21 +518,121 @@ T.eq(
 )
 ExecuteCommand("Call Service", { Service = "script.evening" })
 T.check("offline action explains recovery", Properties["Last action"]:find("Connect to Home Assistant", 1, true))
+T.section("a readable CA file is kept the same way as a pasted certificate")
+EC.WS_DISCONNECT()
+clock.run(3000)
+local fileCertificate = "-----BEGIN CERTIFICATE-----\n" .. ("QUJD"):rep(20) .. "\n-----END CERTIFICATE-----\n"
+C4:FileSetDir("C4Z")
+FileWrite("saved-ca.pem", fileCertificate, true)
+Properties["HA Host"], Properties["HA Protocol"], Properties["HA Port"] = "secure.test", "HTTPS", "8123"
+Properties["CA Certificate"], Properties["CA Certificate Path"] = "", "./saved-ca.pem"
+OnPropertyChanged("CA Certificate Path")
+local imported = openSocket(3001)
+T.eq("the file's certificate fills CA Certificate and the path is cleared", {
+  Properties["CA Certificate"]:find("BEGIN CERTIFICATE", 1, true) ~= nil,
+  Properties["CA Certificate Path"],
+}, { true, "" })
+T.eq("the connection uses the stored copy", imported.wssOptions.CACERTFILE, "./ha-trusted-ca.pem")
+Properties["CA Certificate"] = ""
+OnPropertyChanged("CA Certificate")
+clock.run(250)
+EC.WS_DISCONNECT()
+clock.run(3000)
+
+T.section("certificate files an update removed from the driver folder are reported")
+EC.WS_DISCONNECT()
+clock.run(3000)
+Properties["HA Host"], Properties["HA Protocol"], Properties["HA Port"] = "secure.test", "HTTPS", "8123"
+Properties["CA Certificate"], Properties["CA Certificate Path"] = "", "./local-ca.pem"
+OnPropertyChanged("CA Certificate Path")
+clock.run(250)
+T.check(
+  "a missing driver-folder file explains how to recover",
+  Properties["Driver Status"]:find("Paste the CA certificate into CA Certificate", 1, true)
+)
+Properties["CA Certificate Path"] = ""
+OnPropertyChanged("CA Certificate Path")
+clock.run(250)
+EC.WS_DISCONNECT()
+clock.run(3000)
+
+T.section("a pasted CA certificate is the connection's trust file")
+EC.WS_DISCONNECT()
+clock.run(3000)
+local certificate = "-----BEGIN CERTIFICATE----- " .. ("QUJD"):rep(20) .. " -----END CERTIFICATE-----"
+Properties["Home Assistant URL"], Properties["Long Lived Access Token"] = "", ""
+Properties["HA URL"], Properties["HA Host"], Properties["HA Protocol"], Properties["HA Port"] =
+  "", "secure.test", "HTTPS", "8123"
+Properties["HA Token"], Properties["Certificate Path"], Properties["Private Key Path"] =
+  "private-bp-saved-token", "", ""
+Properties["CA Certificate Path"] = "./other-ca.pem"
+Properties["CA Certificate"] = certificate
+OnPropertyChanged("CA Certificate")
+local trusted = openSocket(3001)
+T.eq("the pasted certificate is used ahead of the CA path", trusted.wssOptions.CACERTFILE, "./ha-trusted-ca.pem")
+T.eq("the certificate field is offered on HTTPS", visibility["CA Certificate"], 0)
+EC.WS_DISCONNECT()
+clock.run(3000)
+Properties["Client Certificate"] = certificate
+Properties["Client Private Key"] = certificate:gsub("CERTIFICATE", "PRIVATE KEY")
+OnPropertyChanged("Client Private Key")
+local client = openSocket(3001)
+T.eq("pasted client material becomes the connection's certificate and key", {
+  client.wssOptions.CERTIFICATE,
+  client.wssOptions.PRIVATE_KEY,
+}, { "./ha-client-cert.pem", "./ha-client-key.pem" })
+T.eq("the private key field is protected from debug output", OPC.suppressDebug["Client Private Key"], true)
+EC.WS_DISCONNECT()
+clock.run(3000)
+Properties["Client Private Key"] = "-----BEGIN ENCRYPTED PRIVATE KEY----- QUJD -----END ENCRYPTED PRIVATE KEY-----"
+OnPropertyChanged("Client Private Key")
+clock.run(250)
+T.check(
+  "an encrypted key names the field and the fix",
+  Properties["Driver Status"]:find("Client Private Key is encrypted", 1, true)
+)
+Properties["Client Certificate"], Properties["Client Private Key"] = "", ""
+OnPropertyChanged("Client Private Key")
+clock.run(250)
+EC.WS_DISCONNECT()
+clock.run(3000)
+Properties["CA Certificate"] = "not a certificate"
+OnPropertyChanged("CA Certificate")
+clock.run(250)
+T.check(
+  "invalid text names the setting to fix",
+  Properties["Driver Status"]:find("CA Certificate is not a PEM", 1, true)
+)
+Properties["CA Certificate"], Properties["CA Certificate Path"] = "", ""
+OnPropertyChanged("CA Certificate")
+clock.run(250)
+EC.WS_DISCONNECT()
+clock.run(3000)
+
 T.section("Director 3.4.3 restores the Yes/No TLS list as boolean text")
-for _, case in ipairs({ { "False", "ws", 1 }, { "TRUE", "wss", 0 }, { "nO", "ws", 1 }, { "yes", "wss", 0 } }) do
+for _, case in ipairs({
+  { "False", "ws", "HTTP" },
+  { "TRUE", "wss", "HTTPS" },
+  { "nO", "ws", "HTTP" },
+  { "yes", "wss", "HTTPS" },
+}) do
+  EC.WS_DISCONNECT()
+  clock.run(3000)
+  Properties["HA URL"], Properties["HA Host"], Properties["HA Port"], Properties["HA Token"] = "", "", "", ""
+  Properties["Home Assistant URL"], Properties["Long Lived Access Token"] = "secure.test:8123", "private-bp-saved-token"
   Properties["Use SSL"] = case[1]
   OnPropertyChanged("Use SSL")
   local upstream = openSocket(3001)
-  T.eq(
-    "restored " .. case[1] .. " selects the right transport and certificate visibility",
-    { upstream.protocol, visibility["Certificate Path"] },
-    { case[2], case[3] }
-  )
+  T.eq("restored " .. case[1] .. " carries over as the right protocol and transport", {
+    Properties["HA Protocol"],
+    upstream.protocol,
+  }, { case[3], case[2] })
   T.eq("restored TLS list preserves the original host variable", Variables["HA URL"], "secure.test:8123")
-  EC.WS_DISCONNECT()
-  clock.run(3000)
 end
-Properties["Home Assistant URL"] = "different.example:8123"
+EC.WS_DISCONNECT()
+clock.run(3000)
+Properties["HA URL"], Properties["HA Host"], Properties["HA Port"], Properties["HA Token"] = "", "", "", ""
+Properties["Home Assistant URL"], Properties["Long Lived Access Token"] = "different.example:8123", ""
 Properties["Use SSL"] = "unrecognized-fixture"
 OnPropertyChanged("Home Assistant URL")
 clock.run(250)
@@ -522,12 +641,8 @@ T.eq(
   Variables["HA URL"],
   "different.example:8123"
 )
+T.eq("an unrecognized TLS choice is not carried over", Properties["HA Host"], "")
 T.check("unknown TLS choice cannot authorize a connection", Properties.Status == "Disconnected")
-T.eq(
-  "unknown TLS choice names the setting to correct",
-  Properties["Driver Status"],
-  "In Properties, set Use SSL to Yes for HTTPS or No for HTTP."
-)
 Properties["Home Assistant URL"] = ""
 OnPropertyChanged("Home Assistant URL")
 clock.run(250)
@@ -550,6 +665,7 @@ do
     clock.run(250)
   end
   Properties["Long Lived Access Token"], Properties["HA URL"], Properties["HA Token"] = "", "", ""
+  Properties["HA Port"], Properties["HA Protocol"], Properties["Use SSL"] = "", "HTTP", "No"
   property("HA Host", "fresh.test")
   T.eq("blank port triggers detection before a token is entered", queries[1].origin, "http://fresh.test")
   queries[1].done(80, 1)

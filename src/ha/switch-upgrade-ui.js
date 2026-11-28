@@ -445,7 +445,17 @@ var SwitchUpgradePage = (function () {
           : "Home Assistant load to transfer";
         item.appendChild(proposed);
         showLoad(item, row.reviewedLoad);
-        if (row.lightSettings) {
+        if (row.familySettings) {
+          [["Original settings", row.familySettings.original], ["Settings on the new driver", row.familySettings.replacement]]
+            .forEach(function (entry) {
+              var line = document.createElement("p");
+              line.className = "setup-detail";
+              line.textContent = entry[0] + " · " + Object.keys(entry[1] || {}).sort().map(function (name) {
+                return name + ": " + entry[1][name];
+              }).join(", ");
+              item.appendChild(line);
+            });
+        } else if (row.lightSettings) {
           [["Original settings", row.lightSettings.original], ["Settings on the new driver", row.lightSettings.replacement]]
             .forEach(function (entry) {
               var settings = entry[1], line = document.createElement("p");
@@ -668,8 +678,8 @@ var SwitchUpgradePage = (function () {
     el("confirmation").textContent = "I saved a backup of this Control4 project.";
     el("backup-label").hidden = false;
     display("Review migration",
-      data.rows.some(function (row) { return row.lightSettings; })
-        ? "Continuing approves the Home Assistant loads and Light settings shown below."
+      data.rows.some(function (row) { return row.lightSettings || row.familySettings; })
+        ? "Continuing approves the Home Assistant loads and settings shown below."
         : data.rows.some(function (row) { return row.reviewedLoad; })
         ? "Continuing approves the Home Assistant loads shown below." : "Review the drivers below before continuing.",
       data.rows, false, true);

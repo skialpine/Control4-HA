@@ -3,7 +3,7 @@ local assessment = require("ha.migration-assessment")
 local project = require("ha.commissioning-project")
 local Upgrade = require("ha.switch-upgrade")
 
-local filename = "chowmain_homeassistant_light.c4z"
+local filename = require("ha.legacy-identity").file("light")
 local room = {
   roomId = 7,
   roomName = "Hall",
@@ -181,7 +181,7 @@ function C4:GetBoundProviderDevice(id, port)
   return id == 80 and port == 5 and 45 or 0
 end
 function C4:GetDevicesByC4iName(file)
-  return file == "chowmain_homeassistant_gateway.c4z" and { [45] = true } or {}
+  return file == require("ha.legacy-identity").file("gateway") and { [45] = true } or {}
 end
 T.eq("normal commissioning stays scoped", #project.inventory(), 0)
 T.eq("additional inventory reports the verified provider and selection", {
@@ -217,19 +217,19 @@ T.falsy(
 
 T.section("The Switch profile has a distinct proxy and semantic relay")
 local profile = require("ha.legacy-driver-profile").identify(
-  "chowmain_homeassistant_switch.c4z",
+  require("ha.legacy-identity").file("switch"),
   "Home Assistant Switch",
   "Home Assistant",
   "20261008"
 )
-T.eq("the Switch declares its own proxy and relay port", { profile.proxy, profile.bindings[10].class }, {
+T.eq("the Switch declares its own proxy and relay port", { profile.proxies[1], profile.bindings[10].class }, {
   "uibutton.c4i",
   "RELAY",
 })
 do
   local oldFilename, oldProxy, oldModel, oldBindings =
     filename, room.proxies[81].driverFileName, metadata.model, bindings
-  filename = "chowmain_homeassistant_switch.c4z"
+  filename = require("ha.legacy-identity").file("switch")
   room.driverFileName, room.proxies[81].driverFileName = filename, "uibutton.c4i"
   metadata.model = "Home Assistant Switch"
   bindings = {
@@ -280,6 +280,112 @@ do
   )
   C4.GetNetworkConnections = previous
 end
+T.section("A profile's gateway link and selection domains are explicit")
+do
+  local legacy = require("ha.legacy-driver-profile")
+  local previous = { C4.GetBoundProviderDevice, C4.GetDevicesByC4iName, GetDeviceBindings }
+  local link = { input = 999, class = "HA_DEVICE", port = 1, files = { "HA.Coordinator.c4z" } }
+  local bound = 30
+  GetDeviceBindings = function(id, _, _, _, class)
+    T.eq("the requested binding class follows the link", class, "HA_DEVICE")
+    return {
+      [999] = {
+        deviceid = id,
+        isbound = bound ~= 0,
+        boundprovider = bound ~= 0 and { bound = { deviceid = bound, bindingid = 1 } } or nil,
+      },
+    }
+  end
+  C4.GetBoundProviderDevice = function()
+    return bound
+  end
+  C4.GetDevicesByC4iName = function(_, file)
+    return file == "HA.Coordinator.c4z" and { [30] = {} } or {}
+  end
+  T.eq("an original on a Coordinator link reports that Coordinator", legacy.gatewayAt(83, link), 30)
+  bound = 31
+  T.eq("a device that is not a declared gateway file proves nothing", legacy.gatewayAt(83, link), nil)
+  bound = 0
+  T.eq("an empty link is verifiably released", legacy.gatewayAt(83, link), 0)
+  C4.GetBoundProviderDevice, C4.GetDevicesByC4iName, GetDeviceBindings = unpack(previous)
+
+  local switchProfile =
+    legacy.identify(require("ha.legacy-identity").file("switch"), "Home Assistant Switch", "Home Assistant", "20261008")
+  local manual = { ["Device Address Selection"] = "Manual" }
+  manual["Entity ID"] = "light.kitchen"
+  T.eq("a Switch profile refuses a light target", legacy.selection(manual, switchProfile), nil)
+  manual["Entity ID"] = "input_boolean.guest"
+  T.eq("a Switch profile accepts its declared domains", legacy.selection(manual, switchProfile), "input_boolean.guest")
+end
+
+T.section("Only an original BP family that needs a new proxy declares a migration")
+do
+  local legacy = require("ha.legacy-driver-profile")
+  local garage = legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", 101)
+  T.eq("the Garage Door identifies by model, manufacturer and version", garage.family, "garage")
+  T.eq(
+    "an unlisted version is not identified",
+    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", "102"),
+    nil
+  )
+  T.eq(
+    "another manufacturer is not identified",
+    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "Other", "101"),
+    nil
+  )
+  T.eq(
+    "it reaches Home Assistant through the suite Coordinator",
+    { garage.gateway.input, garage.gateway.class, garage.gateway.port },
+    { 999, "HA_DEVICE", 1 }
+  )
+  T.eq("the original has no proxy", garage.proxies, {})
+  T.eq("the garage relay and limit contacts land on the suite ports", {
+    garage.bindings[1].new,
+    garage.bindings[2].new,
+    garage.bindings[3].new,
+  }, { 4, 2, 3 })
+  T.eq("keypad links land on the replacement proxy's Open, Closed and Toggle links", {
+    garage.bindings[200].new,
+    garage.bindings[201].new,
+    garage.bindings[202].new,
+    garage.bindings[200].onProxy,
+  }, { 300, 301, 302, true })
+  T.eq(
+    "the saved Entity ID is the selection",
+    legacy.selection({ ["Entity ID"] = "cover.garage_door" }, garage),
+    "cover.garage_door"
+  )
+  T.eq(
+    "a target outside the cover domain is refused",
+    legacy.selection({ ["Entity ID"] = "light.kitchen" }, garage),
+    nil
+  )
+  T.eq("an empty Entity ID selects nothing", legacy.selection({ ["Entity ID"] = "" }, garage), nil)
+  local inPlace = {}
+  for _, file in ipairs({
+    "HA.Thermostat.c4z",
+    "HA.Binary.Sensor.c4z",
+    "HA.Fan.c4z",
+    "HA.Fan.3-speed.c4z",
+    "HA.Blinds.c4z",
+    "HA.Lock.c4z",
+    "HA.Alarm.Panel.c4z",
+    "HA.Media.Player.c4z",
+  }) do
+    inPlace[#inPlace + 1] = legacy.contains(file)
+  end
+  T.eq("families that keep their proxy have no migration profile", inPlace, {
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  })
+end
+
 T.section("The existing device review exposes additional legacy references read-only")
 do
   require("drivers-common-public.global.lib")

@@ -196,6 +196,50 @@ T.eq("Native toggle requests close from open", lastRequest().service, "close_cov
 blind:destroy()
 Properties["Position control"], Properties["Control method"] = nil, nil
 
+T.section("Blind relay, limit contacts and unavailable event for relay-controller drivers")
+blind, sendBlind = adapter("blinds", "cover.study_shade")
+local shade = { supported_features = 15 }
+local function contactNotes()
+  local found = {}
+  for _, note in ipairs(notes) do
+    if note[1] == 2 or note[1] == 3 then
+      found[#found + 1] = note
+    end
+  end
+  return found
+end
+sendBlind("snapshot", "closed", shade)
+T.eq("No transition events on the initial read", events, {})
+OnBindingChanged(2, "CONTACT_SENSOR", true, 25, 1)
+T.eq("A newly bound closed contact initializes without a transition", notes[#notes], { 2, "STATE_CLOSED", {} })
+OnBindingChanged(3, "CONTACT_SENSOR", true, 25, 1)
+T.eq("A newly bound open contact initializes released", notes[#notes], { 3, "STATE_OPENED", {} })
+T.truthy("The relay Open request is explicit", ReceivedFromProxy(4, "OPEN"))
+T.eq("The relay opens the selected blind", { lastRequest().target.entity_id, lastRequest().service }, {
+  "cover.study_shade",
+  "open_cover",
+})
+notes = {}
+sendBlind("state", "opening", shade)
+T.eq("Leaving the closed limit releases only the closed contact", contactNotes(), { { 2, "OPENED", {} } })
+notes = {}
+sendBlind("state", "open", { supported_features = 15, current_position = 60 })
+T.eq("A partly open blind asserts neither contact", contactNotes(), {})
+notes = {}
+sendBlind("state", "open", { supported_features = 15, current_position = 100 })
+T.eq("Reaching fully open asserts only the open contact", contactNotes(), { { 3, "CLOSED", {} } })
+T.truthy("The relay close request is explicit", ReceivedFromProxy(4, "CLOSE"))
+T.eq("The relay closes the blind", lastRequest().service, "close_cover")
+T.truthy("A relay pulse toggles from the confirmed open limit", ReceivedFromProxy(4, "PULSE"))
+T.eq("The pulse closes the open blind", lastRequest().service, "close_cover")
+sendBlind("state", "unavailable", shade)
+T.eq("Loss fires the unavailable event once", events, { 1004 })
+sendBlind("snapshot", "closed", shade)
+T.eq("Recovery fires no further event", events, { 1004 })
+blind:destroy()
+T.eq("Destroy releases the relay and contact handlers", { RFP[4], OBC[2], OBC[3] }, {})
+Properties["Position control"], Properties["Control method"] = nil, nil
+
 T.section("Garage Door motion, loss, and reconnect")
 Properties["Door status"] = "Unavailable"
 local garage, sendGarage = adapter("garage", "cover.test_garage")
@@ -347,7 +391,7 @@ local attrs = {
   humidity = 50,
 }
 sendClimate("snapshot", "heat_cool", attrs)
-T.eq("Native controls initialize to the confirmed Celsius scale", lastNote("SCALE_CHANGED"), { SCALE = "C" })
+T.eq("With no scale chosen on the proxy, the display follows the project", lastNote("SCALE_CHANGED"), { SCALE = "C" })
 T.eq("HVAC action readback", Variables["Current HVAC action"], "Heating")
 T.eq("Humidity target readback", Variables["Target humidity"], "50")
 T.truthy(
@@ -365,7 +409,7 @@ T.eq("One range notification follows confirmed feedback", #notes, before + 1)
 T.eq("Confirmation publishes the reported heating bound", notes[#notes], {
   5001,
   "HEAT_SETPOINT_CHANGED",
-  { SETPOINT = 20, SCALE = "C" },
+  { SETPOINT = "20", SCALE = "C" },
 })
 T.truthy("Auto remains distinct from Heat/Cool", ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Auto" }))
 T.eq("Auto resolves to exact HA mode", lastRequest().service_data, { hvac_mode = "auto" })
@@ -402,9 +446,9 @@ attrs.temperature_unit, attrs.temperature = "°F", 68
 attrs.current_temperature, attrs.min_temp, attrs.max_temp, attrs.target_temp_step = 69, 50, 86, 1
 sendClimate("snapshot", "heat", attrs)
 T.eq("Recovery marks the native thermostat online", lastNote("CONNECTION"), { CONNECTED = "true" })
-T.eq("Native controls recover with the reported Fahrenheit scale", lastNote("SCALE_CHANGED"), { SCALE = "F" })
-T.eq("The native proxy publishes the supported single setpoint", lastNote("SINGLE_SETPOINT_CHANGED"), {
-  SETPOINT = 68,
+T.eq("A Fahrenheit device leaves the display scale alone", lastNote("SCALE_CHANGED"), { SCALE = "C" })
+T.eq("The native proxy receives the single setpoint in Fahrenheit", lastNote("SINGLE_SETPOINT_CHANGED"), {
+  SETPOINT = "68",
   SCALE = "F",
 })
 T.eq("Recovered comfort settings use HA's reported options", GetCommandParamList("Set Comfort Setting", "Mode"), {
@@ -422,12 +466,43 @@ T.eq("Identical Fahrenheit feedback does not repeat notifications", #notes, noti
 attrs.temperature_unit, attrs.temperature = "°C", 20
 attrs.current_temperature, attrs.min_temp, attrs.max_temp, attrs.target_temp_step = 21, 10, 30, 0.5
 sendClimate("state", "heat", attrs)
-T.eq("A live scale change updates the native controls", lastNote("SCALE_CHANGED"), { SCALE = "C" })
-T.eq("Scale change refreshes the confirmed temperature", lastNote("TEMPERATURE_CHANGED"), {
-  TEMPERATURE = 21,
+T.eq("A device unit change leaves the display scale alone", lastNote("SCALE_CHANGED"), { SCALE = "C" })
+T.eq("A device unit change refreshes the temperature in its new unit", lastNote("TEMPERATURE_CHANGED"), {
+  TEMPERATURE = "21",
   SCALE = "C",
 })
 climate:destroy()
+
+T.section("Thermostat custom setpoint limits and the unavailable event")
+Properties["Custom setpoint limits"], Properties["Custom setpoint minimum"], Properties["Custom setpoint maximum"] =
+  "On", "16", "26"
+climate, sendClimate = adapter("climate", "climate.test_thermostat")
+sendClimate("snapshot", "heat_cool", attrs)
+local limits = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
+T.eq("the custom limits narrow the range Control4 offers", {
+  limits.SINGLE_SETPOINT_MIN_C,
+  limits.SINGLE_SETPOINT_MAX_C,
+}, { 16, 26 })
+Properties["Custom setpoint maximum"] = "40"
+sendClimate("state", "heat_cool", attrs)
+T.eq(
+  "a custom maximum never widens Home Assistant's range",
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MAX_C,
+  30
+)
+Properties["Custom setpoint limits"] = "Off"
+sendClimate("state", "heat_cool", attrs)
+T.eq(
+  "turning the limits off restores Home Assistant's range",
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MIN_C,
+  10
+)
+events = {}
+sendClimate("state", "unavailable", attrs)
+T.eq("losing the thermostat fires the unavailable event once", events, { 1002 })
+climate:destroy()
+Properties["Custom setpoint limits"], Properties["Custom setpoint minimum"], Properties["Custom setpoint maximum"] =
+  nil, nil, nil
 
 T.section("Thermostat serializes full range writes before confirmed feedback")
 attrs.temperature, attrs.target_temp_low, attrs.target_temp_high = nil, 18, 25
@@ -465,13 +540,13 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
   T.eq("The edits have not been published as confirmed", {
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
     lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
-  }, { 18, 25 })
+  }, { "18", "25" })
   requests[2].result:resolve({})
   sendClimate("state", "heat_cool", reportedRange(20, 24))
   T.eq("Confirmed feedback updates both native bounds", {
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
     lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
-  }, { 20, 24 })
+  }, { "20", "24" })
   climate:destroy()
 end
 

@@ -1,6 +1,7 @@
 -- ThermostatV2 presentation and standard Home Assistant climate actions.
 local endpoint = require("ha.endpoint-adapter")
 local codec = require("ha.codec")
+local comfort = require("ha.climate-comfort")
 local values = require("lib.values")
 local proxy = 5001
 
@@ -23,10 +24,10 @@ local actions = {
   defrosting = "Defrosting",
   preheating = "Preheating",
 }
-local scales = { C = "C", CELSIUS = "C", F = "F", FAHRENHEIT = "F", ["°C"] = "C", ["°F"] = "F" }
-
+-- Home Assistant prefixes its units with a degree sign; the template reads the rest.
 local function scale(raw)
-  return type(raw) == "string" and scales[raw:upper()] or nil
+  local letter = type(raw) == "string" and TemperatureScaleLetter((raw:gsub("^°", ""))) or nil
+  return (letter == "C" or letter == "F") and letter or nil
 end
 
 local function number(raw, low, high)
@@ -42,11 +43,11 @@ local function convert(value, from, to)
   if from == to then
     return value
   end
-  return from == "C" and value * 9 / 5 + 32 or (value - 32) * 5 / 9
+  return from == "C" and c2f(value) or f2c(value)
 end
 
 local function keys(raw, labels)
-  local list, byLabel, allowed = {}, {}, {}
+  local list, byLabel, allowed, ordered = {}, {}, {}, {}
   if codec.isArray(raw) then
     for index = 1, math.min(#raw, 32) do
       local item = raw[index]
@@ -55,17 +56,51 @@ local function keys(raw, labels)
         if label and not allowed[item] and not byLabel[label:lower()] then
           allowed[item], byLabel[label:lower()] = true, item
           list[#list + 1] = label
+          ordered[#ordered + 1] = item
         end
       end
     end
   end
-  return { allowed = allowed, byLabel = byLabel, list = list, csv = table.concat(list, ",") }
+  return { allowed = allowed, byLabel = byLabel, list = list, keys = ordered, csv = table.concat(list, ",") }
+end
+
+-- The legacy climate driver could narrow the setpoint range. Every thermostat
+-- offers that; the custom limits never widen Home Assistant's own range.
+local function customLimits()
+  if Properties["Custom setpoint limits"] ~= "On" then
+    return nil
+  end
+  local low, high = tonumber(Properties["Custom setpoint minimum"]), tonumber(Properties["Custom setpoint maximum"])
+  if low and high and low < high then
+    return { minimum = low, maximum = high }
+  end
+end
+
+local function customLimit(name, reported, pick)
+  local limits = customLimits()
+  if reported == nil or not limits then
+    return reported
+  end
+  return pick(reported, limits[name])
+end
+
+-- Home Assistant's setpoint range, narrowed by the custom limits. Limits that
+-- leave no range, such as values in the other temperature unit, are ignored.
+local function setpointRange(attrs)
+  local reportedMinimum, reportedMaximum = degrees(attrs.min_temp), degrees(attrs.max_temp)
+  local minimum = customLimit("minimum", reportedMinimum, math.max)
+  local maximum = customLimit("maximum", reportedMaximum, math.min)
+  if minimum and maximum and minimum >= maximum then
+    return { minimum = reportedMinimum, maximum = reportedMaximum }
+  end
+  return { minimum = minimum, maximum = maximum }
 end
 
 local function decode(state, attrs)
   if not modes[state] then
     return nil
   end
+  local range = setpointRange(attrs)
   local features = number(attrs.supported_features, 0, 2147483647) or 0
   local supported = function(flag)
     return features == math.floor(features) and bit.band(features, flag) ~= 0
@@ -81,8 +116,8 @@ local function decode(state, attrs)
     preset = type(attrs.preset_mode) == "string" and attrs.preset_mode or nil,
     unit = scale(attrs.temperature_unit) or scale(attrs.unit_of_measurement),
     temperature = degrees(attrs.current_temperature),
-    minimum = degrees(attrs.min_temp),
-    maximum = degrees(attrs.max_temp),
+    minimum = range.minimum,
+    maximum = range.maximum,
     step = number(attrs.target_temp_step, 0.01, 20),
     single = supported(1) and degrees(attrs.temperature) or nil,
     low = supported(2) and degrees(attrs.target_temp_low) or nil,
@@ -92,6 +127,8 @@ local function decode(state, attrs)
     minimumHumidity = number(attrs.min_humidity, 0, 100) or 0,
     maximumHumidity = number(attrs.max_humidity, 0, 100) or 100,
     canSetHumidity = supported(4),
+    canSingle = supported(1),
+    canRange = supported(2),
   }
 end
 
@@ -205,7 +242,7 @@ local function target(state, parameters)
   end
 end
 
-local function setpoint(adapter, role, parameters)
+local function setpointRequest(adapter, role, parameters)
   local state = adapter:confirmed()
   local value = state and target(state, parameters)
   if value == nil then
@@ -218,6 +255,14 @@ local function setpoint(adapter, role, parameters)
     return false
   end
   return adapter:command("set_temperature", { temperature = value })
+end
+
+local function setpoint(adapter, role, parameters)
+  local sent = setpointRequest(adapter, role, parameters)
+  if sent then
+    comfort.manualChange(adapter)
+  end
+  return sent
 end
 
 local function option(adapter, category, action, key, raw)
@@ -234,62 +279,294 @@ local function humidity(adapter, raw)
   return value ~= nil and state.canSetHumidity and adapter:command("set_humidity", { humidity = value })
 end
 
-local function install(adapter)
-  adapter:handle(RFP, proxy, function(_, command, parameters)
-    if command == "SET_MODE_HVAC" then
-      return option(adapter, "hvac", "set_hvac_mode", "hvac_mode", parameters.MODE)
-    elseif command == "SET_MODE_FAN" then
-      return option(adapter, "fans", "set_fan_mode", "fan_mode", parameters.MODE)
-    elseif command == "SET_SETPOINT_HEAT" then
-      return setpoint(adapter, "heat", parameters)
-    elseif command == "SET_SETPOINT_COOL" then
-      return setpoint(adapter, "cool", parameters)
-    elseif command == "SET_SETPOINT_SINGLE" then
-      return setpoint(adapter, "single", parameters)
-    end
-    return false
-  end)
-  adapter:handle(EC, "Set_Comfort_Setting", function(parameters)
-    return option(adapter, "presets", "set_preset_mode", "preset_mode", parameters.Mode)
-  end)
-  adapter:handle(GCPL, "Set_Comfort_Setting", function()
-    local state = adapter:confirmed()
-    return state and state.presets.list or {}
-  end)
-  adapter:handle(EC, "Set_Target_Humidity", function(parameters)
-    return humidity(adapter, parameters.Percent)
-  end)
+local function precision(name)
+  local value = tonumber(Properties[name])
+  return value and value > 0 and value <= 5 and value or nil
 end
+
+-- The native resolution never claims finer steps than Home Assistant accepts.
+local function resolution(state, unit)
+  local step = state.step
+    and state.unit
+    and (unit == state.unit and state.step or state.step * (unit == "F" and 9 / 5 or 5 / 9))
+  local value = math.max(step or 0, precision("Setpoint Precision") or 0)
+  return value > 0 and value or nil
+end
+
+-- A preset's temperature request in the mode it selects, or nil when it has none.
+local function presetTemperature(state, mode, preset)
+  local function value(role)
+    local celsius, fahrenheit = tonumber(preset[role .. "_setpoint_c"]), tonumber(preset[role .. "_setpoint_f"])
+    if celsius == nil and fahrenheit == nil then
+      return nil
+    end
+    return target(state, { CELSIUS = celsius, FAHRENHEIT = fahrenheit })
+  end
+  local heat, cool, single = value("heat"), value("cool"), value("single")
+  if state.canRange and (mode == "heat_cool" or not state.canSingle) and (heat or cool) then
+    local low, high = heat or state.low, cool or state.high
+    if low and high and low <= high then
+      return { target_temp_low = low, target_temp_high = high }
+    end
+    return nil
+  end
+  local chosen = single or (mode == "heat" and heat) or (mode == "cool" and cool) or nil
+  if state.canSingle and chosen then
+    return { temperature = chosen }
+  end
+end
+
+local core = { convert = convert, modeLabels = modes, resolution = resolution, presetTemperature = presetTemperature }
 
 local function notify(command, parameters)
   C4:SendToProxy(proxy, command, parameters, "NOTIFY")
 end
 
-local function temperatureCapabilities(state, range)
-  local hasTarget = state and state.unit and (range or state.single ~= nil) or false
+-- The proxy owns the display scale in its SCALE variable (1100). An untouched
+-- proxy holds the bare letter "F"; a chosen scale is the whole word and outlives
+-- a driver reload. Readings travel in the thermostat's own unit and the proxy converts.
+local SCALE_VARIABLE = 1100
+
+local function proxyDevice()
+  return (next(C4:GetBoundConsumerDevices(C4:GetDeviceID(), proxy) or {}))
+end
+
+local function displayScale()
+  local id = proxyDevice()
+  local ok, raw = false, nil
+  if id then
+    ok, raw = pcall(C4.GetDeviceVariable, C4, id, SCALE_VARIABLE)
+  end
+  local chosen = ok and type(raw) == "string" and #raw > 1 and TemperatureScaleLetter(raw) or nil
+  return chosen or TemperatureScaleLetter(C4:GetTemperatureScale()) or "F"
+end
+
+local function applyScale(adapter, letter)
+  if letter ~= adapter.reportedScale then
+    adapter.reportedScale = letter
+    notify("SCALE_CHANGED", { SCALE = letter })
+  end
+end
+
+local function announceScale(adapter)
+  applyScale(adapter, displayScale())
+end
+
+-- Readings go to the proxy as text in the thermostat's own unit, so a
+-- Fahrenheit thermostat is never rounded through Celsius.
+local function reading(value)
+  return value ~= nil and tostring(value) or nil
+end
+
+local function effectiveTemperature(adapter, state)
+  return comfort.remoteTemperature(adapter, state.unit, core) or state.temperature
+end
+
+local function signature(params)
+  local names = {}
+  for name in pairs(params) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  for index, name in ipairs(names) do
+    names[index] = name .. "=" .. tostring(params[name])
+  end
+  return table.concat(names, ";")
+end
+
+local function capabilities(adapter, state)
+  local range = usesRange(state)
+  local hasTarget = state.unit and (range or state.single ~= nil) or false
   local params = {
     HAS_SINGLE_SETPOINT = hasTarget and not range,
-    HAS_HUMIDITY = state and state.humidity ~= nil or false,
-    HAS_TEMPERATURE = state and state.unit ~= nil and state.temperature ~= nil or false,
+    HAS_HUMIDITY = state.humidity ~= nil,
+    HAS_TEMPERATURE = state.unit ~= nil and effectiveTemperature(adapter, state) ~= nil,
+    CAN_PRESET = true,
+    CAN_PRESET_SCHEDULE = Properties["Scheduling Enabled"] == "True",
   }
+  local display = precision("Display Precision")
+  if display then
+    params.TEMPERATURE_RESOLUTION_C = display
+    -- Fahrenheit has no finer display step than 0.2 on the native thermostat.
+    params.TEMPERATURE_RESOLUTION_F = display == 0.1 and 0.2 or display
+  end
   if hasTarget and state.minimum and state.maximum then
-    local limitTypes = range and { "HEAT", "COOL" } or { "SINGLE" }
-    for _, role in ipairs(limitTypes) do
+    for _, role in ipairs(range and { "HEAT", "COOL" } or { "SINGLE" }) do
       for _, unit in ipairs({ "C", "F" }) do
         local key = role .. "_SETPOINT_"
         params[key .. "MIN_" .. unit] = convert(state.minimum, state.unit, unit)
         params[key .. "MAX_" .. unit] = convert(state.maximum, state.unit, unit)
-        if state.step then
-          params[key .. "RESOLUTION_" .. unit] = unit == state.unit and state.step
-            or state.step * (unit == "F" and 9 / 5 or 5 / 9)
-        end
+        params[key .. "RESOLUTION_" .. unit] = resolution(state, unit)
       end
     end
   end
   return params
 end
 
-local function publish(state, previous, _, adapter)
+local function publishCapabilities(adapter, state)
+  local params = capabilities(adapter, state)
+  local key = signature(params)
+  if adapter.published.capabilities ~= key then
+    adapter.published.capabilities = key
+    notify("DYNAMIC_CAPABILITIES_CHANGED", params)
+  end
+end
+
+-- Outputs that also change with installer options, helpers and the remote sensor.
+local function publishOptions(adapter, state)
+  local published = adapter.published
+  comfort.updateComfortLists(adapter)
+  if Properties["Comfort Status"] ~= nil then
+    UpdateProperty("Comfort Status", comfort.status(adapter))
+  end
+  if state then
+    publishCapabilities(adapter, state)
+    local temperature = effectiveTemperature(adapter, state)
+    local current = state.unit and reading(temperature)
+    local key = current and current .. state.unit
+    if key and published.temperature ~= key then
+      published.temperature = key
+      notify("TEMPERATURE_CHANGED", { TEMPERATURE = current, SCALE = state.unit })
+    end
+    local fields = comfort.presetFieldsXml(state, core)
+    if fields and published.fields ~= fields then
+      published.fields = fields
+      notify("PRESET_FIELDS_CHANGED", { XML = fields })
+    end
+  end
+  comfort.publishExtras(adapter, state)
+end
+
+local function refresh(adapter, force)
+  if force then
+    adapter.published = {}
+  end
+  publishOptions(adapter, adapter:confirmed() and adapter.state or nil)
+end
+
+local function comfortChoices(adapter)
+  local state = adapter:confirmed()
+  local list, seen = {}, {}
+  local mapping = comfort.comfort(adapter)
+  for _, name in ipairs(mapping and mapping.list or {}) do
+    list[#list + 1], seen[name:lower()] = name, true
+  end
+  for _, label in ipairs(state and state.presets.list or {}) do
+    if not seen[label:lower()] then
+      list[#list + 1] = label
+    end
+  end
+  return list
+end
+
+-- Saved BP scripts select Home, Away or Sleep through the mode helper. Any
+-- other name is a Home Assistant preset on the thermostat itself.
+local function setComfort(adapter, raw)
+  local mapping = comfort.comfort(adapter)
+  if mapping and type(raw) == "string" then
+    for _, name in ipairs(mapping.list) do
+      if name:lower() == raw:lower() then
+        return comfort.selectComfort(adapter, name)
+      end
+    end
+  end
+  return option(adapter, "presets", "set_preset_mode", "preset_mode", raw)
+end
+
+local proxyCommands = {
+  SET_MODE_HVAC = function(adapter, parameters)
+    return option(adapter, "hvac", "set_hvac_mode", "hvac_mode", parameters.MODE)
+  end,
+  SET_MODE_FAN = function(adapter, parameters)
+    return option(adapter, "fans", "set_fan_mode", "fan_mode", parameters.MODE)
+  end,
+  SET_SETPOINT_HEAT = function(adapter, parameters)
+    return setpoint(adapter, "heat", parameters)
+  end,
+  SET_SETPOINT_COOL = function(adapter, parameters)
+    return setpoint(adapter, "cool", parameters)
+  end,
+  SET_SETPOINT_SINGLE = function(adapter, parameters)
+    return setpoint(adapter, "single", parameters)
+  end,
+  -- Display only: Home Assistant keeps its own unit, readings travel in Celsius.
+  SET_SCALE = function(adapter, parameters)
+    local letter = TemperatureScaleLetter(parameters.SCALE)
+    if letter ~= "C" and letter ~= "F" then
+      return false
+    end
+    applyScale(adapter, letter)
+    return true
+  end,
+  SET_MODE_HOLD = function(adapter, parameters)
+    return comfort.setHold(adapter, parameters.MODE)
+  end,
+  SET_PRESETS = function(adapter, parameters)
+    return comfort.storePresets(adapter, parameters.XML)
+  end,
+  SET_PRESET = function(adapter, parameters)
+    return comfort.applyPreset(adapter, core, parameters.NAME)
+  end,
+  SET_EVENT = function(adapter, parameters)
+    return comfort.applyPreset(adapter, core, parameters.PRESET or parameters.NAME)
+  end,
+  EXTRAS_CHANGE_COMFORT = function(adapter, parameters)
+    return comfort.selectComfort(adapter, parameters.value)
+  end,
+  SELECT_HA_PRESET_MODE = function(adapter, parameters)
+    return option(adapter, "presets", "set_preset_mode", "preset_mode", parameters.value)
+  end,
+  SET_REMOTE_SENSOR = function(adapter, parameters)
+    comfort.setRemoteSensor(adapter, parameters.IN_USE)
+    refresh(adapter)
+    return true
+  end,
+}
+
+local function install(adapter)
+  adapter.published = {}
+  -- Reread the thermostat so changed custom limits apply at once.
+  for _, name in ipairs({ "Custom setpoint limits", "Custom setpoint minimum", "Custom setpoint maximum" }) do
+    adapter:handle(OPC, (name:gsub("%W+", "_")), function()
+      return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
+    end)
+  end
+  -- A Navigator scale change reaches the proxy variable even when SET_SCALE does not reach the driver.
+  adapter.scaleProxy = proxyDevice()
+  if adapter.scaleProxy then
+    RegisterVariableListener(adapter.scaleProxy, SCALE_VARIABLE, function()
+      announceScale(adapter)
+    end)
+  end
+  adapter:handle(RFP, proxy, function(_, command, parameters)
+    local handler = proxyCommands[command]
+    return handler ~= nil and handler(adapter, parameters or {}) or false
+  end)
+  adapter:handle(EC, "Set_Comfort_Setting", function(parameters)
+    return setComfort(adapter, parameters.Mode)
+  end)
+  adapter:handle(GCPL, "Set_Comfort_Setting", function()
+    return comfortChoices(adapter)
+  end)
+  adapter:handle(EC, "Set_Target_Humidity", function(parameters)
+    return humidity(adapter, parameters.Percent)
+  end)
+  values:setCallback("FORCED_STATE", function(value)
+    -- BP Thermostat let Programming override the displayed HVAC state.
+    if type(value) == "string" and value ~= "" and #value <= 32 then
+      notify("HVAC_STATE_CHANGED", { STATE = value })
+    end
+  end)
+  comfort.install(adapter, function(force)
+    refresh(adapter, force)
+  end)
+end
+
+local function publish(state, previous, kind, adapter)
+  if kind == "lost" then
+    C4:FireEventByID(1002)
+  end
+  adapter.published = adapter.published or {}
   local intent = adapter.rangeIntent
   if
     intent
@@ -299,34 +576,25 @@ local function publish(state, previous, _, adapter)
   then
     adapter.rangeIntent = nil
   end
-  if not state or not previous then
-    notify("CONNECTION", { CONNECTED = tostring(state ~= nil) })
+  -- The proxy answers every CONNECTION with SET_PRESETS and SET_EVENTS.
+  if adapter.connected ~= (state ~= nil) then
+    adapter.connected = state ~= nil
+    notify("CONNECTION", { CONNECTED = tostring(adapter.connected) })
   end
   if not state then
+    adapter.published = {}
     values:update("Current HVAC action", "Unavailable", "STRING")
     values:update("Comfort Setting", "", "STRING")
     values:update("Target humidity", -1, "NUMBER")
+    publishOptions(adapter, nil)
     return
   end
   local prior = previous or {}
   local range = usesRange(state)
   local priorRange = usesRange(previous) or false
   local changedScale = state.unit ~= prior.unit
-  if state.unit and changedScale then
-    notify("SCALE_CHANGED", { SCALE = state.unit })
-  end
-  if
-    changedScale
-    or state.minimum ~= prior.minimum
-    or state.maximum ~= prior.maximum
-    or state.step ~= prior.step
-    or range ~= priorRange
-    or (state.single == nil) ~= (prior.single == nil)
-    or (state.temperature == nil) ~= (prior.temperature == nil)
-    or (state.humidity == nil) ~= (prior.humidity == nil)
-  then
-    notify("DYNAMIC_CAPABILITIES_CHANGED", temperatureCapabilities(state, range))
-  end
+  announceScale(adapter)
+  publishCapabilities(adapter, state)
   if not prior.hvac or state.hvac.csv ~= prior.hvac.csv then
     notify("ALLOWED_HVAC_MODES_CHANGED", { MODES = state.hvac.csv })
   end
@@ -346,18 +614,15 @@ local function publish(state, previous, _, adapter)
     notify("HUMIDITY_CHANGED", { HUMIDITY = state.humidity })
   end
   if state.unit then
-    if state.temperature and (changedScale or state.temperature ~= prior.temperature) then
-      notify("TEMPERATURE_CHANGED", { TEMPERATURE = state.temperature, SCALE = state.unit })
-    end
     if range then
       if changedScale or not priorRange or state.low ~= prior.low then
-        notify("HEAT_SETPOINT_CHANGED", { SETPOINT = state.low, SCALE = state.unit })
+        notify("HEAT_SETPOINT_CHANGED", { SETPOINT = reading(state.low), SCALE = state.unit })
       end
       if changedScale or not priorRange or state.high ~= prior.high then
-        notify("COOL_SETPOINT_CHANGED", { SETPOINT = state.high, SCALE = state.unit })
+        notify("COOL_SETPOINT_CHANGED", { SETPOINT = reading(state.high), SCALE = state.unit })
       end
     elseif state.single and (changedScale or priorRange or state.single ~= prior.single) then
-      notify("SINGLE_SETPOINT_CHANGED", { SETPOINT = state.single, SCALE = state.unit })
+      notify("SINGLE_SETPOINT_CHANGED", { SETPOINT = reading(state.single), SCALE = state.unit })
     end
   end
   values:update("Current HVAC action", state.action or "Unknown", "STRING")
@@ -367,6 +632,7 @@ local function publish(state, previous, _, adapter)
     "STRING"
   )
   values:update("Target humidity", state.targetHumidity or -1, "NUMBER")
+  publishOptions(adapter, state)
 end
 
 local stateFields = {
@@ -387,7 +653,18 @@ local stateFields = {
   "minimumHumidity",
   "maximumHumidity",
   "canSetHumidity",
+  "canSingle",
+  "canRange",
 }
+
+local helperProperties = {
+  ["Mode Selection Entity ID"] = "Mode States Enabled",
+  ["Home Mode Selection"] = "Mode States Enabled",
+  ["Away Mode Selection"] = "Mode States Enabled",
+  ["Sleep Mode Selection"] = "Mode States Enabled",
+  ["Clear Hold Entity ID"] = "Hold Modes Enabled",
+}
+
 local definition = {
   family = "climate",
   supports = function(entity)
@@ -396,6 +673,44 @@ local definition = {
   decode = decode,
   install = install,
   publish = publish,
+  auxiliaries = function()
+    return comfort.auxiliaries()
+  end,
+  helper = function(adapter, _, entity)
+    comfort.helperChanged(adapter, adapter.helperRoles and adapter.helperRoles[entity])
+    if adapter.published then
+      publishOptions(adapter, adapter:confirmed() and adapter.state or nil)
+    end
+  end,
+  -- BP Thermostat 108 registered FORCED_STATE before ENTITY_ID.
+  restoreVariables = function()
+    if not values:getValue("FORCED_STATE") then
+      values:update("FORCED_STATE", Variables.FORCED_STATE or "", "STRING", true)
+    end
+  end,
+  managedProperties = {
+    "Mode Selection Entity ID",
+    "Home Mode Selection",
+    "Away Mode Selection",
+    "Sleep Mode Selection",
+    "Clear Hold Entity ID",
+    "Comfort Status",
+  },
+  offersProperty = function(_, name)
+    if name == "Comfort Status" then
+      return (Properties["Comfort Status"] or "") ~= ""
+    end
+    local feature = helperProperties[name]
+    return feature ~= nil and Properties[feature] == "True"
+  end,
+  destroy = function(adapter)
+    if adapter and adapter.scaleProxy then
+      UnregisterVariableListener(adapter.scaleProxy, SCALE_VARIABLE)
+      adapter.scaleProxy = nil
+    end
+    comfort.destroy()
+    values:setCallback("FORCED_STATE", nil)
+  end,
   same = function(state, previous)
     for _, field in ipairs(stateFields) do
       if state[field] ~= previous[field] then

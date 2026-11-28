@@ -21,6 +21,12 @@ local labels = {
 for _, family in ipairs(families.order) do
   local package = families[family]
   ORDER[#ORDER + 1], labels[package.file] = package.file, package.name
+  for _, variant in ipairs(package.variants or {}) do
+    ORDER[#ORDER + 1], labels[variant.file] = variant.file, package.name .. " (" .. variant.speeds .. "-speed)"
+  end
+end
+for _, package in ipairs(require("ha.media-app-packages").packages) do
+  ORDER[#ORDER + 1], labels[package.file] = package.file, package.family
 end
 ORDER[#ORDER + 1] = COORDINATOR
 local MAX_BYTES = 4 * 1024 * 1024

@@ -16,10 +16,12 @@ This driver connects Control4 to Home Assistant. Start in **Properties**. Use
    Setup**. The connection is ready to find devices. You can check each added
    device's status in its own **Device Setup** tab.
 
-If you updated an existing connection, keep its saved settings. A saved **HA
-URL** remains editable. If the driver shows **Home Assistant URL**, enter the
-host and port there, select **Yes** in **Use SSL** for HTTPS or **No** for HTTP,
-and use **Long Lived Access Token** for the token.
+Every connection uses the same fields. When you update an existing BP
+Coordinator, its saved address, SSL choice, access token and certificate files
+move into **HA Host**, **HA Port**, **HA Protocol**, **HA Token** and the
+certificate fields on the first start. Check **Driver Status** afterwards. If
+two complete sets of credentials were saved, the driver shows both until you
+clear the one you no longer use.
 
 ## Add devices to rooms
 
@@ -142,9 +144,18 @@ placeholder for text, for example `{"message":"${VAR1}"}`. If the action fails,
 ## Connection details
 
 Open **Properties** to see connection, logging and timing settings. For HTTPS
-with a private certificate authority, enter the trusted certificate file on the
-controller in **CA Certificate Path**. Use HTTPS when possible. Use HTTP only on
-a trusted network.
+with a private certificate authority, paste the authority's certificate,
+including the BEGIN and END lines, into **CA Certificate**. The driver keeps it
+and it survives driver updates. You can instead enter a certificate file on the
+controller in **CA Certificate Path**; a pasted certificate is used first. If
+Home Assistant requires a client certificate, paste it into **Client
+Certificate** and its unencrypted private key into **Client Private Key**; the
+driver keeps both, the key encrypted, and they survive driver updates. You can
+instead enter their files in **Certificate Path** and **Private Key Path**. A
+readable certificate or key file moves into the matching pasted field on the
+next start. Paths are relative to the driver's folder; files kept in that folder
+are replaced by a driver update. Use HTTPS when possible. Use HTTP only on a
+trusted network.
 
 The Home Assistant address must support WebSocket upgrades at `/api/websocket`.
 Redirects are refused. Use a DNS name or IPv4 address; IPv6 literals are not

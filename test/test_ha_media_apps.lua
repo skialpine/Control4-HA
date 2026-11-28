@@ -1,0 +1,516 @@
+local T = require("testlib")
+local codec = require("ha.codec")
+local deferred = require("deferred")
+local operations = require("ha.operations")
+local projection = require("ha.endpoint-state")
+local services = require("ha.endpoint-services")
+local catalog = require("ha.media-app-catalog")
+local launch = require("ha.media-launch")
+local packages = require("ha.media-app-packages")
+require("drivers-common-public.global.handlers")
+
+function C4:SendToProxy() end
+
+T.section("The app catalog finds an app by its name or another name")
+T.eq("HBO Max by name", catalog.find("HBO Max").slug, "hbomax")
+T.eq("HBO Max by its former name", catalog.find("Max").slug, "hbomax")
+T.eq("Apple TV by its former name", catalog.find("Apple TV+").slug, "appletv")
+T.eq("a player's TV input is not the Apple TV app", catalog.find("TV"), nil)
+T.eq("names ignore case and spacing", catalog.find("prime  video").slug, "primevideo")
+T.eq("Disney+ keeps the plus", catalog.find("disney+").slug, "disneyplus")
+T.eq("an unknown name finds nothing", catalog.find("Settings"), nil)
+T.eq("the custom app never matches a name", catalog.find("Custom App"), nil)
+T.eq("each app has its own package", catalog.bySlug.hbomax.file, "HA.App.HBOMax.c4z")
+
+T.section("Only the Media App packages can be installed for a player")
+T.eq("a valid list", packages.files({ "HA.Media.Apps.c4z", "HA.App.HBOMax.c4z" }), {
+  "HA.Media.Apps.c4z",
+  "HA.App.HBOMax.c4z",
+})
+T.eq("another suite package is refused", packages.files({ "HA.Coordinator.c4z" }), nil)
+T.eq("a repeated file is refused", packages.files({ "HA.App.Plex.c4z", "HA.App.Plex.c4z" }), nil)
+T.eq("a keyed table is refused", packages.files({ file = "HA.App.Plex.c4z" }), nil)
+T.eq("an empty list is refused", packages.files({}), nil)
+T.eq("every package has an installer label", #packages.packages, #catalog.apps + 1)
+
+T.section("The allowlist accepts app launching and remote keys only in their exact form")
+T.truthy(
+  "play_media with a type and ID",
+  services.allowed("media_player", "play_media", {
+    media_content_type = "app",
+    media_content_id = "com.plexapp.plex",
+  })
+)
+T.falsy("play_media without a type", services.allowed("media_player", "play_media", { media_content_id = "x" }))
+T.truthy("a remote key", services.allowed("remote", "send_command", { command = "DPAD_UP" }))
+T.truthy("a long press", services.allowed("remote", "send_command", { command = "home", hold_secs = 1 }))
+T.falsy("a press held too long", services.allowed("remote", "send_command", { command = "home", hold_secs = 30 }))
+T.truthy("opening an app through the remote", services.allowed("remote", "turn_on", { activity = "com.netflix.ninja" }))
+T.falsy("a key with a line break", services.allowed("remote", "send_command", { command = "up\nhome" }))
+T.falsy("a remote is not turned off", services.allowed("remote", "turn_off", {}))
+
+T.section("A remote crosses with its power state and foreground app only")
+local remote = projection.project(
+  codec.object({
+    entity_id = "remote.fixture",
+    state = "on",
+    attributes = codec.object({
+      friendly_name = "Fixture Remote",
+      current_activity = "com.netflix.ninja",
+      activity_list = codec.array({ "Netflix" }),
+      secret = "synthetic",
+    }),
+  }),
+  "remote"
+)
+T.eq("remote projection", remote.attributes, {
+  friendly_name = "Fixture Remote",
+  current_activity = "com.netflix.ninja",
+  activity_list = true,
+})
+T.eq("remote state", remote.state, "on")
+
+-- Media Player ---------------------------------------------------------------
+local requests = {}
+local function bind(owner, entities)
+  local consumer = { readiness = {} }
+  function consumer:_current()
+    return true
+  end
+  function consumer.readiness:view(entity)
+    return { evidence_ready = entities[entity] == true }
+  end
+  function consumer:request(operation, entity, args)
+    local promise = deferred.new()
+    requests[#requests + 1] = { rpc = assert(operations.build(operation, entity, args)), promise = promise }
+    return promise
+  end
+  owner:bind(consumer, "media_player.fixture", function() end)
+end
+local function state(owner, entity, label, attributes)
+  owner:message(
+    "snapshot",
+    projection.project(
+      codec.object({ entity_id = entity, state = label, attributes = codec.object(attributes or {}) }),
+      entity:match("^[^.]+")
+    )
+  )
+end
+local function last()
+  local request = requests[#requests]
+  return request and { request.rpc.service, request.rpc.target.entity_id, request.rpc.service_data }
+end
+-- select_source, play_media, turn_on, play, stop, pause
+local features = 2048 + 512 + 128 + 16384 + 4096 + 1
+
+T.section("Media Player opens a listed app by selecting it as the source")
+Properties["Remote Entity ID"], Properties["Player Type"] = "", "Automatic"
+local media = require("ha.media-player-adapter").new()
+media:start()
+bind(media, { ["media_player.fixture"] = true })
+state(media, "media_player.fixture", "playing", {
+  supported_features = features,
+  source_list = codec.array({ "Netflix", "HBO Max", "Settings" }),
+})
+T.eq("Launch App selects the listed app", ExecuteCommand("Launch App", { App = "HBO Max" }), true)
+T.eq("select_source with the listed name", last(), {
+  "select_source",
+  "media_player.fixture",
+  { source = "HBO Max" },
+})
+T.eq("an app's former name opens the listed app", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Max" }), true)
+T.eq("the listed name is sent", last()[3], { source = "HBO Max" })
+T.eq(
+  "Launch App offers the catalog, then the player's other sources",
+  GetCommandParamList("Launch App", "App"),
+  { "Netflix", "HBO Max", "Disney+", "Plex", "Prime Video", "YouTube", "Apple TV", "Paramount+", "Settings" }
+)
+local available, listed = launch.available(media:confirmed())
+local slugs = {}
+for _, app in ipairs(available) do
+  slugs[#slugs + 1] = app.slug
+end
+T.eq("Device Setup offers the player's listed apps and a custom app", { slugs, listed }, {
+  { "netflix", "hbomax", "custom" },
+  true,
+})
+
+T.section("An unlisted app opens by its Apple TV app ID")
+local before = #requests
+T.eq("Plex is not listed but has an app ID", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Plex" }), true)
+T.eq("play_media with the Apple TV ID", last(), {
+  "play_media",
+  "media_player.fixture",
+  { media_content_type = "app", media_content_id = "com.plexapp.plex" },
+})
+T.eq(
+  "a custom app's ID fills in",
+  ExecuteCommand("LAUNCH_APP", { APP_NAME = "Fixture", APPLE_TV_ID = "fixture.app" }),
+  true
+)
+T.eq("the custom ID is sent", last()[3].media_content_id, "fixture.app")
+T.eq("an app with no name or ID is refused", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Unknown" }), false)
+T.eq("only the launches were sent", #requests, before + 2)
+
+T.section("A sleeping player is woken before the app opens")
+state(media, "media_player.fixture", "standby", { supported_features = features })
+before = #requests
+T.eq("the launch is accepted", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Netflix" }), true)
+T.eq("turn_on is sent first", last()[1], "turn_on")
+T.eq("nothing else yet", #requests, before + 1)
+state(media, "media_player.fixture", "on", { supported_features = features })
+ShimFireTimers()
+T.eq("then the app opens", last(), {
+  "play_media",
+  "media_player.fixture",
+  { media_content_type = "app", media_content_id = "com.netflix.Netflix" },
+})
+
+T.section("An app's room controls reach the player, but not its selection changes")
+state(media, "media_player.fixture", "playing", { supported_features = features })
+before = #requests
+T.eq("Pause passes through", ExecuteCommand("APP_PASSTHROUGH", { COMMAND = "PAUSE" }), true)
+T.eq("media_pause is sent", last()[1], "media_pause")
+T.eq(
+  "deselecting the app does not stop the player",
+  ExecuteCommand("APP_PASSTHROUGH", { COMMAND = "DEVICE_DESELECTED" }),
+  false
+)
+T.eq(
+  "selecting the app does not reach the player",
+  ExecuteCommand("APP_PASSTHROUGH", { COMMAND = "DEVICE_SELECTED" }),
+  false
+)
+T.eq("only Pause was sent", #requests, before + 1)
+T.eq("navigation without a remote is refused", ReceivedFromProxy(5001, "UP"), false)
+media:destroy()
+
+T.section("Android TV opens apps and navigates through its remote")
+Properties["Remote Entity ID"] = "remote.fixture"
+media = require("ha.media-player-adapter").new()
+media:start()
+bind(media, { ["media_player.fixture"] = true, ["remote.fixture"] = true })
+state(media, "media_player.fixture", "on", { supported_features = features })
+state(media, "remote.fixture", "on", { current_activity = "com.google.android.tvlauncher" })
+T.eq("the remote identifies Android TV", launch.platform(media), "android_tv")
+T.eq("Plex opens through the remote", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Plex" }), true)
+T.eq("remote turn_on with the Android package", last(), {
+  "turn_on",
+  "remote.fixture",
+  { activity = "com.plexapp.android" },
+})
+T.eq("Up passes through as a remote key", ExecuteCommand("APP_PASSTHROUGH", { COMMAND = "UP" }), true)
+T.eq("DPAD_UP is sent", last(), { "send_command", "remote.fixture", { command = "DPAD_UP" } })
+T.eq("Back from the room", ReceivedFromProxy(5001, "CANCEL"), true)
+T.eq("BACK is sent", last()[3], { command = "BACK" })
+Properties["Info Button"] = "Home (Hold)"
+T.eq("a mapped button sends its action", ReceivedFromProxy(5001, "INFO"), true)
+T.eq("a long Home on Android TV", last(), { "send_command", "remote.fixture", { command = "HOME", hold_secs = 1 } })
+Properties["Star Button"] = "Do Nothing"
+before = #requests
+T.eq("a button set to Do Nothing sends nothing", ReceivedFromProxy(5001, "STAR"), false)
+T.eq("nothing was sent", #requests, before)
+Properties["Room Off"] = "Suspend"
+T.eq("the room's Off sends Room Off through the remote", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("SLEEP on Android TV", last(), { "send_command", "remote.fixture", { command = "SLEEP" } })
+Properties["Room Off"] = "Do Nothing"
+T.eq("Room Off set to Do Nothing stops the player as before", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("media_stop", last()[1], "media_stop")
+Properties["Player Type"] = "Apple TV"
+T.eq("Player Type overrides the remote", launch.platform(media), "apple_tv")
+T.eq("Select on Apple TV", ReceivedFromProxy(5001, "ENTER"), true)
+T.eq("select is sent", last()[3], { command = "select" })
+media:destroy()
+Properties["Remote Entity ID"], Properties["Player Type"] = "", "Automatic"
+
+T.section("Auto Power Rooms watch the player when it turns on and turn off after it does")
+local roomVideo, roomCommands = { [21] = 0, [22] = 777, [23] = 0 }, {}
+local savedVariable, savedSend, savedProxies = C4.GetDeviceVariable, C4.SendToDevice, C4.GetProxyDevicesById
+function C4:GetDeviceVariable(device, variable)
+  return variable == 1000 and roomVideo[device] or savedVariable(self, device, variable)
+end
+function C4:SendToDevice(device, command, params)
+  roomCommands[#roomCommands + 1] = { device, command, params }
+end
+function C4:GetProxyDevicesById()
+  return "777"
+end
+local rooms = require("ha.media-rooms")
+Properties["Auto Power Rooms"], Properties["Delay For Auto Off"] = "21,22", "30 seconds"
+rooms.commanded()
+rooms.changed({ state = "on" }, { state = "standby" })
+T.eq("a player Control4 just woke turns no room on", roomCommands, {})
+local realTime = os.time
+os.time = function()
+  return realTime() + 60
+end
+rooms.changed({ state = "standby" }, { state = "on" })
+rooms.changed({ state = "on" }, { state = "standby" })
+os.time = realTime
+CancelTimer("HA.MediaRooms.Off")
+T.eq("only the room that was off watches the player", roomCommands, {
+  { 21, "SELECT_VIDEO_DEVICE", { deviceid = 777 } },
+})
+roomCommands = {}
+rooms.changed({ state = "playing" }, nil)
+T.eq("the first state after a start changes no room", roomCommands, {})
+roomVideo[21] = 777
+rooms.changed({ state = "standby" }, { state = "playing" })
+T.eq("nothing turns off before the delay", roomCommands, {})
+ShimFireTimers()
+T.eq("both rooms still watching the player turn off", roomCommands, {
+  { 21, "ROOM_OFF", {} },
+  { 22, "ROOM_OFF", {} },
+})
+roomCommands = {}
+rooms.changed({ state = "standby" }, { state = "playing" })
+rooms.changed({ state = "on" }, { state = "standby" })
+ShimFireTimers()
+T.eq("turning back on cancels the pending off", roomCommands, {})
+Properties["Delay For Auto Off"] = "Disabled"
+rooms.changed({ state = "off" }, { state = "on" })
+ShimFireTimers()
+T.eq("Disabled never turns rooms off", roomCommands, {})
+C4.GetDeviceVariable, C4.SendToDevice, C4.GetProxyDevicesById = savedVariable, savedSend, savedProxies
+Properties["Auto Power Rooms"] = ""
+
+T.section("A player with no source list offers every app")
+local all = launch.available({ sources = {} })
+T.eq("every catalog app", #all, #catalog.apps)
+
+-- Media App ------------------------------------------------------------------
+T.section("A Media App publishes its name and app IDs")
+local mediaApp = require("ha.media-app")
+T.eq("a catalog app", mediaApp.identity(catalog.bySlug.hbomax), {
+  APP_NAME = "HBO Max",
+  HA_APPLE_TV_ID = "com.wbd.stream",
+  HA_ANDROID_TV_ID = "com.wbd.stream",
+})
+Properties["App Name"], Properties["Apple TV App ID"], Properties["Android TV App ID"] =
+  "Fixture TV", "fixture.apple", ""
+T.eq("the custom app from its properties", mediaApp.identity(catalog.bySlug.custom), {
+  APP_NAME = "Fixture TV",
+  HA_APPLE_TV_ID = "fixture.apple",
+  HA_ANDROID_TV_ID = "",
+})
+Properties["App Name"] = ""
+T.eq("an empty custom name keeps the default", mediaApp.identity(catalog.bySlug.custom).APP_NAME, "Custom App")
+
+-- HA Media Apps ----------------------------------------------------------------
+T.section("HA Media Apps opens the app a room routes to and passes its controls on")
+local SELF, SWITCHER, PLAYER, PLAYER_PROXY = 900, 901, 910, 911
+local HBO, UNIVERSAL, UNIVERSAL_PROTOCOL, LEGACY = 920, 930, 931, 940
+local sent = {}
+local saved = {
+  id = C4.GetDeviceID,
+  proxies = C4.GetProxyDevicesById,
+  provider = C4.GetBoundProviderDevice,
+  consumers = C4.GetBoundConsumerDevices,
+  variables = C4.GetDeviceVariables,
+  name = C4.GetDeviceDisplayName,
+  send = C4.SendToDevice,
+}
+local providers = {
+  [SWITCHER] = { [2100] = PLAYER_PROXY, [3101] = HBO, [3102] = UNIVERSAL, [3103] = LEGACY },
+  [PLAYER_PROXY] = { [5001] = PLAYER },
+  [UNIVERSAL] = { [5001] = UNIVERSAL_PROTOCOL },
+}
+local deviceVariables = {
+  [HBO] = { { name = "APP_NAME", value = "HBO Max" }, { name = "HA_APPLE_TV_ID", value = "com.wbd.stream" } },
+  [UNIVERSAL_PROTOCOL] = { { name = "APP_NAME", value = "Disney+" }, { name = "UM_ROKU", value = "291097" } },
+  [LEGACY] = {},
+}
+function C4:GetDeviceID()
+  return SELF
+end
+function C4:GetProxyDevicesById()
+  return tostring(SWITCHER)
+end
+function C4:GetBoundProviderDevice(device, binding)
+  return (providers[device] or {})[binding] or 0
+end
+function C4:GetBoundConsumerDevices(device, binding)
+  return device == SWITCHER and binding == 2110 and { [PLAYER_PROXY] = "Fixture Player" } or {}
+end
+function C4:GetDeviceVariables(device)
+  return deviceVariables[device] or {}
+end
+function C4:GetDeviceDisplayName(device)
+  return device == LEGACY and "Paramount+" or "Fixture"
+end
+function C4:SendToDevice(device, command, params)
+  sent[#sent + 1] = { device, command, params }
+end
+Properties["Last App"], Properties["Media Player"] = "", ""
+local switcher = require("ha.media-apps")
+switcher.install()
+T.eq("the player is found through Player Video In", { switcher.player() }, { PLAYER, PLAYER_PROXY })
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101", OUTPUT = "2110" })
+T.eq("a Media App opens by its name and IDs", sent[#sent], {
+  PLAYER,
+  "LAUNCH_APP",
+  { APP_NAME = "HBO Max", APPLE_TV_ID = "com.wbd.stream", ANDROID_TV_ID = "" },
+})
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3102" })
+T.eq("a universal mini-app answers from its driver behind the proxy", sent[#sent][3].APP_NAME, "Disney+")
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3103" })
+T.eq("an older app driver opens by its room name", sent[#sent][3].APP_NAME, "Paramount+")
+local count = #sent
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3110" })
+T.eq("an empty input opens nothing", #sent, count)
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "1" })
+T.eq("an input outside the App range opens nothing", #sent, count)
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "PLAY", ROOMID = "12" })
+T.eq("room controls pass on to the player", sent[#sent], {
+  PLAYER,
+  "APP_PASSTHROUGH",
+  { COMMAND = "PLAY", ROOMID = "12" },
+})
+for key, value in pairs({
+  GetDeviceID = saved.id,
+  GetProxyDevicesById = saved.proxies,
+  GetBoundProviderDevice = saved.provider,
+  GetBoundConsumerDevices = saved.consumers,
+  GetDeviceVariables = saved.variables,
+  GetDeviceDisplayName = saved.name,
+  SendToDevice = saved.send,
+}) do
+  C4[key] = value
+end
+
+T.section("Apps setup puts HA Media Apps between the player and the display, then adds each app")
+local setupApps = require("ha.media-apps-setup")
+local ME, ME_PROXY, TV = C4:GetDeviceID(), C4:GetDeviceID() + 1, 500
+ShimSetDevices({
+  [ME] = {
+    deviceName = "Fixture Player",
+    driverFileName = "HA.Media.Player.c4z",
+    roomId = 1,
+    proxies = { [ME_PROXY] = true },
+  },
+  [ME_PROXY] = { deviceName = "Fixture Player", driverFileName = "proxy.c4i", roomId = 1 },
+  [TV] = { deviceName = "Fixture TV", driverFileName = "tv.c4i", roomId = 1 },
+})
+ShimSetDriverFiles(packages.all)
+C4:Bind(ME_PROXY, 2001, TV, 3000, "HDMI")
+local savedBindings = C4.GetBindingsByDevice
+function C4:GetBindingsByDevice(device)
+  local byBinding = {}
+  for _, c in ipairs(ShimConnections()) do
+    if c.provider == tonumber(device) then
+      local row = byBinding[c.providerBinding]
+        or {
+          bindingid = c.providerBinding,
+          provider = true,
+          bindingclasses = { { class = c.class } },
+          boundconsumers = {},
+        }
+      row.boundconsumers[#row.boundconsumers + 1] = { deviceid = c.consumer, bindingid = c.consumerBinding }
+      byBinding[c.providerBinding] = row
+    end
+  end
+  local list = {}
+  for _, row in pairs(byBinding) do
+    list[#list + 1] = row
+  end
+  return { bindings = list }
+end
+local installs = {}
+local player = {
+  entity = "media_player.fixture",
+  confirmed = function()
+    return { sources = { Netflix = true, ["HBO Max"] = true } }
+  end,
+  consumer = {
+    request = function(_, operation, entity, args)
+      installs[#installs + 1] = { operation, entity, args.files }
+      return deferred.new():resolve({ status = "installed" })
+    end,
+  },
+}
+local replies = {}
+setupApps.add(player, { "hbomax", "netflix" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+T.eq("the Coordinator is asked for HA Media Apps and both apps", installs, {
+  { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z", "HA.App.HBOMax.c4z", "HA.App.Netflix.c4z" } },
+})
+-- A new driver's proxy is bound to it on 5001, as Director binds it.
+local nextDevice = 9000
+for _ = 1, 4 do
+  ShimAnswerAdds()
+  while C4:GetDeviceDisplayName(nextDevice) do
+    C4:Bind(nextDevice, 5001, nextDevice + 1, 5001, "MEDIA_PLAYER")
+    nextDevice = nextDevice + 2
+  end
+  ShimFireTimers()
+end
+local switch = setupApps.switcher()
+T.truthy("the player now feeds HA Media Apps", switch)
+T.eq("the display now takes HA Media Apps' output", C4:GetBoundProviderDevice(TV, 3000), switch)
+T.eq("a player feeding a display leaves the room's endpoint alone", C4:GetBoundProviderDevice(C4:RoomGetId(), 1), 0)
+local files = setupApps.connected(switch)
+T.truthy("HBO Max is on an App input", files["HA.App.HBOMax.c4z"])
+T.truthy("Netflix is on an App input", files["HA.App.Netflix.c4z"])
+T.eq("the result names both apps", replies[#replies], { message = "Added 2 apps to the room." })
+local view = setupApps.view(player)
+T.eq(
+  "Device Setup shows them added",
+  { view.apps[1].added, view.apps[2].added, view.apps[3].added },
+  { true, true, false }
+)
+local again = {}
+setupApps.add(player, { "netflix" }, function(reply)
+  again[#again + 1] = reply
+end)
+T.eq("adding an app already there does nothing", again, { { message = "The chosen apps are already added." } })
+T.eq(
+  "a foreign slug is refused",
+  (function()
+    local reply
+    setupApps.add(player, { "fixture" }, function(r)
+      reply = r
+    end)
+    return reply
+  end)(),
+  { error = "Choose the apps to add." }
+)
+ShimResetDynamicBindings()
+
+T.section("A player with no display connection is watched on HA Media Apps in its room")
+ShimSetDevices({
+  [ME] = {
+    deviceName = "Fixture Player",
+    driverFileName = "HA.Media.Player.c4z",
+    roomId = 1,
+    proxies = { [ME_PROXY] = true },
+  },
+  [ME_PROXY] = { deviceName = "Fixture Player", driverFileName = "proxy.c4i", roomId = 1 },
+})
+replies = {}
+setupApps.add(player, { "plex" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+for _ = 1, 3 do
+  ShimAnswerAdds()
+  while C4:GetDeviceDisplayName(nextDevice) do
+    C4:Bind(nextDevice, 5001, nextDevice + 1, 5001, "MEDIA_PLAYER")
+    nextDevice = nextDevice + 2
+  end
+  ShimFireTimers()
+end
+switch = setupApps.switcher()
+T.truthy("HA Media Apps was added", switch)
+T.eq("it is the room's video endpoint", C4:GetBoundProviderDevice(C4:RoomGetId(), 1), switch)
+T.eq("Plex was added", replies[#replies], { message = "Added 1 app to the room." })
+C4.GetBindingsByDevice = savedBindings
+ShimResetDevices()
+ShimResetBindings()
+
+T.section("The generated catalog matches its source")
+local handle = io.popen(".venv/bin/python tools/media_apps.py --check 2>&1")
+local output = handle:read("*a")
+T.truthy("tools/media_apps.py --check", handle:close())
+T.eq("no stale outputs", output, "")
+
+T.finish()

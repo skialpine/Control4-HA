@@ -2,7 +2,7 @@
 local codec = require("ha.codec")
 local M = {}
 local fields = {
-  lock = { "lock_battery", "code_format" },
+  lock = { "lock_battery", "battery_level", "code_format" },
   alarm_control_panel = { "supported_features", "code_format", "code_arm_required" },
   media_player = {
     "supported_features",
@@ -41,7 +41,15 @@ local nativeStates = {
     disarming = true,
     triggered = true,
   },
-  media_player = { on = true, off = true, idle = true, playing = true, paused = true, buffering = true, standby = true },
+  media_player = {
+    on = true,
+    off = true,
+    idle = true,
+    playing = true,
+    paused = true,
+    buffering = true,
+    standby = true,
+  },
 }
 local function safeText(value)
   return type(value) == "string"
@@ -59,7 +67,53 @@ local function scalar(value)
   end
   return safeText(value)
 end
+-- Helpers cross with their friendly name, option list and current choice only.
+local function projectHelper(state, domain)
+  local projected = codec.object({ friendly_name = safeText(state.attributes.friendly_name) })
+  local label = state.state == "unavailable" and "unavailable" or "unknown"
+  if domain == "select" or domain == "input_select" then
+    local options, offered = state.attributes.options, {}
+    if codec.isArray(options) and #options <= 100 then
+      local choices = codec.array({})
+      for _, item in ipairs(options) do
+        local name = safeText(item)
+        if name then
+          choices[#choices + 1] = name
+          offered[name] = true
+        end
+      end
+      projected.options = choices
+    end
+    if offered[state.state] then
+      label = state.state
+    end
+  elseif state.state ~= "unavailable" and safeText(state.state) then
+    -- A button's state is the time it was last pressed.
+    label = state.state
+  end
+  return codec.object({ entity_id = state.entity_id, state = label, attributes = projected })
+end
+local helpers = { select = true, input_select = true, button = true, input_button = true }
+
 function M.project(state, domain)
+  if helpers[domain] then
+    return projectHelper(state, domain)
+  end
+  -- A media player's remote crosses with its power state and, on Android TV,
+  -- the foreground app, which tells the platform apart.
+  if domain == "remote" then
+    local label = (state.state == "on" or state.state == "off" or state.state == "unavailable") and state.state
+      or "unknown"
+    return codec.object({
+      entity_id = state.entity_id,
+      state = label,
+      attributes = codec.object({
+        friendly_name = safeText(state.attributes.friendly_name),
+        current_activity = safeText(state.attributes.current_activity),
+        activity_list = codec.isArray(state.attributes.activity_list) or nil,
+      }),
+    })
+  end
   local names = fields[domain]
   if not names then
     return state

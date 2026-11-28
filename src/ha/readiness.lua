@@ -1,5 +1,6 @@
 -- Shared readiness facts, independent of family state/gesture interpretation.
 require("lib.utils")
+local contract = require("ha.contract")
 local Readiness = {}
 Readiness.__index = Readiness
 function Readiness.new()
@@ -27,7 +28,7 @@ function Readiness:state(data)
   local row = self.entities[data.entity_id]
   if row then
     row.snapshot = true
-    row.available = data.state ~= "unknown" and data.state ~= "unavailable"
+    row.available = contract.reportsAvailable(data.entity_id, data.state)
   end
 end
 function Readiness:prepare(entity, status, detail, inputReady)

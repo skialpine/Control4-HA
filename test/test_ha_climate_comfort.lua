@@ -1,0 +1,482 @@
+local T = require("testlib")
+local F = require("c4_fixtures")
+local codec = require("ha.codec")
+local contract = require("ha.contract")
+local deferred = require("deferred")
+local endpointServices = require("ha.endpoint-services")
+local endpointState = require("ha.endpoint-state")
+local operations = require("ha.operations")
+local persist = require("lib.persist")
+require("drivers-common-public.global.handlers")
+
+local clock = F.virtualClock()
+local notes, requests, ready
+function C4:SendToProxy(binding, command, params)
+  notes[#notes + 1] = { binding, command, params }
+end
+function C4:UpdateProperty(name, value)
+  Properties[name] = value
+end
+local lists = {}
+function C4:UpdatePropertyList(name, value)
+  lists[name] = value
+end
+
+local defaults = {
+  ["Comfort Status"] = "",
+  ["Scheduling Enabled"] = "False",
+  ["Hold Modes Enabled"] = "False",
+  ["Clear Hold Entity ID"] = "",
+  ["Mode States Enabled"] = "False",
+  ["Mode Selection Entity ID"] = "",
+  ["Home Mode Selection"] = "",
+  ["Away Mode Selection"] = "",
+  ["Sleep Mode Selection"] = "",
+  ["Display Precision"] = "1.0",
+  ["Setpoint Precision"] = "1.0",
+}
+
+local function reset(properties, keepPersisted)
+  for name, value in pairs(defaults) do
+    Properties[name] = value
+  end
+  for name, value in pairs(properties or {}) do
+    Properties[name] = value
+  end
+  if not keepPersisted then
+    for _, key in ipairs({ "HA.Thermostat.Hold", "HA.Thermostat.Presets", "HA.Thermostat.RemoteSensor" }) do
+      persist:set(key, nil)
+    end
+  end
+  lists = {}
+end
+
+local function thermostat(properties, keepPersisted)
+  reset(properties, keepPersisted)
+  notes, requests = {}, {}
+  ready = { ["climate.hall"] = true }
+  local owner = require("ha.climate-adapter").new()
+  local consumer = { readiness = {} }
+  function consumer.readiness:view(target)
+    return { evidence_ready = ready[target] == true }
+  end
+  function consumer:_current()
+    return true
+  end
+  function consumer:request(operation, target, arguments)
+    local result = deferred.new()
+    requests[#requests + 1] = { rpc = assert(operations.build(operation, target, arguments)), result = result }
+    return result
+  end
+  owner:start()
+  owner.reselect = function()
+    owner.reselected = (owner.reselected or 0) + 1
+  end
+  owner:bind(consumer, "climate.hall", function() end)
+  local function report(kind, entity, state, attributes)
+    owner:message(
+      kind,
+      codec.object({ entity_id = entity, state = state, attributes = codec.object(attributes or {}) })
+    )
+  end
+  return owner, report
+end
+
+local function lastNote(command)
+  for index = #notes, 1, -1 do
+    if notes[index][2] == command then
+      return notes[index][3]
+    end
+  end
+end
+
+local function lastRequest()
+  return requests[#requests] and requests[#requests].rpc
+end
+
+local function climate(overrides)
+  local attrs = {
+    temperature_unit = "°C",
+    supported_features = 1 + 2 + 8 + 16,
+    hvac_modes = codec.array({ "off", "heat", "cool", "heat_cool" }),
+    hvac_action = "idle",
+    fan_modes = codec.array({ "auto", "high" }),
+    fan_mode = "auto",
+    preset_modes = codec.array({ "eco", "comfort" }),
+    preset_mode = "comfort",
+    current_temperature = 21,
+    min_temp = 7,
+    max_temp = 35,
+    target_temp_step = 0.5,
+    temperature = 21,
+    target_temp_low = 19,
+    target_temp_high = 24,
+  }
+  for key, value in pairs(overrides or {}) do
+    attrs[key] = value
+  end
+  return attrs
+end
+
+local selector = { options = codec.array({ "Home", "Away", "Sleep", "Vacation" }) }
+
+T.section("Shared helper scope: helper domains, services and projections")
+T.eq("A select helper is an auxiliary domain", contract.auxiliaryDomain("select.hall_mode"), "select")
+T.eq("An input button is an auxiliary domain", contract.auxiliaryDomain("input_button.hall_clear"), "input_button")
+T.eq("A climate endpoint is not a helper", contract.auxiliaryDomain("climate.hall"), nil)
+T.truthy("A never-pressed button counts as available", contract.reportsAvailable("button.hall_clear", "unknown"))
+T.falsy("An unknown selector is not available", contract.reportsAvailable("select.hall_mode", "unknown"))
+T.falsy("An unavailable button is not available", contract.reportsAvailable("button.hall_clear", "unavailable"))
+T.truthy("Selecting an option is allowed", endpointServices.allowed("select", "select_option", { option = "Away" }))
+T.falsy("A select cannot be given another service", endpointServices.allowed("select", "select_next", {}))
+T.truthy("A button press takes no data", endpointServices.allowed("button", "press", {}))
+T.falsy("A button press with data is rejected", endpointServices.allowed("button", "press", { entity_id = "x" }))
+T.truthy(
+  "A temperature request may set the mode atomically",
+  endpointServices.allowed("climate", "set_temperature", { temperature = 21, hvac_mode = "heat" })
+)
+local built = operations.build(
+  "service",
+  "input_select.hall_mode",
+  codec.object({ action = "select_option", parameters = codec.object({ option = "Away" }) })
+)
+T.eq("The Coordinator builds an exact helper request", {
+  built.domain,
+  built.service,
+  built.target.entity_id,
+}, { "input_select", "select_option", "input_select.hall_mode" })
+local projected = endpointState.project(
+  codec.object({
+    entity_id = "select.hall_mode",
+    state = "Away",
+    attributes = codec.object({ options = codec.array({ "Home", "Away" }), friendly_name = "Hall", icon = "mdi:x" }),
+  }),
+  "select"
+)
+T.eq("A selector crosses with only its options and choice", {
+  projected.state,
+  projected.attributes.icon,
+  #projected.attributes.options,
+}, { "Away", nil, 2 })
+local strayChoice = endpointState.project(
+  codec.object({
+    entity_id = "select.hall_mode",
+    state = "Hidden",
+    attributes = codec.object({ options = codec.array({ "Home" }) }),
+  }),
+  "select"
+)
+T.eq("A choice outside the options is reported as unknown", strayChoice.state, "unknown")
+
+T.section("Hold modes follow the installer's options and survive a reload")
+local owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+T.eq(
+  "Without holds or scheduling only Permanent is offered",
+  lastNote("ALLOWED_HOLD_MODES_CHANGED"),
+  { MODES = "Permanent" }
+)
+T.falsy("An unoffered hold is refused", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" }))
+owner:destroy()
+
+owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" })
+ready["button.hall_clear"] = true
+T.eq("The clear-hold button joins the driver's scope", owner:auxiliaries(), { "button.hall_clear" })
+report("snapshot", "climate.hall", "heat", climate())
+report("snapshot", "button.hall_clear", "unknown")
+T.eq("Hold modes are offered", lastNote("ALLOWED_HOLD_MODES_CHANGED"), { MODES = "Off,Permanent,2 Hours,4 Hours" })
+T.truthy("A two-hour hold is accepted", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" }))
+T.eq("The native hold mode follows", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
+T.eq("A timed hold presses nothing yet", #requests, 0)
+clock.run(3600000)
+owner:destroy()
+-- Reload halfway through the hold.
+owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" }, true)
+ready["button.hall_clear"] = true
+T.eq("The reloaded driver resumes the timed hold", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
+report("snapshot", "climate.hall", "heat", climate())
+report("snapshot", "button.hall_clear", "2026-11-27T10:00:00+00:00")
+clock.run(3599000)
+T.eq("The hold has not expired early", #requests, 0)
+clock.run(2000)
+T.eq("Expiry presses the selected clear-hold button", {
+  lastRequest().domain,
+  lastRequest().service,
+  lastRequest().target.entity_id,
+}, { "button", "press", "button.hall_clear" })
+T.eq("Expiry returns the hold to Off", lastNote("HOLD_MODE_CHANGED"), { MODE = "Off" })
+local presses = #requests
+T.truthy("A manual setpoint is sent", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
+T.eq(
+  "Without scheduling a manual change becomes a permanent hold",
+  lastNote("HOLD_MODE_CHANGED"),
+  { MODE = "Permanent" }
+)
+T.eq("The manual change does not press clear hold", #requests, presses + 1)
+owner:destroy()
+
+T.section("A missing clear-hold button leaves holds working and retries")
+owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" })
+report("snapshot", "climate.hall", "heat", climate())
+T.truthy("Off is still accepted", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" }))
+T.eq("No press is sent to an unavailable button", #requests, 0)
+T.truthy("The installer sees why", Properties["Comfort Status"]:find("clear%-hold button is unavailable") ~= nil)
+T.truthy("Thermostat control still works", ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Cool" }))
+ready["button.hall_clear"] = true
+report("snapshot", "button.hall_clear", "unknown")
+T.eq("The deferred clear is pressed when the button reports", lastRequest().service, "press")
+T.eq("The status clears", Properties["Comfort Status"], "")
+owner:destroy()
+
+T.section("The mode selector maps Home, Away and Sleep and refuses ambiguity")
+local modeProperties = {
+  ["Mode States Enabled"] = "True",
+  ["Mode Selection Entity ID"] = "select.hall_mode",
+  ["Home Mode Selection"] = "Home",
+  ["Away Mode Selection"] = "Away",
+  ["Sleep Mode Selection"] = "Sleep",
+}
+owner, report = thermostat(modeProperties)
+ready["select.hall_mode"] = true
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("Before the helper reports only HA presets are offered", GetCommandParamList("Set Comfort Setting", "Mode"), {
+  "eco",
+  "comfort",
+})
+report("snapshot", "select.hall_mode", "Home", selector)
+T.eq("Mapped names come first in BP's order", GetCommandParamList("Set Comfort Setting", "Mode"), {
+  "Away",
+  "Home",
+  "Sleep",
+  "eco",
+  "comfort",
+})
+T.eq("Each mapping lists the helper's options", lists["Away Mode Selection"], "Home,Away,Sleep,Vacation")
+T.truthy("A saved BP script selects Away", ExecuteCommand("Set Comfort Setting", { Mode = "Away" }))
+T.eq("Away selects the mapped option on the helper only", {
+  lastRequest().domain,
+  lastRequest().service_data,
+  lastRequest().target.entity_id,
+}, { "select", { option = "Away" }, "select.hall_mode" })
+T.truthy("A preset name still sets the HA preset", ExecuteCommand("Set Comfort Setting", { Mode = "eco" }))
+T.eq("The preset goes to the thermostat", { lastRequest().domain, lastRequest().service_data }, {
+  "climate",
+  { preset_mode = "eco" },
+})
+local extras = lastNote("EXTRAS_SETUP_CHANGED").XML
+T.truthy("Navigator offers the comfort list", extras:find('command="EXTRAS_CHANGE_COMFORT"', 1, true) ~= nil)
+T.truthy("Navigator offers HA presets", extras:find('value="eco"', 1, true) ~= nil)
+T.truthy(
+  "The current helper option shows as Home",
+  lastNote("EXTRAS_STATE_CHANGED").XML:find('id="comfortSwitch" value="Home"', 1, true) ~= nil
+)
+T.truthy("Navigator can choose Sleep", ReceivedFromProxy(5001, "EXTRAS_CHANGE_COMFORT", { value = "Sleep" }))
+T.eq("Sleep selects its option", lastRequest().service_data, { option = "Sleep" })
+T.truthy("Navigator can choose a preset", ReceivedFromProxy(5001, "SELECT_HA_PRESET_MODE", { value = "eco" }))
+report("state", "select.hall_mode", "unavailable", selector)
+T.eq("A lost helper withdraws only its comfort names", GetCommandParamList("Set Comfort Setting", "Mode"), {
+  "eco",
+  "comfort",
+})
+T.falsy(
+  "The lost helper cannot be commanded",
+  ExecuteCommand("Set Comfort Setting", { Mode = "Away" }) == true and lastRequest().domain == "select"
+)
+T.truthy(
+  "The status names the affected feature",
+  Properties["Comfort Status"]:find("mode selection helper is unavailable") ~= nil
+)
+T.truthy("Setpoints still work without the helper", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
+T.eq("The setpoint reaches the thermostat", lastRequest().service_data, { temperature = 22 })
+report("state", "select.hall_mode", "Away", selector)
+Properties["Sleep Mode Selection"] = "Away"
+OnPropertyChanged("Sleep Mode Selection")
+T.eq("Two names on one option are refused", GetCommandParamList("Set Comfort Setting", "Mode"), { "eco", "comfort" })
+T.truthy("The installer is asked to fix the mapping", Properties["Comfort Status"]:find("same helper option") ~= nil)
+Properties["Mode Selection Entity ID"] = "select.other_mode"
+OnPropertyChanged("Mode Selection Entity ID")
+T.eq("Changing the helper resubscribes without rebinding", owner.reselected, 1)
+T.eq("The new helper is in scope", owner:auxiliaries(), { "select.other_mode" })
+report("state", "select.hall_mode", "Home", selector)
+T.eq("The previous helper's reports are ignored", lastNote("EXTRAS_STATE_CHANGED").XML:find("Home", 1, true), nil)
+Properties["Mode Selection Entity ID"] = "light.hall"
+OnPropertyChanged("Mode Selection Entity ID")
+T.eq("A helper outside the selector domains is never used", owner:auxiliaries(), {})
+owner:destroy()
+
+T.section("Schedule presets apply as one exact request and respect holds")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("Scheduling is advertised", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET_SCHEDULE, true)
+local fields = lastNote("PRESET_FIELDS_CHANGED").XML
+T.truthy("Preset fields include the HA modes", fields:find('value="heat_cool"', 1, true) ~= nil)
+T.truthy("Preset fields include both bounds", fields:find('id="heat_setpoint_f"', 1, true) ~= nil)
+T.truthy("Preset fields include the fan", fields:find('id="fan_mode"', 1, true) ~= nil)
+T.truthy(
+  "Preset fields use the thermostat's step",
+  fields:find('res="0.5"', 1, true) == nil and fields:find('res="1"', 1, true) ~= nil
+)
+local presetXml = '<presets><preset name="Morning &amp; Day" preset_fields="'
+  .. "&lt;field id=&quot;hvac_mode&quot; value=&quot;heat_cool&quot;/&gt;"
+  .. "&lt;field id=&quot;heat_setpoint_f&quot; value=&quot;68&quot;/&gt;"
+  .. "&lt;field id=&quot;cool_setpoint_f&quot; value=&quot;77&quot;/&gt;"
+  .. "&lt;field id=&quot;fan_mode&quot; value=&quot;high&quot;/&gt;"
+  .. "&lt;field id=&quot;script&quot; value=&quot;rm&quot;/&gt;"
+  .. '"/></presets>'
+T.truthy("The proxy's presets are saved", ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml }))
+T.truthy("Unknown preset fields are dropped", owner.presets["Morning & Day"].script == nil)
+T.truthy("A Permanent hold blocks scheduled events", lastNote("HOLD_MODE_CHANGED").MODE ~= "Off")
+T.falsy(
+  "A scheduled event during a hold is skipped",
+  ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" })
+)
+T.eq("Nothing is sent during the hold", #requests, 0)
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+T.truthy(
+  "The schedule applies once the hold is off",
+  ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" })
+)
+T.eq("Mode and converted bounds go in one request", { requests[1].rpc.service, requests[1].rpc.service_data }, {
+  "set_temperature",
+  { hvac_mode = "heat_cool", target_temp_low = 20, target_temp_high = 25 },
+})
+T.eq("The preset's fan mode follows", { requests[2].rpc.service, requests[2].rpc.service_data }, {
+  "set_fan_mode",
+  { fan_mode = "high" },
+})
+T.eq("The native preset name is confirmed", lastNote("PRESET_CHANGED"), { NAME = "Morning & Day" })
+T.truthy(
+  "A manual change under a schedule keeps hold Off",
+  ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21 }) and lastNote("HOLD_MODE_CHANGED").MODE == "Off"
+)
+T.falsy("An unknown preset is refused", ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Missing" }))
+owner:destroy()
+owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
+T.truthy("Saved presets survive a reload", owner.presets["Morning & Day"] ~= nil)
+owner:destroy()
+
+T.section("A remote temperature sensor replaces only the displayed temperature")
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+T.eq(
+  "The thermostat's own reading is shown first",
+  lastNote("TEMPERATURE_CHANGED"),
+  { TEMPERATURE = "21", SCALE = "C" }
+)
+T.truthy("The proxy can select the remote sensor", ReceivedFromProxy(5001, "SET_REMOTE_SENSOR", { IN_USE = "True" }))
+T.eq("The selection is confirmed", lastNote("REMOTE_SENSOR_CHANGED"), { IN_USE = "true" })
+ReceivedFromProxy(1, "VALUE_CHANGED", { FAHRENHEIT = 68 })
+T.eq("The sensor reading is converted to the thermostat's scale", lastNote("TEMPERATURE_CHANGED"), {
+  TEMPERATURE = "20",
+  SCALE = "C",
+})
+report("state", "climate.hall", "heat", climate({ current_temperature = 23 }))
+T.eq("The thermostat's reading no longer replaces the sensor", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "20")
+ReceivedFromProxy(1, "VALUE_UNAVAILABLE", {})
+T.eq("Losing the sensor falls back to the thermostat", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "23")
+owner:destroy()
+
+T.section("Fahrenheit and Celsius: readings keep the thermostat's unit, the display scale is the user's")
+local function fahrenheitClimate(overrides)
+  local attrs = climate({
+    temperature_unit = "°F",
+    current_temperature = 72,
+    min_temp = 45,
+    max_temp = 95,
+    target_temp_step = 1,
+    target_temp_low = 68,
+    target_temp_high = 76,
+  })
+  for key, value in pairs(overrides or {}) do
+    attrs[key] = value
+  end
+  return attrs
+end
+-- A US project with an untouched proxy: the display follows the project scale.
+ShimSetTemperatureScale("FAHRENHEIT")
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat_cool", fahrenheitClimate())
+T.eq("A Fahrenheit project displays in Fahrenheit", lastNote("SCALE_CHANGED"), { SCALE = "F" })
+T.eq("A Fahrenheit reading stays in Fahrenheit", lastNote("TEMPERATURE_CHANGED"), { TEMPERATURE = "72", SCALE = "F" })
+T.eq("Fahrenheit setpoints stay in Fahrenheit", {
+  lastNote("HEAT_SETPOINT_CHANGED"),
+  lastNote("COOL_SETPOINT_CHANGED"),
+}, { { SETPOINT = "68", SCALE = "F" }, { SETPOINT = "76", SCALE = "F" } })
+report("state", "climate.hall", "heat_cool", fahrenheitClimate({ current_temperature = 71.5 }))
+T.eq("A fractional Fahrenheit reading is never rounded through Celsius", lastNote("TEMPERATURE_CHANGED"), {
+  TEMPERATURE = "71.5",
+  SCALE = "F",
+})
+T.truthy("A Fahrenheit command is accepted", ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { FAHRENHEIT = 70 }))
+T.eq("A Fahrenheit command reaches a Fahrenheit thermostat exactly", lastRequest().service_data, {
+  target_temp_low = 70,
+  target_temp_high = 76,
+})
+requests[#requests].result:resolve({})
+report("state", "climate.hall", "heat_cool", fahrenheitClimate({ target_temp_low = 70 }))
+T.truthy("A Celsius command is accepted", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
+T.eq("A Celsius command is converted and stepped for a Fahrenheit thermostat", lastRequest().service_data, {
+  target_temp_low = 70,
+  target_temp_high = 77,
+})
+requests[#requests].result:resolve({})
+owner:destroy()
+ShimResetTemperatureScale()
+
+-- A Celsius thermostat shown in Fahrenheit because the user chose it on the proxy.
+local proxyId = 12346
+C4:Bind(C4:GetDeviceID(), 5001, proxyId, 5001, "THERMOSTAT")
+ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "FAHRENHEIT" } } } })
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("The scale chosen on the proxy outranks the project", lastNote("SCALE_CHANGED"), { SCALE = "F" })
+T.eq("A Celsius reading stays in Celsius", lastNote("TEMPERATURE_CHANGED"), { TEMPERATURE = "21", SCALE = "C" })
+local scaleNotes = #notes
+OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
+T.eq("An unchanged proxy scale sends nothing", #notes, scaleNotes)
+ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "CELSIUS" } } } })
+OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
+T.eq("The driver follows a scale chosen in Navigator", lastNote("SCALE_CHANGED"), { SCALE = "C" })
+T.truthy("Navigator can switch the display scale", ReceivedFromProxy(5001, "SET_SCALE", { SCALE = "FAHRENHEIT" }))
+T.eq("The display switches to Fahrenheit", lastNote("SCALE_CHANGED"), { SCALE = "F" })
+T.falsy("An unknown scale is refused", ReceivedFromProxy(5001, "SET_SCALE", { SCALE = "KELVIN" }))
+owner:destroy()
+ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "F" } } } })
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("An untouched proxy's bare letter is not a choice", lastNote("SCALE_CHANGED"), { SCALE = "C" })
+owner:destroy()
+ShimResetDevices()
+ShimResetBindings()
+
+T.section("Precision, forced state and capability publication")
+owner, report = thermostat({ ["Display Precision"] = "0.1", ["Setpoint Precision"] = "0.5" })
+report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
+local caps = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
+T.eq("Display precision reaches the proxy, with 0.2 in Fahrenheit", {
+  caps.TEMPERATURE_RESOLUTION_C,
+  caps.TEMPERATURE_RESOLUTION_F,
+}, { 0.1, 0.2 })
+T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, 0.5)
+T.truthy("Presets are available on the native thermostat", caps.CAN_PRESET)
+Variables.FORCED_STATE = "Heating"
+OnVariableChanged("FORCED_STATE")
+T.eq("Programming can force the displayed HVAC state", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
+local before = #notes
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
+T.eq("Identical feedback publishes nothing", #notes, before)
+owner:destroy()
+T.eq("Destroy removes the hold timer and handlers", { RFP[5001], RFP[1], OBC[1] }, { nil, nil, nil })
+-- Like the predecessor, the package does not declare the reading absent.
+local xml = io.open("drivers/climate/driver.xml") or io.open("../drivers/climate/driver.xml")
+local declared = xml and xml:read("*a")
+if xml then
+  xml:close()
+end
+T.truthy(
+  "The package declares a temperature reading statically",
+  declared and declared:find("<has_temperature>true</has_temperature>", 1, true) ~= nil
+)
+
+T.eq("No timer errors", clock.errors, {})
+T.finish()

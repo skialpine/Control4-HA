@@ -1,0 +1,14 @@
+# Home Assistant Custom App
+
+A Media App for a service without its own Media App driver. Set **App Name** to
+the app's name as Home Assistant lists it in the player's sources. For a player
+without a source list, also set **Apple TV App ID** or **Android TV App ID**.
+
+Add Media Apps from **Device Setup** on a Home Assistant Media Player: under
+**Apps**, choose the apps the player has and select **Add apps**. Each app is
+added to the player's room and connected to the player's HA Media Apps driver.
+To connect one by hand, connect its **App** output to a free **App** input on HA
+Media Apps.
+
+In the room, the transport, navigation and menu buttons control the player.
+**Connected Players** shows the players the app is connected to.

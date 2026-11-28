@@ -1,0 +1,76 @@
+{
+  "comment": "Source for the Media App drivers, their icons and src/ha/media-app-catalog.lua. Run tools/media_apps.py after editing.",
+  "apps": [
+    {
+      "slug": "netflix",
+      "name": "Netflix",
+      "aliases": [],
+      "apple_tv": "com.netflix.Netflix",
+      "android_tv": "com.netflix.ninja",
+      "icon": { "svg": "netflix.svg", "fg": "#E50914", "bg": ["#000000", "#141414"] }
+    },
+    {
+      "slug": "hbomax",
+      "name": "HBO Max",
+      "aliases": ["Max"],
+      "apple_tv": "com.wbd.stream",
+      "android_tv": "com.wbd.stream",
+      "icon": { "svg": ["hbo.svg", "hbomax.svg"], "fg": "#FFFFFF", "bg": ["#0A1AFF", "#000A5C"] }
+    },
+    {
+      "slug": "disneyplus",
+      "name": "Disney+",
+      "aliases": ["Disney Plus"],
+      "apple_tv": "com.disney.disneyplus",
+      "android_tv": "com.disney.disneyplus",
+      "icon": { "text": "Disney+", "fg": "#FFFFFF", "bg": ["#1A3CA8", "#040B3A"] }
+    },
+    {
+      "slug": "plex",
+      "name": "Plex",
+      "aliases": [],
+      "apple_tv": "com.plexapp.plex",
+      "android_tv": "com.plexapp.android",
+      "icon": { "svg": "plex.svg", "fg": "#EBAF00", "bg": ["#1F1F1F", "#000000"] }
+    },
+    {
+      "slug": "primevideo",
+      "name": "Prime Video",
+      "aliases": ["Amazon Prime Video", "Prime"],
+      "apple_tv": "com.amazon.aiv.AIVApp",
+      "android_tv": "com.amazon.amazonvideo.livingroom",
+      "icon": { "svg": "primevideo.svg", "fg": "#FFFFFF", "bg": ["#1A98FF", "#0F171E"] }
+    },
+    {
+      "slug": "youtube",
+      "name": "YouTube",
+      "aliases": [],
+      "apple_tv": "com.google.ios.youtube",
+      "android_tv": "com.google.android.youtube.tv",
+      "icon": { "svg": "youtube.svg", "fg": "#FF0000", "bg": ["#FFFFFF", "#F2F2F2"] }
+    },
+    {
+      "slug": "appletv",
+      "name": "Apple TV",
+      "aliases": ["Apple TV+"],
+      "apple_tv": "com.apple.TVWatchList",
+      "android_tv": "com.apple.atve.androidtv.appletv",
+      "icon": { "svg": "appletv.svg", "fg": "#FFFFFF", "bg": ["#3A3A3C", "#000000"] }
+    },
+    {
+      "slug": "paramountplus",
+      "name": "Paramount+",
+      "aliases": ["Paramount Plus"],
+      "apple_tv": "com.cbsvideo.app",
+      "android_tv": "com.cbs.ott",
+      "icon": { "svg": "paramountplus.svg", "fg": "#FFFFFF", "bg": ["#0064FF", "#00235A"] }
+    },
+    {
+      "slug": "custom",
+      "name": "Custom App",
+      "custom": true,
+      "aliases": [],
+      "icon": { "text": "APP", "fg": "#FFFFFF", "bg": ["#5A6472", "#262B33"] }
+    }
+  ]
+}

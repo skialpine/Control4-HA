@@ -241,14 +241,18 @@ function M.targetAvailable(entity, state, arguments)
   if contract.loadDomain(entity) then
     return state.state == "on" or state.state == "off"
   end
-  if arguments.family and not families.eligible(arguments.family, contract.endpointDomain(entity), state.attributes) then
+  if
+    arguments.family and not families.eligible(arguments.family, contract.endpointDomain(entity), state.attributes)
+  then
     return false, "unsupported_endpoint"
   end
   return state.state ~= "unavailable" and state.state ~= "unknown"
 end
 
 function M.readLoad(entity, arguments)
-  return contract.endpointDomain(entity) ~= nil and codec.isObject(arguments) and next(arguments) == nil
+  return (contract.endpointDomain(entity) ~= nil or contract.auxiliaryDomain(entity) ~= nil)
+    and codec.isObject(arguments)
+    and next(arguments) == nil
 end
 
 function M.build(operation, entity, arguments)
@@ -269,7 +273,8 @@ function M.build(operation, entity, arguments)
       return nil
     end
   end
-  local domain, action, parameters = contract.endpointDomain(entity), arguments.action, arguments.parameters
+  local domain, action, parameters =
+    contract.endpointDomain(entity) or contract.auxiliaryDomain(entity), arguments.action, arguments.parameters
   if domain and not contract.loadDomain(entity) then
     if
       type(action) ~= "string"
@@ -390,7 +395,12 @@ function M.timingName(rpc)
   if
     rpc.type ~= "call_service" or (rpc.domain ~= "light" and rpc.domain ~= "switch" and rpc.domain ~= "input_boolean")
   then
-    if rpc.type == "call_service" and rpc.target and contract.endpointDomain(rpc.target.entity_id) == rpc.domain then
+    local target = rpc.target and rpc.target.entity_id
+    if
+      rpc.type == "call_service"
+      and target
+      and (contract.endpointDomain(target) or contract.auxiliaryDomain(target)) == rpc.domain
+    then
       return "request." .. rpc.domain .. "." .. rpc.service
     end
     return nil

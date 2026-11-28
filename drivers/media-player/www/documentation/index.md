@@ -9,6 +9,49 @@ transport controls reflect the selected player's capabilities. Volume, mute,
 shuffle and repeat depend on support from the player. Use **Select Source** in
 Programming with a source name from the selected player in Home Assistant.
 
+## Apps
+
+Under **Apps** in **Device Setup**, choose the apps to show in the room, such as
+Netflix or HBO Max, and select **Add apps**. The list shows the apps Home
+Assistant lists for the player, or every app when it lists none, and a Custom
+App for any other service. The first time, HA Media Apps is added to the room.
+The player's audio and video outputs move to HA Media Apps, and its outputs take
+the connections the player had. A player with no video connection is watched on
+HA Media Apps instead, which becomes the room's video endpoint when the room has
+none. Each app is then added to the room and connected to HA Media Apps.
+
+Selecting an app in the room opens it on the player, waking the player first. An
+app Home Assistant lists for the player opens as that source. Otherwise it opens
+by its Apple TV or Android TV app ID. Use **Launch App** in Programming to open
+an app without selecting it.
+
+Set **Remote Entity ID** to the player's remote in Home Assistant to navigate
+from the room: the arrows, Select, Menu and Back. With a remote, Android TV apps
+open through the remote. **Player Type** chooses Apple TV or Android TV keys and
+app IDs; **Automatic** recognizes Android TV from its remote.
+
+The button map chooses what the room's Home, Menu, Info, Guide, Prev, Star,
+Pound, color and custom buttons send through the remote: Wakeup, Suspend, Home,
+Top_Menu, Menu, Select, Play, Pause or a long Home or Select. **Room Off** is
+what turning the room off sends through the remote; without a remote, turning
+the room off stops or turns off the player.
+
+## Automatic room on and off
+
+Choose rooms in **Auto Power Rooms**. When the player turns on by itself, such
+as from its own remote, those rooms that are off start watching it. With **Delay
+For Auto Off** set, once the player has been off for that long, those rooms
+still watching the player or one of its apps turn off.
+
 Use **Quick Setup** on the Home Assistant Connection to add the driver in a
 room. Check the room's media controls after assigning the audio connections.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
+
+## Updating a BP Media Player
+
+This driver keeps the BP Media Player file name, model, connections and setting
+names. Importing it updates an existing BP Media Player 102 in place. The room,
+connections and Programming are kept, and the saved entity remains selected. The
+audio and video connections and the now-playing variables are kept. After the
+update, open **Device Setup** to confirm the selected device and its current
+state.

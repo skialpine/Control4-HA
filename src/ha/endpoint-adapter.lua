@@ -24,8 +24,55 @@ end
 
 -- A family supplies domain validation, state decoding and native publication.
 -- Only an authenticated selected endpoint report can change published state.
+-- A family that declares migrationSettings ({ domain, properties = { name =
+-- { choice = true } or a validating function } }) accepts a migrating driver's
+-- reviewed settings. Only
+-- declared properties with declared choices are written, and only to the
+-- endpoint being selected.
+local function settingsHooks(owner, declared)
+  local function valid(entity, settings)
+    if type(entity) ~= "string" or entity:match("^([%w_]+)%.") ~= declared.domain or type(settings) ~= "table" then
+      return false
+    end
+    local count = 0
+    for name, value in pairs(settings) do
+      local choices = declared.properties[name]
+      local allowed = type(choices) == "function" and choices(value) or type(choices) == "table" and choices[value]
+      if not allowed then
+        return false
+      end
+      count = count + 1
+    end
+    return count > 0
+  end
+  function owner.verifyMigrationSettings(entity, settings)
+    if not valid(entity, settings) then
+      return false
+    end
+    for name, value in pairs(settings) do
+      if Properties[name] ~= value then
+        return false
+      end
+    end
+    return true
+  end
+  function owner.stageMigrationSettings(entity, settings, done)
+    if not valid(entity, settings) then
+      return done(false)
+    end
+    for name, value in pairs(settings) do
+      UpdateProperty(name, value)
+    end
+    return done(owner.verifyMigrationSettings(entity, settings))
+  end
+end
+
 function Adapter.new(definition)
-  return setmetatable({ definition = definition, generation = 0 }, Adapter)
+  local owner = setmetatable({ definition = definition, generation = 0 }, Adapter)
+  if definition.migrationSettings then
+    settingsHooks(owner, definition.migrationSettings)
+  end
+  return owner
 end
 
 function Adapter:handle(handlers, key, handler)
@@ -69,6 +116,94 @@ function Adapter:bind(consumer, entity, onResult, _, feedbackChanged)
   self.consumer, self.onResult, self.feedbackChanged = consumer, onResult, feedbackChanged
   self.feedbackUnavailable = nil
   self.entity = self.definition.supports(entity) and entity or nil
+  self:_resetHelpers()
+end
+
+-- Helpers are separately chosen entities with one declared role each, such as a
+-- mode selector or a clear-hold button. They follow the primary selection and
+-- never stand in for it: losing one disables only the feature that uses it.
+function Adapter:auxiliaries()
+  local list, seen = {}, {}
+  if not self.entity or not self.definition.auxiliaries then
+    return list
+  end
+  for role, entity in pairs(self.definition.auxiliaries(self) or {}) do
+    if contract.auxiliaryDomain(entity) and entity ~= self.entity and not seen[entity] then
+      seen[entity] = role
+      list[#list + 1] = entity
+    end
+  end
+  table.sort(list)
+  return list, seen
+end
+
+function Adapter:_resetHelpers()
+  local previous = self.helpers or {}
+  local _, roles = self:auxiliaries()
+  self.helperRoles, self.helpers = roles or {}, {}
+  self.helperGeneration = (self.helperGeneration or 0) + 1
+  if self.definition.helper then
+    for entity, state in pairs(previous) do
+      self.definition.helper(self, nil, entity, state)
+    end
+  end
+end
+
+-- Recompute helper roles after an installer edit and ask the owner to
+-- resubscribe. The primary selection and its confirmed feedback are kept.
+function Adapter:helpersChanged()
+  if self.destroyed then
+    return
+  end
+  self:_resetHelpers()
+  if self.reselect then
+    self.reselect()
+  end
+end
+
+function Adapter:helper(role)
+  for entity, owner in pairs(self.helperRoles or {}) do
+    if owner == role then
+      local consumer, state = self.consumer, self.helpers[entity]
+      if state and consumer and consumer:_current() and consumer.readiness:view(entity).evidence_ready then
+        return state, entity
+      end
+      return nil, entity
+    end
+  end
+end
+
+function Adapter:helperCommand(role, action, parameters, onResult)
+  local state, entity = self:helper(role)
+  if self.destroyed or not state then
+    return false
+  end
+  local generation = self.helperGeneration
+  return loadCommand.send(self.consumer, entity, action, parameters, function(result)
+    if onResult then
+      onResult(result)
+    end
+  end, function()
+    return not self.destroyed and self.helperGeneration == generation and self.consumer:_current()
+  end, self.definition.family .. ".helper")
+end
+
+function Adapter:_helperMessage(kind, data)
+  local entity = data.entity_id
+  local previous = self.helpers[entity]
+  local current
+  if (kind == "snapshot" or kind == "state") and contract.state(data, entity) then
+    current = contract.reportsAvailable(entity, data.state) and data or nil
+  elseif
+    kind ~= "failure"
+    and not (kind == "readiness" and not (data.transport and data.subscription and data.snapshot and data.available))
+  then
+    return
+  end
+  self.helpers[entity] = current
+  if self.definition.helper then
+    self.definition.helper(self, current, entity, previous)
+  end
 end
 
 function Adapter:unbind()
@@ -123,7 +258,13 @@ end
 
 function Adapter:message(kind, data)
   local entity = self.entity
-  if self.destroyed or not entity or data.entity_id ~= entity then
+  if self.destroyed or not entity then
+    return
+  end
+  if data.entity_id ~= entity then
+    if self.helperRoles and self.helperRoles[data.entity_id] then
+      self:_helperMessage(kind, data)
+    end
     return
   end
   if

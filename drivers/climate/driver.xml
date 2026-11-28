@@ -1,12 +1,12 @@
 <devicedata>
-  <name>Home Assistant Thermostat</name>
+  <name>HA Thermostat</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.Thermostat</model>
+  <model>HA Thermostat</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
-  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors.</copyright>
+  <copyright>Copyright 2026 skialpine. Template components copyright Finite Labs and their respective authors.</copyright>
   <created>11/24/2026 12:00:00 PM</created>
   <modified />
   <minimum_os_version>3.3.0</minimum_os_version>
@@ -18,6 +18,133 @@
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
+      <property>
+        <name>Custom setpoint limits</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>On</item>
+        </items>
+        <description>Narrow the setpoint range Control4 offers to the minimum and maximum below. Home Assistant's own range still applies.</description>
+      </property>
+      <property>
+        <name>Custom setpoint minimum</name>
+        <type>RANGED_INTEGER</type>
+        <minimum>0</minimum>
+        <maximum>230</maximum>
+        <default>0</default>
+        <description>Lowest setpoint in Home Assistant's temperature unit.</description>
+      </property>
+      <property>
+        <name>Custom setpoint maximum</name>
+        <type>RANGED_INTEGER</type>
+        <minimum>0</minimum>
+        <maximum>230</maximum>
+        <default>0</default>
+        <description>Highest setpoint in Home Assistant's temperature unit.</description>
+      </property>
+      <property>
+        <name>Comfort Status</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
+      <property>
+        <name>Scheduling Enabled</name>
+        <type>LIST</type>
+        <default>False</default>
+        <description>True lets the Control4 thermostat schedule apply its saved presets.</description>
+        <items>
+          <item>False</item>
+          <item>True</item>
+        </items>
+      </property>
+      <property>
+        <name>Hold Modes Enabled</name>
+        <type>LIST</type>
+        <default>False</default>
+        <description>True offers Off, Permanent and timed holds. A clear-hold button in Home Assistant is optional.</description>
+        <items>
+          <item>False</item>
+          <item>True</item>
+        </items>
+      </property>
+      <property>
+        <name>Clear Hold Entity ID</name>
+        <type>STRING</type>
+        <default />
+        <attributes>1</attributes>
+        <description>Optional. The Home Assistant button that clears the thermostat's hold, for example button.hallway_clear_hold.</description>
+      </property>
+      <property>
+        <name>Mode States Enabled</name>
+        <type>LIST</type>
+        <default>False</default>
+        <description>True maps Home, Away and Sleep to a separate Home Assistant mode selector.</description>
+        <items>
+          <item>False</item>
+          <item>True</item>
+        </items>
+      </property>
+      <property>
+        <name>Mode Selection Entity ID</name>
+        <type>STRING</type>
+        <default />
+        <attributes>1</attributes>
+        <description>The Home Assistant select that chooses the thermostat's comfort mode, for example select.hallway_mode.</description>
+      </property>
+      <property>
+        <name>Home Mode Selection</name>
+        <type>DYNAMIC_LIST</type>
+        <default />
+        <attributes>1</attributes>
+        <description>The mode selector option used for Home.</description>
+      </property>
+      <property>
+        <name>Away Mode Selection</name>
+        <type>DYNAMIC_LIST</type>
+        <default />
+        <attributes>1</attributes>
+        <description>The mode selector option used for Away.</description>
+      </property>
+      <property>
+        <name>Sleep Mode Selection</name>
+        <type>DYNAMIC_LIST</type>
+        <default />
+        <attributes>1</attributes>
+        <description>The mode selector option used for Sleep.</description>
+      </property>
+      <property>
+        <name>Display Precision</name>
+        <type>LIST</type>
+        <default>1.0</default>
+        <description>How finely Control4 displays the current temperature.</description>
+        <items>
+          <item>1.0</item>
+          <item>0.5</item>
+          <item>0.1</item>
+        </items>
+      </property>
+      <property>
+        <name>Setpoint Precision</name>
+        <type>LIST</type>
+        <default>1.0</default>
+        <description>The smallest setpoint change Control4 offers. The thermostat's own step is used when it is larger.</description>
+        <items>
+          <item>1.0</item>
+          <item>0.5</item>
+          <item>0.1</item>
+        </items>
+      </property>
     </properties>
     <tabs>
       <tab name="Device Setup" file="html/index.html" />
@@ -25,7 +152,7 @@
     <commands>
       <command>
         <name>Set Comfort Setting</name>
-        <description>Select the Home Assistant comfort setting PARAM1 on NAME</description>
+        <description>Select the comfort setting PARAM1 on NAME</description>
         <params><param><name>Mode</name><type>DYNAMIC_LIST</type></param></params>
       </command>
       <command>
@@ -38,36 +165,69 @@
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
     </actions>
   </config>
+  <events>
+    <event>
+      <id>1002</id>
+      <name>Device became unavailable</name>
+      <description>When NAME becomes unavailable in Home Assistant</description>
+    </event>
+  </events>
   <capabilities>
     <has_connection_status>true</has_connection_status>
-    <has_temperature>false</has_temperature>
+    <has_temperature>true</has_temperature>
+    <current_temperature_min_c>-50</current_temperature_min_c>
+    <current_temperature_max_c>150</current_temperature_max_c>
+    <current_temperature_min_f>-58</current_temperature_min_f>
+    <current_temperature_max_f>302</current_temperature_max_f>
+    <current_temperature_resolution_c>0.5</current_temperature_resolution_c>
+    <current_temperature_resolution_f>1</current_temperature_resolution_f>
     <has_humidity>false</has_humidity>
-    <has_remote_sensor>false</has_remote_sensor>
+    <has_remote_sensor>true</has_remote_sensor>
+    <has_extras>true</has_extras>
     <has_single_setpoint>false</has_single_setpoint>
     <can_heat>false</can_heat>
     <can_cool>false</can_cool>
     <can_auto>false</can_auto>
-    <can_change_scale>false</can_change_scale>
+    <can_change_scale>true</can_change_scale>
     <can_preset_schedule>false</can_preset_schedule>
-    <can_preset>false</can_preset>
+    <can_preset>true</can_preset>
     <hvac_modes>Off</hvac_modes>
     <hvac_states>Off,Idle,Heating,Cooling,Fan,Drying,Defrosting,Preheating</hvac_states>
   </capabilities>
   <proxies qty="1">
-    <proxy proxybindingid="5001" primary="True" name="Home Assistant Thermostat">thermostatV2</proxy>
+    <proxy proxybindingid="5001" primary="True" name="HA Thermostat">thermostatV2</proxy>
   </proxies>
   <connections>
     <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+        <class>
+          <classname>HA_DEVICE</classname>
+          <autobind>True</autobind>
+        </class>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>1</id>
+      <facing>6</facing>
+      <connectionname>Temperature</connectionname>
+      <type>1</type>
+      <consumer>True</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>TEMPERATURE_VALUE</classname></class>
       </classes>
     </connection>
     <connection>

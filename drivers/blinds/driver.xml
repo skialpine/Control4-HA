@@ -1,8 +1,8 @@
 <devicedata>
-  <name>Home Assistant Blinds</name>
+  <name>HA Blinds</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.Blinds</model>
+  <model>HA Blinds</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
@@ -13,11 +13,25 @@
   <composer_categories>
     <category>Other</category>
   </composer_categories>
+  <events>
+    <event>
+      <id>1004</id>
+      <name>Blind became unavailable</name>
+      <description>When NAME becomes unavailable in Home Assistant</description>
+    </event>
+  </events>
   <config>
     <script file="driver.lua" jit="1" />
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
       <!-- #embed ../../src/ha/cover-position-property.xml -->
       <property>
         <name>Control method</name>
@@ -88,16 +102,22 @@
   </proxies>
   <connections>
     <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+        <class>
+          <classname>HA_DEVICE</classname>
+          <autobind>True</autobind>
+        </class>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
       </classes>
     </connection>
     <connection>
@@ -150,6 +170,45 @@
       <linelevel>True</linelevel>
       <classes>
         <class><classname>BUTTON_LINK</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>4</id>
+      <facing>6</facing>
+      <connectionname>Blind Relay</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>RELAY</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>2</id>
+      <facing>6</facing>
+      <connectionname>Closed Limit Contact</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>CONTACT_SENSOR</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>3</id>
+      <facing>6</facing>
+      <connectionname>Open Limit Contact</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>CONTACT_SENSOR</classname></class>
       </classes>
     </connection>
     <!-- #embed ../../src/ha/cover-step-connection.xml -->

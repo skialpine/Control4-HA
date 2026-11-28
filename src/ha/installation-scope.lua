@@ -32,10 +32,18 @@ function Scope:origin()
   return self.hub.online and connection.config and profile.canonicalOrigin(connection.config.origin) or nil
 end
 
+-- A BP original reaches Home Assistant through this Coordinator itself.
+local function isSelf(gateway)
+  return contract.integer(gateway) and gateway == tonumber(C4:GetDeviceID())
+end
+
 function Scope:relation(gateway, evidence, addresses)
   local current = self:origin()
   if not current then
     return
+  end
+  if isSelf(gateway) then
+    return "same", current, current
   end
   local legacy = profile.gatewayOrigin(gateway, addresses or profile.networkAddresses())
   if not legacy then
@@ -80,12 +88,14 @@ function Scope:prepare(devices, legacyGateway)
     return finished
   end
   local gateways = {}
-  if contract.integer(legacyGateway) then
+  if contract.integer(legacyGateway) and not isSelf(legacyGateway) then
     gateways[legacyGateway] = true
   end
   for _, device in ipairs(devices) do
     if
-      (device.legacy_gateway_profile or profile.contains(device.file)) and contract.integer(device.legacy_provider)
+      (device.legacy_gateway_profile or profile.contains(device.file))
+      and contract.integer(device.legacy_provider)
+      and not isSelf(device.legacy_provider)
     then
       gateways[device.legacy_provider] = true
     end
