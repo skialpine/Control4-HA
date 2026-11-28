@@ -1227,24 +1227,24 @@ function Upgrade:scanReadiness()
   return revision
 end
 
-function Upgrade:list(evidence, revision)
-  local span = metrics:start("migration.assess")
-  local rows, seen, records = {}, {}, {}
-  revision = revision or installed.upgradeRevision(self.coordinator)
+-- The older switches on this Coordinator, each ready, blocked or needing review.
+function Upgrade:listSwitches(scan, rows, records)
+  local seen = {}
   local staged = {}
   for _, record in ipairs(self.batch and self.batch.records or {}) do
     if record.phase == "manual" then
       staged[record.source.id] = true
     end
   end
-  local programming, peers = nil, {}
+  local peers = {}
   for _, item in ipairs(assess.sources("switch")) do
     -- Leave devices on other Coordinators to their own upgrade workflow.
     if not staged[item.id] and legacyLink(item.id) == self.coordinator then
-      if programming == nil then
-        programming = assess.programmingSnapshot()
+      -- A failed read (false) is kept, so the list reads Programming once.
+      if scan.programming == nil then
+        scan.programming = assess.programmingSnapshot()
       end
-      local source = assess.assess(item.id, { programming = programming })
+      local source = assess.assess(item.id, { programming = scan.programming })
       if source then
         local behavior = prototype.switchButtonBehavior(source.mode)
         local record = { source = source, phase = "ready", buttonBehavior = behavior }
@@ -1270,7 +1270,7 @@ function Upgrade:list(evidence, revision)
             record.message = modeIssue
           elseif not self.hub.online then
             record.message = "Wait for Home Assistant to connect, then refresh this list."
-          elseif not revision then
+          elseif not scan.revision then
             record.message = "Check that the Home Assistant drivers are on the same version, then refresh this list."
           elseif not behavior and not contract.loadDomain(source.entity) then
             record.message = "Check this switch’s selected device in Composer, then refresh the list."
@@ -1301,100 +1301,114 @@ function Upgrade:list(evidence, revision)
       end
     end
   end
-  local views = {}
-  local additional = {}
-  for _, item in ipairs(assess.sources(nil, true)) do
-    if item.origin == "Legacy HA" then
-      additional[#additional + 1] = item
-    end
-  end
+end
+
+-- The legacy drivers other than switches, each ready for review or blocked.
+function Upgrade:listAdditional(scan, rows, records)
   local inProgress = {}
-  local lightingSnapshot, ownerInventory, networkAddresses
-  local reviewedSelections = {}
   for _, record in ipairs(self.batch and self.batch.records or {}) do
     inProgress[record.source.id] = true
   end
-  for _, item in ipairs(additional) do
-    if not inProgress[item.id] then
-      programming = programming == nil and assess.programmingSnapshot() or programming
-      lightingSnapshot = lightingSnapshot or lighting.snapshot()
-      local source = assess.assess(item.id, { programming = programming, lightingSnapshot = lightingSnapshot })
+  for _, item in ipairs(assess.sources(nil, true)) do
+    if item.origin == "Legacy HA" and not inProgress[item.id] then
+      -- A failed read (false) is kept, so the list reads Programming once.
+      if scan.programming == nil then
+        scan.programming = assess.programmingSnapshot()
+      end
+      scan.lightingSnapshot = scan.lightingSnapshot or lighting.snapshot()
+      local source =
+        assess.assess(item.id, { programming = scan.programming, lightingSnapshot = scan.lightingSnapshot })
       if source then
-        local gateway = legacyProfile.gateway(source)
-        local catalog = self.hub.catalog
-        local load, target, targetRegistry
-        if source.entity and catalog then
-          load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
-        end
-        local record =
-          { source = source, phase = "ready", gateway = gateway, mappedConnections = additionalPlan(source) }
-        record.settings = source.settings
-        local endpointIssue
-        if gateway and gateway ~= 0 and load then
-          networkAddresses = networkAddresses or legacyProfile.networkAddresses()
-          record.endpoint, endpointIssue =
-            self:additionalEndpoint(record, networkAddresses, evidence, target, targetRegistry)
-        end
-        local owned, peer
-        if load then
-          if not ownerInventory then
-            ownerInventory = evidence and evidence.inventory or project.inventory(true)
-          end
-          owned, peer = self:checkOwnership(
-            record,
-            nil,
-            { entity_id = target or source.entity },
-            nil,
-            ownerInventory,
-            evidence,
-            reviewedSelections
-          )
-        end
-        local blockedProgramming = programmingBlock(source.programs, source)
-        if not self.hub.online then
-          record.message = "Wait for Home Assistant to connect, then refresh this list."
-        elseif not revision then
-          record.message = "Check that the Home Assistant drivers are on the same version, then refresh this list."
-        elseif not source.interfaces or not source.room_id or not source.name or not gateway or gateway == 0 then
-          record.message = "Check the original driver and its Home Assistant connection in Composer."
-        elseif not load then
-          record.message = "Check the selected Home Assistant device and refresh the list."
-        elseif not record.endpoint then
-          record.message = endpointIssue == "device"
-              and "Quick Setup could not verify the selected device in Home Assistant. Check the device and refresh the list."
-            or (
-              endpointIssue == "separate"
-                and "The original driver uses a different Home Assistant installation. Open Quick Setup on the Coordinator for that installation."
-              or "Quick Setup could not verify that both connections reach the same Home Assistant. Use the same address, port and HTTPS setting, or update HA Gesture Bridge and refresh the list."
-            )
-        elseif not lighting.complete(source.lighting) then
-          record.message = "The saved lighting references could not be read. Refresh the list to check them again."
-        elseif blockedProgramming then
-          record.message = blockedProgramming
-        elseif not owned then
-          record.message = ownershipMessage(peer, true)
-        elseif source.settingsMapped == false then
-          record.message = "A saved setting on the original driver has no verified equivalent."
-            .. " Check its Properties in Composer, then refresh the list."
-        else
-          record.reviewedLoad = {
-            load = target or source.entity,
-            name = load.name,
-            area = load.area_name,
-            previous = target and catalog:loadDetails(source.entity, true) or nil,
-          }
-          record.deviceName = load.name
-          record.message = #source.programs.attached > 0 and "Review the programming to move before switching drivers."
-            or "Prepare a replacement for review"
-        end
-        if not record.reviewedLoad then
-          record.phase = "blocked"
-        end
+        local record = self:additionalRecord(scan, source)
         records[item.id] = record
         rows[#rows + 1] = record
       end
     end
   end
+end
+
+-- One legacy driver's migration record: ready for review with its reviewed
+-- load, or blocked with what the installer needs to check.
+function Upgrade:additionalRecord(scan, source)
+  local gateway = legacyProfile.gateway(source)
+  local catalog = self.hub.catalog
+  local load, target, targetRegistry
+  if source.entity and catalog then
+    load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
+  end
+  local record = { source = source, phase = "ready", gateway = gateway, mappedConnections = additionalPlan(source) }
+  record.settings = source.settings
+  local endpointIssue
+  if gateway and gateway ~= 0 and load then
+    scan.networkAddresses = scan.networkAddresses or legacyProfile.networkAddresses()
+    record.endpoint, endpointIssue =
+      self:additionalEndpoint(record, scan.networkAddresses, scan.evidence, target, targetRegistry)
+  end
+  local owned, peer
+  if load then
+    scan.ownerInventory = scan.ownerInventory or scan.evidence and scan.evidence.inventory or project.inventory(true)
+    owned, peer = self:checkOwnership(
+      record,
+      nil,
+      { entity_id = target or source.entity },
+      nil,
+      scan.ownerInventory,
+      scan.evidence,
+      scan.reviewedSelections
+    )
+  end
+  local blockedProgramming = programmingBlock(source.programs, source)
+  if not self.hub.online then
+    record.message = "Wait for Home Assistant to connect, then refresh this list."
+  elseif not scan.revision then
+    record.message = "Check that the Home Assistant drivers are on the same version, then refresh this list."
+  elseif not source.interfaces or not source.room_id or not source.name or not gateway or gateway == 0 then
+    record.message = "Check the original driver and its Home Assistant connection in Composer."
+  elseif not load then
+    record.message = "Check the selected Home Assistant device and refresh the list."
+  elseif not record.endpoint then
+    record.message = endpointIssue == "device"
+        and "Quick Setup could not verify the selected device in Home Assistant. Check the device and refresh the list."
+      or (
+        endpointIssue == "separate"
+          and "The original driver uses a different Home Assistant installation. Open Quick Setup on the Coordinator for that installation."
+        or "Quick Setup could not verify that both connections reach the same Home Assistant. Use the same address, port and HTTPS setting, or update HA Gesture Bridge and refresh the list."
+      )
+  elseif not lighting.complete(source.lighting) then
+    record.message = "The saved lighting references could not be read. Refresh the list to check them again."
+  elseif blockedProgramming then
+    record.message = blockedProgramming
+  elseif not owned then
+    record.message = ownershipMessage(peer, true)
+  elseif source.settingsMapped == false then
+    record.message = "A saved setting on the original driver has no verified equivalent."
+      .. " Check its Properties in Composer, then refresh the list."
+  else
+    record.reviewedLoad = {
+      load = target or source.entity,
+      name = load.name,
+      area = load.area_name,
+      previous = target and catalog:loadDetails(source.entity, true) or nil,
+    }
+    record.deviceName = load.name
+    record.message = #source.programs.attached > 0 and "Review the programming to move before switching drivers."
+      or "Prepare a replacement for review"
+  end
+  if not record.reviewedLoad then
+    record.phase = "blocked"
+  end
+  return record
+end
+
+function Upgrade:list(evidence, revision)
+  local span = metrics:start("migration.assess")
+  revision = revision or installed.upgradeRevision(self.coordinator)
+  -- Snapshots read once for the whole list, when first needed.
+  local scan = { evidence = evidence, revision = revision, reviewedSelections = {} }
+  local rows, records = {}, {}
+  self:listSwitches(scan, rows, records)
+  self:listAdditional(scan, rows, records)
+  local views = {}
   for _, record in ipairs(rows) do
     views[#views + 1] = view(record)
   end
@@ -2963,7 +2977,10 @@ function Upgrade:stageProgrammingNames(record)
   )
 end
 
-function Upgrade:apply(record, device, reviewed)
+-- Checks the project before a switch migration step and binds a blank
+-- replacement. Returns the original's current assessment and whether the
+-- replacement binds only after the original releases control.
+function Upgrade:prepareSwitchStage(record, device)
   local source = record.source
   local new = project.device(device)
   local current = assess.assess(source.id)
@@ -2990,60 +3007,183 @@ function Upgrade:apply(record, device, reviewed)
       self:bindReplacement(device, source.room_id, new.input)
     end
   end
-  if record.phase ~= "cutover" then
-    if not record.manualProgramming and requiresProgrammingConfirmation(source.programs) then
-      record.manualProgramming = "required"
+  return current, bindAfterRelease
+end
+
+-- Holds the migration for Programming the installer must move or confirm.
+-- Returns true after recording the review the record needs.
+function Upgrade:holdForProgramming(record, device, current, reviewed)
+  local source = record.source
+  if not record.manualProgramming and requiresProgrammingConfirmation(source.programs) then
+    record.manualProgramming = "required"
+  end
+  if requiresProgrammingConfirmation(current.programs) then
+    record.manualProgramming = "required"
+    if current.programs.readable and not current.programs.truncated then
+      record.manualReferences = current.programs
     end
-    if requiresProgrammingConfirmation(current.programs) then
-      record.manualProgramming = "required"
-      if current.programs.readable and not current.programs.truncated then
-        record.manualReferences = current.programs
-      end
-    end
-    if not record.powerPlan then
-      local expected = planPowerActions(source.programs, { incoming = {} })
-      if #expected == 0 then
-        record.powerPlan = expected
-        self:save()
-      else
-        local destination = assess.deviceProgramming(device)
-        if destination.readable and not destination.truncated then
-          record.powerPlan = planPowerActions(source.programs, destination)
-          self:save()
-        end
-      end
-    end
-    local manual = manualWork(current, record)
-    record.missingPowerActions = nil
-    if not manual and not record.powerPlan then
-      manual = "Control4 could not check the new driver’s programming. Check the staged driver and try again."
-    elseif not manual then
-      local matched, missing = havePowerActions(record, device)
-      if not matched then
-        record.missingPowerActions = missing
-        manual = missing and "Add the missing actions below, then check programming again."
-          or "Control4 could not read the new driver’s programming. Check programming again."
-      end
-    end
-    if manual and record.manualProgramming == "waiting" then
-      record.manualProgramming = "required"
-    elseif not manual and record.manualProgramming and record.manualProgramming ~= "confirmed" then
-      if reviewed and record.manualProgramming == "waiting" then
-        record.manualProgramming, record.manualReferences = "confirmed", nil
-        self:save()
-      else
-        record.manualProgramming = "waiting"
-        manual = "Confirm that the programming you reviewed now uses the new driver."
-      end
-    end
-    if manual then
-      self:stageProgrammingNames(record)
-      record.phase, record.message = "review", manual ~= "programming" and manual or nil
-      record.remainingPrograms = current.programs
+  end
+  if not record.powerPlan then
+    local expected = planPowerActions(source.programs, { incoming = {} })
+    if #expected == 0 then
+      record.powerPlan = expected
       self:save()
+    else
+      local destination = assess.deviceProgramming(device)
+      if destination.readable and not destination.truncated then
+        record.powerPlan = planPowerActions(source.programs, destination)
+        self:save()
+      end
+    end
+  end
+  local manual = manualWork(current, record)
+  record.missingPowerActions = nil
+  if not manual and not record.powerPlan then
+    manual = "Control4 could not check the new driver’s programming. Check the staged driver and try again."
+  elseif not manual then
+    local matched, missing = havePowerActions(record, device)
+    if not matched then
+      record.missingPowerActions = missing
+      manual = missing and "Add the missing actions below, then check programming again."
+        or "Control4 could not read the new driver’s programming. Check programming again."
+    end
+  end
+  if manual and record.manualProgramming == "waiting" then
+    record.manualProgramming = "required"
+  elseif not manual and record.manualProgramming and record.manualProgramming ~= "confirmed" then
+    if reviewed and record.manualProgramming == "waiting" then
+      record.manualProgramming, record.manualReferences = "confirmed", nil
+      self:save()
+    else
+      record.manualProgramming = "waiting"
+      manual = "Confirm that the programming you reviewed now uses the new driver."
+    end
+  end
+  if manual then
+    self:stageProgrammingNames(record)
+    record.phase, record.message = "review", manual ~= "programming" and manual or nil
+    record.remainingPrograms = current.programs
+    self:save()
+    return true
+  end
+  record.remainingPrograms = nil
+  return false
+end
+
+-- Everything that must hold before the switch's control moves, with the
+-- selected load. Returns what the cutover needs, or nil after recording the
+-- connection issue the record needs.
+function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
+  local source = record.source
+  assert(
+    contract.state(state, source.entity) and (state.state == "on" or state.state == "off"),
+    "Home Assistant could not verify the selected switch."
+  )
+  local check = assess.assess(source.id)
+  assert(
+    sameOriginal(record, check)
+      and not manualWork(check, record)
+      and havePowerActions(record, device)
+      and expectedRelays(record, check),
+    "Review the original switch’s programming or connections."
+  )
+  local name = type(state.attributes) == "table" and state.attributes.friendly_name
+  if type(name) == "string" and #name <= 1024 and not name:find("%c") then
+    record.deviceName = name
+  end
+  local old, selected = legacyLink(source.id), status(device, source)
+  local destination = project.device(device)
+  assert(sameStage(record, destination), "The replacement’s name or room changed.")
+  local linked = destination.provider == self.coordinator and contract.provider(device) == self.coordinator
+  local detached = bindAfterRelease and not linked and destination.provider == 0
+  local another, problem = reserve(source, device)
+  assert(
+    not another
+      and not problem
+      and (linked or detached)
+      and installed.upgradeRevision(self.coordinator, device) == self.batch.revision,
+    "The suite changed or another replacement is using this device."
+  )
+  assert(old == self.coordinator or (old == 0 and record.phase == "cutover"), "The original connection changed.")
+  assert(
+    selected == "blank"
+      or selected == "reserved"
+      or ((old == 0 or detached) and (selected == "matching" or selected == "ready")),
+    "The replacement selection changed."
+  )
+  local load = { entity_id = source.entity }
+  local owns, peer, legacyLoadUnknown = self:checkOwnership(record, device, load)
+  local issue
+  if legacyLoadUnknown then
+    local label = peer.name and assess.deviceLabel(peer.name, peer.room) or "the other switch with button events"
+    issue = "Finish migrating " .. label .. " first, then check the connections again."
+  elseif not owns then
+    issue = ownershipMessage(peer, old == self.coordinator)
+  end
+  issue = issue or connectionPeerIssue(record) or relays.destinationIssue(record, device, false)
+  if issue and record.phase ~= "cutover" then
+    record.phase, record.message = "attention", issue
+    self:save()
+    return nil
+  end
+  assert(not issue, issue)
+  return { old = old, selected = selected, destination = destination, detached = detached, load = load }
+end
+
+-- Moves the switch's control: releases the original, selects the load on the
+-- replacement, verifies its feedback and moves the reviewed connections.
+function Upgrade:cutoverSwitch(record, device, checked)
+  local source = record.source
+  local old, selected, destination, detached, load =
+    checked.old, checked.selected, checked.destination, checked.detached, checked.load
+  record.phase, record.message = "cutover", "Connecting the new driver and checking feedback…"
+  self:save()
+  if old == self.coordinator then
+    C4:Unbind(source.id, LEGACY_INPUT)
+    assert(legacyLink(source.id) == 0, "Could not verify that the original released control.")
+  end
+  if detached then
+    self:bindReplacement(device, source.room_id, destination.input)
+  end
+  local work = (selected == "matching" or selected == "ready") and self:waitReady(record)
+    or self.hub.transfer:directSwitch(device, source.entity, record.deviceName):next(function()
+      return self:waitReady(record)
+    end)
+  return work:next(function()
+    if self.closed then
       return
     end
-    record.remainingPrograms = nil
+    local beforeRelays = assess.assess(source.id)
+    local replacement = project.device(device)
+    assert(
+      sameOriginal(record, beforeRelays)
+        and expectedRelays(record, beforeRelays)
+        and not manualWork(beforeRelays, record)
+        and havePowerActions(record, device)
+        and legacyLink(source.id) == 0
+        and sameStage(record, replacement)
+        and replacement.provider == self.coordinator
+        and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
+        and status(device, source) == "ready"
+        and self:checkOwnership(record, device, load),
+      "The project changed while checking feedback."
+    )
+    local changed = connectionPeerIssue(record)
+    assert(not changed, changed)
+    local moved = relays.move(record, device, false, function()
+      record.relayStarted = true
+      self:save()
+    end)
+    assert(not moved.error, moved.error)
+    self:finishCutover(record)
+  end)
+end
+
+function Upgrade:apply(record, device, reviewed)
+  local source = record.source
+  local current, bindAfterRelease = self:prepareSwitchStage(record, device)
+  if record.phase ~= "cutover" and self:holdForProgramming(record, device, current, reviewed) then
+    return
   end
   if not direct(source) then
     error("Review the original switch’s button configuration.")
@@ -3060,99 +3200,10 @@ function Upgrade:apply(record, device, reviewed)
       if self.closed then
         return
       end
-      assert(
-        contract.state(state, source.entity) and (state.state == "on" or state.state == "off"),
-        "Home Assistant could not verify the selected switch."
-      )
-      local check = assess.assess(source.id)
-      assert(
-        sameOriginal(record, check)
-          and not manualWork(check, record)
-          and havePowerActions(record, device)
-          and expectedRelays(record, check),
-        "Review the original switch’s programming or connections."
-      )
-      local name = type(state.attributes) == "table" and state.attributes.friendly_name
-      if type(name) == "string" and #name <= 1024 and not name:find("%c") then
-        record.deviceName = name
+      local checked = self:checkSwitchCutover(record, device, state, bindAfterRelease)
+      if checked then
+        return self:cutoverSwitch(record, device, checked)
       end
-      local old, selected = legacyLink(source.id), status(device, source)
-      local destination = project.device(device)
-      assert(sameStage(record, destination), "The replacement’s name or room changed.")
-      local linked = destination.provider == self.coordinator and contract.provider(device) == self.coordinator
-      local detached = bindAfterRelease and not linked and destination.provider == 0
-      local another, problem = reserve(source, device)
-      assert(
-        not another
-          and not problem
-          and (linked or detached)
-          and installed.upgradeRevision(self.coordinator, device) == self.batch.revision,
-        "The suite changed or another replacement is using this device."
-      )
-      assert(old == self.coordinator or (old == 0 and record.phase == "cutover"), "The original connection changed.")
-      assert(
-        selected == "blank"
-          or selected == "reserved"
-          or ((old == 0 or detached) and (selected == "matching" or selected == "ready")),
-        "The replacement selection changed."
-      )
-      local load = { entity_id = source.entity }
-      local owns, peer, legacyLoadUnknown = self:checkOwnership(record, device, load)
-      local issue
-      if legacyLoadUnknown then
-        local label = peer.name and assess.deviceLabel(peer.name, peer.room) or "the other switch with button events"
-        issue = "Finish migrating " .. label .. " first, then check the connections again."
-      elseif not owns then
-        issue = ownershipMessage(peer, old == self.coordinator)
-      end
-      issue = issue or connectionPeerIssue(record) or relays.destinationIssue(record, device, false)
-      if issue and record.phase ~= "cutover" then
-        record.phase, record.message = "attention", issue
-        self:save()
-        return
-      end
-      assert(not issue, issue)
-      record.phase, record.message = "cutover", "Connecting the new driver and checking feedback…"
-      self:save()
-      if old == self.coordinator then
-        C4:Unbind(source.id, LEGACY_INPUT)
-        assert(legacyLink(source.id) == 0, "Could not verify that the original released control.")
-      end
-      if detached then
-        self:bindReplacement(device, source.room_id, destination.input)
-      end
-      local work = (selected == "matching" or selected == "ready") and self:waitReady(record)
-        or self.hub.transfer:directSwitch(device, source.entity, record.deviceName):next(function()
-          return self:waitReady(record)
-        end)
-      return work:next(function()
-        if self.closed then
-          return
-        end
-        local beforeRelays = assess.assess(source.id)
-        local replacement = project.device(device)
-        assert(
-          sameOriginal(record, beforeRelays)
-            and expectedRelays(record, beforeRelays)
-            and not manualWork(beforeRelays, record)
-            and havePowerActions(record, device)
-            and legacyLink(source.id) == 0
-            and sameStage(record, replacement)
-            and replacement.provider == self.coordinator
-            and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
-            and status(device, source) == "ready"
-            and self:checkOwnership(record, device, load),
-          "The project changed while checking feedback."
-        )
-        local changed = connectionPeerIssue(record)
-        assert(not changed, changed)
-        local moved = relays.move(record, device, false, function()
-          record.relayStarted = true
-          self:save()
-        end)
-        assert(not moved.error, moved.error)
-        self:finishCutover(record)
-      end)
     end)
 end
 
@@ -3828,6 +3879,139 @@ function Upgrade:start(token, backup, evidence)
   return self:run()
 end
 
+-- What keeps a staged legacy driver from continuing on the updated release,
+-- or nil when its saved stage still verifies.
+function Upgrade:legacyStageIssue(record, revision)
+  local source, device, batch = record.source, record.destination, self.batch
+  local original = assess.assess(source.id, { skipPrograms = true })
+  local replacement = device and project.device(device)
+  if
+    not migrationCheck(device, "saved replacement exists")
+    or not migrationCheck(record.endpoint, "saved Home Assistant endpoint exists")
+    or not migrationCheck(record.mappedConnections, "saved connections exist")
+    or not migrationCheck(not record.relayStarted, "saved stage has not begun moving connections")
+    or not migrationCheck(lighting.complete(source.lighting), "saved lighting snapshot")
+    or not migrationCheck(not programmingBlock(source.programs, source), "saved programming after release update")
+    or not migrationCheck(sameOriginal(record, original), "original identity after release update")
+    or not migrationCheck(original.bindingsVerified, "original bindings after release update")
+    or not migrationCheck(legacyProfile.gateway(original) == record.gateway, "original gateway after release update")
+    or not migrationCheck(
+      blankStage(record, replacement, self.coordinator),
+      "replacement identity after release update"
+    )
+    or not migrationCheck(
+      installed.upgradeRevision(self.coordinator, device, source.family) == revision,
+      "replacement release after update"
+    )
+    or not migrationCheck(
+      relays.canRestore(record, device, { edges = additionalEdges(original) }),
+      "recoverable connections after release update"
+    )
+    or not migrationCheck(
+      not relays.destinationIssue(record, device, false),
+      "replacement connections after release update"
+    )
+  then
+    return "staged_project"
+  end
+  if record.sceneMoveVerified or movedScenesNeedRecheck(record) then
+    local proxy, other = C4:GetProxyDevicesById(device)
+    if
+      not migrationCheck(
+        contract.integer(tonumber(proxy)) and not other,
+        "replacement scene proxy after release update"
+      )
+      or not migrationCheck(
+        additionalLighting(record, tonumber(proxy), batch.records),
+        "saved scene membership after release update"
+      )
+    then
+      return "staged_lighting"
+    end
+  elseif record.sceneAttempted then
+    local proxy, other = C4:GetProxyDevicesById(device)
+    proxy = tonumber(proxy)
+    local plan = source.proxies[1]
+      and lighting.directScenePlan(source.lighting, source.proxies[1].id, approvedSceneMoves(record, batch.records))
+    if
+      not migrationCheck(plan, "saved scene transfer plan")
+      or not migrationCheck(contract.integer(proxy) and not other, "replacement scene proxy after release update")
+    then
+      return "staged_lighting"
+    end
+    if not migrationCheck(lighting.intactSceneStage(plan, proxy), "saved scene membership after release update") then
+      return "staged_lighting"
+    end
+  end
+  traceLegacy("saved stage verified on the updated release")
+end
+
+-- What keeps a switch that needed attention from continuing on the updated
+-- release, or nil.
+function Upgrade:switchStageIssue(record, revision)
+  local source, device = record.source, record.destination
+  local original, replacement = assess.assess(source.id), device and project.device(device)
+  local selection = replacement and status(device, source)
+  if not sameOriginal(record, original) then
+    return "original_identity"
+  elseif not original.bindingsVerified or codec.encode(source.edges) ~= codec.encode(original.edges) then
+    return "original_connections"
+  elseif hasProgrammingWork(original.programs) then
+    return "original_programming"
+  elseif legacyLink(source.id) ~= self.coordinator then
+    return "original_coordinator"
+  elseif record.relayStarted or not record.mappedConnections then
+    return "saved_connections"
+  elseif not sameStage(record, replacement) then
+    return "replacement_identity"
+  elseif replacement.provider ~= 0 and replacement.provider ~= self.coordinator then
+    return "replacement_coordinator"
+  elseif selection ~= "blank" and selection ~= "reserved" then
+    return "replacement_selection"
+  elseif installed.upgradeRevision(self.coordinator, device) ~= revision then
+    return "replacement_release"
+  elseif not expectedRelays(record, original) or connectionPeerIssue(record) then
+    return "connection_plan"
+  elseif relays.destinationIssue(record, device, false) then
+    return "replacement_connections"
+  end
+end
+
+-- What keeps any other saved stage from continuing on the updated release, or
+-- nil. Only a button-event switch waiting on its confirmed target continues;
+-- every other unfinished record is a saved stage to finish first.
+function Upgrade:savedStageIssue(record, revision)
+  local source, device = record.source, record.destination
+  if
+    record.phase ~= "target"
+    or not record.buttonBehavior
+    or record.copiedSettings ~= true
+    or not record.targetToConfirm
+    or not record.buttonIdentity
+    or record.targetToConfirm.entity ~= record.buttonIdentity.load
+    or not device
+    or not record.mappedConnections
+    or record.relayStarted
+    or legacyLink(source.id) ~= self.coordinator
+    or installed.upgradeRevision(self.coordinator, device) ~= revision
+  then
+    return "saved_stage"
+  end
+  local original, replacement = assess.assess(source.id), project.device(device)
+  if
+    not sameOriginal(record, original)
+    or not original.bindingsVerified
+    or codec.encode(source.edges) ~= codec.encode(original.edges)
+    or hasProgrammingWork(original.programs)
+    or not blankStage(record, replacement, self.coordinator)
+    or buttonStatus(record) ~= "blank"
+    or connectionPeerIssue(record)
+    or relays.destinationIssue(record, device, false)
+  then
+    return "staged_project"
+  end
+end
+
 function Upgrade:stagedReleaseIssue(revision, restoredRecord)
   local batch = self.batch
   if not batch or #batch.records == 0 then
@@ -3837,11 +4021,10 @@ function Upgrade:stagedReleaseIssue(revision, restoredRecord)
     return "release_not_newer"
   end
   for _, record in ipairs(batch.records) do
-    local source, device = record.source, record.destination
+    local source, issue = record.source, nil
     if record == restoredRecord then
-      if installed.upgradeRevision(self.coordinator, device) ~= revision then
-        return "replacement_release", source.id
-      end
+      issue = installed.upgradeRevision(self.coordinator, record.destination) ~= revision and "replacement_release"
+        or nil
     elseif
       source.origin == "Legacy HA"
       and (
@@ -3851,127 +4034,14 @@ function Upgrade:stagedReleaseIssue(revision, restoredRecord)
         or needsReleaseRecheck(record)
       )
     then
-      local original = assess.assess(source.id, { skipPrograms = true })
-      local replacement = device and project.device(device)
-      if
-        not migrationCheck(device, "saved replacement exists")
-        or not migrationCheck(record.endpoint, "saved Home Assistant endpoint exists")
-        or not migrationCheck(record.mappedConnections, "saved connections exist")
-        or not migrationCheck(not record.relayStarted, "saved stage has not begun moving connections")
-        or not migrationCheck(lighting.complete(source.lighting), "saved lighting snapshot")
-        or not migrationCheck(not programmingBlock(source.programs, source), "saved programming after release update")
-        or not migrationCheck(sameOriginal(record, original), "original identity after release update")
-        or not migrationCheck(original.bindingsVerified, "original bindings after release update")
-        or not migrationCheck(
-          legacyProfile.gateway(original) == record.gateway,
-          "original gateway after release update"
-        )
-        or not migrationCheck(
-          blankStage(record, replacement, self.coordinator),
-          "replacement identity after release update"
-        )
-        or not migrationCheck(
-          installed.upgradeRevision(self.coordinator, device, source.family) == revision,
-          "replacement release after update"
-        )
-        or not migrationCheck(
-          relays.canRestore(record, device, { edges = additionalEdges(original) }),
-          "recoverable connections after release update"
-        )
-        or not migrationCheck(
-          not relays.destinationIssue(record, device, false),
-          "replacement connections after release update"
-        )
-      then
-        return "staged_project", source.id
-      end
-      if record.sceneMoveVerified or movedScenesNeedRecheck(record) then
-        local proxy, other = C4:GetProxyDevicesById(device)
-        if
-          not migrationCheck(
-            contract.integer(tonumber(proxy)) and not other,
-            "replacement scene proxy after release update"
-          )
-          or not migrationCheck(
-            additionalLighting(record, tonumber(proxy), batch.records),
-            "saved scene membership after release update"
-          )
-        then
-          return "staged_lighting", source.id
-        end
-      elseif record.sceneAttempted then
-        local proxy, other = C4:GetProxyDevicesById(device)
-        proxy = tonumber(proxy)
-        local plan = source.proxies[1]
-          and lighting.directScenePlan(source.lighting, source.proxies[1].id, approvedSceneMoves(record, batch.records))
-        if
-          not migrationCheck(plan, "saved scene transfer plan")
-          or not migrationCheck(contract.integer(proxy) and not other, "replacement scene proxy after release update")
-        then
-          return "staged_lighting", source.id
-        end
-        if
-          not migrationCheck(lighting.intactSceneStage(plan, proxy), "saved scene membership after release update")
-        then
-          return "staged_lighting", source.id
-        end
-      end
-      traceLegacy("saved stage verified on the updated release")
+      issue = self:legacyStageIssue(record, revision)
     elseif record.phase == "attention" and not record.buttonBehavior and source.origin ~= "Legacy HA" then
-      local original, replacement = assess.assess(source.id), device and project.device(device)
-      local selection = replacement and status(device, source)
-      if not sameOriginal(record, original) then
-        return "original_identity", source.id
-      elseif not original.bindingsVerified or codec.encode(source.edges) ~= codec.encode(original.edges) then
-        return "original_connections", source.id
-      elseif hasProgrammingWork(original.programs) then
-        return "original_programming", source.id
-      elseif legacyLink(source.id) ~= self.coordinator then
-        return "original_coordinator", source.id
-      elseif record.relayStarted or not record.mappedConnections then
-        return "saved_connections", source.id
-      elseif not sameStage(record, replacement) then
-        return "replacement_identity", source.id
-      elseif replacement.provider ~= 0 and replacement.provider ~= self.coordinator then
-        return "replacement_coordinator", source.id
-      elseif selection ~= "blank" and selection ~= "reserved" then
-        return "replacement_selection", source.id
-      elseif installed.upgradeRevision(self.coordinator, device) ~= revision then
-        return "replacement_release", source.id
-      elseif not expectedRelays(record, original) or connectionPeerIssue(record) then
-        return "connection_plan", source.id
-      elseif relays.destinationIssue(record, device, false) then
-        return "replacement_connections", source.id
-      end
+      issue = self:switchStageIssue(record, revision)
     elseif record.phase ~= "upgraded" or not record.namesVerified then
-      if
-        record.phase ~= "target"
-        or not record.buttonBehavior
-        or record.copiedSettings ~= true
-        or not record.targetToConfirm
-        or not record.buttonIdentity
-        or record.targetToConfirm.entity ~= record.buttonIdentity.load
-        or not device
-        or not record.mappedConnections
-        or record.relayStarted
-        or legacyLink(source.id) ~= self.coordinator
-        or installed.upgradeRevision(self.coordinator, device) ~= revision
-      then
-        return "saved_stage", source.id
-      end
-      local original, replacement = assess.assess(source.id), project.device(device)
-      if
-        not sameOriginal(record, original)
-        or not original.bindingsVerified
-        or codec.encode(source.edges) ~= codec.encode(original.edges)
-        or hasProgrammingWork(original.programs)
-        or not blankStage(record, replacement, self.coordinator)
-        or buttonStatus(record) ~= "blank"
-        or connectionPeerIssue(record)
-        or relays.destinationIssue(record, device, false)
-      then
-        return "staged_project", source.id
-      end
+      issue = self:savedStageIssue(record, revision)
+    end
+    if issue then
+      return issue, source.id
     end
   end
 end
