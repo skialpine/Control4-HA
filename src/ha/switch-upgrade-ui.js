@@ -16,6 +16,21 @@ var SwitchUpgradePage = (function () {
     found: "Programming to update",
     check: "Programming needs a Composer check",
   };
+  // A light's type, color format and white range read as plain values; any
+  // other family's settings as their property names and values.
+  var lightSettingText = {
+    kind: function (value) { return value; },
+    format: function (value) { return value + " color"; },
+    range: function (value) { return value.replace("-", "–") + " K"; },
+  };
+  function settingsText(settings, light) {
+    settings = settings || {};
+    if (light) {
+      return ["kind", "format", "range"].filter(function (name) { return settings[name]; })
+        .map(function (name) { return lightSettingText[name](settings[name]); }).join(", ");
+    }
+    return Object.keys(settings).sort().map(function (name) { return name + ": " + settings[name]; }).join(", ");
+  }
   function driverLabel(name, room) {
     return name + (room ? " in " + room : " in an unknown room");
   }
@@ -445,25 +460,12 @@ var SwitchUpgradePage = (function () {
           : "Home Assistant load to transfer";
         item.appendChild(proposed);
         showLoad(item, row.reviewedLoad);
-        if (row.familySettings) {
-          [["Original settings", row.familySettings.original], ["Settings on the new driver", row.familySettings.replacement]]
+        if (row.settings) {
+          [["Original settings", row.settings.original], ["Settings on the new driver", row.settings.replacement]]
             .forEach(function (entry) {
               var line = document.createElement("p");
               line.className = "setup-detail";
-              line.textContent = entry[0] + " · " + Object.keys(entry[1] || {}).sort().map(function (name) {
-                return name + ": " + entry[1][name];
-              }).join(", ");
-              item.appendChild(line);
-            });
-        } else if (row.lightSettings) {
-          [["Original settings", row.lightSettings.original], ["Settings on the new driver", row.lightSettings.replacement]]
-            .forEach(function (entry) {
-              var settings = entry[1], line = document.createElement("p");
-              line.className = "setup-detail";
-              var values = [settings.kind];
-              if (settings.format) values.push(settings.format + " color");
-              if (settings.range) values.push(settings.range.replace("-", "–") + " K");
-              line.textContent = entry[0] + " · " + values.join(", ");
+              line.textContent = entry[0] + " · " + settingsText(entry[1], row.family === "light");
               item.appendChild(line);
             });
         } else if (row.lightType) {
@@ -678,7 +680,7 @@ var SwitchUpgradePage = (function () {
     el("confirmation").textContent = "I saved a backup of this Control4 project.";
     el("backup-label").hidden = false;
     display("Review migration",
-      data.rows.some(function (row) { return row.lightSettings || row.familySettings; })
+      data.rows.some(function (row) { return row.settings; })
         ? "Continuing approves the Home Assistant loads and settings shown below."
         : data.rows.some(function (row) { return row.reviewedLoad; })
         ? "Continuing approves the Home Assistant loads shown below." : "Review the drivers below before continuing.",

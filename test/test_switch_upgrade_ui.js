@@ -367,7 +367,7 @@ test("a Light migration names both sets of settings before approval", () => {
   reply({ token: "preview", rows: [{
     ...row,
     reviewedLoad: { name: "Patio bulb", entity: "light.patio" },
-    lightSettings: { original: settings, replacement: settings },
+    settings: { original: settings, replacement: settings },
   }] });
   function copy(node) {
     return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
@@ -376,6 +376,29 @@ test("a Light migration names both sets of settings before approval", () => {
   assert.match(preview, /Original settings · Color and white temperature, HS color, 2700–5500 K/);
   assert.match(preview, /Settings on the new driver · Color and white temperature, HS color, 2700–5500 K/);
   assert.equal(get("migration-next").disabled, true);
+});
+
+test("review shows another family's settings by name", () => {
+  const { context, get, reply } = fixture();
+  const row = { state: "ready", id: 63, family: "blinds", name: "Study Blind", room: "Study" };
+  context.SwitchUpgradePage.connect();
+  reply({ count: 1 });
+  reply({ rows: [row] });
+  get("migration-next").onclick();
+  reply({ token: "preview", rows: [{
+    ...row,
+    reviewedLoad: { name: "Study blind", entity: "cover.study" },
+    settings: {
+      original: { "Blind Type": "Non-Positional", "Control Method": "Tilt" },
+      replacement: { "Control method": "Tilt", "Position control": "Open and close only" },
+    },
+  }] });
+  function copy(node) {
+    return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
+  }
+  const preview = copy(get("migration-switches")).join("\n");
+  assert.match(preview, /Original settings · Blind Type: Non-Positional, Control Method: Tilt/);
+  assert.match(preview, /Settings on the new driver · Control method: Tilt, Position control: Open and close only/);
 });
 
 test("Quick Setup shows the exact connection to check without unrelated programming steps", () => {

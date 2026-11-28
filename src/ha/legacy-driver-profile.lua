@@ -382,14 +382,15 @@ local lightTypes = {
 
 -- Returns the suite settings to stage, or nil when the defaults apply; false
 -- when a saved setting has no verified equivalent; and the original values.
-function M.familySettings(properties, profile)
+-- entity is the Home Assistant entity the replacement will control.
+function M.familySettings(properties, profile, entity)
   if not (profile and profile.settings) then
     return nil, true
   end
   if type(properties) ~= "table" then
     return nil, false
   end
-  return profile.settings(properties)
+  return profile.settings(properties, entity)
 end
 
 function M.lightSettings(properties)
@@ -412,6 +413,27 @@ function M.lightSettings(properties)
   then
     return { kind = kind, format = format, minK = low, maxK = high }
   end
+end
+
+-- The light's saved type, color format and white range become the suite
+-- Light's compatibility overrides. An on/off light controlling a switch needs
+-- none; any other light without a valid mapping cannot migrate yet.
+profiles[identity.file("light")].settings = function(properties, entity)
+  local source = M.lightSettings(properties)
+  local original = source and { kind = source.kind } or nil
+  if source and source.kind == "On/off" and contract.loadDomain(entity) ~= "light" then
+    return nil, true, original
+  end
+  local settings = source and require("ha.light-compatibility").migrationSettings(entity, source)
+  if not settings then
+    return nil, false, original
+  end
+  -- The overrides carry the original type, format and range unchanged.
+  local same = {}
+  for name, value in pairs(settings) do
+    same[name] = value
+  end
+  return settings, true, same
 end
 
 return M

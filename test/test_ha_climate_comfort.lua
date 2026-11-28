@@ -1,4 +1,5 @@
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local F = require("c4_fixtures")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
@@ -56,18 +57,9 @@ local function thermostat(properties, keepPersisted)
   notes, requests = {}, {}
   ready = { ["climate.hall"] = true }
   local owner = require("ha.climate-adapter").new()
-  local consumer = { readiness = {} }
-  function consumer.readiness:view(target)
-    return { evidence_ready = ready[target] == true }
-  end
-  function consumer:_current()
-    return true
-  end
-  function consumer:request(operation, target, arguments)
-    local result = deferred.new()
-    requests[#requests + 1] = { rpc = assert(operations.build(operation, target, arguments)), result = result }
-    return result
-  end
+  local consumer = fixtures.consumer(requests, function()
+    return ready
+  end)
   owner:start()
   owner.reselect = function()
     owner.reselected = (owner.reselected or 0) + 1
@@ -412,14 +404,14 @@ T.eq("A Fahrenheit command reaches a Fahrenheit thermostat exactly", lastRequest
   target_temp_low = 70,
   target_temp_high = 76,
 })
-requests[#requests].result:resolve({})
+requests[#requests].promise:resolve({})
 report("state", "climate.hall", "heat_cool", fahrenheitClimate({ target_temp_low = 70 }))
 T.truthy("A Celsius command is accepted", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
 T.eq("A Celsius command is converted and stepped for a Fahrenheit thermostat", lastRequest().service_data, {
   target_temp_low = 70,
   target_temp_high = 77,
 })
-requests[#requests].result:resolve({})
+requests[#requests].promise:resolve({})
 owner:destroy()
 ShimResetTemperatureScale()
 

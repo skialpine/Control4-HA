@@ -6,6 +6,13 @@ their callers. If changes follow the audit, re-audit the affected paths before
 committing. Apply this rule to implementation, test, documentation and planning
 commits alike.
 
+Maintainability is a review criterion with the same weight as correctness. Fix,
+rather than defer on cost, anything that raises the cost of the next change:
+duplicated logic or fixtures, two mechanisms for one job, functions too long to
+review as a unit, lists of the same facts kept in more than one place, and dead
+compatibility code. Defer only a finding whose trigger nobody will see, and say
+why.
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact

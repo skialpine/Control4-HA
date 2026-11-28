@@ -1,4 +1,5 @@
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
 local deferred = require("deferred")
 local operations = require("ha.operations")
@@ -34,21 +35,7 @@ local function navigatorEvent(name)
 end
 
 local function bind(owner, target)
-  local consumer = { readiness = {} }
-  function consumer:_current()
-    return true
-  end
-  function consumer.readiness:view(entity)
-    return { evidence_ready = entity == target }
-  end
-  function consumer:request(operation, entity, args)
-    local promise = deferred.new()
-    requests[#requests + 1] = {
-      rpc = assert(operations.build(operation, entity, args)),
-      promise = promise,
-    }
-    return promise
-  end
+  local consumer = fixtures.consumer(requests, target)
   owner:bind(consumer, target, function(status)
     results[#results + 1] = status
   end)

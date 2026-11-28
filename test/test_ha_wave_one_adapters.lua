@@ -1,27 +1,17 @@
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
 local deferred = require("deferred")
 local values = require("lib.values")
 local metrics = require("ha.performance").shared
 
-local adapter, entity, notices, events, requests, results, refreshes
-local consumer = { readiness = {} }
-function consumer:_current()
-  return true
-end
-function consumer.readiness:view(target)
-  return { evidence_ready = target == entity }
-end
-function consumer:request(operation, target, arguments)
-  local promise = deferred.new()
-  requests[#requests + 1] = { operation = operation, target = target, arguments = arguments, promise = promise }
-  return promise
-end
-function consumer:refreshSelected()
-  refreshes = refreshes + 1
-  return true
-end
+local adapter, entity, notices, events, requests, results
+local consumer = fixtures.consumer(function()
+  return requests
+end, function()
+  return entity
+end, { unchecked = true })
 function C4:SendToProxy(binding, command, params, direction)
   notices[#notices + 1] = { binding = binding, command = command, params = params, direction = direction }
 end
@@ -33,7 +23,8 @@ local function begin(module, target)
   if adapter then
     adapter:destroy()
   end
-  notices, events, requests, results, refreshes = {}, {}, {}, {}, 0
+  notices, events, requests, results = {}, {}, {}, {}
+  consumer.refreshes = 0
   entity, adapter = target, require(module).new()
   adapter:start()
   adapter:bind(consumer, entity, function(result)
@@ -171,35 +162,35 @@ T.eq(
 report("state", "Comfortable")
 T.eq("text readings stay strings", { value("Reading"), value("Reading Is Numeric") }, { "Comfortable", false })
 T.eq("a text reading updates the legacy string variable", value("Sensor String"), "Comfortable")
-T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), refreshes }, { true, 1 })
+T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), consumer.refreshes }, { true, 1 })
 clock.run(31000)
-T.eq("a fresh sensor does not poll", refreshes, 1)
+T.eq("a fresh sensor does not poll", consumer.refreshes, 1)
 adapter:unbind()
-T.eq("refresh without an endpoint is inert", { EC.REFRESH(), refreshes }, { false, 1 })
+T.eq("refresh without an endpoint is inert", { EC.REFRESH(), consumer.refreshes }, { false, 1 })
 
 T.section("Every Generic Sensor can poll on request")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
 clock.run(29999)
-T.eq("polling waits a full interval", refreshes, 0)
+T.eq("polling waits a full interval", consumer.refreshes, 0)
 clock.run(1)
-T.eq("polling refreshes the selected sensor", refreshes, 1)
+T.eq("polling refreshes the selected sensor", consumer.refreshes, 1)
 T.truthy("the setting is offered", adapter.definition.offersProperty(adapter, "Poll Timer"))
 Properties["Poll Timer"] = "Off"
 OnPropertyChanged("Poll Timer")
 clock.run(30000)
-T.eq("turning polling off cancels the recurring refresh", refreshes, 1)
+T.eq("turning polling off cancels the recurring refresh", consumer.refreshes, 1)
 Properties["Poll Timer"] = "On"
 OnPropertyChanged("Poll Timer")
 clock.run(30000)
-T.eq("a sensor that started without polling can turn it on", refreshes, 2)
+T.eq("a sensor that started without polling can turn it on", consumer.refreshes, 2)
 Properties["Poll Timer"] = "Off"
 OnPropertyChanged("Poll Timer")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
 adapter:destroy()
 clock.run(30000)
-T.eq("retiring the driver disposes of the poll timer", refreshes, 0)
+T.eq("retiring the driver disposes of the poll timer", consumer.refreshes, 0)
 
 T.section("Fan power and nine discrete speeds use native commands and confirmed feedback")
 begin("ha.fan-adapter", "fan.workshop")

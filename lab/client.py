@@ -69,17 +69,23 @@ def _cache_token(identity, token):
             os.unlink(temporary)
 
 
-def op_json(arguments, data=None):
+def read_secret(inventory, kind, **values):
+    """Run the credential command the private lab inventory names for `kind`.
+
+    The inventory's credential_commands maps "item" and "field" to argument
+    lists whose {item} and {field} placeholders are filled in here; the command
+    prints JSON. Which store holds the lab's credentials is local configuration.
+    """
+    template = (inventory.get("credential_commands") or {}).get(kind)
+    if not isinstance(template, list) or not template:
+        raise ValueError("Lab credential command is not configured")
     result = subprocess.run(
-        ["op", *arguments, "--format=json"],
-        input=None if data is None else json.dumps(data),
+        [str(part).format(**values) for part in template],
         capture_output=True,
         text=True,
     )
     if result.returncode:
-        raise RuntimeError(
-            "1Password operation failed; no credential values were logged"
-        )
+        raise RuntimeError("Credential lookup failed; no credential values were logged")
     return json.loads(result.stdout)
 
 
@@ -87,7 +93,7 @@ def credentials(inventory):
     item_id = inventory.get("credential_item_id")
     if not item_id:
         raise ValueError("Lab credential item is not configured")
-    item = op_json(["item", "get", item_id])
+    item = read_secret(inventory, "item", item=item_id)
     return item, {f.get("id"): f.get("value", "") for f in item["fields"]}
 
 
@@ -99,9 +105,7 @@ def api_token(inventory, *, refresh=False):
         if cached:
             return cached
     item_id = identity["credential_item_id"]
-    field = op_json(
-        ["item", "get", item_id, "--fields", "label=Lab API Token", "--reveal"]
-    )
+    field = read_secret(inventory, "field", item=item_id, field="Lab API Token")
     if isinstance(field, list) and len(field) == 1:
         field = field[0]
     token = field.get("value") if isinstance(field, dict) else None

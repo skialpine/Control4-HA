@@ -1,5 +1,6 @@
 -- Legacy Blind assessment, connection destinations and settings carried to the suite Blinds driver.
 local T = require("testlib")
+local fixtures = require("ha_fixtures")
 local assessment = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local identity = require("ha.legacy-identity")
@@ -21,42 +22,15 @@ local properties = {
   ["Control Method"] = "Tilt",
   ["Blind Type"] = "Non-Positional",
 }
-local function binding(class, provider)
-  return { bindingclasses = { { class = class } }, provider = provider }
-end
 local bindings = {
-  [5] = binding("HOMEASSISTANT_DEVICES", false),
-  [5001] = binding("BLIND", true),
-  [90] = binding("BUTTON_LINK", true),
-  [91] = binding("RELAY", true),
-  [92] = binding("CONTACT_SENSOR", true),
-  [93] = binding("CONTACT_SENSOR", true),
+  [5] = { "HOMEASSISTANT_DEVICES", false },
+  [5001] = { "BLIND", true },
+  [90] = { "BUTTON_LINK", true },
+  [91] = { "RELAY", true },
+  [92] = { "CONTACT_SENSOR", true },
+  [93] = { "CONTACT_SENSOR", true },
 }
-
-function C4:GetDevices(filter)
-  local found = {}
-  for id, row in pairs(devices) do
-    if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
-      found[id] = row
-    end
-  end
-  if filter.DeviceIds == "91" then
-    found[91] = { protocol = { [90] = true }, driverFileName = "blind.c4i" }
-  end
-  return found
-end
-
-function C4:GetDeviceData(id, field)
-  return id == 90 and metadata[field] or nil
-end
-
-function GetDeviceBindings(id)
-  return id == 90 and bindings or {}
-end
-
-function GetDeviceProperties(id)
-  return id == 90 and properties or nil
-end
+fixtures.project({ [90] = { row = devices[90], metadata = metadata, properties = properties, bindings = bindings } })
 
 T.section("A legacy Blind is assessed for staged replacement")
 local blind = assessment.assess(91, { skipPrograms = true })
@@ -97,7 +71,7 @@ T.eq("an unrecognized saved setting is not guessed", { unknown.settings, unknown
 properties["Blind Type"] = "Non-Positional"
 
 T.section("Anything the profile does not declare blocks automatic migration")
-bindings[94] = binding("BUTTON_LINK", true)
+bindings[94] = { "BUTTON_LINK", true }
 T.falsy(
   "an undeclared connection leaves the original for review",
   assessment.assess(91, { skipPrograms = true }).interfaces

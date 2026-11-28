@@ -42,6 +42,13 @@ end
 -- Director may restore the old variable before the other saved properties.
 C4:AddVariable("HA URL", "saved.example:8123", "STRING")
 ShimUpdateDriver()
+-- Keep the Coordinator's rule for certificate files a driver update would lose.
+local releaseCheck = require("ha.release-check")
+local installActions, driverFolderTrust = releaseCheck.installActions, nil
+releaseCheck.installActions = function(ready, migrationPending, usesDriverLocalTrust)
+  driverFolderTrust = usesDriverLocalTrust
+  return installActions(ready, migrationPending, usesDriverLocalTrust)
+end
 dofile(root .. "drivers/coordinator/driver.lua")
 
 T.section("unconfigured startup and protected web configuration")
@@ -713,6 +720,35 @@ T.excludes("saved service data is private", text, "private-json-service-value")
 T.excludes("no secret in diagnostic output", text, "private-coordinator-token")
 T.excludes("no old token in diagnostic output", text, "private-bp-saved-token")
 T.excludes("no private URL in diagnostic output", text, "private-url-token")
+T.section("Only certificate files a driver update would lose hold the update for the installer")
+local trust = require("ha.trust-certificate")
+local savedTrust = {}
+for _, name in ipairs({
+  "HA Host",
+  "HA Port",
+  "HA Protocol",
+  "CA Certificate",
+  "CA Certificate Path",
+  "Home Assistant URL",
+}) do
+  savedTrust[name] = Properties[name]
+end
+trust.save("", "ca")
+Properties["Home Assistant URL"], Properties["HA Host"], Properties["HA Protocol"] = "", "secure.test", "HTTPS"
+Properties["HA Port"] = "8123"
+Properties["CA Certificate"], Properties["CA Certificate Path"] = "", "./local-ca.pem"
+T.truthy("a certificate file in the driver's own folder holds the update", driverFolderTrust())
+Properties["CA Certificate Path"] = "../../../../local-ca.pem"
+T.falsy("a certificate file outside the driver's folder does not", driverFolderTrust())
+Properties["CA Certificate Path"] = ""
+T.truthy("a pasted certificate is kept", trust.save(fileCertificate, "ca"))
+T.falsy("the driver's kept copy is rewritten after an update, so it does not hold it", driverFolderTrust())
+trust.save("", "ca")
+for name, value in pairs(savedTrust) do
+  Properties[name] = value
+end
+releaseCheck.installActions = installActions
+
 T.eq("no timer errors", clock.errors, {})
 OnDriverDestroyed()
 clock.restore()

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,19 +27,19 @@ class TokenCache(unittest.TestCase):
             "credential_item_id": "lab-item",
         }
 
-    def test_first_read_is_private_and_following_process_reuses_it_without_1password(
+    def test_first_read_is_private_and_following_process_reuses_it_without_a_credential_read(
         self,
     ):
         with patch.object(
-            client, "op_json", return_value={"value": "fixture-token"}
+            client, "read_secret", return_value={"value": "fixture-token"}
         ) as op:
             self.assertEqual(client.api_token(self.inventory), "fixture-token")
         self.assertEqual(op.call_count, 1)
-        self.assertIn("label=Lab API Token", op.call_args.args[0])
+        self.assertEqual(op.call_args.kwargs["field"], "Lab API Token")
         self.assertEqual(stat.S_IMODE(self.cache.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.cache.parent.stat().st_mode), 0o700)
         with patch.object(
-            client, "op_json", side_effect=AssertionError("unexpected read")
+            client, "read_secret", side_effect=AssertionError("unexpected read")
         ):
             self.assertEqual(client.api_token(self.inventory), "fixture-token")
 
@@ -47,7 +48,7 @@ class TokenCache(unittest.TestCase):
         for field in ("lab_id", "base_url", "credential_item_id"):
             other = {**self.inventory, field: "another-value"}
             with patch.object(
-                client, "op_json", side_effect=RuntimeError("access required")
+                client, "read_secret", side_effect=RuntimeError("access required")
             ) as op:
                 with self.assertRaises(RuntimeError):
                     client.api_token(other)
@@ -56,11 +57,13 @@ class TokenCache(unittest.TestCase):
 
     def test_failed_refresh_or_failed_atomic_replace_preserves_working_cache(self):
         client._cache_token(client._token_identity(self.inventory), "working-fixture")
-        with patch.object(client, "op_json", side_effect=RuntimeError("access denied")):
+        with patch.object(
+            client, "read_secret", side_effect=RuntimeError("access denied")
+        ):
             with self.assertRaises(RuntimeError):
                 client.api_token(self.inventory, refresh=True)
         with patch.object(
-            client, "op_json", return_value={"value": "replacement"}
+            client, "read_secret", return_value={"value": "replacement"}
         ), patch.object(client.os, "replace", side_effect=OSError("write failed")):
             with self.assertRaises(OSError):
                 client.api_token(self.inventory, refresh=True)
@@ -69,7 +72,9 @@ class TokenCache(unittest.TestCase):
 
     def test_explicit_refresh_replaces_token_and_cache_contents_are_minimal(self):
         client._cache_token(client._token_identity(self.inventory), "old-fixture")
-        with patch.object(client, "op_json", return_value=[{"value": "new-fixture"}]):
+        with patch.object(
+            client, "read_secret", return_value=[{"value": "new-fixture"}]
+        ):
             self.assertEqual(
                 client.api_token(self.inventory, refresh=True), "new-fixture"
             )
@@ -77,7 +82,7 @@ class TokenCache(unittest.TestCase):
         self.assertEqual(set(contents), {"identity", "token"})
         self.assertEqual(contents["identity"], self.inventory)
 
-    def test_symlink_cache_is_refused_without_reading_1password_or_overwriting_target(
+    def test_symlink_cache_is_refused_without_a_credential_read_or_overwriting_target(
         self,
     ):
         self.cache.parent.mkdir()
@@ -85,7 +90,7 @@ class TokenCache(unittest.TestCase):
         outside.write_text("must stay unchanged")
         self.cache.symlink_to(outside)
         with patch.object(
-            client, "op_json", side_effect=AssertionError("unexpected read")
+            client, "read_secret", side_effect=AssertionError("unexpected read")
         ):
             with self.assertRaises(OSError):
                 client.api_token(self.inventory)
@@ -93,6 +98,45 @@ class TokenCache(unittest.TestCase):
 
     def test_repository_ignores_cache_directory(self):
         self.assertIn("/.cache", (client.ROOT / ".gitignore").read_text().splitlines())
+
+
+class ReadSecret(unittest.TestCase):
+    inventory = {
+        "credential_commands": {
+            "field": ["secret-tool", "show", "{item}", "--field", "{field}"],
+        }
+    }
+
+    def test_fills_the_private_command_template(self):
+        result = subprocess.CompletedProcess(
+            [], 0, stdout='{"value": "fixture"}', stderr=""
+        )
+        with patch.object(client.subprocess, "run", return_value=result) as run:
+            value = client.read_secret(
+                self.inventory, "field", item="lab-item", field="Lab API Token"
+            )
+        self.assertEqual(value, {"value": "fixture"})
+        self.assertEqual(
+            run.call_args.args[0],
+            ["secret-tool", "show", "lab-item", "--field", "Lab API Token"],
+        )
+
+    def test_an_unconfigured_command_is_refused_before_running_anything(self):
+        with patch.object(client.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                client.read_secret({}, "field", item="lab-item", field="Lab API Token")
+        run.assert_not_called()
+
+    def test_a_failed_lookup_reports_no_output(self):
+        failed = subprocess.CompletedProcess(
+            [], 1, stdout="fixture-secret", stderr="fixture-secret"
+        )
+        with patch.object(client.subprocess, "run", return_value=failed):
+            with self.assertRaises(RuntimeError) as raised:
+                client.read_secret(
+                    self.inventory, "field", item="lab-item", field="Lab API Token"
+                )
+        self.assertNotIn("fixture-secret", str(raised.exception))
 
 
 if __name__ == "__main__":
