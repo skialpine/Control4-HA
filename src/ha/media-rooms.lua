@@ -66,6 +66,11 @@ end
 -- Follows a change in the player's confirmed state.
 function M.changed(current, previous)
   if not previous then
+    -- A first or recovered state that is active cancels a pending room-off,
+    -- without turning rooms on for a player Control4 did not see turn on.
+    if active(current) then
+      CancelTimer(TIMER)
+    end
     return
   end
   if active(current) and not active(previous) then

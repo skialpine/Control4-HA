@@ -353,6 +353,10 @@ rooms.changed({ state = "standby" }, { state = "playing" })
 rooms.changed({ state = "on" }, { state = "standby" })
 ShimFireTimers()
 T.eq("turning back on cancels the pending off", roomCommands, {})
+rooms.changed({ state = "standby" }, { state = "playing" })
+rooms.changed({ state = "playing" }, nil)
+ShimFireTimers()
+T.eq("an active state after lost feedback cancels the pending off and turns nothing on", roomCommands, {})
 Properties["Delay For Auto Off"] = "Disabled"
 rooms.changed({ state = "off" }, { state = "on" })
 ShimFireTimers()
@@ -708,6 +712,30 @@ for id in pairs(C4:GetBoundConsumerDevices(ME_PROXY, 2001) or {}) do
 end
 table.sort(feeds)
 T.eq("and the player feeds only the displays, not HA Media Apps", feeds, { TV, TV2 })
+
+T.section("HA Media Apps refusing the player's output gives the displays their connection back")
+ShimResetDynamicBindings()
+C4:Bind(ME_PROXY, 2001, TV, 3000, "HDMI")
+function C4:Bind(provider, providerBinding, consumer, ...)
+  -- HA Media Apps' input refuses the player.
+  if provider == ME_PROXY and consumer ~= TV and consumer ~= TV2 then
+    return
+  end
+  return savedBind(self, provider, providerBinding, consumer, ...)
+end
+replies = {}
+setupApps.add(player, { "netflix" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+for _ = 1, 2 do
+  ShimAnswerAdds()
+  ShimFireTimers()
+end
+C4.Bind = savedBind
+T.eq("the add is reported as failed", replies[#replies], {
+  error = "HA Media Apps could not be added. Check the project in Composer and try again.",
+})
+T.eq("the display takes the player's output again", C4:GetBoundProviderDevice(TV, 3000), ME_PROXY)
 
 C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()

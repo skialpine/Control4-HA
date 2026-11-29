@@ -754,4 +754,15 @@ T.eq("5,000 choices plus an excluded mirror still publish", (open().metadata or 
 candidates[5001].c4_exported = false
 T.eq("5,001 eligible choices are rejected", open(true).failure, "invalid_endpoint_metadata")
 
+T.section("A migration finds the exact endpoint for any family")
+do
+  local endpoints = Catalog.new(function() end)
+  local row = { entity_id = "cover.porch", attributes = {} }
+  endpoints.snapshot = { rows = { row }, indices = { blinds = { 1 } }, hiddenLoads = {}, byId = {}, revision = 1 }
+  endpoints.verified, endpoints.generation = 1, 1
+  T.eq("a Blind's saved cover resolves to its row", endpoints:exactLoadChoice("cover.porch", "blinds"), row)
+  T.falsy("another family's index is not searched", endpoints:exactLoadChoice("cover.porch", "garage"))
+  T.falsy("an unknown domain is refused", endpoints:exactLoadChoice("camera.porch", "blinds"))
+end
+
 T.finish()
