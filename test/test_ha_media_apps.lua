@@ -783,6 +783,36 @@ T.truthy(
   "a YouTube that arrives late still takes a free App input",
   setupApps.connected(setupApps.switcher())["HA.App.YouTube.c4z"]
 )
+-- HA Media Apps refuses the new app's connection once.
+local bindBeforeRefusal = C4.Bind
+function C4:Bind(provider, providerBinding, consumer, consumerBinding, class)
+  if class == "RF_MINI_APP" then
+    return
+  end
+  return bindBeforeRefusal(self, provider, providerBinding, consumer, consumerBinding, class)
+end
+replies = {}
+setupApps.add(player, { "plex" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+answerRounds(3)
+C4.Bind = bindBeforeRefusal
+T.eq("an app that could not be connected is reported", replies[#replies], {
+  error = "Added 0 of 1 apps. Not added: Plex.",
+})
+setupApps.add(player, { "plex" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+answerRounds(3)
+local plexes = 0
+for _ in pairs(C4:GetDevicesByC4iName("HA.App.Plex.c4z") or {}) do
+  plexes = plexes + 1
+end
+T.eq("the next add connects that Plex instead of adding another", {
+  plexes,
+  setupApps.connected(setupApps.switcher())["HA.App.Plex.c4z"] ~= nil,
+  replies[#replies].message,
+}, { 1, true, "Added Plex to the room. It appears in its Watch menu." })
 
 T.section("A display that refuses HA Media Apps gets every moved connection back")
 ShimResetDynamicBindings()

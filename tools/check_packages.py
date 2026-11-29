@@ -290,6 +290,10 @@ def check(directory=ROOT / "dist/oss/c4z"):
             ):
                 raise ValueError(f"{name}: non-runtime files bundled")
             xml = ET.fromstring(package.read("driver.xml"))
+            # Director expects each section once; a second copy can hide the first.
+            sections = [node.tag for node in xml]
+            if len(sections) != len(set(sections)):
+                raise ValueError(f"{name}: a driver.xml section is declared twice")
             if xml.findtext("model") != PACKAGE_MODELS[name]:
                 raise ValueError(f"{name}: package/model identity mismatch")
             update_controls = {

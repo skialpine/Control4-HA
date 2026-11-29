@@ -148,7 +148,27 @@ Properties["Lock state"], Properties["Battery level"] = "", ""
 lock = require("ha.lock-adapter").new()
 lock:start()
 bind(lock, "lock.fixture")
+local function relayNotes()
+  local seen = {}
+  for _, note in ipairs(notes) do
+    if note.binding == 10 then
+      seen[#seen + 1] = note.command
+    end
+  end
+  return seen
+end
 state(lock, "snapshot", "lock.fixture", "unlocked", { battery_level = 64 })
+T.eq("the relay output starts with the unlocked state", relayNotes(), { "STATE_OPENED" })
+OnBindingChanged(10, "RELAY", true, 25, 1)
+T.eq("a newly connected relay is told the current state", relayNotes(), { "STATE_OPENED", "STATE_OPENED" })
+state(lock, "state", "lock.fixture", "locked", { battery_level = 64 })
+state(lock, "state", "lock.fixture", "jammed", { battery_level = 64 })
+state(lock, "state", "lock.fixture", "unlocked", { battery_level = 64 })
+T.eq(
+  "locking and unlocking close and open the relay; a jam leaves it",
+  relayNotes(),
+  { "STATE_OPENED", "STATE_OPENED", "CLOSED", "OPENED" }
+)
 T.eq("the battery level is a Programming variable and a property", {
   values:getValue("Battery Level").value,
   Properties["Battery level"],
