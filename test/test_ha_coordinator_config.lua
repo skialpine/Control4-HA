@@ -439,6 +439,13 @@ do
   end
   T.truthy("a suite update waits while device setup is adding drivers", releaseBlocked())
   Commissioning.busy = busy
+  local Hub = require("ha.hub")
+  local adding = Hub.addingApps
+  Hub.addingApps = function()
+    return true
+  end
+  T.truthy("a suite update waits while a Media Player adds apps", releaseBlocked())
+  Hub.addingApps = adding
 end
 
 T.section("original Device Link commands enter the Coordinator via ReceivedFromProxy")

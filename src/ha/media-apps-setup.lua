@@ -256,6 +256,10 @@ function M.add(adapter, slugs, done)
   local added, failed = 0, {}
   local function finish(err)
     running = false
+    -- The Coordinator holds suite updates while the apps are added.
+    adapter.consumer:request("apps_added", entity, {}):next(nil, function(reason)
+      log:warn("Media apps: the Coordinator did not release its update hold (%s)", tostring(reason and reason.kind))
+    end)
     if err then
       done({ error = err })
     elseif #failed > 0 then
@@ -309,6 +313,10 @@ function M.add(adapter, slugs, done)
       return nextApp(index + 1)
     end
     addDevice(app.file, app.name, function(proxy)
+      -- An app added for the previous player stays unbound for a later add to reuse.
+      if adapter.entity ~= entity then
+        return finish(changed)
+      end
       connect(proxy)
       companions:afterAdd():next(function()
         nextApp(index + 1)

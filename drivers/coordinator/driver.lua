@@ -251,10 +251,10 @@ local resetReleaseCheck, startReleaseCheck = require("ha.release-check").install
   function()
     return ready
   end,
-  -- Migration and device setup both add drivers a suite update would not expect.
+  -- Migration, device setup and Add Apps all add drivers a suite update would not expect.
   function()
     return require("ha.switch-upgrade").releaseBlocked()
-      or (hub ~= nil and hub.commissioning ~= nil and hub.commissioning:busy())
+      or (hub ~= nil and (hub:addingApps() or (hub.commissioning ~= nil and hub.commissioning:busy())))
   end,
   function()
     local url, _, ca, client = connectionSettings()

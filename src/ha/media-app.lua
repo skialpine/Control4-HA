@@ -43,22 +43,50 @@ local function switchers()
   return list
 end
 
--- The switchers a room's command is for: the one in that room, so an app
--- shared by players in several rooms controls just that room's. A command
--- from elsewhere, such as Programming or a room watching a rack's players,
--- goes to all of them, as before.
-local function roomSwitchers(room)
-  local list, inRoom = switchers(), {}
-  for _, id in ipairs(list) do
-    local row = room and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
-    if row and tonumber(row.roomId) == room then
-      inRoom[#inRoom + 1] = id
+-- Whether a switcher's output feeds one of the room's video endpoints
+-- directly, as a rack's player wired to its room's display does.
+local function feedsRoom(switcher, room)
+  local consumers = C4:GetBoundConsumerDevices(switcher, topology.SWITCH_VIDEO) or {}
+  for _, endpoint in ipairs(topology.ROOM_VIDEO_ENDPOINTS) do
+    local display = topology.id(C4:GetBoundProviderDevice(room, endpoint))
+    if display and (consumers[display] or consumers[tostring(display)]) then
+      return true
     end
   end
-  if #inRoom == 0 and #list > 1 then
-    log:info("Media App: room %s has no player of its own; the command goes to every player", tostring(room))
+  return false
+end
+
+-- The switchers a room's command is for, so an app shared by players in
+-- several rooms controls just that room's: the one whose output feeds the
+-- room's display, or else the one placed in the room. A command from
+-- elsewhere, such as Programming, or a room whose display is fed through a
+-- receiver or matrix, goes to all of them, as before.
+local function roomSwitchers(room)
+  local list = switchers()
+  if not room or #list < 2 then
+    return list
   end
-  return #inRoom > 0 and inRoom or list
+  for _, matches in ipairs({
+    function(id)
+      return feedsRoom(id, room)
+    end,
+    function(id)
+      local row = (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
+      return row ~= nil and tonumber(row.roomId) == room
+    end,
+  }) do
+    local found = {}
+    for _, id in ipairs(list) do
+      if matches(id) then
+        found[#found + 1] = id
+      end
+    end
+    if #found > 0 then
+      return found
+    end
+  end
+  log:info("Media App: no player feeds room %s's display; the command goes to every player", tostring(room))
+  return list
 end
 
 local function connected()
