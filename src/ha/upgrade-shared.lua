@@ -1,15 +1,13 @@
 -- Helpers both migration flows use: the BP Switch upgrade in ha.switch-upgrade
 -- and the Legacy HA migration in ha.legacy-migration.
 local assess = require("ha.migration-assessment")
-local codec = require("ha.codec")
 local contract = require("ha.contract")
 local deferred = require("deferred")
 local families = require("ha.endpoint-families")
 local log = require("lib.logging")
 local migrationSelection = require("ha.migration-selection")
 local project = require("ha.commissioning-project")
-local selection = require("ha.selection")
-local metrics = require("ha.performance").shared
+local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
 local ORIGIN = states.origin
 local REPLACEMENT = states.replacement
@@ -65,23 +63,6 @@ local function readMigrationLoad(connection, entity)
   end)
 end
 
-local function timeEvidence(operation, read)
-  local span = metrics:start(operation)
-  local work = read()
-  if not span then
-    return work
-  end
-  return work:next(function(value)
-    metrics:finish(span, value == false and "rejected" or "ok")
-    return value
-  end, function(problem)
-    local reason = type(problem) == "table" and (problem.migrationLoad or problem.kind)
-    local outcome = (reason == "timeout" or reason == "disconnected" or reason == "retired") and reason or "rejected"
-    metrics:finish(span, outcome)
-    error(problem, 0)
-  end)
-end
-
 local sceneRecoveryMessage =
   "Quick Setup could not finish moving the lighting scenes and switching control to the new driver. Restore the project backup before continuing."
 local restoredControlRecovery =
@@ -102,12 +83,6 @@ local function sameProxies(a, b)
     end
   end
   return true
-end
-
--- The device shown in the room carries the project name: its proxy, or the
--- driver itself when the original has no proxy.
-local function namedDevice(source)
-  return source.proxies[1] and source.proxies[1].id or source.id
 end
 
 -- Reviewed settings are flat name-to-value tables.
@@ -182,7 +157,7 @@ local function status(device, source, reservationOnly)
     ENTITY = source.entity,
     RESERVATION_ONLY = reservationOnly and "true" or nil,
   })
-  return ok and type(reply) == "string" and reply:match("^<upgrade>(%a+)</upgrade>$") or "unknown"
+  return ok and type(reply) == "string" and reply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
 end
 
 local function blankStage(record, device, coordinator)
@@ -216,41 +191,40 @@ local function hasProgrammingWork(programs)
   return not programs.readable or programs.truncated == true or #programs.attached + #programs.incoming > 0
 end
 
-local function approvedActions(reference)
-  local names, total = codec.object({}), 0
-  for position, command in pairs(reference.positions or {}) do
-    local action = ({ ["Turn On"] = "TurnOn", ["Turn Off"] = "TurnOff" })[command] or command
-    names[position], total = action, total + 1
-  end
-  return total == reference.actionCount and codec.encode(names) or nil
-end
-
-local function programmingBlock(programs, source)
-  if not programs.readable or programs.truncated then
-    return "Quick Setup could not read all saved programming. Refresh the list to check again."
-  end
-  local timers = {}
-  for _, reference in ipairs(programs.attached) do
-    if not reference.timerScript or timers[reference.event] then
-      local item = assess.programReference(reference, source)
-      return "Quick Setup cannot verify how to move the programming on "
-        .. item.location
-        .. " → "
-        .. (item.event or "Event " .. item.eventId)
-        .. ". The original stays in place."
-    end
-    timers[reference.event] = true
-  end
-  for _, reference in ipairs(programs.incoming) do
-    if not approvedActions(reference) then
-      local item = assess.programReference(reference)
-      return "Quick Setup cannot verify an action that targets this driver from "
-        .. item.location
-        .. " → "
-        .. (item.event or "Event " .. item.eventId)
-        .. ". The original stays in place."
+-- The sibling Legacy HA lights in this batch whose staged replacements a scene
+-- may already use, by original driver and proxy ID.
+local function approvedSceneMoves(record, records)
+  local approved = {}
+  for _, peer in ipairs(records or {}) do
+    local sibling = peer.source
+    if
+      peer ~= record
+      and peer.destination
+      and sibling.origin == ORIGIN.legacy
+      and sibling.family == "light"
+      and lighting.complete(sibling.lighting)
+      and #sibling.proxies == 1
+    then
+      local destination = project.device(peer.destination)
+      if
+        destination
+        and (
+          sameStage(peer, destination)
+          or peer.namesVerified
+            and destination.name == sibling.name
+            and destination.family == sibling.family
+            and destination.room_id == sibling.room_id
+        )
+      then
+        local peerProxy, extra = C4:GetProxyDevicesById(peer.destination)
+        peerProxy = tonumber(peerProxy)
+        if contract.integer(peerProxy) and not extra then
+          approved[sibling.id], approved[sibling.proxies[1].id] = peer.destination, peerProxy
+        end
+      end
     end
   end
+  return approved
 end
 
 -- The replacement device and its single proxy, as Director reports them now.
@@ -265,16 +239,13 @@ local function replacementDevice(record)
   return new, proxy, extraProxy
 end
 
-M.approvedActions = approvedActions
 M.blankStage = blankStage
 M.hasProgrammingWork = hasProgrammingWork
 M.loadRetryMessages = loadRetryMessages
 M.migrationCheck = migrationCheck
 M.movedScenesNeedRecheck = movedScenesNeedRecheck
-M.namedDevice = namedDevice
 M.oldDriverName = oldDriverName
 M.ownershipMessage = ownershipMessage
-M.programmingBlock = programmingBlock
 M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice
 M.reply = reply
@@ -283,10 +254,10 @@ M.sameOriginal = sameOriginal
 M.sameSource = sameSource
 M.sameStage = sameStage
 M.sceneRecoveryMessage = sceneRecoveryMessage
-M.timeEvidence = timeEvidence
 M.traceLegacy = traceLegacy
 M.status = status
 M.additionalLoad = additionalLoad
+M.approvedSceneMoves = approvedSceneMoves
 M.additionalIdentity = additionalIdentity
 
 return M

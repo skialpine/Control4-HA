@@ -43,6 +43,6 @@ M.phase = list("phase", {
 })
 
 -- What a replacement Switch reports about its selection, as sent between drivers.
-M.replacement = list("replacement status", { "blank", "matching", "occupied", "ready", "reserved" })
+M.replacement = list("replacement status", { "blank", "matching", "occupied", "ready", "reserved", "unknown" })
 
 return M

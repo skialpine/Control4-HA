@@ -13,23 +13,19 @@ local log = require("lib.logging")
 local migrationSelection = require("ha.migration-selection")
 local project = require("ha.commissioning-project")
 local relays = require("ha.migration-relays")
-local selection = require("ha.selection")
 local states = require("ha.migration-states")
 local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 require("lib.bindings")
 local shared = require("ha.upgrade-shared")
-local approvedActions = shared.approvedActions
 local blankStage = shared.blankStage
 local hasProgrammingWork = shared.hasProgrammingWork
 local loadRetryMessages = shared.loadRetryMessages
 local migrationCheck = shared.migrationCheck
 local movedScenesNeedRecheck = shared.movedScenesNeedRecheck
-local namedDevice = shared.namedDevice
 local oldDriverName = shared.oldDriverName
 local ownershipMessage = shared.ownershipMessage
-local programmingBlock = shared.programmingBlock
 local readMigrationLoad = shared.readMigrationLoad
 local replacementDevice = shared.replacementDevice
 local reply = shared.reply
@@ -38,14 +34,82 @@ local sameOriginal = shared.sameOriginal
 local sameSource = shared.sameSource
 local sameStage = shared.sameStage
 local sceneRecoveryMessage = shared.sceneRecoveryMessage
-local timeEvidence = shared.timeEvidence
 local traceLegacy = shared.traceLegacy
 local additionalLoad = shared.additionalLoad
 local additionalIdentity = shared.additionalIdentity
+local approvedSceneMoves = shared.approvedSceneMoves
 
 local M = {}
-local Upgrade, legacyFlow = {}, {}
-local additionalStatus, approvedSceneMoves, additionalLighting
+local Upgrade = {}
+-- The fields ha.switch-upgrade describes beside flowFor.
+local legacyFlow = {
+  savedStage = true,
+  hiddenLoads = true,
+  programActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } },
+  commandAliases = true,
+  trace = traceLegacy,
+}
+local additionalStatus, additionalLighting
+
+-- The device shown in the room carries the project name: its proxy, or the
+-- driver itself when the original has no proxy.
+local function namedDevice(source)
+  return source.proxies[1] and source.proxies[1].id or source.id
+end
+
+local function timeEvidence(operation, read)
+  local span = metrics:start(operation)
+  local work = read()
+  if not span then
+    return work
+  end
+  return work:next(function(value)
+    metrics:finish(span, value == false and "rejected" or "ok")
+    return value
+  end, function(problem)
+    local reason = type(problem) == "table" and (problem.migrationLoad or problem.kind)
+    local outcome = (reason == "timeout" or reason == "disconnected" or reason == "retired") and reason or "rejected"
+    metrics:finish(span, outcome)
+    error(problem, 0)
+  end)
+end
+
+local function approvedActions(reference)
+  local names, total = codec.object({}), 0
+  for position, command in pairs(reference.positions or {}) do
+    local action = ({ ["Turn On"] = "TurnOn", ["Turn Off"] = "TurnOff" })[command] or command
+    names[position], total = action, total + 1
+  end
+  return total == reference.actionCount and codec.encode(names) or nil
+end
+
+local function programmingBlock(programs, source)
+  if not programs.readable or programs.truncated then
+    return "Quick Setup could not read all saved programming. Refresh the list to check again."
+  end
+  local timers = {}
+  for _, reference in ipairs(programs.attached) do
+    if not reference.timerScript or timers[reference.event] then
+      local item = assess.programReference(reference, source)
+      return "Quick Setup cannot verify how to move the programming on "
+        .. item.location
+        .. " → "
+        .. (item.event or "Event " .. item.eventId)
+        .. ". The original stays in place."
+    end
+    timers[reference.event] = true
+  end
+  for _, reference in ipairs(programs.incoming) do
+    if not approvedActions(reference) then
+      local item = assess.programReference(reference)
+      return "Quick Setup cannot verify an action that targets this driver from "
+        .. item.location
+        .. " → "
+        .. (item.event or "Event " .. item.eventId)
+        .. ". The original stays in place."
+    end
+  end
+end
 
 local function additionalEdges(source)
   local proxy = source.proxies[1] and source.proxies[1].id
@@ -362,7 +426,7 @@ function legacyFlow.readiness(self, record)
   return probe
 end
 
-function legacyFlow.checkReplacement(self, record, evidence, verifyAllScenes, verifiedProxy)
+function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes, verifiedProxy)
   local source, device = record.source, record.destination
   local new, proxy, extraProxy = replacementDevice(record)
   local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
@@ -393,7 +457,7 @@ function legacyFlow.checkReplacement(self, record, evidence, verifyAllScenes, ve
 end
 
 -- Saves the original's name on the replacement once both are verified.
-function legacyFlow.finishNames(self, record, evidence, verifiedProxy)
+function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   local source = record.source
   -- The replacement check below verifies live scene membership separately.
   local original = assess.assess(source.id, { skipLighting = true })
@@ -438,40 +502,6 @@ end
 function additionalStatus(record, requireReady)
   local value = migrationSelection.read(record.destination, record.settings, true)
   return additionalIdentity(record, value) and (requireReady == false or value.ready)
-end
-
-function approvedSceneMoves(record, records)
-  local approved = {}
-  for _, peer in ipairs(records or {}) do
-    local sibling = peer.source
-    if
-      peer ~= record
-      and peer.destination
-      and sibling.origin == ORIGIN.legacy
-      and sibling.family == "light"
-      and lighting.complete(sibling.lighting)
-      and #sibling.proxies == 1
-    then
-      local destination = project.device(peer.destination)
-      if
-        destination
-        and (
-          sameStage(peer, destination)
-          or peer.namesVerified
-            and destination.name == sibling.name
-            and destination.family == sibling.family
-            and destination.room_id == sibling.room_id
-        )
-      then
-        local peerProxy, extra = C4:GetProxyDevicesById(peer.destination)
-        peerProxy = tonumber(peerProxy)
-        if contract.integer(peerProxy) and not extra then
-          approved[sibling.id], approved[sibling.proxies[1].id] = peer.destination, peerProxy
-        end
-      end
-    end
-  end
-  return approved
 end
 
 function additionalLighting(record, proxy, records, verifyAllScenes)
@@ -1232,16 +1262,82 @@ function Upgrade:legacyStageIssue(record, revision)
   traceLegacy("saved stage verified on the updated release")
 end
 
+local previousReleaseRecovery =
+  "The drivers were updated during migration. Restore the project backup before starting again."
+
+function legacyFlow.needsReleaseRecheck(record)
+  return record.phase == PHASE.recovery
+    and (
+      record.message == previousReleaseRecovery
+      or record.sceneAttempted and not record.movingScenes and record.message == sceneRecoveryMessage
+      or movedScenesNeedRecheck(record)
+    )
+end
+
+-- Every Legacy HA driver in the project can migrate.
+function legacyFlow.upgradeable()
+  return true
+end
+
+function legacyFlow.removalReview(_, record, source, original, new)
+  if
+    migrationCheck(sameSource(source, original), "original identity during removal review")
+    and migrationCheck(original.name == record.retiredName, "retired name during removal review")
+    and migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released during removal review")
+    and migrationCheck(#additionalEdges(original) == 0, "original connections clear during removal review")
+    and migrationCheck(additionalProgramming(source, original, new.id), "programming verified during removal review")
+  then
+    return PHASE.ready, "Ready to remove in Composer."
+  end
+  return PHASE.blocked, "Keep this driver until its connections and programming are verified."
+end
+
+function legacyFlow.apply(self, record, device)
+  return self:applyAdditional(record, device)
+end
+
+local function reviewedPlan(record)
+  local plan = {}
+  for key, value in pairs(record) do
+    if key == "source" then
+      plan.source = {}
+      for field, fact in pairs(value) do
+        if field ~= "lighting" then
+          plan.source[field] = fact
+        end
+      end
+    else
+      plan[key] = value
+    end
+  end
+  return plan
+end
+
+-- A Legacy HA record is unchanged when its plan, apart from the lighting
+-- references, matches and those references still compare equal.
+function legacyFlow.sameReview(current, record)
+  return codec.encode(reviewedPlan(current)) == codec.encode(reviewedPlan(record))
+    and lighting.compare(record.source.lighting, current.source.lighting)
+end
+
+-- A saved Legacy HA stage is rechecked on a new release until it is upgraded.
+function legacyFlow.stageCheck(self, record)
+  local phase = record.phase
+  return (
+    phase == PHASE.prepared
+    or phase == PHASE.review
+    or phase == PHASE.attention
+    or legacyFlow.needsReleaseRecheck(record)
+  ) and self.legacyStageIssue
+end
+
 -- Adds the Legacy HA methods to Upgrade and returns the Legacy HA flow functions.
 function M.attach(target)
   for name, method in pairs(Upgrade) do
+    assert(target[name] == nil, "duplicate Upgrade method " .. name)
     target[name] = method
   end
   return legacyFlow
 end
-
-M.additionalEdges = additionalEdges
-M.additionalProgramming = additionalProgramming
-M.approvedSceneMoves = approvedSceneMoves
 
 return M

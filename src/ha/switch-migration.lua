@@ -562,7 +562,7 @@ function M.install(register, family, current)
         return "<upgrade>" .. state .. "</upgrade>"
       end
       if not owner or not contract.integer(id) or not contract.entity(entity) or owner.pending or owner.working then
-        return reply("unknown")
+        return reply(REPLACEMENT.unknown)
       end
       if params.RESERVATION_ONLY == "true" then
         return reply(cp and cp.source.id == id and REPLACEMENT.reserved or REPLACEMENT.occupied)

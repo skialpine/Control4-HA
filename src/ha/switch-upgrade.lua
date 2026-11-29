@@ -7,7 +7,6 @@ local deferred = require("deferred")
 local families = require("ha.endpoint-families")
 local ids = require("ha.identities")
 local installed = require("ha.installed-suite")
-local legacyProfile = require("ha.legacy-driver-profile")
 local lighting = require("ha.migration-lighting")
 local log = require("lib.logging")
 local migrationSelection = require("ha.migration-selection")
@@ -43,23 +42,35 @@ local states = require("ha.migration-states")
 local ORIGIN = states.origin
 local PHASE = states.phase
 local REPLACEMENT = states.replacement
-local additionalEdges = legacyMigration.additionalEdges
-local additionalProgramming = legacyMigration.additionalProgramming
-local approvedSceneMoves = legacyMigration.approvedSceneMoves
+local approvedSceneMoves = shared.approvedSceneMoves
 local KEY, LIMIT = "HA.SwitchUpgrade.v1", 16
 local SCENE_REMOVAL_KEY = "HA.SwitchUpgrade.SceneRemoval.v1."
 local movedScenesVerified =
   "The lighting scenes already use the new driver. Choose Continue migration to finish moving control."
 local LEGACY_INPUT, LEGACY_CLASS = ids.lightCoordinatorBinding, ids.legacyCoordinatorClass
 local powerActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" } }
-local additionalActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } }
 local metrics = require("ha.performance").shared
--- The two migration flows: a Legacy HA driver's migration, and a BP Switch
--- upgrade. Each record belongs to one, chosen once by its source's origin.
-local legacyFlow, switchFlow = nil, {}
-local function flowOf(record)
-  return record.source.origin == ORIGIN.legacy and legacyFlow or switchFlow
+-- The two migration flows: a Legacy HA driver's migration (ha.legacy-migration),
+-- and a BP Switch upgrade. Each source belongs to one, chosen by its origin; every
+-- step that differs between them is a field of the flow, never an origin test.
+--   savedStage: the flow keeps its staged replacement across suite updates, so
+--     resume needs the current token, restores an interrupted cutover first and
+--     continues a stage that passed the release recheck.
+--   hiddenLoads: the original's load may be hidden in Home Assistant.
+--   programActions, commandAliases: the actions the worklist maps, and whether a
+--     reference's command ID counts as well as its name.
+local legacyFlow
+local switchFlow = { savedStage = false, hiddenLoads = false, programActions = powerActions, commandAliases = false }
+local function flowFor(origin)
+  if origin == ORIGIN.legacy then
+    return assert(legacyFlow, "the Legacy HA migration flow is not attached")
+  end
+  return switchFlow
 end
+local function flowOf(record)
+  return flowFor(record.source.origin)
+end
+function switchFlow.trace() end
 
 local function checkpoint(batch)
   persist:set(KEY, codec.encode(batch), true)
@@ -179,16 +190,11 @@ function Upgrade.releaseBlocked()
   return false
 end
 
-local previousReleaseRecovery =
-  "The drivers were updated during migration. Restore the project backup before starting again."
+function switchFlow.needsReleaseRecheck()
+  return false
+end
 local function needsReleaseRecheck(record)
-  return record.phase == PHASE.recovery
-    and record.source.origin == ORIGIN.legacy
-    and (
-      record.message == previousReleaseRecovery
-      or record.sceneAttempted and not record.movingScenes and record.message == sceneRecoveryMessage
-      or movedScenesNeedRecheck(record)
-    )
+  return flowOf(record).needsReleaseRecheck(record)
 end
 
 local function canRecheckSaved(record, revision, savedRevision)
@@ -455,10 +461,10 @@ end
 local function buttonStatus(record, recovery)
   local current = migrationSelection.read(record.destination)
   if not current then
-    return "unknown"
+    return REPLACEMENT.unknown
   end
   if not recovery and not current.stable then
-    return "unknown"
+    return REPLACEMENT.unknown
   end
   local expected = record.buttonIdentity
   if current.key == "" then
@@ -501,7 +507,7 @@ local function reserve(source, destination)
       if current == REPLACEMENT.ready or current == REPLACEMENT.matching then
         return nil, "Another Control4 switch already controls this Home Assistant device."
       end
-      if current == "unknown" then
+      if current == REPLACEMENT.unknown then
         return nil, "Check the existing Home Assistant Switch drivers before migrating."
       end
       if current == REPLACEMENT.reserved then
@@ -555,10 +561,11 @@ local function worklist(programs, original, manualOnly)
     local item = assess.programReference(reference)
     local mapped = 0
     if not manualOnly then
-      for _, action in ipairs(original.origin == ORIGIN.legacy and additionalActions or powerActions) do
+      local flow = flowFor(original.origin)
+      for _, action in ipairs(flow.programActions) do
         local name = action[1]
         local count = (reference.commands or {})[name] or 0
-        if original.origin == ORIGIN.legacy and action[2] ~= name then
+        if flow.commandAliases and action[2] ~= name then
           count = count + ((reference.commands or {})[action[2]] or 0)
         end
         mapped = mapped + count
@@ -908,6 +915,11 @@ function Upgrade:confirmCutover(record, active)
   return receipt
 end
 
+-- A BP Switch driver can upgrade while its button feedback uses this coordinator.
+function switchFlow.upgradeable(self, source)
+  return source.family ~= "light" and legacyLink(source.id) == self.coordinator
+end
+
 function Upgrade:availability()
   local records = self.batch and self.batch.records or {}
   local originals, sourceIds = {}, {}
@@ -940,7 +952,7 @@ function Upgrade:availability()
     if originals[tostring(source.id)] then
       return { count = 0, pending = true }
     end
-    if source.origin == ORIGIN.legacy or (source.family ~= "light" and legacyLink(source.id) == self.coordinator) then
+    if flowFor(source.origin).upgradeable(self, source) then
       count = count + 1
     end
   end
@@ -1377,10 +1389,7 @@ function switchFlow.checkReplacement(self, record, requireReady)
 end
 
 function Upgrade:checkReplacement(record, requireReady, evidence, verifyAllScenes, verifiedProxy)
-  if flowOf(record) == legacyFlow then
-    return legacyFlow.checkReplacement(self, record, evidence, verifyAllScenes, verifiedProxy)
-  end
-  return switchFlow.checkReplacement(self, record, requireReady)
+  return flowOf(record).checkReplacement(self, record, requireReady, evidence, verifyAllScenes, verifiedProxy)
 end
 
 local function verifiedManualTarget(record, device)
@@ -1472,10 +1481,7 @@ function switchFlow.finishNames(self, record, tested)
 end
 
 function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
-  if flowOf(record) == legacyFlow then
-    return legacyFlow.finishNames(self, record, evidence, verifiedProxy)
-  end
-  return switchFlow.finishNames(self, record, tested)
+  return flowOf(record).finishNames(self, record, tested, evidence, verifiedProxy)
 end
 
 -- Names the drivers; a failure leaves the installer a next step.
@@ -1595,6 +1601,29 @@ function Upgrade:moveManualRelays(token, id, confirmed)
   return { error = "Refresh migration status to see whether these relay connections still need to move." }
 end
 
+function switchFlow.removalReview(_, record, source, original)
+  if not record.buttonBehavior and not havePowerActions(record, record.destination) then
+    return PHASE.blocked, "Keep this driver. Check the migrated actions on the new driver, then check removal again."
+  end
+  if
+    sameSource(source, original, record.buttonBehavior)
+    and (original.interfaces or (record.buttonBehavior and original.bindingsVerified))
+    and original.name == record.retiredName
+    and legacyLink(source.id) == 0
+    and #original.edges == 0
+    and (
+      (record.buttonBehavior and not hasProgrammingWork(original.programs))
+      or (not record.buttonBehavior and not manualWork(original))
+    )
+  then
+    return PHASE.ready, "Ready to remove in Composer."
+  end
+  return PHASE.blocked,
+    record.buttonBehavior
+        and "Control4 could not verify this old driver is unused. In Composer, check its Connections, Programming and scenes for references before deleting it."
+      or "Keep this driver and check its name, connections and programming."
+end
+
 function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
   if self.running or not self.batch then
     return { error = "Confirm that you tested the new drivers and reviewed their programming." }
@@ -1645,44 +1674,10 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       elseif not (rowsById[source.id] or rowsById[tostring(source.id)]) then
         row.state = "removed"
         row.message = "Removed from Control4."
-      elseif source.origin == ORIGIN.legacy then
-        if
-          migrationCheck(sameSource(source, original), "original identity during removal review")
-          and migrationCheck(original.name == record.retiredName, "retired name during removal review")
-          and migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released during removal review")
-          and migrationCheck(#additionalEdges(original) == 0, "original connections clear during removal review")
-          and migrationCheck(
-            additionalProgramming(source, original, new.id),
-            "programming verified during removal review"
-          )
-        then
-          row.state, row.message = PHASE.ready, "Ready to remove in Composer."
-        else
-          row.message = "Keep this driver until its connections and programming are verified."
-        end
-      elseif not record.buttonBehavior and not havePowerActions(record, record.destination) then
-        row.message = "Keep this driver. Check the migrated actions on the new driver, then check removal again."
-      elseif
-        sameSource(source, original, record.buttonBehavior)
-        and (original.interfaces or (record.buttonBehavior and original.bindingsVerified))
-        and original.name == record.retiredName
-        and legacyLink(source.id) == 0
-        and #original.edges == 0
-        and (
-          (record.buttonBehavior and not hasProgrammingWork(original.programs))
-          or (not record.buttonBehavior and not manualWork(original))
-        )
-      then
-        row.state = PHASE.ready
-        row.message = "Ready to remove in Composer."
       else
-        row.message = record.buttonBehavior
-            and "Control4 could not verify this old driver is unused. In Composer, check its Connections, Programming and scenes for references before deleting it."
-          or "Keep this driver and check its name, connections and programming."
+        row.state, row.message = flowOf(record).removalReview(self, record, source, original, new)
       end
-      if source.origin == ORIGIN.legacy then
-        traceLegacy("old driver removal review: %s", row.state)
-      end
+      flowOf(record).trace("old driver removal review: %s", row.state)
       rows[#rows + 1] = row
     end
   end
@@ -2097,7 +2092,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
     end
     loadRegistry = load.registry_id
     if catalog and not loadRegistry then
-      local _, _, registry = catalog:loadDetails(load.entity_id, record.source.origin == ORIGIN.legacy)
+      local _, _, registry = catalog:loadDetails(load.entity_id, flowOf(record).hiddenLoads)
       loadRegistry = registry
     end
   end
@@ -2407,6 +2402,13 @@ function Upgrade:applyButtons(record, device, reviewed)
   end)
 end
 
+function switchFlow.apply(self, record, device, reviewed)
+  if record.buttonBehavior then
+    return self:applyButtons(record, device, reviewed)
+  end
+  return self:apply(record, device, reviewed)
+end
+
 function Upgrade:run(reviewed)
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -2438,13 +2440,7 @@ function Upgrade:run(reviewed)
           return self:destination(record):next(function(device)
             metrics:finish(staging, "ok")
             cutover = metrics:start("migration.cutover")
-            if record.source.origin == ORIGIN.legacy then
-              return self:applyAdditional(record, device)
-            end
-            if record.buttonBehavior then
-              return self:applyButtons(record, device, reviewed and reviewed[record.source.id])
-            end
-            return self:apply(record, device, reviewed and reviewed[record.source.id])
+            return flowOf(record).apply(self, record, device, reviewed and reviewed[record.source.id])
           end, function(problem)
             metrics:finish(staging, "failed")
             error(problem, 0)
@@ -2458,8 +2454,8 @@ function Upgrade:run(reviewed)
             or phase == PHASE.restored
           local outcome = phase == PHASE.upgraded and "ok" or blocked and "rejected" or "accepted"
           metrics:finish(cutover, outcome)
-          if record.source.origin == ORIGIN.legacy and not self.closed then
-            traceLegacy("run finished in phase %s", record.phase)
+          if not self.closed then
+            flowOf(record).trace("run finished in phase %s", record.phase)
           end
         end)
         :next(nil, function(problem)
@@ -2468,18 +2464,11 @@ function Upgrade:run(reviewed)
             return
           end
           local loadRetry = type(problem) == "table" and loadRetryMessages[problem.migrationLoad]
-          if record.source.origin == ORIGIN.legacy then
-            traceLegacy(
-              "run failed in phase %s%s",
-              record.phase,
-              record.cutoverStep and ": " .. record.cutoverStep or ""
-            )
-          end
+          local flow = flowOf(record)
+          flow.trace("run failed in phase %s%s", record.phase, record.cutoverStep and ": " .. record.cutoverStep or "")
           if record.phase == PHASE.cutover then
             local restored = self:restoreControl(record)
-            if record.source.origin == ORIGIN.legacy then
-              traceLegacy("original gateway recovery: %s", restored and "verified" or "unverified")
-            end
+            flow.trace("original gateway recovery: %s", restored and "verified" or "unverified")
           elseif record.phase == PHASE.scene_transfer then
             record.movingScenes = true
             record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
@@ -2586,21 +2575,9 @@ function Upgrade:recheckConnections(token, id)
   return { error = "Recheck connections while the original driver is still connected." }
 end
 
-local function reviewedPlan(record)
-  local plan = {}
-  for key, value in pairs(record) do
-    if key == "source" then
-      plan.source = {}
-      for field, fact in pairs(value) do
-        if field ~= "lighting" then
-          plan.source[field] = fact
-        end
-      end
-    else
-      plan[key] = value
-    end
-  end
-  return plan
+-- A BP Switch record is unchanged only when it encodes the same as its review.
+function switchFlow.sameReview()
+  return false
 end
 
 function Upgrade:start(token, backup, evidence)
@@ -2641,9 +2618,8 @@ function Upgrade:start(token, backup, evidence)
       current.reviewedLoad = migrationLoadPreview(self.hub.catalog, current.source)
     end
     local unchanged = current and codec.encode(current) == codec.encode(record)
-    if not unchanged and current and record.source.origin == ORIGIN.legacy then
-      unchanged = codec.encode(reviewedPlan(current)) == codec.encode(reviewedPlan(record))
-        and lighting.compare(record.source.lighting, current.source.lighting)
+    if not unchanged and current then
+      unchanged = flowOf(record).sameReview(current, record)
     end
     if not unchanged then
       return { error = "The project changed. Review the drivers again before starting." }
@@ -2725,6 +2701,11 @@ function Upgrade:savedStageIssue(record, revision)
   end
 end
 
+-- A BP Switch stage needs its own release recheck only while it waits for attention.
+function switchFlow.stageCheck(self, record)
+  return record.phase == PHASE.attention and not record.buttonBehavior and self.switchStageIssue
+end
+
 function Upgrade:stagedReleaseIssue(revision, restoredRecord)
   local batch = self.batch
   if not batch or #batch.records == 0 then
@@ -2738,20 +2719,13 @@ function Upgrade:stagedReleaseIssue(revision, restoredRecord)
     if record == restoredRecord then
       issue = installed.upgradeRevision(self.coordinator, record.destination) ~= revision and "replacement_release"
         or nil
-    elseif
-      source.origin == ORIGIN.legacy
-      and (
-        record.phase == PHASE.prepared
-        or record.phase == PHASE.review
-        or record.phase == PHASE.attention
-        or needsReleaseRecheck(record)
-      )
-    then
-      issue = self:legacyStageIssue(record, revision)
-    elseif record.phase == PHASE.attention and not record.buttonBehavior and source.origin ~= ORIGIN.legacy then
-      issue = self:switchStageIssue(record, revision)
-    elseif record.phase ~= PHASE.upgraded or not record.namesVerified then
-      issue = self:savedStageIssue(record, revision)
+    else
+      local check = flowOf(record).stageCheck(self, record)
+      if check then
+        issue = check(self, record, revision)
+      elseif record.phase ~= PHASE.upgraded or not record.namesVerified then
+        issue = self:savedStageIssue(record, revision)
+      end
     end
     if issue then
       return issue, source.id
@@ -2788,7 +2762,7 @@ function Upgrade:resume(token, confirmed)
   self.batch = restorableBatch() or self.batch
   if token ~= self.batch.token then
     for _, record in ipairs(self.batch.records) do
-      if record.source.origin == ORIGIN.legacy then
+      if flowOf(record).savedStage then
         return { error = "Refresh migration status before continuing." }
       end
     end
@@ -2799,7 +2773,7 @@ function Upgrade:resume(token, confirmed)
     return { error = recovery }
   end
   for _, record in ipairs(self.batch.records) do
-    if record.source.origin == ORIGIN.legacy and record.phase == PHASE.cutover and confirmed == nil then
+    if flowOf(record).savedStage and record.phase == PHASE.cutover and confirmed == nil then
       self:restoreControl(record)
       self:save()
       return self:state()
@@ -2814,7 +2788,7 @@ function Upgrade:resume(token, confirmed)
             return { error = "Refresh migration status before restoring the original connections." }
           end
           if self:restoreControl(record) then
-            if record.source.origin ~= ORIGIN.legacy and self:recheckStagedRelease(revision, record) then
+            if not flowOf(record).savedStage and self:recheckStagedRelease(revision, record) then
               return self:state()
             end
             record.phase, record.message =
@@ -2849,7 +2823,7 @@ function Upgrade:resume(token, confirmed)
       return self:state()
     end
     for _, record in ipairs(self.batch.records) do
-      if record.source.origin == ORIGIN.legacy and (record.phase == PHASE.prepared or record.phase == PHASE.review) then
+      if flowOf(record).savedStage and (record.phase == PHASE.prepared or record.phase == PHASE.review) then
         return self:run()
       end
     end
