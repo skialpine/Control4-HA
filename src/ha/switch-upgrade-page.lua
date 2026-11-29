@@ -3,6 +3,9 @@ local setupPage = require("ha.setup-page")
 local page = require("lib.ui.page")
 local project = require("ha.commissioning-project")
 local log = require("lib.logging")
+local states = require("ha.migration-states")
+local ORIGIN = states.origin
+local PHASE = states.phase
 local metrics = require("ha.performance").shared
 local M = {}
 
@@ -83,7 +86,9 @@ function M.install(current)
     local scopeRequired = reviewing
     if params.action == "finish_names" or params.action == "review_removal" then
       for _, record in ipairs(wizard.batch and wizard.batch.records or {}) do
-        if record.source.origin == "Legacy HA" and (record.phase == "naming" or record.phase == "upgraded") then
+        if
+          record.source.origin == ORIGIN.legacy and (record.phase == PHASE.naming or record.phase == PHASE.upgraded)
+        then
           scopeRequired = true
           break
         end
@@ -120,7 +125,11 @@ function M.install(current)
     local resume = params.action == "resume"
     local migration = params.action == "start" and wizard.preview or resume and wizard.batch
     for _, record in ipairs(migration and migration.records or {}) do
-      if record.source.origin == "Legacy HA" and record.phase ~= "upgraded" and record.phase ~= "recovery" then
+      if
+        record.source.origin == ORIGIN.legacy
+        and record.phase ~= PHASE.upgraded
+        and record.phase ~= PHASE.recovery
+      then
         refresh = not resume or not owner.catalog:hasVerifiedSnapshot()
         break
       end

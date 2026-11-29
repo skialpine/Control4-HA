@@ -15,6 +15,9 @@ local migrationSelection = require("ha.migration-selection")
 local project = require("ha.commissioning-project")
 local relays = require("ha.migration-relays")
 local selection = require("ha.selection")
+local states = require("ha.migration-states")
+local ORIGIN = states.origin
+local PHASE = states.phase
 local metrics = require("ha.performance").shared
 require("lib.bindings")
 
@@ -100,7 +103,7 @@ function legacyFlow.viewDetails(row, record, preview)
     row.settings = { original = s.settingsOriginal, replacement = record.settings }
   end
   row.lighting = {}
-  row.lightingReview = record.phase == "review" and record.lightingReview or nil
+  row.lightingReview = record.phase == PHASE.review and record.lightingReview or nil
   row.automaticScenes = preview
       and s.family == "light"
       and s.proxies[1]
@@ -147,7 +150,7 @@ function Upgrade:listAdditional(scan, rows, records)
     inProgress[record.source.id] = true
   end
   for _, item in ipairs(assess.sources(nil, true)) do
-    if item.origin == "Legacy HA" and not inProgress[item.id] then
+    if item.origin == ORIGIN.legacy and not inProgress[item.id] then
       -- A failed read (false) is kept, so the list reads Programming once.
       if scan.programming == nil then
         scan.programming = assess.programmingSnapshot()
@@ -173,7 +176,7 @@ function Upgrade:additionalRecord(scan, source)
   if source.entity and catalog then
     load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
   end
-  local record = { source = source, phase = "ready", gateway = gateway, mappedConnections = additionalPlan(source) }
+  local record = { source = source, phase = PHASE.ready, gateway = gateway, mappedConnections = additionalPlan(source) }
   record.settings = source.settings
   local endpointIssue
   if gateway and gateway ~= 0 and load then
@@ -232,7 +235,7 @@ function Upgrade:additionalRecord(scan, source)
       or "Prepare a replacement for review"
   end
   if not record.reviewedLoad then
-    record.phase = "blocked"
+    record.phase = PHASE.blocked
   end
   return record
 end
@@ -299,9 +302,9 @@ function legacyFlow.restored(_, record, stagedScenes)
     and selection.stable
     and (selection.key == "" or record.resumeSelection)
   then
-    record.phase, record.message = "attention", "The original is connected. Retry driver setup to continue."
+    record.phase, record.message = PHASE.attention, "The original is connected. Retry driver setup to continue."
   else
-    record.phase, record.message = "recovery", restoredControlRecovery
+    record.phase, record.message = PHASE.recovery, restoredControlRecovery
   end
 end
 
@@ -405,7 +408,7 @@ function legacyFlow.finishNames(self, record, evidence, verifiedProxy)
   then
     return false
   end
-  record.phase, record.namesVerified = "upgraded", true
+  record.phase, record.namesVerified = PHASE.upgraded, true
   record.message = "New driver connected and feedback verified."
   self:save()
   traceLegacy("verified: names, replacement connection and confirmed feedback. Ready for testing.")
@@ -440,7 +443,7 @@ function approvedSceneMoves(record, records)
     if
       peer ~= record
       and peer.destination
-      and sibling.origin == "Legacy HA"
+      and sibling.origin == ORIGIN.legacy
       and sibling.family == "light"
       and lighting.complete(sibling.lighting)
       and #sibling.proxies == 1
@@ -606,7 +609,7 @@ end
 function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
   local record, device, proxy = plan.record, plan.device, plan.proxy
   local source = record.source
-  if record.phase == "cutover" then
+  if record.phase == PHASE.cutover then
     traceLegacy("stopped: interrupted cutover")
     error("Interrupted legacy cutover")
   end
@@ -614,7 +617,7 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
   if programmingBlock(source.programs, source) then
     traceLegacy("check rejected: saved programming")
     record.phase, record.message =
-      "recovery",
+      PHASE.recovery,
       "Quick Setup cannot verify the saved programming for this replacement. Restore the project backup to undo staging and any Composer edits."
     self:save()
     return false
@@ -622,7 +625,7 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
   if not lighting.complete(source.lighting) then
     traceLegacy("check rejected: saved lighting snapshot incomplete")
     record.phase, record.message =
-      "recovery",
+      PHASE.recovery,
       "Quick Setup cannot verify all saved lighting references for this replacement. Restore the project backup before trying again."
     self:save()
     return false
@@ -630,7 +633,7 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
   if not sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, evidence)) then
     traceLegacy("check rejected: approved Home Assistant endpoint")
     record.phase, record.message =
-      "attention",
+      PHASE.attention,
       "Quick Setup could not verify the original Home Assistant connection and device. Check the connection and retry driver setup."
     self:save()
     return false
@@ -693,7 +696,7 @@ function Upgrade:moveAdditionalScenes(plan)
       end
       record.movingScenes = nil
       if result.moved then
-        record.phase = "scene_transfer"
+        record.phase = PHASE.scene_transfer
         assert(additionalLighting(record, proxy, self.batch.records), "The moved scenes could not be verified.")
         assert(additionalStatus(record), "Replacement feedback was lost after the scene transfer.")
         record.sceneMoveVerified = true
@@ -715,7 +718,7 @@ function Upgrade:moveAdditionalScenes(plan)
           if result.reason ~= "scene_checkpoint_unavailable" and result.reason ~= "replacement_feedback_lost" then
             record.lightingReview = true
             record.phase, record.message =
-              "review",
+              PHASE.review,
               lightingReviewMessage(
                 record,
                 result.scene and ("Check " .. result.scene .. " in Composer.")
@@ -725,7 +728,7 @@ function Upgrade:moveAdditionalScenes(plan)
         end
       else
         record.movingScenes = true
-        record.phase, record.message = "recovery", sceneRecoveryMessage
+        record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
       end
       self:save()
       return false
@@ -812,7 +815,7 @@ function Upgrade:additionalDependencies(plan, original)
   local ok, issue, approvedMoves, currentLighting = additionalLighting(record, proxy, self.batch.records)
   if record.sceneMoveVerified and not ok then
     metrics:finish(verification, "rejected")
-    record.phase, record.message = "recovery", restoredControlRecovery
+    record.phase, record.message = PHASE.recovery, restoredControlRecovery
     self:save()
     return false
   end
@@ -832,7 +835,7 @@ function Upgrade:additionalDependencies(plan, original)
   end
   metrics:finish(verification, issue and "rejected" or "ok")
   if issue then
-    record.phase, record.message = "review", issue
+    record.phase, record.message = PHASE.review, issue
     self:save()
     return false
   end
@@ -892,7 +895,7 @@ function Upgrade:finishAdditionalTransfer(plan, scope)
   traceLegacy("cutover verified. Applying driver names.")
   self:showProgress("Applying driver names…")
   record.cutoverStep = nil
-  record.phase = "naming"
+  record.phase = PHASE.naming
   record.retiredName = oldDriverName(source)
   self:save()
   -- Reuse the cutover proof only when no scene or connection writes
@@ -917,7 +920,7 @@ function Upgrade:additionalCutover(plan, staged)
     record.sceneAttempted, record.movingScenes = self.batch.revision, true
     record.sceneRemovalAttempt = (record.sceneRemovalAttempt or 0) + 1
   end
-  record.phase = "cutover"
+  record.phase = PHASE.cutover
   record.cutoverStep = "bind replacement to Coordinator"
   self:save()
   return self
@@ -1055,7 +1058,7 @@ function Upgrade:additionalScope(plan, operation)
     return timeEvidence(operation, function()
       local sources = {}
       for _, source in ipairs(assess.sources(nil, true)) do
-        if source.origin == "Legacy HA" then
+        if source.origin == ORIGIN.legacy then
           sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
         end
       end
@@ -1103,7 +1106,7 @@ function Upgrade:applyAdditional(record, device, evidence)
   plan.previousSceneAttempt = not not record.sceneAttempted
   local function reviewSettings(message)
     if not self.closed then
-      record.phase, record.message = "review", message
+      record.phase, record.message = PHASE.review, message
       self:save()
     end
   end

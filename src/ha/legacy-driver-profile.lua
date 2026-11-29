@@ -6,6 +6,8 @@ local ids = require("ha.identities")
 local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
 local Connection = require("ha.connection")
+local states = require("ha.migration-states")
+local ORIGIN = states.origin
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
 local lightRoles = {
@@ -210,7 +212,7 @@ function M.contains(filename)
 end
 
 function M.forSource(source)
-  return source and source.origin == "Legacy HA" and profiles[source.file] or nil
+  return source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
 end
 
 -- The old gateway link is a separate connection from the suite Coordinator.

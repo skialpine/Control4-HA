@@ -8,6 +8,9 @@ local persist = require("lib.persist")
 local ids = require("ha.identities")
 local prototype = require("ha.prototype-selection")
 local project = require("ha.commissioning-project")
+local states = require("ha.migration-states")
+local ORIGIN = states.origin
+local REPLACEMENT = states.replacement
 require("lib.bindings")
 local KEY = "HA.SwitchMigration.v1"
 local ALIGN = "Update the installed Home Assistant drivers to the same release, then select Refresh review."
@@ -55,7 +58,7 @@ local function lines(report, replacement)
       .. report.candidate_entity
       .. ". Check the old driver’s Entity ID before saving."
   end
-  if report.origin == "Legacy HA" then
+  if report.origin == ORIGIN.legacy then
     for _, edge in ipairs(report.edges) do
       local role = assess.destination(edge.binding, report)
       if role and role.name then
@@ -69,7 +72,7 @@ local function lines(report, replacement)
       text[#text + 1] = "Control4 proxy for " .. label .. " · " .. tostring(p.file)
     end
   end
-  if report.origin ~= "Legacy HA" and report.family == "light" then
+  if report.origin ~= ORIGIN.legacy and report.family == "light" then
     for _, edge in ipairs(report.edges) do
       text[#text + 1] = string.format(
         "Current connection from %s, connection %d to %s, connection %d.",
@@ -81,7 +84,7 @@ local function lines(report, replacement)
     end
     text[#text + 1] = report.interfaces and "Update this Light in place and verify its existing device and proxy."
       or "This Light has a different or unreadable interface. Check its project backup and proxy before planning an update."
-  elseif report.origin ~= "Legacy HA" then
+  elseif report.origin ~= ORIGIN.legacy then
     if replacement then
       text[#text + 1] = "Replacement is " .. assess.deviceLocation(replacement, "Home Assistant Switch") .. "."
     end
@@ -129,7 +132,7 @@ local function lines(report, replacement)
     text[#text + 1] =
       "Only the first 128 locations in each direction are listed. Inspect the remaining programs in Composer."
   end
-  if report.origin == "Legacy HA" then
+  if report.origin == ORIGIN.legacy then
     text[#text + 1] = report.programs.readable and "Check references inside program arguments in Composer."
       or "Programming could not be read. Check programs on the old driver and related devices and agents in Composer."
   else
@@ -562,19 +565,19 @@ function M.install(register, family, current)
         return reply("unknown")
       end
       if params.RESERVATION_ONLY == "true" then
-        return reply(cp and cp.source.id == id and "reserved" or "occupied")
+        return reply(cp and cp.source.id == id and REPLACEMENT.reserved or REPLACEMENT.occupied)
       end
       local cfg = owner.config
       if cfg then
         if cfg.controlled_load and cfg.controlled_load.entity_id == entity then
-          return reply(ready(owner, entity) and "ready" or "matching")
+          return reply(ready(owner, entity) and REPLACEMENT.ready or REPLACEMENT.matching)
         end
-        return reply("occupied")
+        return reply(REPLACEMENT.occupied)
       end
       if cp then
-        return reply(cp.source.id == id and cp.source.entity == entity and "reserved" or "occupied")
+        return reply(cp.source.id == id and cp.source.entity == entity and REPLACEMENT.reserved or REPLACEMENT.occupied)
       end
-      return reply("blank")
+      return reply(REPLACEMENT.blank)
     end
     UIR.suppressDebug.HA_MIGRATION_CLAIM = true
     UIR.HA_MIGRATION_CLAIM = function(params)
@@ -630,7 +633,7 @@ function M.install(register, family, current)
         preview = { source = source, token = token }
         local modeIssue = source.family == "switch" and assess.switchMigrationModeIssue(source)
         local possible = family == "switch"
-          and source.origin ~= "Legacy HA"
+          and source.origin ~= ORIGIN.legacy
           and source.family == "switch"
           and not modeIssue
           and source.entity
@@ -643,7 +646,7 @@ function M.install(register, family, current)
           token = token,
           can_save = possible and true or false,
           lines = lines(source, family == "switch" and me or nil),
-          message = source.origin == "Legacy HA"
+          message = source.origin == ORIGIN.legacy
               and "This review shows what the old driver uses. Leave it in place while you check its connections and programming in Composer."
             or possible and "Saving this plan records the old switch and its connections on this replacement. The old switch keeps control."
             or modeIssue
@@ -670,7 +673,7 @@ function M.install(register, family, current)
         local now = assess.assess(original.id)
         if
           not sameOrigin(original, now)
-          or original.origin == "Legacy HA"
+          or original.origin == ORIGIN.legacy
           or not now.entity
           or now.family ~= "switch"
           or assess.switchMigrationModeIssue(now)

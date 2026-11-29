@@ -22,6 +22,10 @@ require("lib.bindings")
 local Upgrade = {}
 Upgrade.__index = Upgrade
 local legacyMigration = require("ha.legacy-migration")
+local states = require("ha.migration-states")
+local ORIGIN = states.origin
+local PHASE = states.phase
+local REPLACEMENT = states.replacement
 local additionalEdges = legacyMigration.additionalEdges
 local additionalIdentity = legacyMigration.additionalIdentity
 local additionalProgramming = legacyMigration.additionalProgramming
@@ -38,7 +42,7 @@ local metrics = require("ha.performance").shared
 -- upgrade. Each record belongs to one, chosen once by its source's origin.
 local legacyFlow, switchFlow = nil, {}
 local function flowOf(record)
-  return record.source.origin == "Legacy HA" and legacyFlow or switchFlow
+  return record.source.origin == ORIGIN.legacy and legacyFlow or switchFlow
 end
 
 local function traceLegacy(message, ...)
@@ -105,10 +109,10 @@ local function savedBatch()
 end
 
 local function canStartSceneRemoval(record)
-  return record.phase == "prepared"
-    or record.phase == "review"
-    or record.phase == "attention"
-    or record.phase == "cutover" and record.movingScenes == true
+  return record.phase == PHASE.prepared
+    or record.phase == PHASE.review
+    or record.phase == PHASE.attention
+    or record.phase == PHASE.cutover and record.movingScenes == true
 end
 
 local function sceneRemovalIntent(batch, record)
@@ -178,7 +182,7 @@ local function restorableBatch()
   for index, record in ipairs(batch and batch.records or {}) do
     -- A recheck after the scene move saves its result as this message; the
     -- restored record keeps it as the verified flag.
-    if record.sceneAttempted and record.phase == "prepared" and record.message == movedScenesVerified then
+    if record.sceneAttempted and record.phase == PHASE.prepared and record.message == movedScenesVerified then
       record.sceneMoveVerified = true
     end
     if
@@ -189,7 +193,7 @@ local function restorableBatch()
     then
       local stored, readable = readDurableObject(SCENE_REMOVAL_KEY .. index)
       if not readable or stored and codec.encode(stored) == codec.encode(sceneRemovalIntent(batch, record)) then
-        record.phase = "scene_transfer"
+        record.phase = PHASE.scene_transfer
       end
     end
   end
@@ -202,7 +206,7 @@ function Upgrade.releaseBlocked()
     return true
   end
   for _, record in ipairs(batch and batch.records or {}) do
-    if type(record) ~= "table" or record.phase ~= "upgraded" or not record.namesVerified then
+    if type(record) ~= "table" or record.phase ~= PHASE.upgraded or not record.namesVerified then
       return true
     end
   end
@@ -222,8 +226,8 @@ local function movedScenesNeedRecheck(record)
 end
 
 local function needsReleaseRecheck(record)
-  return record.phase == "recovery"
-    and record.source.origin == "Legacy HA"
+  return record.phase == PHASE.recovery
+    and record.source.origin == ORIGIN.legacy
     and (
       record.message == previousReleaseRecovery
       or record.sceneAttempted and not record.movingScenes and record.message == sceneRecoveryMessage
@@ -239,9 +243,9 @@ end
 
 local function recoveryRequired(batch, revision)
   for _, record in ipairs(batch and batch.records or {}) do
-    if record.phase == "recovery" and not canRecheckSaved(record, revision, batch.revision) then
+    if record.phase == PHASE.recovery and not canRecheckSaved(record, revision, batch.revision) then
       return record.message
-    elseif record.phase == "scene_transfer" then
+    elseif record.phase == PHASE.scene_transfer then
       return sceneRecoveryMessage
     end
   end
@@ -249,7 +253,7 @@ end
 
 local function hasMovedSceneRecovery(batch)
   for _, record in ipairs(batch.records) do
-    if record.phase == "recovery" and movedScenesNeedRecheck(record) then
+    if record.phase == PHASE.recovery and movedScenesNeedRecheck(record) then
       return true
     end
   end
@@ -302,7 +306,7 @@ local function sameSource(planned, now, buttonMigration)
     and (buttonMigration or now.entity == planned.entity)
     and now.mode == planned.mode
     and (
-      planned.origin ~= "Legacy HA"
+      planned.origin ~= ORIGIN.legacy
       or (
         now.origin == planned.origin
         and sameProxies(now, planned)
@@ -381,7 +385,7 @@ local function refreshConnectionPlan(record, current)
   if
     not record.connectionLabels
     or record.relayStarted
-    or record.phase == "cutover"
+    or record.phase == PHASE.cutover
     or (record.mappedConnections and #current.edges >= #record.source.edges)
   then
     return
@@ -596,17 +600,17 @@ local function buttonStatus(record, recovery)
   local expected = record.buttonIdentity
   if current.key == "" then
     return (recovery or (expected and current.behavior == expected.behavior and current.mode == expected.mode))
-        and "blank"
-      or "occupied"
+        and REPLACEMENT.blank
+      or REPLACEMENT.occupied
   end
   if recovery and expected then
     -- This is still the recorded selection if someone changed only its mode.
     current.behavior, current.mode = expected.behavior, expected.mode
   end
   if not migrationSelection.matches(expected, current) then
-    return "occupied"
+    return REPLACEMENT.occupied
   end
-  return current.ready and (not expected.gesture or current.buttons) and "ready" or "matching"
+  return current.ready and (not expected.gesture or current.buttons) and REPLACEMENT.ready or REPLACEMENT.matching
 end
 
 local function replacementStatus(record, recovery)
@@ -617,7 +621,7 @@ local function replacementStatus(record, recovery)
 end
 
 local function blankStage(record, device, coordinator)
-  if record.source.origin == "Legacy HA" then
+  if record.source.origin == ORIGIN.legacy then
     local selection = device
       and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
     return sameStage(record, device)
@@ -632,7 +636,7 @@ local function blankStage(record, device, coordinator)
   return sameStage(record, device)
     and device.selected == ""
     and (device.provider == 0 or device.provider == coordinator)
-    and (record.buttonBehavior ~= nil or status(device.id, record.source) == "blank")
+    and (record.buttonBehavior ~= nil or status(device.id, record.source) == REPLACEMENT.blank)
 end
 
 local function reserve(source, destination)
@@ -650,13 +654,13 @@ local function reserve(source, destination)
       local provider = contract.provider(id)
       local foreign = provider and provider ~= tonumber(C4:GetDeviceID())
       local current = status(id, source, foreign)
-      if current == "ready" or current == "matching" then
+      if current == REPLACEMENT.ready or current == REPLACEMENT.matching then
         return nil, "Another Control4 switch already controls this Home Assistant device."
       end
       if current == "unknown" then
         return nil, "Check the existing Home Assistant Switch drivers before migrating."
       end
-      if current == "reserved" then
+      if current == REPLACEMENT.reserved then
         if foreign then
           return nil, "The prepared replacement uses a different Home Assistant connection."
         end
@@ -707,10 +711,10 @@ local function worklist(programs, original, manualOnly)
     local item = assess.programReference(reference)
     local mapped = 0
     if not manualOnly then
-      for _, action in ipairs(original.origin == "Legacy HA" and additionalActions or powerActions) do
+      for _, action in ipairs(original.origin == ORIGIN.legacy and additionalActions or powerActions) do
         local name = action[1]
         local count = (reference.commands or {})[name] or 0
-        if original.origin == "Legacy HA" and action[2] ~= name then
+        if original.origin == ORIGIN.legacy and action[2] ~= name then
           count = count + ((reference.commands or {})[action[2]] or 0)
         end
         mapped = mapped + count
@@ -797,7 +801,7 @@ local function view(record, preview)
     test = families.test(s.family),
     room = s.room,
     device = record.deviceName,
-    state = record.phase == "upgraded" and not record.namesVerified and "naming" or record.phase,
+    state = record.phase == PHASE.upgraded and not record.namesVerified and PHASE.naming or record.phase,
     message = record.message,
     replacement = record.name,
     hadProgramming = hasProgrammingWork(s.programs),
@@ -809,7 +813,7 @@ local function view(record, preview)
     connections = record.connectionLabels,
     connectionsVerified = s.bindingsVerified == true or s.interfaces == true,
     connectedAutomatically = record.connectedAutomatically == true or nil,
-    targetToConfirm = record.phase == "target" and record.targetToConfirm or nil,
+    targetToConfirm = record.phase == PHASE.target and record.targetToConfirm or nil,
     reviewedLoad = reviewed
         and { entity = reviewed.load, name = reviewed.name, area = reviewed.area, previous = reviewed.previous }
       or nil,
@@ -826,11 +830,11 @@ local function view(record, preview)
       row.verifiedActions = row.verifiedActions or {}
       row.verifiedActions[#row.verifiedActions + 1] = item
     end
-  elseif record.phase == "ready" then
+  elseif record.phase == PHASE.ready then
     row.replacement = nil
     row.finalName = s.name
   end
-  if record.phase == "review" or (record.phase == "manual" and record.stageNames) then
+  if record.phase == PHASE.review or (record.phase == PHASE.manual and record.stageNames) then
     row.oldDriver = record.stageNames and record.retiredName or nil
     local proxy = record.destination and tonumber((C4:GetProxyDevicesById(record.destination)))
     local name = proxy and C4:GetDeviceDisplayName(proxy)
@@ -839,7 +843,7 @@ local function view(record, preview)
       row.namesPrepared = record.stageNames and name == s.name or nil
     end
   end
-  if preview or record.phase == "review" or record.phase == "manual" then
+  if preview or record.phase == PHASE.review or record.phase == PHASE.manual then
     local confirm = record.manualProgramming == "waiting"
     row.confirmProgramming = confirm or nil
     local programs = confirm and (record.manualReferences or s.programs) or record.remainingPrograms or s.programs
@@ -892,16 +896,16 @@ function Upgrade:state()
   local batch = self.batch
   local records = batch and batch.records or {}
   local function waitingForSceneReview(record)
-    return record.phase == "review" and record.lightingReview and record.sceneAttempted
+    return record.phase == PHASE.review and record.lightingReview and record.sceneAttempted
   end
   local needsNames, canReviewRemoval, waitingForLoad, interrupted = false, false, false, false
   local waitingForScenes, waitingForRelease = false, false
   for _, record in ipairs(records) do
-    waitingForLoad = waitingForLoad or record.phase == "target"
+    waitingForLoad = waitingForLoad or record.phase == PHASE.target
     waitingForScenes = waitingForScenes or waitingForSceneReview(record)
     waitingForRelease = waitingForRelease or needsReleaseRecheck(record)
-    interrupted = interrupted or record.phase == "cutover"
-    if record.phase == "upgraded" or record.phase == "naming" then
+    interrupted = interrupted or record.phase == PHASE.cutover
+    if record.phase == PHASE.upgraded or record.phase == PHASE.naming then
       needsNames = needsNames or not record.namesVerified
       canReviewRemoval = canReviewRemoval or record.namesVerified == true
     end
@@ -911,8 +915,8 @@ function Upgrade:state()
     and installed.upgradeRevision(self.coordinator)
   for _, record in ipairs(records) do
     local row = view(record)
-    if not self.running and record.phase == "scene_transfer" then
-      row.state, row.message = "recovery", sceneRecoveryMessage
+    if not self.running and record.phase == PHASE.scene_transfer then
+      row.state, row.message = PHASE.recovery, sceneRecoveryMessage
     elseif canRecheckSaved(record, revision, batch.revision) then
       row.state, row.message = "release_recheck", nil
     elseif revision and revision > batch.revision and waitingForSceneReview(record) then
@@ -947,13 +951,13 @@ function Upgrade:save()
   if saved and saved.token == self.batch.token then
     local receipts = {}
     for _, row in ipairs(saved.records) do
-      if row.addReceipt and (row.phase == "prepared" or row.phase == "pending") then
+      if row.addReceipt and (row.phase == PHASE.prepared or row.phase == PHASE.pending) then
         receipts[row.source.id] = row
       end
     end
     for _, row in ipairs(self.batch.records) do
       local receipt = receipts[row.source.id]
-      if row.phase == "adding" and receipt and receipt.name == row.name then
+      if row.phase == PHASE.adding and receipt and receipt.name == row.name then
         row.destination, row.phase, row.addReceipt = receipt.destination, receipt.phase, true
       end
     end
@@ -964,7 +968,7 @@ end
 
 function Upgrade:traceSavedRecovery()
   for _, record in ipairs(self.batch and self.batch.records or {}) do
-    if record.phase == "recovery" and record.cutoverStep then
+    if record.phase == PHASE.recovery and record.cutoverStep then
       traceLegacy("saved cutover failure: %s", record.cutoverStep)
     end
   end
@@ -1017,7 +1021,7 @@ function Upgrade:checkpointSceneRemoval(record)
     end
   end
   local wroteIntent, previousStatus, status = false, nil, nil
-  record.phase = "scene_transfer"
+  record.phase = PHASE.scene_transfer
   pollReadback(function(attempt)
     status = "operation closed"
     if not self.closed then
@@ -1091,7 +1095,7 @@ function Upgrade:confirmCutover(record, active)
           else
             issue = sceneAttemptIssue(record.sceneRemovalAttempt, saved.sceneRemovalAttempt)
             if not issue then
-              if saved.phase == "cutover" and saved.movingScenes == record.movingScenes then
+              if saved.phase == PHASE.cutover and saved.movingScenes == record.movingScenes then
                 receipt:resolve(true)
                 return true
               end
@@ -1116,7 +1120,7 @@ function Upgrade:availability()
     return { count = 0, pending = true }
   end
   for _, record in ipairs(records) do
-    if record.phase ~= "upgraded" and record.phase ~= "manual" then
+    if record.phase ~= PHASE.upgraded and record.phase ~= PHASE.manual then
       return { count = 0, pending = true }
     end
     local id = tostring(record.source.id)
@@ -1141,7 +1145,7 @@ function Upgrade:availability()
     if originals[tostring(source.id)] then
       return { count = 0, pending = true }
     end
-    if source.origin == "Legacy HA" or (source.family ~= "light" and legacyLink(source.id) == self.coordinator) then
+    if source.origin == ORIGIN.legacy or (source.family ~= "light" and legacyLink(source.id) == self.coordinator) then
       count = count + 1
     end
   end
@@ -1164,7 +1168,7 @@ function Upgrade:listSwitches(scan, rows, records)
   local seen = {}
   local staged = {}
   for _, record in ipairs(self.batch and self.batch.records or {}) do
-    if record.phase == "manual" then
+    if record.phase == PHASE.manual then
       staged[record.source.id] = true
     end
   end
@@ -1179,7 +1183,7 @@ function Upgrade:listSwitches(scan, rows, records)
       local source = assess.assess(item.id, { programming = scan.programming })
       if source then
         local behavior = prototype.switchButtonBehavior(source.mode)
-        local record = { source = source, phase = "ready", buttonBehavior = behavior }
+        local record = { source = source, phase = PHASE.ready, buttonBehavior = behavior }
         local modeIssue = not behavior and assess.switchMigrationModeIssue(source) or nil
         if
           not source.room_id
@@ -1188,11 +1192,11 @@ function Upgrade:listSwitches(scan, rows, records)
           or not source.name:match("%S")
         then
           record.phase, record.message =
-            "blocked",
+            PHASE.blocked,
             modeIssue or assess.switchSelectionIssue(source) or "Check this switch’s selected device and connections."
         elseif seen[source.entity] then
           local prior = records[seen[source.entity]]
-          prior.phase, prior.message = "blocked", "More than one older switch uses this Home Assistant device."
+          prior.phase, prior.message = PHASE.blocked, "More than one older switch uses this Home Assistant device."
           record.phase, record.message = prior.phase, prior.message
         else
           if source.entity then
@@ -1210,10 +1214,10 @@ function Upgrade:listSwitches(scan, rows, records)
             record.destination, record.message = reserve(source)
           end
           if record.message then
-            record.phase = "blocked"
+            record.phase = PHASE.blocked
           end
         end
-        if record.phase == "ready" then
+        if record.phase == PHASE.ready then
           local edges, labels, complete = connectionPlan(source, peers)
           record.connectionLabels = labels
           if complete then
@@ -1271,7 +1275,7 @@ function Upgrade:review(selected, evidence)
   local chosen, rows, seen = {}, {}, {}
   for _, id in ipairs(selected) do
     local record = contract.integer(id) and records[id]
-    if not record or record.phase ~= "ready" or seen[id] then
+    if not record or record.phase ~= PHASE.ready or seen[id] then
       return { error = "The selected drivers changed. Refresh the list and review them again." }
     end
     if record.source.mode == "bridge" then
@@ -1316,11 +1320,11 @@ function Upgrade:destination(record)
     ready:resolve(id)
     return ready
   end
-  if record.phase == "adding" then
+  if record.phase == PHASE.adding then
     local candidates = record.addNameWasFree and preparedInRoom(record) or {}
     local candidate = candidates[1]
     if #candidates == 1 and blankStage(record, candidate, self.coordinator) then
-      record.destination, record.phase = candidate.id, "prepared"
+      record.destination, record.phase = candidate.id, PHASE.prepared
       self:save()
       return companions:afterAdd():next(function()
         return record.destination
@@ -1349,7 +1353,7 @@ function Upgrade:destination(record)
   record.name = page.cut(record.source.name, 128 - #suffix) .. suffix
   assert(#preparedInRoom(record) == 0, "The replacement name is already used in this room.")
   record.addNameWasFree, record.addReceipt = true, nil
-  record.phase = "adding"
+  record.phase = PHASE.adding
   self:save()
   local token, name = self.batch.token, record.name
   local function remember(added)
@@ -1362,8 +1366,8 @@ function Upgrade:destination(record)
     end
     -- A late receipt only records Director's result for this exact attempt.
     for _, prior in ipairs(saved.records) do
-      if prior.source.id == record.source.id and prior.phase == "adding" and prior.name == name then
-        local destination, phase = added and added.id, added and "prepared" or "pending"
+      if prior.source.id == record.source.id and prior.phase == PHASE.adding and prior.name == name then
+        local destination, phase = added and added.id, added and PHASE.prepared or PHASE.pending
         prior.destination, prior.phase, prior.addReceipt = destination, phase, true
         checkpoint(saved)
         record.destination, record.phase, record.addReceipt = destination, phase, true
@@ -1403,7 +1407,12 @@ function switchFlow.rollback(self, record)
   end
   local selection = replacementStatus(record, true)
   if
-    (selection ~= "blank" and selection ~= "reserved" and selection ~= "matching" and selection ~= "ready")
+    (
+      selection ~= REPLACEMENT.blank
+      and selection ~= REPLACEMENT.reserved
+      and selection ~= REPLACEMENT.matching
+      and selection ~= REPLACEMENT.ready
+    )
     or not expectedRelays(record, original)
     or (record.relayStarted and relays.destinationIssue(record, device, true))
   then
@@ -1436,7 +1445,7 @@ function Upgrade:rollback(record)
 end
 
 function switchFlow.restored(self, record)
-  record.phase = "restored"
+  record.phase = PHASE.restored
   record.message = (record.buttonBehavior or not self.hub.online)
       and "The original driver’s connections were restored."
     or "The old driver controls the switch again."
@@ -1448,7 +1457,7 @@ function switchFlow.restored(self, record)
 end
 
 function Upgrade:restoreControl(record, stagedScenes)
-  if record.phase == "cutover" and record.movingScenes then
+  if record.phase == PHASE.cutover and record.movingScenes then
     local source = record.source
     local proxy, extraProxy = C4:GetProxyDevicesById(record.destination)
     local old = source.proxies[1] and source.proxies[1].id
@@ -1460,7 +1469,7 @@ function Upgrade:restoreControl(record, stagedScenes)
       end
     end
     if stagedScenes == nil then
-      record.phase, record.message = "recovery", sceneRecoveryMessage
+      record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
       return false
     end
     record.movingScenes = nil
@@ -1471,7 +1480,7 @@ function Upgrade:restoreControl(record, stagedScenes)
   metrics:finish(span, ok and restored and "ok" or "failed")
   if not ok or not restored then
     record.phase, record.message =
-      "recovery", "Control could not be verified. Restore the project backup before continuing."
+      PHASE.recovery, "Control could not be verified. Restore the project backup before continuing."
     return false
   end
   flowOf(record).restored(self, record, stagedScenes)
@@ -1488,7 +1497,7 @@ function switchFlow.readiness(self, record)
       then
         return "project_changed"
       end
-      return replacementStatus(record) == "ready"
+      return replacementStatus(record) == REPLACEMENT.ready
     end,
     rejected = function() end,
   }
@@ -1572,11 +1581,13 @@ function switchFlow.checkReplacement(self, record, requireReady)
         type(new.selected) == "string"
         and new.selected ~= ""
         and (not record.buttonSelection or record.buttonSelection == new.selected)
-        and (not requireReady or (replacementStatus(record) == "ready" and relays.transferred(record, device)))
+        and (
+          not requireReady or (replacementStatus(record) == REPLACEMENT.ready and relays.transferred(record, device))
+        )
       then
         return new, proxy
       end
-    elseif status(device, source) == "ready" and relays.transferred(record, device) then
+    elseif status(device, source) == REPLACEMENT.ready and relays.transferred(record, device) then
       return new, proxy
     end
   end
@@ -1649,7 +1660,7 @@ function switchFlow.finishNames(self, record, tested)
     end
     record.buttonIdentity, record.buttonSelection = identity, identity.key
   else
-    record.phase = "naming"
+    record.phase = PHASE.naming
   end
   record.retiredName = retiredName
   record.message = "Saving the original name on the new driver…"
@@ -1670,7 +1681,7 @@ function switchFlow.finishNames(self, record, tested)
   end
   record.namesVerified = true
   record.tested = tested == true or record.tested
-  record.phase = "upgraded"
+  record.phase = PHASE.upgraded
   record.message = record.tested and "Original name saved on the new driver. Testing confirmed by the installer."
     or "New driver connected and feedback verified."
   self:save()
@@ -1696,7 +1707,7 @@ function Upgrade:finishNaming(record, scope, verifiedProxy)
 end
 
 function Upgrade:finishCutover(record)
-  record.phase, record.message = "naming", "The new driver is connected. Finish saving its name."
+  record.phase, record.message = PHASE.naming, "The new driver is connected. Finish saving its name."
   self:save()
   self:finishNaming(record)
 end
@@ -1714,7 +1725,7 @@ function Upgrade:finishNames(token, manual, tested, evidence)
       return { error = "Refresh migration status and confirm you tested the new driver before naming it." }
     end
     for _, record in ipairs(self.batch.records) do
-      if record.source.id == manual and record.phase == "manual" then
+      if record.source.id == manual and record.phase == PHASE.manual then
         if record.relayMigration and not relays.transferred(record, record.destination) then
           return {
             error = "Check that the relay connections use the replacement before applying the original name.",
@@ -1737,7 +1748,7 @@ function Upgrade:finishNames(token, manual, tested, evidence)
     return { error = "Refresh migration status to see the latest driver names." }
   end
   for _, record in ipairs(self.batch.records) do
-    if (record.phase == "upgraded" or record.phase == "naming") and not record.namesVerified then
+    if (record.phase == PHASE.upgraded or record.phase == PHASE.naming) and not record.namesVerified then
       local ok, finished, reason = pcall(self.finishRecordNames, self, record, nil, evidence)
       if not ok or not finished then
         record.message = reason or "Check the old and new driver names in Composer, then finish naming again."
@@ -1759,7 +1770,7 @@ function Upgrade:moveManualRelays(token, id, confirmed)
   end
   for _, record in ipairs(self.batch.records) do
     local source = record.source
-    if source.id == id and record.phase == "manual" and record.relayMigration == "available" then
+    if source.id == id and record.phase == PHASE.manual and record.relayMigration == "available" then
       local original, new = assess.assess(id, { skipPrograms = true }), self:checkReplacement(record)
       if
         not sameSource(source, original, true)
@@ -1842,7 +1853,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
   for _, record in ipairs(self.batch.records) do
     if record.namesVerified then
       local source = record.source
-      local row = { id = source.id, name = record.retiredName, room = source.room, state = "blocked" }
+      local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
       local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
       local new, proxy = self:checkReplacement(record, true, evidence, true)
       local original = assess.assess(source.id)
@@ -1851,7 +1862,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       elseif not (rowsById[source.id] or rowsById[tostring(source.id)]) then
         row.state = "removed"
         row.message = "Removed from Control4."
-      elseif source.origin == "Legacy HA" then
+      elseif source.origin == ORIGIN.legacy then
         if
           migrationCheck(sameSource(source, original), "original identity during removal review")
           and migrationCheck(original.name == record.retiredName, "retired name during removal review")
@@ -1862,7 +1873,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
             "programming verified during removal review"
           )
         then
-          row.state, row.message = "ready", "Ready to remove in Composer."
+          row.state, row.message = PHASE.ready, "Ready to remove in Composer."
         else
           row.message = "Keep this driver until its connections and programming are verified."
         end
@@ -1879,14 +1890,14 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
           or (not record.buttonBehavior and not manualWork(original))
         )
       then
-        row.state = "ready"
+        row.state = PHASE.ready
         row.message = "Ready to remove in Composer."
       else
         row.message = record.buttonBehavior
             and "Control4 could not verify this old driver is unused. In Composer, check its Connections, Programming and scenes for references before deleting it."
           or "Keep this driver and check its name, connections and programming."
       end
-      if source.origin == "Legacy HA" then
+      if source.origin == ORIGIN.legacy then
         traceLegacy("old driver removal review: %s", row.state)
       end
       rows[#rows + 1] = row
@@ -1976,10 +1987,10 @@ function Upgrade:prepareSwitchStage(record, device)
   local bindAfterRelease = false
   if new.provider == 0 then
     local selected = status(device, source)
-    local canResume = record.phase == "restored" or (record.phase == "cutover" and legacyLink(source.id) == 0)
-    bindAfterRelease = canResume and (selected == "matching" or selected == "ready")
+    local canResume = record.phase == PHASE.restored or (record.phase == PHASE.cutover and legacyLink(source.id) == 0)
+    bindAfterRelease = canResume and (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready)
     assert(
-      selected == "blank" or selected == "reserved" or bindAfterRelease,
+      selected == REPLACEMENT.blank or selected == REPLACEMENT.reserved or bindAfterRelease,
       "The replacement already has a selection."
     )
     if not bindAfterRelease then
@@ -2040,7 +2051,7 @@ function Upgrade:holdForProgramming(record, device, current, reviewed)
   end
   if manual then
     self:stageProgrammingNames(record)
-    record.phase, record.message = "review", manual ~= "programming" and manual or nil
+    record.phase, record.message = PHASE.review, manual ~= "programming" and manual or nil
     record.remainingPrograms = current.programs
     self:save()
     return true
@@ -2083,11 +2094,11 @@ function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
       and installed.upgradeRevision(self.coordinator, device) == self.batch.revision,
     "The suite changed or another replacement is using this device."
   )
-  assert(old == self.coordinator or (old == 0 and record.phase == "cutover"), "The original connection changed.")
+  assert(old == self.coordinator or (old == 0 and record.phase == PHASE.cutover), "The original connection changed.")
   assert(
-    selected == "blank"
-      or selected == "reserved"
-      or ((old == 0 or detached) and (selected == "matching" or selected == "ready")),
+    selected == REPLACEMENT.blank
+      or selected == REPLACEMENT.reserved
+      or ((old == 0 or detached) and (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready)),
     "The replacement selection changed."
   )
   local load = { entity_id = source.entity }
@@ -2100,8 +2111,8 @@ function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
     issue = ownershipMessage(peer, old == self.coordinator)
   end
   issue = issue or connectionPeerIssue(record) or relays.destinationIssue(record, device, false)
-  if issue and record.phase ~= "cutover" then
-    record.phase, record.message = "attention", issue
+  if issue and record.phase ~= PHASE.cutover then
+    record.phase, record.message = PHASE.attention, issue
     self:save()
     return nil
   end
@@ -2115,7 +2126,7 @@ function Upgrade:cutoverSwitch(record, device, checked)
   local source = record.source
   local old, selected, destination, detached, load =
     checked.old, checked.selected, checked.destination, checked.detached, checked.load
-  record.phase, record.message = "cutover", "Connecting the new driver and checking feedback…"
+  record.phase, record.message = PHASE.cutover, "Connecting the new driver and checking feedback…"
   self:save()
   if old == self.coordinator then
     C4:Unbind(source.id, LEGACY_INPUT)
@@ -2124,7 +2135,7 @@ function Upgrade:cutoverSwitch(record, device, checked)
   if detached then
     self:bindReplacement(device, source.room_id, destination.input)
   end
-  local work = (selected == "matching" or selected == "ready") and self:waitReady(record)
+  local work = (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready) and self:waitReady(record)
     or self.hub.transfer:directSwitch(device, source.entity, record.deviceName):next(function()
       return self:waitReady(record)
     end)
@@ -2143,7 +2154,7 @@ function Upgrade:cutoverSwitch(record, device, checked)
         and sameStage(record, replacement)
         and replacement.provider == self.coordinator
         and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
-        and status(device, source) == "ready"
+        and status(device, source) == REPLACEMENT.ready
         and self:checkOwnership(record, device, load),
       "The project changed while checking feedback."
     )
@@ -2161,7 +2172,7 @@ end
 function Upgrade:apply(record, device, reviewed)
   local source = record.source
   local current, bindAfterRelease = self:prepareSwitchStage(record, device)
-  if record.phase ~= "cutover" and self:holdForProgramming(record, device, current, reviewed) then
+  if record.phase ~= PHASE.cutover and self:holdForProgramming(record, device, current, reviewed) then
     return
   end
   if not direct(source) then
@@ -2230,7 +2241,7 @@ function Upgrade:resolveButtonDevice(record)
               local old = legacyLink(source.id)
               return not self.closed
                 and hub.online
-                and (old == self.coordinator or (record.phase == "cutover" and old == 0))
+                and (old == self.coordinator or (record.phase == PHASE.cutover and old == 0))
             end
           )
           :next(function(config)
@@ -2303,7 +2314,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
     end
     loadRegistry = load.registry_id
     if catalog and not loadRegistry then
-      local _, _, registry = catalog:loadDetails(load.entity_id, record.source.origin == "Legacy HA")
+      local _, _, registry = catalog:loadDetails(load.entity_id, record.source.origin == ORIGIN.legacy)
       loadRegistry = registry
     end
   end
@@ -2423,7 +2434,7 @@ function Upgrade:transferButtonDevice(record, device, config)
       and not hasProgrammingWork(original.programs)
       and expectedRelays(record, original)
       and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
-      and (old == self.coordinator or (old == 0 and record.phase == "cutover"))
+      and (old == self.coordinator or (old == 0 and record.phase == PHASE.cutover))
       and (new.provider == 0 or new.provider == self.coordinator),
     "original_changed"
   )
@@ -2438,7 +2449,7 @@ function Upgrade:transferButtonDevice(record, device, config)
       if self.closed then
         return
       end
-      record.phase, record.message = "target", nil
+      record.phase, record.message = PHASE.target, nil
       record.targetToConfirm = {
         name = labels.name,
         area = labels.area,
@@ -2450,26 +2461,27 @@ function Upgrade:transferButtonDevice(record, device, config)
   end
   local current = buttonStatus(record)
   assert(
-    current == "blank" or ((old == 0 or new.provider == 0) and (current == "ready" or current == "matching")),
+    current == REPLACEMENT.blank
+      or ((old == 0 or new.provider == 0) and (current == REPLACEMENT.ready or current == REPLACEMENT.matching)),
     "The replacement selection changed."
   )
   local load = record.source.mode ~= "buttons" and config.controlled_load or nil
   local ownerVerified, peer, legacyLoadUnknown = self:checkOwnership(record, device, load, config)
   if not ownerVerified and old == self.coordinator then
-    record.phase, record.message = legacyLoadUnknown and "manual" or "attention", ownershipMessage(peer, true)
+    record.phase, record.message = legacyLoadUnknown and PHASE.manual or PHASE.attention, ownershipMessage(peer, true)
     self:save()
     return
   end
   assert(ownerVerified, "Another Control4 driver could be using this Home Assistant device.")
   local issue = connectionPeerIssue(record) or relays.destinationIssue(record, device, false)
   if issue and old == self.coordinator then
-    record.phase, record.message = "attention", issue
+    record.phase, record.message = PHASE.attention, issue
     self:save()
     return
   end
   assert(not issue, issue)
   record.targetToConfirm = nil
-  record.phase, record.message = "cutover", "Connecting the matching Home Assistant device…"
+  record.phase, record.message = PHASE.cutover, "Connecting the matching Home Assistant device…"
   self:save()
   if old == self.coordinator then
     C4:Unbind(record.source.id, LEGACY_INPUT)
@@ -2478,7 +2490,7 @@ function Upgrade:transferButtonDevice(record, device, config)
   if new.provider == 0 then
     self:bindReplacement(device, record.source.room_id, new.input)
   end
-  return (current == "blank" and self.hub.transfer:preparedSwitch(device, config) or reply())
+  return (current == REPLACEMENT.blank and self.hub.transfer:preparedSwitch(device, config) or reply())
     :next(function()
       return self:waitReady(record)
     end)
@@ -2494,7 +2506,7 @@ function Upgrade:transferButtonDevice(record, device, config)
           and not hasProgrammingWork(confirmed.programs)
           and legacyLink(record.source.id) == 0
           and sameStage(record, project.device(device))
-          and buttonStatus(record) == "ready"
+          and buttonStatus(record) == REPLACEMENT.ready
           and self:checkOwnership(record, device, load, config),
         "The connections changed."
       )
@@ -2526,7 +2538,7 @@ function Upgrade:applyButtons(record, device, reviewed)
       and (new.provider == 0 or new.provider == self.coordinator),
     "original_changed"
   )
-  if phase == "cutover" then
+  if phase == PHASE.cutover then
     return self:resolveButtonDevice(record):next(function(config)
       assert(
         config and migrationSelection.matches(record.buttonIdentity, buttonIdentity(record, config)),
@@ -2559,7 +2571,7 @@ function Upgrade:applyButtons(record, device, reviewed)
   end
   if hasProgrammingWork(original.programs) then
     self:stageProgrammingNames(record)
-    record.phase, record.manualProgramming = "review", "required"
+    record.phase, record.manualProgramming = PHASE.review, "required"
     record.remainingPrograms = original.programs
     record.message = "Review the programming that uses the original driver. The original stays connected."
     self:save()
@@ -2570,7 +2582,7 @@ function Upgrade:applyButtons(record, device, reviewed)
       record.manualProgramming = "confirmed"
     else
       self:stageProgrammingNames(record)
-      record.phase, record.manualProgramming = "review", "waiting"
+      record.phase, record.manualProgramming = PHASE.review, "waiting"
       record.manualReferences = source.programs
       record.message = "Confirm the programming uses the replacement. The original stays connected."
       self:save()
@@ -2579,7 +2591,7 @@ function Upgrade:applyButtons(record, device, reviewed)
   end
   record.remainingPrograms = nil
   if not record.mappedConnections or not record.copiedSettings then
-    record.phase = "manual"
+    record.phase = PHASE.manual
     record.message = record.mappedConnections and "Check the copied settings in Composer. The original stays connected."
       or "Check the connections marked in the review. The original stays connected."
     self:save()
@@ -2590,12 +2602,12 @@ function Upgrade:applyButtons(record, device, reviewed)
       return
     end
     if not config then
-      if phase == "restored" then
+      if phase == PHASE.restored then
         record.phase, record.message =
-          "attention", "Quick Setup could not reverify the Home Assistant selection. The original stays connected."
+          PHASE.attention, "Quick Setup could not reverify the Home Assistant selection. The original stays connected."
       else
         record.phase, record.message =
-          "manual", "Quick Setup could not verify the Home Assistant selection. The original stays connected."
+          PHASE.manual, "Quick Setup could not verify the Home Assistant selection. The original stays connected."
       end
       self:save()
       return
@@ -2603,7 +2615,7 @@ function Upgrade:applyButtons(record, device, reviewed)
     local identity = buttonIdentity(record, config)
     if new.selected ~= "" and not migrationSelection.matches(record.buttonIdentity, identity) then
       record.phase, record.message =
-        "attention", "Check the saved Home Assistant device on the replacement. The original stays connected."
+        PHASE.attention, "Check the saved Home Assistant device on the replacement. The original stays connected."
       self:save()
       return
     end
@@ -2627,10 +2639,10 @@ function Upgrade:run(reviewed)
   nextWork:resolve()
   for _, record in ipairs(self.batch.records) do
     if
-      record.phase ~= "upgraded"
-      and record.phase ~= "naming"
-      and record.phase ~= "manual"
-      and record.phase ~= "target"
+      record.phase ~= PHASE.upgraded
+      and record.phase ~= PHASE.naming
+      and record.phase ~= PHASE.manual
+      and record.phase ~= PHASE.target
     then
       local cutover
       nextWork = nextWork
@@ -2643,7 +2655,7 @@ function Upgrade:run(reviewed)
           return self:destination(record):next(function(device)
             metrics:finish(staging, "ok")
             cutover = metrics:start("migration.cutover")
-            if record.source.origin == "Legacy HA" then
+            if record.source.origin == ORIGIN.legacy then
               return self:applyAdditional(record, device)
             end
             if record.buttonBehavior then
@@ -2657,10 +2669,13 @@ function Upgrade:run(reviewed)
         end)
         :next(function()
           local phase = record.phase
-          local blocked = phase == "review" or phase == "attention" or phase == "recovery" or phase == "restored"
-          local outcome = phase == "upgraded" and "ok" or blocked and "rejected" or "accepted"
+          local blocked = phase == PHASE.review
+            or phase == PHASE.attention
+            or phase == PHASE.recovery
+            or phase == PHASE.restored
+          local outcome = phase == PHASE.upgraded and "ok" or blocked and "rejected" or "accepted"
           metrics:finish(cutover, outcome)
-          if record.source.origin == "Legacy HA" and not self.closed then
+          if record.source.origin == ORIGIN.legacy and not self.closed then
             traceLegacy("run finished in phase %s", record.phase)
           end
         end)
@@ -2670,35 +2685,35 @@ function Upgrade:run(reviewed)
             return
           end
           local loadRetry = type(problem) == "table" and loadRetryMessages[problem.migrationLoad]
-          if record.source.origin == "Legacy HA" then
+          if record.source.origin == ORIGIN.legacy then
             traceLegacy(
               "run failed in phase %s%s",
               record.phase,
               record.cutoverStep and ": " .. record.cutoverStep or ""
             )
           end
-          if record.phase == "cutover" then
+          if record.phase == PHASE.cutover then
             local restored = self:restoreControl(record)
-            if record.source.origin == "Legacy HA" then
+            if record.source.origin == ORIGIN.legacy then
               traceLegacy("original gateway recovery: %s", restored and "verified" or "unverified")
             end
-          elseif record.phase == "scene_transfer" then
+          elseif record.phase == PHASE.scene_transfer then
             record.movingScenes = true
-            record.phase, record.message = "recovery", sceneRecoveryMessage
-          elseif record.phase == "naming" then
+            record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+          elseif record.phase == PHASE.naming then
             record.message = "Check the old and new driver names in Composer, then finish naming again."
-          elseif record.phase == "adding" then
+          elseif record.phase == PHASE.adding then
             record.message = "Look for “"
               .. record.name
               .. "” in this room in Composer, then return to Quick Setup to continue."
           elseif problem == "original_changed" then
             record.phase, record.message =
-              "attention", "Check the original driver’s name, room and Home Assistant connection in Composer."
+              PHASE.attention, "Check the original driver’s name, room and Home Assistant connection in Composer."
           elseif loadRetry then
-            record.phase, record.message = "attention", loadRetry:format(families.noun(record.source.family))
+            record.phase, record.message = PHASE.attention, loadRetry:format(families.noun(record.source.family))
           else
             record.phase, record.message =
-              "attention", "The old driver remains in place. Check the Home Assistant connection and new driver."
+              PHASE.attention, "The old driver remains in place. Check the Home Assistant connection and new driver."
           end
           self:save()
         end)
@@ -2740,7 +2755,7 @@ function Upgrade:approveTarget(token, id, key, accepted)
   for _, record in ipairs(self.batch.records) do
     if
       record.source.id == id
-      and record.phase == "target"
+      and record.phase == PHASE.target
       and record.buttonIdentity
       and record.targetToConfirm
       and record.targetToConfirm.key == key
@@ -2748,11 +2763,11 @@ function Upgrade:approveTarget(token, id, key, accepted)
       if not accepted then
         record.buttonIdentity, record.approvedButtonIdentity, record.targetToConfirm = nil, nil, nil
         record.phase, record.message =
-          "manual", "Use Device Setup in Composer to choose the device. The original stays connected."
+          PHASE.manual, "Use Device Setup in Composer to choose the device. The original stays connected."
         self:save()
         return self:state()
       end
-      record.approvedButtonIdentity, record.phase = record.buttonIdentity, "prepared"
+      record.approvedButtonIdentity, record.phase = record.buttonIdentity, PHASE.prepared
       return self:run()
     end
   end
@@ -2776,12 +2791,12 @@ function Upgrade:recheckConnections(token, id)
   for _, record in ipairs(self.batch.records) do
     if
       record.source.id == id
-      and record.phase == "manual"
+      and record.phase == PHASE.manual
       and record.connectionLabels
       and not record.mappedConnections
       and legacyLink(id) == self.coordinator
     then
-      record.phase = "prepared"
+      record.phase = PHASE.prepared
       return self:run()
     end
   end
@@ -2820,7 +2835,7 @@ function Upgrade:start(token, backup, evidence)
   local outstanding = {}
   if self.batch then
     for _, record in ipairs(self.batch.records) do
-      if record.phase ~= "manual" and (record.phase ~= "upgraded" or not record.namesVerified) then
+      if record.phase ~= PHASE.manual and (record.phase ~= PHASE.upgraded or not record.namesVerified) then
         return { error = "Finish or recover the saved migration before starting another." }
       end
       local id = record.source.id
@@ -2843,7 +2858,7 @@ function Upgrade:start(token, backup, evidence)
       current.reviewedLoad = migrationLoadPreview(self.hub.catalog, current.source)
     end
     local unchanged = current and codec.encode(current) == codec.encode(record)
-    if not unchanged and current and record.source.origin == "Legacy HA" then
+    if not unchanged and current and record.source.origin == ORIGIN.legacy then
       unchanged = codec.encode(reviewedPlan(current)) == codec.encode(reviewedPlan(record))
         and lighting.compare(record.source.lighting, current.source.lighting)
     end
@@ -2852,7 +2867,7 @@ function Upgrade:start(token, backup, evidence)
     end
   end
   for _, record in ipairs(preview.records) do
-    record.phase = "pending"
+    record.phase = PHASE.pending
   end
   for _, record in ipairs(outstanding) do
     preview.records[#preview.records + 1] = record
@@ -2881,7 +2896,7 @@ function Upgrade:switchStageIssue(record, revision)
     return "replacement_identity"
   elseif replacement.provider ~= 0 and replacement.provider ~= self.coordinator then
     return "replacement_coordinator"
-  elseif selection ~= "blank" and selection ~= "reserved" then
+  elseif selection ~= REPLACEMENT.blank and selection ~= REPLACEMENT.reserved then
     return "replacement_selection"
   elseif installed.upgradeRevision(self.coordinator, device) ~= revision then
     return "replacement_release"
@@ -2898,7 +2913,7 @@ end
 function Upgrade:savedStageIssue(record, revision)
   local source, device = record.source, record.destination
   if
-    record.phase ~= "target"
+    record.phase ~= PHASE.target
     or not record.buttonBehavior
     or record.copiedSettings ~= true
     or not record.targetToConfirm
@@ -2919,7 +2934,7 @@ function Upgrade:savedStageIssue(record, revision)
     or codec.encode(source.edges) ~= codec.encode(original.edges)
     or hasProgrammingWork(original.programs)
     or not blankStage(record, replacement, self.coordinator)
-    or buttonStatus(record) ~= "blank"
+    or buttonStatus(record) ~= REPLACEMENT.blank
     or connectionPeerIssue(record)
     or relays.destinationIssue(record, device, false)
   then
@@ -2941,18 +2956,18 @@ function Upgrade:stagedReleaseIssue(revision, restoredRecord)
       issue = installed.upgradeRevision(self.coordinator, record.destination) ~= revision and "replacement_release"
         or nil
     elseif
-      source.origin == "Legacy HA"
+      source.origin == ORIGIN.legacy
       and (
-        record.phase == "prepared"
-        or record.phase == "review"
-        or record.phase == "attention"
+        record.phase == PHASE.prepared
+        or record.phase == PHASE.review
+        or record.phase == PHASE.attention
         or needsReleaseRecheck(record)
       )
     then
       issue = self:legacyStageIssue(record, revision)
-    elseif record.phase == "attention" and not record.buttonBehavior and source.origin ~= "Legacy HA" then
+    elseif record.phase == PHASE.attention and not record.buttonBehavior and source.origin ~= ORIGIN.legacy then
       issue = self:switchStageIssue(record, revision)
-    elseif record.phase ~= "upgraded" or not record.namesVerified then
+    elseif record.phase ~= PHASE.upgraded or not record.namesVerified then
       issue = self:savedStageIssue(record, revision)
     end
     if issue then
@@ -2973,7 +2988,7 @@ function Upgrade:recheckStagedRelease(revision, restoredRecord)
       record.sceneMoveVerified = movedScenesNeedRecheck(record) or nil
       record.message = record.sceneMoveVerified and movedScenesVerified
         or "The saved migration checks passed. Choose Continue migration to proceed."
-      record.phase, record.lightingReview = "prepared", nil
+      record.phase, record.lightingReview = PHASE.prepared, nil
       recovered = true
     end
   end
@@ -2990,7 +3005,7 @@ function Upgrade:resume(token, confirmed)
   self.batch = restorableBatch() or self.batch
   if token ~= self.batch.token then
     for _, record in ipairs(self.batch.records) do
-      if record.source.origin == "Legacy HA" then
+      if record.source.origin == ORIGIN.legacy then
         return { error = "Refresh migration status before continuing." }
       end
     end
@@ -3001,7 +3016,7 @@ function Upgrade:resume(token, confirmed)
     return { error = recovery }
   end
   for _, record in ipairs(self.batch.records) do
-    if record.source.origin == "Legacy HA" and record.phase == "cutover" and confirmed == nil then
+    if record.source.origin == ORIGIN.legacy and record.phase == PHASE.cutover and confirmed == nil then
       self:restoreControl(record)
       self:save()
       return self:state()
@@ -3011,16 +3026,16 @@ function Upgrade:resume(token, confirmed)
   if revision ~= self.batch.revision or checkingMovedScenes then
     if revision and revision > self.batch.revision then
       for _, record in ipairs(self.batch.records) do
-        if record.phase == "cutover" then
+        if record.phase == PHASE.cutover then
           if token ~= self.batch.token or confirmed ~= nil then
             return { error = "Refresh migration status before restoring the original connections." }
           end
           if self:restoreControl(record) then
-            if record.source.origin ~= "Legacy HA" and self:recheckStagedRelease(revision, record) then
+            if record.source.origin ~= ORIGIN.legacy and self:recheckStagedRelease(revision, record) then
               return self:state()
             end
             record.phase, record.message =
-              "recovery",
+              PHASE.recovery,
               "The original driver’s connections were restored."
                 .. " Restore the project backup before starting a new migration on the updated drivers."
           end
@@ -3051,7 +3066,7 @@ function Upgrade:resume(token, confirmed)
       return self:state()
     end
     for _, record in ipairs(self.batch.records) do
-      if record.source.origin == "Legacy HA" and (record.phase == "prepared" or record.phase == "review") then
+      if record.source.origin == ORIGIN.legacy and (record.phase == PHASE.prepared or record.phase == PHASE.review) then
         return self:run()
       end
     end
@@ -3064,7 +3079,7 @@ function Upgrade:resume(token, confirmed)
     end
     local waiting = {}
     for _, record in ipairs(self.batch.records) do
-      if record.phase == "review" and record.manualProgramming == "waiting" then
+      if record.phase == PHASE.review and record.manualProgramming == "waiting" then
         waiting[record.source.id] = true
       end
     end
