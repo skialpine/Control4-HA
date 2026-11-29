@@ -226,9 +226,9 @@ T.section("port discovery waits for both candidates and sends no authentication"
 do
   local Discovery = require("ha.port-discovery")
   local WebSocket = require("drivers-common-public.module.websocket")
-  local function search(scheme)
+  local function search(scheme, client)
     local outcome
-    local cancel = Discovery.search(scheme .. "://ha.test", scheme, "lab-ca.pem", function(port, matches)
+    local cancel = Discovery.search(scheme .. "://ha.test", scheme, "lab-ca.pem", client, function(port, matches)
       outcome = { port, matches }
     end)
     clock.run(1)
@@ -296,6 +296,20 @@ do
   cancel()
   clock.run(10000)
   T.eq("cancelling before replies publishes no result", outcome(), nil)
+
+  sockets, outcome, cancel = search("https", { cert = "client.pem", key = "client-key.pem" })
+  T.eq("HTTPS probes present the CA and client certificate", {
+    sockets[443].wssOptions.CACERTFILE,
+    sockets[443].wssOptions.CERTIFICATE,
+    sockets[443].wssOptions.PRIVATE_KEY,
+  }, { "lab-ca.pem", "client.pem", "client-key.pem" })
+  T.eq("every HTTPS probe presents the same TLS material", {
+    sockets[8123].wssOptions.CACERTFILE,
+    sockets[8123].wssOptions.CERTIFICATE,
+    sockets[8123].wssOptions.PRIVATE_KEY,
+  }, { "lab-ca.pem", "client.pem", "client-key.pem" })
+  cancel()
+  clock.run(3000)
 end
 
 T.section("credentials and private messages are absent at maximum logging")

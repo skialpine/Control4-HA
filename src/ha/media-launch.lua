@@ -8,6 +8,9 @@ local catalog = require("ha.media-app-catalog")
 local M = {}
 local PLAY_MEDIA, TURN_ON = 512, 128
 local WAKE_DELAY_MS = 2000
+-- Home Assistant reconnected a real Apple TV about a second after its remote
+-- was turned on.
+local CONNECT_DELAY_MS = 2000
 
 -- Remote keys per platform, from the Apple TV and Android TV Remote
 -- integrations' command lists.
@@ -173,6 +176,49 @@ function M.plan(owner, state, request)
   end
 end
 
+-- Whether the player is off or in standby, so it needs waking.
+function M.asleep(state)
+  return state ~= nil and (state.state == "off" or state.state == "standby")
+end
+local asleep = M.asleep
+
+local function powerOn(owner, ready)
+  local state = owner:confirmed()
+  if asleep(state) and bit.band(state.features or 0, TURN_ON) ~= 0 then
+    owner:command("turn_on", {})
+    if ready then
+      SetTimer("HA.MediaLaunch", WAKE_DELAY_MS, ready)
+    end
+    return true
+  end
+  if ready then
+    return ready()
+  end
+  return false
+end
+
+-- Wakes a sleeping player, then calls ready, if given, once it can take a
+-- command. Turning an Apple TV's remote off disconnects Home Assistant, which
+-- then ignores the player's turn_on, so a remote that is off is turned on
+-- first to reconnect. Returns false when nothing was sent.
+local waiting
+function M.wake(owner, ready)
+  local remote = owner:helper("remote")
+  if remote and remote.state == "off" and asleep(owner:confirmed()) and M.platform(owner) == "apple_tv" then
+    -- A wake without an app, as when the room selects the player, keeps an
+    -- app launch already waiting for the reconnect.
+    waiting = ready or waiting
+    owner:helperCommand("remote", "turn_on", {})
+    SetTimer("HA.MediaWake", CONNECT_DELAY_MS, function()
+      local run = waiting
+      waiting = nil
+      powerOn(owner, run)
+    end)
+    return true
+  end
+  return powerOn(owner, ready)
+end
+
 -- Opens an app, waking the player first. request is { name, apple_tv,
 -- android_tv }; the IDs fill in for an app the catalog does not know.
 function M.launch(owner, request)
@@ -180,7 +226,10 @@ function M.launch(owner, request)
   if not state or type(request.name) ~= "string" or request.name == "" then
     return false
   end
-  local function open()
+  if not M.plan(owner, state, request) then
+    return false
+  end
+  return M.wake(owner, function()
     local current = owner:confirmed()
     local plan = current and M.plan(owner, current, request)
     if not plan then
@@ -190,16 +239,7 @@ function M.launch(owner, request)
       return owner:helperCommand(plan.helper, plan.action, plan.parameters)
     end
     return owner:command(plan.action, plan.parameters)
-  end
-  if not M.plan(owner, state, request) then
-    return false
-  end
-  if (state.state == "off" or state.state == "standby") and bit.band(state.features or 0, TURN_ON) ~= 0 then
-    owner:command("turn_on", {})
-    SetTimer("HA.MediaLaunch", WAKE_DELAY_MS, open)
-    return true
-  end
-  return open()
+  end)
 end
 
 -- Launch App choices: the catalog's apps, then the player's other sources.

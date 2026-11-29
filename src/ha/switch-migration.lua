@@ -236,10 +236,17 @@ local function checkOriginalProof(cp, current)
   local provider = assess.legacyCoordinator(current)
   local changed = current and (not sameOrigin(source, current) or (current.entity and current.entity ~= source.entity))
   if cp.checked and (changed or (provider and provider ~= cp.verified_provider)) then
-    cp.checked, cp.verified_provider, cp.completed_revision = nil, nil, nil
+    cp.checked, cp.verified_provider, cp.checked_revision, cp.completed_revision = nil, nil, nil, nil
     persist:set(KEY, codec.encode(cp), true)
   end
   return provider, link
+end
+
+-- The Home Assistant check is current only when this replacement made it with
+-- the running suite revision through the same Coordinator, as
+-- completed_revision does for completion.
+local function checkCurrent(cp, provider, revision)
+  return cp.checked == true and provider ~= nil and cp.verified_provider == provider and cp.checked_revision == revision
 end
 
 local function progress(cp, owner)
@@ -269,10 +276,7 @@ local function progress(cp, owner)
   local provider = contract.provider(me)
   local revision = provider and installedSuite.upgradeRevision(provider, me)
   local linkedOrDisabling = now and now.entity == source.entity and (currentProvider == provider or oldLink == 0)
-  local checked = cp.checked == true
-    and provider ~= nil
-    and cp.verified_provider == provider
-    and (oldInactive or linkedOrDisabling)
+  local checked = checkCurrent(cp, provider, revision) and (oldInactive or linkedOrDisabling)
   local readyToComplete = direct and checked and oldInactive and active and oldCount + interrupted + unrelated == 0
   local completed = revision ~= nil and readyToComplete and cp.completed_revision == revision
   local result = {
@@ -397,7 +401,8 @@ local function changeOwner(owner, action, params, cp, me)
     if not provider or (cp.checked and cp.verified_provider ~= provider) then
       return { error = SAME_COORDINATOR }
     end
-    if not installedSuite.upgradeRevision(provider, me) then
+    local revision = installedSuite.upgradeRevision(provider, me)
+    if not revision then
       return progress(cp, owner)
     end
     if not exclusive(original, me) then
@@ -405,7 +410,7 @@ local function changeOwner(owner, action, params, cp, me)
         error = "Another replacement may already control this device. Review existing switches before continuing.",
       }
     end
-    if not cp.checked then
+    if not checkCurrent(cp, provider, revision) then
       return { error = "Check Home Assistant from this replacement before disconnecting the original." }
     end
     if not now.empty or tonumber(C4:GetBoundProviderDevice(now.id, 999)) ~= 0 then
@@ -501,7 +506,7 @@ local function verifyAvailability(owner, cp, done)
       done(progress(checkpoint, owner))
       return
     end
-    checkpoint.checked, checkpoint.verified_provider = true, provider
+    checkpoint.checked, checkpoint.verified_provider, checkpoint.checked_revision = true, provider, revision
     persist:set(KEY, codec.encode(checkpoint), true)
     done(progress(checkpoint, owner))
   end, function()

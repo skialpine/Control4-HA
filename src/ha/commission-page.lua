@@ -23,6 +23,7 @@ local errors = {
   multiple_receipts = "More than one earlier attempt matches this device. In Composer, check which driver was added before trying again.",
   configuration_unconfirmed = "The new driver has not confirmed setup. Check the driver and review your selection again to finish setup.",
   retired = "The connection restarted. Review your selection again.",
+  suite_update_pending = "A driver update is being installed. Add devices once it finishes.",
   project_unavailable = "Could not check which devices already have a Control4 driver. Refresh the list to try again.",
 }
 function M.install(current, register)

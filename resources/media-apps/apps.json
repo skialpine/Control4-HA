@@ -66,6 +66,38 @@
       "icon": { "svg": "paramountplus.svg", "fg": "#FFFFFF", "bg": ["#0064FF", "#00235A"] }
     },
     {
+      "slug": "hulu",
+      "name": "Hulu",
+      "aliases": [],
+      "apple_tv": "com.hulu.plus",
+      "android_tv": "com.hulu.livingroomplus",
+      "icon": { "svg": "hulu.svg", "fg": "#1CE783", "bg": ["#0B0C0F", "#000000"] }
+    },
+    {
+      "slug": "peacock",
+      "name": "Peacock",
+      "aliases": [],
+      "apple_tv": "com.peacocktv.peacock",
+      "android_tv": "com.peacocktv.peacockandroid",
+      "icon": { "svg": "peacock.svg", "color": true, "bg": ["#000000", "#141414"] }
+    },
+    {
+      "slug": "espn",
+      "name": "ESPN",
+      "aliases": [],
+      "apple_tv": "com.espn.ScoreCenter",
+      "android_tv": "com.espn.score_center",
+      "icon": { "svg": "espn.svg", "fg": "#FFFFFF", "bg": ["#E4002B", "#9E001E"] }
+    },
+    {
+      "slug": "applemusic",
+      "name": "Apple Music",
+      "aliases": ["Music"],
+      "apple_tv": "com.apple.TVMusic",
+      "android_tv": "com.apple.android.music",
+      "icon": { "svg": "applemusic.svg", "fg": "#FFFFFF", "bg": ["#FA586A", "#FB233B"] }
+    },
+    {
       "slug": "custom",
       "name": "Custom App",
       "custom": true,

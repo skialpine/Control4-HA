@@ -657,10 +657,20 @@ T.eq("clearing the previously observed address clears the programming variable",
 
 T.section("split settings discover a port and keep manual choices")
 do
+  local savedSplit = {}
+  for _, name in ipairs({
+    "HA Host",
+    "HA Protocol",
+    "Certificate Path",
+    "Private Key Path",
+    "Client Certificate",
+  }) do
+    savedSplit[name] = Properties[name]
+  end
   local discovery = require("ha.port-discovery")
   local search, queries = discovery.search, {}
-  discovery.search = function(origin, protocol, ca, done)
-    local query = { origin = origin, protocol = protocol, ca = ca, done = done }
+  discovery.search = function(origin, protocol, ca, client, done)
+    local query = { origin = origin, protocol = protocol, ca = ca, client = client, done = done }
     queries[#queries + 1] = query
     return function()
       query.cancelled = true
@@ -713,7 +723,44 @@ do
   T.eq("a manual port prevents another discovery", #queries, 5)
   property("HA Port", "65536")
   T.eq("an invalid manual port clears the programming address", Variables["HA URL"], "")
+  local pem = "-----BEGIN CERTIFICATE----- " .. ("QUJD"):rep(20) .. " -----END CERTIFICATE-----"
+  Properties["CA Certificate Path"], Properties["Certificate Path"], Properties["Private Key Path"] =
+    "./old-ca.pem", "", ""
+  Properties["CA Certificate"], Properties["Client Certificate"] = pem, pem
+  Properties["Client Private Key"] = pem:gsub("CERTIFICATE", "PRIVATE KEY")
+  Properties["HA Port"] = ""
+  property("CA Certificate", pem)
+  property("Client Private Key", Properties["Client Private Key"])
+  property("HA Host", "tls.test")
+  local tlsQuery = queries[#queries]
+  T.eq("the port search uses the pasted CA and client certificate", {
+    tlsQuery.origin,
+    tlsQuery.ca,
+    tlsQuery.client,
+  }, {
+    "https://tls.test",
+    "./ha-trusted-ca.pem",
+    { cert = "./ha-client-cert.pem", key = "./ha-client-key.pem" },
+  })
+  local searches = #queries
+  property("CA Certificate", "-----BEGIN CERTIFICATE----- " .. ("REVG"):rep(20) .. " -----END CERTIFICATE-----")
+  T.eq("a replaced pasted CA starts a new port search", #queries, searches + 1)
+  T.eq("the replaced CA is written to the same path", queries[#queries].ca, "./ha-trusted-ca.pem")
+  T.check("the search with the earlier CA is cancelled", tlsQuery.cancelled)
+  tlsQuery = queries[#queries]
+  searches = #queries
+  property("Client Certificate", "")
+  T.eq("changing the TLS material starts a new port search", #queries, searches + 1)
+  T.check("the earlier search is cancelled", tlsQuery.cancelled)
+  tlsQuery.done(8123, 1)
+  T.eq("a search with old TLS material cannot save a port", Properties["HA Port"], "")
+  Properties["CA Certificate"], Properties["CA Certificate Path"], Properties["Client Private Key"] = "", "", ""
+  property("CA Certificate", "")
+  property("Client Private Key", "")
   discovery.search = search
+  for name, value in pairs(savedSplit) do
+    Properties[name] = value
+  end
 end
 local text = table.concat(output, "\n")
 T.excludes("saved service data is private", text, "private-json-service-value")

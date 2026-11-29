@@ -14,10 +14,38 @@ local HOLD_TIMER = "HA.Thermostat.HoldTimer"
 -- BP Thermostat 108 offered these names in this order to Programming.
 local comfortNames = { "Away", "Home", "Sleep" }
 local timedHolds = { ["2 Hours"] = 2, ["4 Hours"] = 4 }
+-- Home Assistant's option lists: the service that sets each one, its schedule
+-- preset field and, where Navigator extras offer it directly, its extras list.
+-- The HVAC mode is chosen like the others but has its own preset handling.
+local hvacOption = { field = "hvac_mode", category = "hvac", action = "set_hvac_mode" }
+local options = {
+  { field = "fan_mode", category = "fans", current = "fan", action = "set_fan_mode", label = "Fan Mode" },
+  {
+    field = "preset_mode",
+    category = "presets",
+    current = "preset",
+    action = "set_preset_mode",
+    label = "Preset Mode",
+    section = "Preset Modes",
+    id = "presetMode",
+    command = "SELECT_HA_PRESET_MODE",
+  },
+  {
+    field = "swing_mode",
+    category = "swings",
+    current = "swing",
+    action = "set_swing_mode",
+    label = "Swing Mode",
+    section = "Swing Modes",
+    id = "swingMode",
+    command = "SELECT_HA_SWING_MODE",
+  },
+}
+local optionByField = { [hvacOption.field] = hvacOption }
+-- Navigator extras commands, by the option field each one sets.
+M.extrasCommands = {}
 local presetFields = {
   hvac_mode = true,
-  fan_mode = true,
-  preset_mode = true,
   heat_setpoint_c = true,
   heat_setpoint_f = true,
   cool_setpoint_c = true,
@@ -25,6 +53,13 @@ local presetFields = {
   single_setpoint_c = true,
   single_setpoint_f = true,
 }
+for _, option in ipairs(options) do
+  presetFields[option.field] = true
+  optionByField[option.field] = option
+  if option.command then
+    M.extrasCommands[option.command] = option.field
+  end
+end
 local MAX_PRESETS = 64
 
 local function notify(command, parameters)
@@ -39,6 +74,13 @@ local function now()
   return C4:GetTime()
 end
 
+-- The reported value of one of Home Assistant's option lists, or "" when the
+-- thermostat does not offer it.
+function M.current(state, category, field)
+  local value = state and state[field]
+  return value and state[category].allowed[value] and value or ""
+end
+
 function M.escape(text)
   return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
@@ -49,6 +91,25 @@ end
 
 local function plain(value, limit)
   return type(value) == "string" and #value > 0 and #value <= (limit or 255) and not value:find("%c") and value or nil
+end
+
+-- A name that can join one of the native proxy's comma-separated lists.
+local function listable(value, limit)
+  return plain(value, limit) and not value:find(",", 1, true) and value or nil
+end
+
+-- A Home Assistant option name such as "Eco+" or "heat/cool", kept as reported.
+function M.optionName(value)
+  return listable(value, 64)
+end
+
+-- Request one of Home Assistant's option lists by its exact name or, case
+-- insensitively, its label.
+function M.selectOption(adapter, field, raw)
+  local option, state = optionByField[field], adapter:confirmed()
+  local list = state and option and state[option.category]
+  local value = list and type(raw) == "string" and (list.allowed[raw] and raw or list.byLabel[raw:lower()])
+  return type(value) == "string" and adapter:command(option.action, { [field] = value })
 end
 
 local function stored(key)
@@ -144,7 +205,7 @@ function M.updateComfortLists(adapter)
   local state = adapter:helper("modeSelector")
   local options = {}
   for _, option in ipairs(state and codec.isArray(state.attributes.options) and state.attributes.options or {}) do
-    if plain(option, 255) and not option:find(",", 1, true) then
+    if listable(option, 255) then
       options[#options + 1] = option
     end
   end
@@ -159,7 +220,7 @@ function M.updateComfortLists(adapter)
     for _, option in ipairs(options) do
       known = known or option == current
     end
-    if plain(current, 255) and not known and not current:find(",", 1, true) then
+    if listable(current, 255) and not known then
       -- Keep a saved choice visible while the helper is offline or renamed.
       list[#list + 1] = current
     end
@@ -291,7 +352,10 @@ function M.storePresets(adapter, raw)
     end
     local fields = {}
     for id, value in unescape(encoded):gmatch('<field id="([^"]+)" value="([^"]*)"') do
-      if presetFields[id] and plain(value, 64) then
+      -- Field values are escaped once more inside the preset's attribute.
+      value = unescape(value)
+      -- Store only values that can be applied.
+      if presetFields[id] and M.optionName(value) then
         fields[id] = value
       end
     end
@@ -333,11 +397,11 @@ function M.applyPreset(adapter, core, name)
   elseif mode then
     sent = adapter:command("set_hvac_mode", { hvac_mode = mode })
   end
-  if preset.fan_mode and state.fans.allowed[preset.fan_mode] then
-    sent = adapter:command("set_fan_mode", { fan_mode = preset.fan_mode }) or sent
-  end
-  if preset.preset_mode and state.presets.allowed[preset.preset_mode] then
-    sent = adapter:command("set_preset_mode", { preset_mode = preset.preset_mode }) or sent
+  for _, option in ipairs(options) do
+    local value = preset[option.field]
+    if value and state[option.category].allowed[value] then
+      sent = adapter:command(option.action, { [option.field] = value }) or sent
+    end
   end
   if sent then
     notify("PRESET_CHANGED", { NAME = name })
@@ -391,11 +455,11 @@ function M.presetFieldsXml(state, core)
   if state.canSingle then
     setpoint("single", "Setpoint", state.canRange and "heat_cool,off,fan_only" or "off,fan_only")
   end
-  if #state.fans.keys > 0 then
-    parts[#parts + 1] = listField("fan_mode", "Fan Mode", state.fans.keys)
-  end
-  if #state.presets.keys > 0 then
-    parts[#parts + 1] = listField("preset_mode", "Preset Mode", state.presets.keys)
+  for _, option in ipairs(options) do
+    local keys = state[option.category].keys
+    if #keys > 0 then
+      parts[#parts + 1] = listField(option.field, option.label, keys)
+    end
   end
   parts[#parts + 1] = "</preset_fields>"
   return table.concat(parts)
@@ -417,28 +481,43 @@ function M.extrasXml(adapter, state)
       .. table.concat(items)
       .. "</list></object></section>"
   end
-  if state and #state.presets.keys > 0 then
-    local items = {}
-    for _, key in ipairs(state.presets.keys) do
-      items[#items + 1] = '<item text="' .. M.escape(key) .. '" value="' .. M.escape(key) .. '"/>'
+  for _, option in ipairs(options) do
+    local keys = option.section and state and state[option.category].keys or {}
+    if #keys > 0 then
+      local items = {}
+      for _, key in ipairs(keys) do
+        items[#items + 1] = '<item text="' .. M.escape(key) .. '" value="' .. M.escape(key) .. '"/>'
+      end
+      sections[#sections + 1] = '<section label="'
+        .. option.section
+        .. '"><object type="list" id="'
+        .. option.id
+        .. '" label="'
+        .. option.label
+        .. '" command="'
+        .. option.command
+        .. '"><list maxselections="1" minselections="1">'
+        .. table.concat(items)
+        .. "</list></object></section>"
     end
-    sections[#sections + 1] = '<section label="Preset Modes">'
-      .. '<object type="list" id="presetMode" label="Preset Mode" command="SELECT_HA_PRESET_MODE">'
-      .. '<list maxselections="1" minselections="1">'
-      .. table.concat(items)
-      .. "</list></object></section>"
   end
   return "<extras_setup><extra>" .. table.concat(sections) .. "</extra></extras_setup>"
 end
 
 function M.extrasStateXml(adapter, state)
   local comfort = M.comfort(adapter)
-  local preset = state and state.preset and state.presets.allowed[state.preset] and state.preset or ""
-  return '<extras_state><extra><object id="comfortSwitch" value="'
-    .. M.escape(comfort and comfort.current or "")
-    .. '"></object><object id="presetMode" value="'
-    .. M.escape(preset)
-    .. '"></object></extra></extras_state>'
+  local objects =
+    { '<object id="comfortSwitch" value="' .. M.escape(comfort and comfort.current or "") .. '"></object>' }
+  for _, option in ipairs(options) do
+    if option.section then
+      objects[#objects + 1] = '<object id="'
+        .. option.id
+        .. '" value="'
+        .. M.escape(M.current(state, option.category, option.current))
+        .. '"></object>'
+    end
+  end
+  return "<extras_state><extra>" .. table.concat(objects) .. "</extra></extras_state>"
 end
 
 function M.publishExtras(adapter, state)

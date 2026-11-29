@@ -8,6 +8,7 @@ local persist = require("lib.persist")
 local deferred = require("deferred")
 local metrics = require("ha.performance").shared
 local choices = require("ha.choices")
+local SuiteUpdate = require("ha.release-install")
 local endpointKeys = choices.endpointKeys
 local Commissioning = {}
 Commissioning.__index = Commissioning
@@ -301,14 +302,6 @@ function Commissioning:_item(choice, rooms, devices, saved)
   item.receipt_key = item.receipt_key or canonical
   item.decision, item.device_id, item.reason =
     project.decide(item, devices, saved[item.receipt_key], tonumber(C4:GetDeviceID()))
-  if
-    item.decision == "add"
-    and project.requiresPackageCheck(choice.family)
-    and not project.retainedPackageReady(choice.family, devices)
-  then
-    item.decision, item.reason =
-      "review", choice.family == "light" and "light_package_required" or "retained_package_required"
-  end
   item.display_name, item.display_family = name, choice.family
   item.display_room_id, item.display_room_name = choice.room_id, roomName
   if item.decision == "keep" or (item.decision == "review" and item.device_id) then
@@ -638,6 +631,9 @@ function Commissioning:execute(id)
   if self.destroyed or self.running or not plan or id ~= plan.id then
     return failure(self.destroyed and "retired" or self.running and "busy" or "preview_required")
   end
+  if SuiteUpdate:pending() then
+    return failure("suite_update_pending")
+  end
   for _, item in ipairs(plan.items) do
     if item.decision == "review" then
       return failure("review_required")
@@ -691,7 +687,7 @@ function Commissioning:execute(id)
             end
             if item.decision == "add" then
               local install = metrics:start("commissioning.package_install")
-              return project.stageMissingPackage(item.family):next(function(ready)
+              return project.stagePackage(item.family):next(function(ready)
                 metrics:finish(install, ready and "ok" or "failed")
                 if self.destroyed then
                   return attention("retired")

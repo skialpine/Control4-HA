@@ -82,6 +82,12 @@ local function lastNote(command)
   end
 end
 
+-- The XML of the last notification of a kind, as text, so a missing one fails
+-- the assertion instead of aborting the run.
+local function noteXml(command)
+  return tostring((lastNote(command) or {}).XML)
+end
+
 local function lastRequest()
   return requests[#requests] and requests[#requests].rpc
 end
@@ -345,6 +351,126 @@ T.falsy("An unknown preset is refused", ReceivedFromProxy(5001, "SET_PRESET", { 
 owner:destroy()
 owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
 T.truthy("Saved presets survive a reload", owner.presets["Morning & Day"] ~= nil)
+owner:destroy()
+
+T.section("Swing modes appear only when the thermostat reports them")
+T.truthy(
+  "Setting a swing mode is an allowed climate action",
+  endpointServices.allowed("climate", "set_swing_mode", { swing_mode = "vertical" })
+)
+owner, report = thermostat({ ["Scheduling Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("Without swing support Programming offers no swing modes", GetCommandParamList("Set Swing Mode", "Mode"), {})
+T.falsy("Without swing support a swing request is refused", ExecuteCommand("Set Swing Mode", { Mode = "on" }))
+T.eq("Without swing support nothing is sent", #requests, 0)
+T.excludes("Without swing support Navigator has no swing list", noteXml("EXTRAS_SETUP_CHANGED"), "swingMode")
+T.excludes("Without swing support schedule presets have no swing field", noteXml("PRESET_FIELDS_CHANGED"), "swing")
+T.eq("Without swing support the swing variable is empty", Variables["Swing mode"], "")
+report(
+  "state",
+  "climate.hall",
+  "heat",
+  climate({ swing_modes = codec.array({ "off", "vertical" }), swing_mode = "vertical" })
+)
+T.eq("Swing modes reported without feature 32 offer nothing", GetCommandParamList("Set Swing Mode", "Mode"), {})
+T.falsy("Swing modes without feature 32 cannot be set", ExecuteCommand("Set Swing Mode", { Mode = "off" }))
+T.excludes("Swing modes without feature 32 add no Navigator list", noteXml("EXTRAS_SETUP_CHANGED"), "swingMode")
+T.eq("Swing modes without feature 32 leave the variable empty", Variables["Swing mode"], "")
+T.eq("Swing modes without feature 32 send nothing", #requests, 0)
+report(
+  "state",
+  "climate.hall",
+  "heat",
+  climate({
+    supported_features = 1 + 2 + 8 + 16 + 32,
+    swing_modes = codec.array({ "off", "vertical", "both" }),
+    swing_mode = "vertical",
+  })
+)
+T.eq("Programming lists the reported swing modes", GetCommandParamList("Set Swing Mode", "Mode"), {
+  "off",
+  "vertical",
+  "both",
+})
+T.eq("The swing variable shows the current mode", Variables["Swing mode"], "vertical")
+T.truthy("Programming sets a reported swing mode", ExecuteCommand("Set Swing Mode", { Mode = "both" }))
+T.eq("The swing mode goes to the thermostat", { lastRequest().service, lastRequest().service_data }, {
+  "set_swing_mode",
+  { swing_mode = "both" },
+})
+local swingRequests = #requests
+T.falsy("An unreported swing mode is refused", ExecuteCommand("Set Swing Mode", { Mode = "horizontal" }))
+T.eq("A refused swing mode sends nothing", #requests, swingRequests)
+T.contains("Navigator offers the swing list", noteXml("EXTRAS_SETUP_CHANGED"), 'command="SELECT_HA_SWING_MODE"')
+T.contains("Navigator shows the current swing mode", noteXml("EXTRAS_STATE_CHANGED"), 'id="swingMode" value="vertical"')
+T.truthy("Navigator can choose a swing mode", ReceivedFromProxy(5001, "SELECT_HA_SWING_MODE", { value = "off" }))
+T.eq("Navigator's choice reaches the thermostat", lastRequest().service_data, { swing_mode = "off" })
+T.contains("Schedule presets can set the swing mode", noteXml("PRESET_FIELDS_CHANGED"), 'id="swing_mode"')
+report(
+  "state",
+  "climate.hall",
+  "heat",
+  climate({
+    supported_features = 1 + 2 + 8 + 16 + 32,
+    swing_modes = codec.array({ "off", "Up/Down (30°)" }),
+    swing_mode = "off",
+  })
+)
+T.truthy("A punctuated swing mode can be set", ExecuteCommand("Set Swing Mode", { Mode = "Up/Down (30°)" }))
+T.eq("The exact swing name reaches the thermostat", lastRequest().service_data, { swing_mode = "Up/Down (30°)" })
+owner:destroy()
+
+T.section("Home Assistant option names keep their punctuation")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True" })
+report(
+  "snapshot",
+  "climate.hall",
+  "heat",
+  climate({
+    preset_modes = codec.array({
+      "Eco+",
+      "Home (weekend)",
+      "heat/cool",
+      "Eco & Comfort",
+      'Say "hi" <now>',
+      "a,b",
+      string.rep("x", 65),
+      "tab\there",
+    }),
+  })
+)
+T.eq("Punctuated names are offered and a comma is refused", GetCommandParamList("Set Comfort Setting", "Mode"), {
+  "Eco+",
+  "Home (weekend)",
+  "heat/cool",
+  "Eco & Comfort",
+  'Say "hi" <now>',
+})
+T.truthy("A punctuated preset can be selected", ExecuteCommand("Set Comfort Setting", { Mode = "Eco+" }))
+T.eq("The exact name reaches the thermostat", lastRequest().service_data, { preset_mode = "Eco+" })
+local optionRequests = #requests
+T.falsy("A name with a comma cannot be selected", ExecuteCommand("Set Comfort Setting", { Mode = "a,b" }))
+T.eq("A refused name sends nothing", #requests, optionRequests)
+T.falsy(
+  "A name over 64 characters cannot be selected",
+  ExecuteCommand("Set Comfort Setting", { Mode = string.rep("x", 65) })
+)
+T.falsy(
+  "A name with a control character cannot be selected",
+  ExecuteCommand("Set Comfort Setting", { Mode = "tab\there" })
+)
+T.eq("Dropped names send nothing", #requests, optionRequests)
+local optionExtras = noteXml("EXTRAS_SETUP_CHANGED")
+T.contains("Navigator receives an escaped ampersand", optionExtras, 'value="Eco &amp; Comfort"')
+T.contains("Navigator receives escaped quotes and brackets", optionExtras, 'value="Say &quot;hi&quot; &lt;now&gt;"')
+T.excludes("Navigator never receives a raw quote in a value", optionExtras, 'Say "hi"')
+local escapedPreset = '<presets><preset name="Weekend" preset_fields="'
+  .. "&lt;field id=&quot;preset_mode&quot; value=&quot;Eco &amp;amp; Comfort&quot;/&gt;"
+  .. "&lt;field id=&quot;fan_mode&quot; value=&quot;a,b&quot;/&gt;"
+  .. '"/></presets>'
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = escapedPreset })
+T.eq("A saved schedule preset keeps the exact name", owner.presets.Weekend.preset_mode, "Eco & Comfort")
+T.eq("A saved preset drops a value no thermostat list can hold", owner.presets.Weekend.fan_mode, nil)
 owner:destroy()
 
 T.section("A remote temperature sensor replaces only the displayed temperature")

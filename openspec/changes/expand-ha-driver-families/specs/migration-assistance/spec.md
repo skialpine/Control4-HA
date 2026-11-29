@@ -21,15 +21,6 @@ Every pinned original BP driver and every driver in the separate legacy driver s
 - **THEN** assessment identifies the unqualified feature and pauses that device's migration with the original still working
 - **AND** the gap blocks qualification of that family's migration path until an equivalent passes the task
 
-#### Scenario: BP Thermostat is present when the suite updates
-- **WHEN** the suite is updated before the installer imports the new Thermostat package
-- **THEN** the original thermostat keeps its selection and working connection
-- **AND** only the installer's explicit import updates it in place, keeping its room, connections, Programming, schedule and settings
-
-#### Scenario: A retained original shares a suite file name
-- **WHEN** a suite update runs while an original BP Thermostat 108, Binary Sensor 102 or Generic Sensor 110 is installed and no suite instance uses that file
-- **THEN** the update neither counts nor writes that package, and the original keeps running until the installer imports it
-
 #### Scenario: A legacy media player has mini-app connections
 - **WHEN** the installer migrates a legacy Apple TV or Android TV media player with mini-apps connected to its numbered inputs
 - **THEN** the preview lists each mini-app with its app name and launch type
@@ -48,6 +39,18 @@ Every pinned original BP driver and every driver in the separate legacy driver s
 #### Scenario: A legacy use depends on an unmapped Programming action
 - **WHEN** assessment cannot verify an equivalent action on the new driver
 - **THEN** the installer sees the manual review required and the original driver is kept available until the path is verified
+
+### Requirement: Loading the suite updates predecessors in place
+Loading the suite SHALL update every predecessor that shares a suite file name in place, and no predecessor SHALL keep running beside a suite driver of the same file. A predecessor that only a migration can replace SHALL be migrated to keep working with the suite.
+
+#### Scenario: Loading the suite updates original BP drivers in place
+- **WHEN** the suite is installed or updated, or Quick Setup adds a device, while original BP drivers that share a suite file name are in the project
+- **THEN** Director updates each of them in place with the suite package, keeping its room, connections, Programming, schedule and settings
+
+#### Scenario: An original that needs a replacement must be migrated
+- **WHEN** the project has a predecessor that only a migration can replace, such as a BP Switch or Garage Door or a legacy-suite driver
+- **THEN** the installer is told that it must be migrated to keep working with the suite
+- **AND** the migration starts from the installer's request
 
 ### Requirement: Original BP drivers update in place unless a function requires replacement
 Each original BP driver SHALL update in place, keeping its file name, model, proxy type, connection IDs, property names and Programming IDs. A replacement SHALL be used only when a functional change cannot be made to the existing device, such as a different proxy type, and SHALL record that reason. Package independence SHALL NOT justify a replacement.

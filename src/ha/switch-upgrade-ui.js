@@ -410,7 +410,7 @@ var SwitchUpgradePage = (function () {
         if (row.oldDriver) {
           var source = document.createElement("p");
           source.className = "setup-detail";
-          source.textContent = driverLabel(row.oldDriver, row.room) + (row.family === "light" ? " still controls the light." : " still controls the switch.");
+          source.textContent = driverLabel(row.oldDriver, row.room) + " still " + row.verb + " the " + row.noun + ".";
           body.appendChild(source);
         }
       }
@@ -428,8 +428,7 @@ var SwitchUpgradePage = (function () {
         test.className = "setup-detail";
         test.textContent = row.buttonBehavior === "Buttons only" ? "Test the buttons you use."
           : row.buttonBehavior ? "Test on/off control and the buttons you use."
-          : row.family === "light" ? "Test on/off and any dimming or color controls you use."
-          : "Turn the switch on and off.";
+          : row.test;
         body.appendChild(test);
       }
       var namedConnectionReview = connectionReview && row.programming === "none" && row.replacement && row.oldDriver;

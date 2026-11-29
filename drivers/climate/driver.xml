@@ -156,6 +156,11 @@
         <params><param><name>Mode</name><type>DYNAMIC_LIST</type></param></params>
       </command>
       <command>
+        <name>Set Swing Mode</name>
+        <description>Set the swing mode on NAME to PARAM1</description>
+        <params><param><name>Mode</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
         <name>Set Target Humidity</name>
         <description>Set target humidity on NAME to PARAM1 percent</description>
         <params><param><name>Percent</name><type>STRING</type></param></params>

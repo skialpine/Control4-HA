@@ -1,12 +1,11 @@
 # Additional driver predecessor evidence
 
-The original BP command harness passed 303 assertions across 11 families at
-Coordinator revision `9102878246e6fe670367d6efc3ed82db2bcc7b5c`.
-[Source pins](../../provenance/sources.json) identify each original command
-source and its provenance. The task matrix uses those source revisions.
-Published archive identities were checked separately through each archive's
-embedded driver XML. A matching version or connection number alone does not
-establish that an installed project survives an update.
+The original BP command harness passed 303 assertions across 11 families on the
+candidate build. [Source pins](../../provenance/sources.json) identify each
+original command source and its provenance. The task matrix uses those source
+revisions. Published archive identities were checked separately through each
+archive's embedded driver XML. A matching version or connection number alone
+does not establish that an installed project survives an update.
 
 All nine original families use Device Link 999. All expose Entity ID and the
 `ENTITY_ID` variable. Other settings, bindings and Programming tasks are listed

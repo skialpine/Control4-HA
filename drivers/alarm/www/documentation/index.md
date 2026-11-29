@@ -17,10 +17,12 @@ Under **Properties**, **Alarm zones** selects Home Assistant Binary Sensor
 drivers to show as zones on the security panel; each zone follows its sensor.
 **Exit delay (seconds)** and **Entry delay (seconds)** set the countdown shown
 while the alarm arms and before it sounds, since Home Assistant does not report
-them. The **Offer arm** settings hide arm modes you do not want offered; they
-cannot add a mode Home Assistant does not support. **Require code to arm** can
-follow Home Assistant or always or never ask for a code, and an optional **Alarm
-Code** is sent when the keypad sends none.
+them. The **Offer arm** settings turn off arm modes you do not want used; they
+cannot add a mode Home Assistant does not support. Control4's keypad always
+lists every arm mode; choosing one that is off or unsupported fails, and the
+keypad says arming failed. **Require code to arm** can follow Home Assistant or
+always or never ask for a code, and an optional **Alarm Code** is sent when the
+keypad sends none.
 
 In Programming, **Exit delay started**, **Exit delay ended**, **Entry delay
 started** and **Entry delay ended** follow the alarm's delays, and **Device

@@ -27,6 +27,10 @@ Each supported service SHALL have its own Media App driver carrying the service'
 - **WHEN** a room selects a Media App whose player is in standby
 - **THEN** Control4 wakes the player and opens the app through Home Assistant
 
+#### Scenario: Home Assistant has disconnected from an Apple TV
+- **WHEN** a room selects a Media App while the player's Home Assistant remote is off, which disconnects Home Assistant from an Apple TV
+- **THEN** Media Player turns the remote on to reconnect, then wakes the player and opens the app
+
 #### Scenario: The installer adds apps for a player
 - **WHEN** Home Assistant lists Netflix and HBO Max among the player's sources
 - **THEN** Device Setup offers those two apps and a Custom App, and adds only the ones chosen to the player's room

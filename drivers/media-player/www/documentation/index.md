@@ -27,14 +27,17 @@ an app without selecting it.
 
 Set **Remote Entity ID** to the player's remote in Home Assistant to navigate
 from the room: the arrows, Select, Menu and Back. With a remote, Android TV apps
-open through the remote. **Player Type** chooses Apple TV or Android TV keys and
-app IDs; **Automatic** recognizes Android TV from its remote.
+open through the remote, and an Apple TV whose remote has been turned off in
+Home Assistant is reconnected before it wakes. **Player Type** chooses Apple TV
+or Android TV keys and app IDs; **Automatic** recognizes Android TV from its
+remote.
 
 The button map chooses what the room's Home, Menu, Info, Guide, Prev, Star,
 Pound, color and custom buttons send through the remote: Wakeup, Suspend, Home,
 Top_Menu, Menu, Select, Play, Pause or a long Home or Select. **Room Off** is
 what turning the room off sends through the remote; without a remote, turning
-the room off stops or turns off the player.
+the room off stops or turns off the player. The button map and **Room Off**
+appear once **Remote Entity ID** is set.
 
 ## Automatic room on and off
 

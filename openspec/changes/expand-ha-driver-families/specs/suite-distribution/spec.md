@@ -14,11 +14,15 @@ A release beyond the initial milestone SHALL list its qualified families, exact 
 - **THEN** installation does not start and the project retains its currently installed drivers
 
 ### Requirement: Coordinator-only Quick Setup installation
-The Coordinator package SHALL carry the same archives distributed for each supported Quick Setup family. An explicitly confirmed Create action SHALL install a missing driver file before adding that device. It SHALL preserve existing driver files and keep project updates under the suite’s existing update controls.
+The Coordinator package SHALL carry the same archives distributed for each supported Quick Setup family. An explicitly confirmed Create action SHALL install a missing or older driver file before adding that device, which updates every device already using that file in place. It SHALL keep a current driver file as it is.
 
 #### Scenario: Only the Coordinator has been imported
 - **WHEN** an installer confirms creating a Home Assistant device whose driver file is missing
 - **THEN** the Coordinator installs that driver from its package and continues the confirmed add, binding and setup
+
+#### Scenario: An original BP driver uses the file
+- **WHEN** an installer confirms creating a device whose driver file an original BP driver already uses at an older version
+- **THEN** the Coordinator installs the suite file, Director updates the original in place, and the confirmed add continues
 
 #### Scenario: The driver file cannot be installed
 - **WHEN** the confirmed Create action cannot install the required file

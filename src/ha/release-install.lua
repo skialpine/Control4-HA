@@ -4,6 +4,7 @@ local codec = require("ha.codec")
 local inventory = require("ha.installed-suite")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
+local log = require("lib.logging")
 require("lib.utils")
 
 local Installer = {}
@@ -169,8 +170,33 @@ local function readJournal()
   return previous == #ORDER and job or false
 end
 
+-- True while a saved suite update is unfinished. It checks every instance of
+-- each file it writes, so a device or app added before it finishes would block
+-- it; callers that add drivers refuse until this is false.
 function Installer:pending()
   return readJournal() ~= nil
+end
+
+-- Brings every device under a suite file up to the drivers this Coordinator
+-- carries, in place, original BP drivers included. InstallDrivers leaves a
+-- current file alone, so this is a no-op once the project matches. Only the
+-- owning Coordinator does it, and never while a saved update is running.
+function Installer.updateInPlace()
+  if not Installer.isOwner() or Installer:pending() then
+    return false
+  end
+  local packages = {}
+  for _, file in ipairs(ORDER) do
+    if file ~= COORDINATOR and next(C4:GetDevicesByC4iName(file) or {}) then
+      packages[#packages + 1] = { name = file }
+    end
+  end
+  if #packages > 0 then
+    InstallDrivers(packages):next(function() end, function(err)
+      log:warn("Suite: could not update drivers in place: %s", tostring(err))
+    end)
+  end
+  return true
 end
 
 function Installer:prepare(result)

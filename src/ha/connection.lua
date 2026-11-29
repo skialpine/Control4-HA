@@ -194,8 +194,8 @@ function Connection:configure(url, token, ca, clientTLS)
   return self:_configure(self.validate(url, token, ca, clientTLS))
 end
 
-function Connection:probe(url, ca)
-  local config, err = validateOrigin(url, ca)
+function Connection:probe(url, ca, clientTLS)
+  local config, err = validateOrigin(url, ca, clientTLS)
   if config then
     config.probe = true
   end

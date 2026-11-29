@@ -27,8 +27,10 @@ for _, mode in ipairs(modes) do
   states["armed_" .. name] = { "Armed " .. label:lower(), "ARMED", label }
 end
 
--- The legacy alarm let the installer hide arm modes; these never add a mode
--- Home Assistant does not support.
+-- The legacy alarm let the installer turn arm modes off; these never add a
+-- mode Home Assistant does not support. The security proxy takes its arm
+-- modes only from the driver's fixed capabilities, so an Off mode stays on
+-- the keypad and is refused when chosen.
 local function offered(label)
   return Properties["Offer arm " .. label:lower()] ~= "Off"
 end
@@ -77,6 +79,8 @@ local function decode(state, attributes)
     nativeType = native[3] or "",
     state = state,
     features = features,
+    -- What Home Assistant supports before the Offer arm settings remove modes.
+    reported = contract.integer(attributes.supported_features) and attributes.supported_features or 0,
     modes = table.concat(supported, ", "),
     armCode = armCodeRequired(attributes),
     disarmCode = disarmCode,
@@ -87,6 +91,7 @@ end
 local function same(current, previous)
   return current.state == previous.state
     and current.features == previous.features
+    and current.reported == previous.reported
     and current.armCode == previous.armCode
     and current.disarmCode == previous.disarmCode
     and current.numericCode == previous.numericCode
@@ -141,15 +146,6 @@ local function alarmCommand(owner, disarm, params)
   if not state then
     return false
   end
-  local action = "alarm_disarm"
-  if not disarm then
-    local mode = modeByLabel[params.ArmType]
-    if not mode or bit.band(state.features, mode[3]) == 0 then
-      values:update("Last Command Result", "Choose an arm mode supported by this alarm in Home Assistant.", "STRING")
-      return false
-    end
-    action = "alarm_arm_" .. mode[2]
-  end
   local id = params.InterfaceID
   local origin = type(id) == "string" and #id <= 128 and not id:find("[%c]") and id or nil
   local function failed(needsCode)
@@ -161,6 +157,20 @@ local function alarmCommand(owner, disarm, params)
         ACTION = needsCode and "keypad" or nil,
       }, "NOTIFY")
     end
+  end
+  local action = "alarm_disarm"
+  if not disarm then
+    local mode = modeByLabel[params.ArmType]
+    if not mode or bit.band(state.features, mode[3]) == 0 then
+      local reason = mode
+          and bit.band(state.reported, mode[3]) ~= 0
+          and string.format("Arm %s is turned off in Offer arm %s.", mode[1]:lower(), mode[1]:lower())
+        or "Choose an arm mode supported by this alarm in Home Assistant."
+      values:update("Last Command Result", reason, "STRING")
+      failed(false)
+      return false
+    end
+    action = "alarm_arm_" .. mode[2]
   end
   local code = params.UserCode
   -- A saved Alarm Code stands in when the keypad sends none, as the Lock Code does.

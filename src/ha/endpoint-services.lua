@@ -44,6 +44,7 @@ local enabled = {
     set_hvac_mode = { hvac_mode = label },
     set_fan_mode = { fan_mode = label },
     set_preset_mode = { preset_mode = label },
+    set_swing_mode = { swing_mode = label },
     set_humidity = { humidity = bounded(0, 100) },
   },
   lock = { lock = credential, unlock = credential },
@@ -81,10 +82,10 @@ local option = { option = label }
 enabled.select = { select_option = option }
 enabled.input_select = { select_option = option }
 enabled.button = { press = noParameters }
--- A media player's remote: navigation keys and, on Android TV, opening an app.
--- A long press adds hold_secs.
+-- A media player's remote: navigation keys, reconnecting an Apple TV and, on
+-- Android TV, opening an app. A long press adds hold_secs.
 enabled.remote = { send_command = { command = label, hold_secs = bounded(0, 5) }, turn_on = { activity = label } }
-local optional = { hvac_mode = true, hold_secs = true }
+local optional = { hvac_mode = true, hold_secs = true, activity = true }
 enabled.input_button = { press = noParameters }
 local hvacMode = function(value)
   return label(value) and #value <= 64

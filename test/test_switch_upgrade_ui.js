@@ -406,7 +406,7 @@ test("Quick Setup shows the exact connection to check without unrelated programm
   const heading = get("migration-heading");
   const next = get("migration-next");
   const row = {
-    state: "review", id: 62, name: "Fireplace", room: "Patio",
+    state: "review", id: 62, name: "Fireplace", room: "Patio", noun: "blind", verb: "controls",
     oldDriver: "Fireplace (old driver 62)", replacement: "Fireplace",
     unresolvedConnections: true, programming: "none", details: [],
     connections: [{ role: "Relay", target: "Fireplace timer in Patio", transfer: false }],
@@ -414,14 +414,19 @@ test("Quick Setup shows the exact connection to check without unrelated programm
   };
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
-  reply({ saved: true, token: "saved-review", rows: [row] });
+  const sensor = {
+    ...row, id: 63, name: "Gate", noun: "sensor", verb: "reports",
+    oldDriver: "Gate (old driver 63)", replacement: "Gate", connections: [],
+  };
+  reply({ saved: true, token: "saved-review", rows: [row, sensor] });
   assert.equal(heading.textContent, "Check connections");
   function displayed(node) {
     return [node.textContent, ...node.children.flatMap(displayed)].filter(Boolean);
   }
   const copy = displayed(get("migration-switches")).join("\n");
   assert.match(copy, /check the marked links for Fireplace in Patio/);
-  assert.match(copy, /Fireplace \(old driver 62\) in Patio still controls the switch/);
+  assert.match(copy, /Fireplace \(old driver 62\) in Patio still controls the blind\./);
+  assert.match(copy, /Gate \(old driver 63\) in Patio still reports the sensor\./);
   assert.match(copy, /Relay → Fireplace timer in Patio · Check in Composer/);
   assert.doesNotMatch(copy, /Move the listed programming|Device Actions/);
   assert.doesNotMatch(copy, /Check the unresolved connections/);
