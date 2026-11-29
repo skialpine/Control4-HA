@@ -3,7 +3,7 @@
 ## 1. Split the migration flows
 
 - [x] 1.1 In `switch-upgrade.lua`, dispatch once on the record's origin and split `finishRecordNames`, `checkReplacement`, `rollback`, `restoreControl`, `waitReady`, `destination` and `view` into one function per flow. Verify: the full suite passes with no assertion changes.
-- [ ] 1.2 Move the Legacy HA flow into its own module, with no other edits. Verify: the full suite passes; `switch-upgrade.lua` keeps only the shared and BP Switch code.
+- [x] 1.2 Move the Legacy HA flow into its own module, with no other edits. Verify: the full suite passes; `switch-upgrade.lua` keeps only the shared and BP Switch code.
 - [ ] 1.3 Replace the two durable-readback polls with one shared helper and named retry constants. Verify: the scene-removal and cutover tests pass.
 - [ ] 1.4 Name the origin, phase and replacement-status values once, and use them everywhere. Verify: `rg '"Legacy HA"' src` finds only the constant.
 
