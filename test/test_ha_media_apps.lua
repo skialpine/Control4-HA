@@ -496,8 +496,17 @@ do
   function C4:GetProxyDevicesById()
     return tostring(APP_PROXY)
   end
+  local DEN_TV, RACK = 970, 20
+  local savedProvider = C4.GetBoundProviderDevice
+  local rackFed = {}
   function C4:GetBoundConsumerDevices(device, binding)
-    return device == APP_PROXY and binding == 3101 and { [KITCHEN_SWITCHER] = "Kitchen", [DEN_SWITCHER] = "Den" } or {}
+    if device == APP_PROXY and binding == 3101 then
+      return { [KITCHEN_SWITCHER] = "Kitchen", [DEN_SWITCHER] = "Den" }
+    end
+    return binding == 2110 and rackFed[device] or {}
+  end
+  function C4:GetBoundProviderDevice(device, binding)
+    return device == 14 and binding == 1 and DEN_TV or 0
   end
   function C4:GetDevices(filter)
     local id = tonumber(filter and filter.DeviceIds)
@@ -512,6 +521,18 @@ do
   forwarded = {}
   ReceivedFromProxy(5001, "PAUSE", { ROOMID = "99" })
   T.eq("a command from a room with no player of its own reaches both, as before", #forwarded, 2)
+  -- Both switchers sit in the rack; the den's output feeds the TV in room 14.
+  function C4:GetDevices(filter)
+    local id = tonumber(filter and filter.DeviceIds)
+    return id and { [id] = { roomId = RACK } } or {}
+  end
+  rackFed[DEN_SWITCHER] = { [DEN_TV] = "Den TV" }
+  forwarded = {}
+  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "14" })
+  T.eq("Pause from a rack-fed room reaches only the player feeding its display", forwarded, {
+    { DEN_SWITCHER, "PASSTHROUGH" },
+  })
+  C4.GetBoundProviderDevice = savedProvider
   C4.GetProxyDevicesById, C4.GetBoundConsumerDevices = saved.proxies, saved.consumers
   C4.GetDevices, C4.SendToDevice = saved.devices, saved.send
 end
@@ -876,6 +897,43 @@ do
     pending = true,
   })
   answerRounds(3)
+end
+
+T.section("A player chosen while Director adds an app leaves that app unbound")
+do
+  local requests = {}
+  local switching = {
+    entity = player.entity,
+    confirmed = player.confirmed,
+    consumer = {
+      request = function(_, operation, entity)
+        requests[#requests + 1] = { operation, entity }
+        return deferred.new():resolve({ status = operation == "install_apps" and "installed" or "released" })
+      end,
+    },
+  }
+  replies = {}
+  setupApps.add(switching, { "peacock" }, function(reply)
+    replies[#replies + 1] = reply
+  end)
+  -- The installer picks another player before Director answers the add.
+  switching.entity = "media_player.other"
+  answerRounds(3)
+  T.eq("the add stops and says why", replies[#replies], {
+    error = "The media player was changed while its apps were being added. Add the apps again.",
+  })
+  local added = 0
+  for id in pairs(C4:GetDevicesByC4iName("HA.App.Peacock.c4z") or {}) do
+    local proxy = require("ha.media-topology").proxyOf(id) or id
+    added = added + 1
+    T.eq(
+      "the app added for the player that was left is not bound",
+      next(C4:GetBoundConsumerDevices(proxy, setupApps.APP_OUTPUT) or {}),
+      nil
+    )
+  end
+  T.eq("Director added the app before the player changed", added, 1)
+  T.eq("the Coordinator's update hold is released", requests[#requests], { "apps_added", player.entity })
 end
 
 T.section("A display that refuses HA Media Apps gets every moved connection back")

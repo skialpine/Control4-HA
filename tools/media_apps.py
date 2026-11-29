@@ -3,12 +3,15 @@
 resources/media-apps/apps.json lists each app. This writes, per app, the
 drivers/app-<slug>/ driver folder, and src/ha/media-app-catalog.lua, which
 Media Player and the app drivers read. --icons also renders each app's icons
-(needs ImageMagick and Pillow); --check fails when a generated text file is
-out of date.
+(needs ImageMagick and Pillow) and records what it drew them from in
+resources/media-apps/icons.lock.json. --check fails when a generated file is
+out of date, or an icon was not rendered from its current source.
 """
 
 import argparse
 import base64
+import hashlib
+import inspect
 from html import escape
 import json
 from pathlib import Path
@@ -21,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "resources/media-apps"
 CATALOG = ROOT / "src/ha/media-app-catalog.lua"
 LOGOS = ROOT / "src/ha/media-app-logos.js"
+# What each app's icons were last rendered from, and the files that rendering
+# wrote. --check compares both, since a stale PNG still exists.
+ICON_LOCK = SOURCE / "icons.lock.json"
 ICON_SIZES = {
     "device_sm.png": 16,
     "device_lg.png": 32,
@@ -352,7 +358,7 @@ def logos_js(apps):
         "var MEDIA_APP_LOGOS = {",
     ]
     for app in apps:
-        tile = ROOT / "drivers" / f"app-{app['slug']}" / "www/icons" / LOGO_ICON
+        tile = icon_folder(app) / LOGO_ICON
         if tile.exists():
             data = base64.b64encode(tile.read_bytes()).decode()
             lines.append(f'  "{app["slug"]}": "data:image/png;base64,{data}",')
@@ -477,13 +483,60 @@ def icon_font():
     )
 
 
+def icon_folder(app):
+    return ROOT / "drivers" / f"app-{app['slug']}" / "www/icons"
+
+
+def icon_source(app):
+    """A digest of what the app's icons are drawn from: its icon settings, its
+    SVG files and the code that draws them."""
+    digest = hashlib.sha256()
+    digest.update(json.dumps(app["icon"], sort_keys=True).encode())
+    svg = app["icon"].get("svg", [])
+    for source in svg if isinstance(svg, list) else [svg]:
+        digest.update((SOURCE / source).read_bytes())
+    for step in (gradient, glyph, render_icons):
+        digest.update(inspect.getsource(step).encode())
+    digest.update(json.dumps(ICON_SIZES, sort_keys=True).encode())
+    return digest.hexdigest()
+
+
+def icon_record(apps):
+    record = {}
+    for app in apps:
+        files = {}
+        for path in ICON_SIZES:
+            target = icon_folder(app) / path
+            if target.exists():
+                files[path] = hashlib.sha256(target.read_bytes()).hexdigest()
+        record[app["slug"]] = {"source": icon_source(app), "files": files}
+    return record
+
+
+def stale_icons(apps):
+    """Each app's icon that is missing or was not rendered from its current
+    source."""
+    recorded = json.loads(ICON_LOCK.read_text()) if ICON_LOCK.exists() else {}
+    stale = []
+    for slug, now in icon_record(apps).items():
+        then = recorded.get(slug, {})
+        for path in ICON_SIZES:
+            if (
+                path not in now["files"]
+                or then.get("source") != now["source"]
+                or then.get("files", {}).get(path) != now["files"][path]
+            ):
+                stale.append(f"drivers/app-{slug}/www/icons/{path}")
+    return stale
+
+
 def render_icons(apps):
     from PIL import Image, ImageDraw
 
     with tempfile.TemporaryDirectory() as workdir:
         for app in apps:
             icon = app["icon"]
-            folder = ROOT / "drivers" / f"app-{app['slug']}" / "www/icons"
+            folder = icon_folder(app)
             master = 600
             tile = gradient(master, *icon["bg"])
             mask = glyph(app, int(master * 0.68), workdir)
@@ -501,6 +554,7 @@ def render_icons(apps):
                 target = folder / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 tile.resize((size, size), Image.LANCZOS).save(target, optimize=True)
+    ICON_LOCK.write_text(json.dumps(icon_record(apps), indent=2, sort_keys=True) + "\n")
 
 
 def main():
@@ -524,23 +578,10 @@ def main():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
     if args.check:
-        missing = [
-            f"drivers/app-{app['slug']}/www/icons/{path}"
-            for app in apps
-            for path in ICON_SIZES
-            if not (
-                ROOT / "drivers" / f"app-{app['slug']}" / "www/icons" / path
-            ).exists()
-        ]
-        if stale or missing:
-            print(
-                "Out of date; run tools/media_apps.py --icons:",
-                *stale,
-                *missing,
-                sep="\n  ",
-            )
+        stale += stale_icons(apps)
+        if stale:
+            print("Out of date; run tools/media_apps.py --icons:", *stale, sep="\n  ")
             return 1
-        return 0
     return 0
 
 

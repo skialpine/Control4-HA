@@ -4,7 +4,8 @@
 list it under, its Apple TV and Android TV app IDs and its icon. Run
 `tools/media_apps.py --icons` after editing it. That regenerates the
 `drivers/app-*` drivers, their icons and `src/ha/media-app-catalog.lua`.
-`make test` fails when they are out of date.
+`resources/media-apps/icons.lock.json` records what each icon was drawn from;
+`make test` fails when a generated file or icon is out of date.
 
 The SVG marks come from [Simple Icons](https://simpleicons.org), released under
 CC0 1.0, except ESPN and Peacock, whose public-domain wordmarks come from

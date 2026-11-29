@@ -14,6 +14,7 @@ import zipfile
 from media_apps import load as load_media_apps
 from media_apps import outputs as media_app_outputs
 from media_apps import packages as media_app_packages
+from media_apps import stale_icons as stale_media_app_icons
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NOTICES = {
@@ -244,13 +245,16 @@ def check_generated():
     They are generated; a hand edit or a stale generation would ship drivers
     that disagree with their source.
     """
+    apps = load_media_apps()
     stale = [
         str(path.relative_to(ROOT))
-        for path, text in media_app_outputs(load_media_apps()).items()
+        for path, text in media_app_outputs(apps).items()
         if not path.exists() or path.read_text() != text
-    ]
+    ] + stale_media_app_icons(apps)
     if stale:
-        raise ValueError(f"Run tools/media_apps.py; out of date: {', '.join(stale)}")
+        raise ValueError(
+            f"Run tools/media_apps.py --icons; out of date: {', '.join(stale)}"
+        )
 
 
 def check(directory=ROOT / "dist/oss/c4z"):
