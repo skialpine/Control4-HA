@@ -302,6 +302,36 @@ OnPropertyChanged("Mode Selection Entity ID")
 T.eq("A helper outside the selector domains is never used", owner:auxiliaries(), {})
 owner:destroy()
 
+T.section("Schedule preset limits stay inside the thermostat's range")
+do
+  local fieldsXml = require("ha.climate-comfort").presetFieldsXml({
+    unit = "C",
+    minimum = 7,
+    maximum = 35,
+    canSingle = true,
+    hvac = { keys = {} },
+    fans = { keys = {} },
+    presets = { keys = {} },
+    swings = { keys = {} },
+  }, {
+    convert = function(value, from, to)
+      return from == to and value or value * 9 / 5 + 32
+    end,
+    resolution = function()
+      return 1
+    end,
+  })
+  -- 7 °C is 44.6 °F and 35 °C is 95 °F.
+  T.truthy(
+    "the Fahrenheit field rounds the minimum up, never below 7 °C",
+    fieldsXml:find('id="single_setpoint_f" type="number" label="Setpoint" min="45" max="95"', 1, true)
+  )
+  T.truthy(
+    "an exact limit is kept",
+    fieldsXml:find('id="single_setpoint_c" type="number" label="Setpoint" min="7" max="35"', 1, true)
+  )
+end
+
 T.section("Schedule presets apply as one exact request and respect holds")
 owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
 report("snapshot", "climate.hall", "heat", climate())
