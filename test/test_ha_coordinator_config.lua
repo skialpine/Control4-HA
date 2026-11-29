@@ -44,10 +44,10 @@ C4:AddVariable("HA URL", "saved.example:8123", "STRING")
 ShimUpdateDriver()
 -- Keep the Coordinator's rule for certificate files a driver update would lose.
 local releaseCheck = require("ha.release-check")
-local installActions, driverFolderTrust = releaseCheck.installActions, nil
-releaseCheck.installActions = function(ready, migrationPending, usesDriverLocalTrust)
-  driverFolderTrust = usesDriverLocalTrust
-  return installActions(ready, migrationPending, usesDriverLocalTrust)
+local installActions, driverFolderTrust, releaseBlocked = releaseCheck.installActions, nil, nil
+releaseCheck.installActions = function(ready, quickSetupBusy, usesDriverLocalTrust)
+  driverFolderTrust, releaseBlocked = usesDriverLocalTrust, quickSetupBusy
+  return installActions(ready, quickSetupBusy, usesDriverLocalTrust)
 end
 dofile(root .. "drivers/coordinator/driver.lua")
 
@@ -430,6 +430,17 @@ ExecuteCommand("Call Service", { Service = "scene.turn_on", ["Entity ID"] = "all
 T.eq("target all preserved", sent[3].target.entity_id, "all")
 clock.run(10001)
 T.check("timeout asks user to verify outcome", Properties["Last action"]:find("Check the device", 1, true))
+do
+  local Commissioning = require("ha.commissioning")
+  local busy = Commissioning.busy
+  T.falsy("with nothing running, a suite update may install", releaseBlocked())
+  Commissioning.busy = function()
+    return true
+  end
+  T.truthy("a suite update waits while device setup is adding drivers", releaseBlocked())
+  Commissioning.busy = busy
+end
+
 T.section("original Device Link commands enter the Coordinator via ReceivedFromProxy")
 do
   local bindings, getDevices, getData, getProvider, getProperties =

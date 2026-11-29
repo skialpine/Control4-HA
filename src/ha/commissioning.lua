@@ -738,6 +738,12 @@ function Commissioning:execute(id)
   end)
 end
 
+-- True while an approved plan is adding drivers. A suite update waits, since
+-- it records the exact drivers it will update before it starts.
+function Commissioning:busy()
+  return self.running == true
+end
+
 function Commissioning:destroy()
   self.destroyed, self.plan = true, nil
 end

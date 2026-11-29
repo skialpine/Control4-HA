@@ -520,6 +520,17 @@ T.eq("accepted power does not promote standby to on", values:getValue("State").v
 T.eq("deselection uses power off if stop is unavailable", ReceivedFromProxy(5001, "DEVICE_DESELECTED"), true)
 T.eq("deselection requests power off", requests[2].rpc.service, "turn_off")
 requests[2].promise:resolve({})
+do
+  local rooms, woken = require("ha.media-rooms"), 0
+  local savedCommanded = rooms.commanded
+  rooms.commanded = function()
+    woken = woken + 1
+  end
+  ReceivedFromProxy(5001, "ON")
+  rooms.commanded = savedCommanded
+  T.eq("the proxy's ON is a Control4 wake, so Auto Power Rooms stay as they are", woken, 1)
+  table.remove(requests).promise:resolve({})
+end
 local active = {
   supported_features = powered + 1 + 4 + 8 + 16 + 32 + 1024 + 2048 + 4096 + 16384 + 32768 + 262144,
   volume_level = 0.419,

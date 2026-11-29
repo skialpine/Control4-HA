@@ -103,3 +103,7 @@ class CompanionInstall(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "eligibility version"),
         ):
             verify_catalog(self.lab, "test")
+
+
+if __name__ == "__main__":
+    unittest.main()

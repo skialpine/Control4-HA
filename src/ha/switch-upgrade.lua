@@ -730,7 +730,14 @@ local function additionalPlan(source)
     if not (role and role.new and edge.owner == source.id and edge.direction == "output") then
       return nil
     end
-    plan[#plan + 1] = { from = edge.binding, to = role.new, device = edge.device, port = edge.port, class = role.class }
+    plan[#plan + 1] = {
+      from = edge.binding,
+      to = role.new,
+      device = edge.device,
+      port = edge.port,
+      class = role.class,
+      proxy = role.onProxy,
+    }
   end
   return plan
 end
