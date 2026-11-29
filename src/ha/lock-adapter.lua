@@ -8,9 +8,9 @@ local LOCK = 5001
 local RELAY = 10
 local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
 local states = {
-  locked = { label = "Locked", native = "locked" },
-  unlocked = { label = "Unlocked", native = "unlocked" },
-  open = { label = "Open", native = "unlocked" },
+  locked = { label = "Locked", native = "locked", relay = "CLOSED" },
+  unlocked = { label = "Unlocked", native = "unlocked", relay = "OPENED" },
+  open = { label = "Open", native = "unlocked", relay = "OPENED" },
   opening = { label = "Opening", native = "unknown" },
   locking = { label = "Locking", native = "unknown" },
   unlocking = { label = "Unlocking", native = "unknown" },
@@ -31,6 +31,7 @@ local function decode(state, attributes)
     state = state,
     label = status.label,
     native = status.native,
+    relay = status.relay,
     battery = batteryStatus,
     batteryLevel = batteryStatus and battery or nil,
   }
@@ -42,7 +43,15 @@ local function same(current, previous)
     and current.batteryLevel == previous.batteryLevel
 end
 
+-- The relay output reports the confirmed lock state: closed when locked.
+local function notifyRelay(state, transition)
+  C4:SendToProxy(RELAY, transition and state.relay or "STATE_" .. state.relay, {}, "NOTIFY")
+end
+
 local function publish(current, previous, kind)
+  if current and current.relay and (not previous or current.relay ~= previous.relay) then
+    notifyRelay(current, kind == "state" and previous ~= nil)
+  end
   if not current or not previous or current.state ~= previous.state then
     C4:SendToProxy(LOCK, "LOCK_STATUS_CHANGED", {
       LOCK_STATUS = current and current.native or "unknown",
@@ -128,6 +137,12 @@ local function install(owner)
   end
   owner:handle(RFP, RELAY, function(_, command)
     return setState(relayActions[command])
+  end)
+  owner:handle(OBC, RELAY, function(_, _, bound)
+    local state = bound and owner:confirmed()
+    if state and state.relay then
+      notifyRelay(state, false)
+    end
   end)
   owner:handle(EC, "Set_Lock_State", function(params)
     return setState(({ Lock = "lock", Unlock = "unlock", Toggle = "toggle" })[params.State])

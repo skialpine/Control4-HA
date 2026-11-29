@@ -182,25 +182,32 @@ local function adoptApp(proxy)
   end
 end
 
--- An HA Media Apps in this room that no player feeds and that has no apps,
--- as an add whose wiring failed leaves it. A driver cannot remove a device,
--- so the next add reuses it.
-local function idleSwitcher()
+-- A driver cannot remove a device, so an add whose wiring failed leaves its
+-- driver in the room. The next add reuses one that isIdle accepts.
+local function idleInRoom(file, isIdle)
   local room = tointeger(C4:RoomGetId())
-  for id in pairs(C4:GetDevicesByC4iName(packages.switcher) or {}) do
+  for id in pairs(C4:GetDevicesByC4iName(file) or {}) do
     id = tointeger(id)
     local row = id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
     local proxy = id and proxyOf(id)
-    if
-      proxy
-      and row
-      and tointeger(row.roomId) == room
-      and (tointeger(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN)) or 0) == 0
-      and next((M.connected(proxy))) == nil
-    then
+    if proxy and row and tointeger(row.roomId) == room and isIdle(proxy) then
       return proxy
     end
   end
+end
+
+-- An HA Media Apps that no player feeds and that has no apps.
+local function idleSwitcher()
+  return idleInRoom(packages.switcher, function(proxy)
+    return (tointeger(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN)) or 0) == 0 and next((M.connected(proxy))) == nil
+  end)
+end
+
+-- A Media App whose App output is connected to nothing.
+local function idleApp(file)
+  return idleInRoom(file, function(proxy)
+    return next(C4:GetBoundConsumerDevices(proxy, M.APP_OUTPUT) or {}) == nil
+  end)
 end
 
 -- HA Media Apps arriving late is connected when the player still has none.
@@ -281,7 +288,7 @@ function M.add(adapter, slugs, done)
       end
       return finish()
     end
-    addDevice(app.file, app.name, function(proxy)
+    local function connect(proxy)
       -- Read the free inputs now: an app that arrived late may have taken one.
       local free = select(2, M.connected(switcher))
       if proxy and free[1] and bindApp(proxy, switcher, free[1]) then
@@ -290,6 +297,14 @@ function M.add(adapter, slugs, done)
         log:warn("Media apps: %s was not added and connected", app.file)
         failed[#failed + 1] = app.name
       end
+    end
+    local idle = idleApp(app.file)
+    if idle then
+      connect(idle)
+      return nextApp(index + 1)
+    end
+    addDevice(app.file, app.name, function(proxy)
+      connect(proxy)
       companions:afterAdd():next(function()
         nextApp(index + 1)
       end)

@@ -12,7 +12,6 @@
   <minimum_os_version>3.3.0</minimum_os_version>
   <composer_categories><category>Other</category></composer_categories>
   <conditionals />
-  <events />
   <events>
     <event><id>1002</id><name>Device became unavailable</name><description>When NAME becomes unavailable in Home Assistant</description></event>
     <event><id>1010</id><name>Exit delay started</name><description>When NAME starts its exit delay</description></event>
