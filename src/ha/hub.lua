@@ -664,9 +664,6 @@ function Hub:_installApps(consumer, message)
     reply("busy")
     return true
   end
-  -- The apps this installs are added next; a suite update staged before they
-  -- are would not expect them, so updates wait for apps_added.
-  consumer.addingApps = true
   mediaAppPackages.install(files):next(function()
     reply("installed")
   end, function()
@@ -675,42 +672,9 @@ function Hub:_installApps(consumer, message)
   return true
 end
 
--- The Media Player has added the apps it installed, or stopped adding them.
-function Hub:_appsAdded(consumer, message)
-  if
-    not integer(message.request_id)
-    or message.request_id <= (consumer.lastRequest or 0)
-    or not consumer.entities[message.entity_id]
-  then
-    return false
-  end
-  consumer.lastRequest = message.request_id
-  consumer.addingApps = nil
-  self:_emit(consumer, "result", {
-    entity_id = message.entity_id,
-    request_id = message.request_id,
-    operation = message.operation,
-    status = "released",
-  })
-  return true
-end
-
--- A Media Player is adding apps. A consumer that is released or selects
--- again is replaced, which ends its add.
-function Hub:addingApps()
-  for _, consumer in pairs(self.consumers) do
-    if consumer.addingApps then
-      return true
-    end
-  end
-  return false
-end
-
 function Hub:_operation(consumer, message)
   if message.operation == "install_apps" then
     return self:_installApps(consumer, message)
-  elseif message.operation == "apps_added" then
-    return self:_appsAdded(consumer, message)
   end
   local browsing = message.operation == "catalog"
   local resolving = message.operation == "resolve"

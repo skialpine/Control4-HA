@@ -256,10 +256,6 @@ function M.add(adapter, slugs, done)
   local added, failed = 0, {}
   local function finish(err)
     running = false
-    -- The Coordinator holds suite updates while the apps are added.
-    adapter.consumer:request("apps_added", entity, {}):next(nil, function(reason)
-      log:warn("Media apps: the Coordinator did not release its update hold (%s)", tostring(reason and reason.kind))
-    end)
     if err then
       done({ error = err })
     elseif #failed > 0 then
