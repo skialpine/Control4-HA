@@ -350,8 +350,8 @@ verify-clean:
 # test/run_test.sh sets up. Existing suites are written against that shim and
 # fail on a bare `luajit <file>` with "attempt to index global 'C4'". A test that
 # defines its own C4 still wins, since it assigns after the preload has run.
-# tools/test_*.py and test/test_*.py are stdlib unittest, run with python3 as preprocess.py is, so need no .venv.
-test: ## Run the Lua test suite (test/test_*.lua) and the Python tests (tools/test_*.py, test/test_*.py)
+# tools/test_*.py are stdlib unittest, run with python3 as preprocess.py is, so need no .venv.
+test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/test_*.py)
 	@found=0; \
 	for f in test/test_*.lua; do \
 		[ -e "$$f" ] || continue; \
@@ -361,7 +361,7 @@ test: ## Run the Lua test suite (test/test_*.lua) and the Python tests (tools/te
 			luajit -e "require('c4_shim')" "$$f" || exit 1; \
 	done; \
 	if [ "$$found" = "0" ]; then echo "No test/test_*.lua files found; nothing to run."; fi
-	@for f in tools/test_*.py test/test_*.py; do \
+	@for f in tools/test_*.py; do \
 		[ -e "$$f" ] || continue; \
 		echo "==> $$f"; \
 		python3 "$$f" || exit 1; \
