@@ -193,7 +193,7 @@ after a cold read.
 The pinned `example_light` and Light Group profiles both enable `defaultOn` and
 `onModes`. The suite originally enabled only `onModes`. The the controller
 Composer screen showed a Default On Brightness spinner where Light Group showed
-Preset and Previous Level choices. Revision 2026111826 adds the template's
+Preset and Previous Level choices. Revision 2026-11-18 adds the template's
 `defaultOn` profile option. The package verifier requires the native On mode and
 default-on capabilities. The adapter test confirms that an ordinary HA On with
 remembered brightness and an unset Control4 mode still leaves brightness to Home
@@ -203,7 +203,7 @@ The controller reported both brightness mode flags enabled and supplied a
 Previous On preset for a fresh test copy of the same driver. Its existing
 BP-upgraded Light reported both flags disabled. A later experiment sent the
 flags through `DYNAMIC_CAPABILITIES_CHANGED`, and the existing proxy continued
-to report them disabled. Revision 2026111828 removes that notification change
+to report them disabled. Revision 2026-11-18 removes that notification change
 and retains the template profile. Applying it in Composer also left both flags
 disabled on the existing proxy. Director later reported both flags enabled after
 a controller reboot, and Composer showed both controls on the existing Light.
@@ -270,7 +270,7 @@ changes arrive through the template libraries and tests.
   extra tap events, and prototype Light events use IDs outside the library's
   cleanup range.
 
-Revision 2026111924 passed source checks and the packaged suite, including the
+Revision 2026-11-19 passed source checks and the packaged suite, including the
 two-VM Light settings readback. The independent review exercised a saved
 double-tap event during startup before Home Assistant connects on both driver
 fixtures and confirmed the retired fourth-tap row stayed hidden. Native Composer
@@ -318,7 +318,7 @@ Coordinator carries the same archive bytes as the standalone releases. The
 commissioning simulator checks confirmation, existing files and retry after the
 bundle or write is unavailable.
 
-The exact 2026112501 Coordinator passed package inspection. Two builds with the
+The exact 2026-11-25 Coordinator passed package inspection. Two builds with the
 same inputs produced identical inventory, manifests and bundles. The independent
 Quick Setup browser review demonstrated recovery at 480 × 530 and 960 × 720,
 including selection, room, name and keyboard focus retained for retry.

@@ -95,7 +95,7 @@ samples with minimum 249.16 ms, median 250.41 ms and p95 252.62 ms. Hold release
 to the replacement target's matching HA state had a 23.14 ms median. Hold start
 does not have a matching full-level state sample because release interrupts it.
 
-The 2026111801 Light package selected the Demo light’s rainbow and off effects
+The 2026-11-18 Light package selected the Demo light’s rainbow and off effects
 five times each. The packaged Coordinator, Light adapter and simulated
 Director/proxy exchanged real Home Assistant requests. Across ten operations
 with driver logging off at Info and a local monotonic clock, median/p95
