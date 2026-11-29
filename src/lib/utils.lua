@@ -220,6 +220,8 @@ end
 --- @class DriverPackage
 --- @field name string The driver's file name, such as `example_light.c4z`.
 --- @field body? string The .c4z file's contents. When nil, the copy this driver carries in its package is used.
+--- @field source? string The carried file to install under `name`, when it differs, such as one package installed under
+--- several file names.
 
 -- The folder in a host's package where `make package` puts the drivers it carries.
 local CARRIED_DIR = "c4z"
@@ -252,7 +254,7 @@ local function bodyToInstall(package)
   if C4:FileSetDir("C4Z", CARRIED_DIR) == false then
     return nil
   end
-  local body = FileRead(package.name)
+  local body = FileRead(package.source or package.name)
   return not IsEmpty(body) and body or nil
 end
 

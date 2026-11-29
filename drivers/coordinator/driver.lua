@@ -418,6 +418,7 @@ local function apply()
         local port = tostring(Properties["HA Port"] or "")
         if origin and port == "" then
           local ca, client = tlsSettings(scheme)
+          local _, clientProblem = Connection.clientTLS(scheme, client)
           local key = tlsKey(origin, ca, client)
           -- A search under way for these settings keeps running; a finished
           -- one runs again, so a fixed network or host can be found.
@@ -425,6 +426,10 @@ local function apply()
             return
           end
           cancelPortSearch()
+          if clientProblem then
+            connection:configure(nil, nil)
+            return UpdateProperty("Driver Status", clientProblem)
+          end
           local search = { key = key }
           portSearch = search
           setupStatus("Checking common ports for Home Assistant…")

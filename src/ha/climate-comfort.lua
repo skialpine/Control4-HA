@@ -618,6 +618,10 @@ function M.install(adapter, refresh)
   M.publishHoldModes(adapter)
   notify("DYNAMIC_CAPABILITIES_CHANGED", { CAN_PRESET_SCHEDULE = enabled("Scheduling Enabled") })
   notify("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(adapter.remote.inUse) })
+  if adapter.remote.inUse then
+    -- The bound sensor reports only changes; ask for its reading after a reload.
+    C4:SendToProxy(remoteBinding, "GET_SENSOR_VALUE", {})
+  end
 end
 
 function M.setRemoteSensor(adapter, raw)

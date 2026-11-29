@@ -19,11 +19,14 @@ local labels = {
   [ids.packages.switch.file] = "Switch",
   [COORDINATOR] = "Connection",
 }
+-- A variant is its family's package under an original BP file name.
+local variantOf = {}
 for _, family in ipairs(families.order) do
   local package = families[family]
   ORDER[#ORDER + 1], labels[package.file] = package.file, package.name
   for _, variant in ipairs(package.variants or {}) do
     ORDER[#ORDER + 1], labels[variant.file] = variant.file, package.name .. " (" .. variant.speeds .. "-speed)"
+    variantOf[variant.file] = package.file
   end
 end
 for _, package in ipairs(require("ha.media-app-packages").packages) do
@@ -188,7 +191,9 @@ function Installer.updateInPlace()
   local packages = {}
   for _, file in ipairs(ORDER) do
     if file ~= COORDINATOR and next(C4:GetDevicesByC4iName(file) or {}) then
-      packages[#packages + 1] = { name = file }
+      -- The Coordinator carries a variant's package once, under its family's
+      -- file name, which keeps it within the package size limit.
+      packages[#packages + 1] = { name = file, source = variantOf[file] }
     end
   end
   if #packages > 0 then

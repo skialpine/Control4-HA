@@ -94,6 +94,20 @@ for _, url in ipairs({
 end
 T.eq("whitespace token rejected", Connection.validate("http://ha.test", "private\ntoken"), nil)
 T.eq("empty token rejected", Connection.validate("http://ha.test", ""), nil)
+T.eq(
+  "a client certificate without its key names the missing key",
+  select(2, Connection.validate("https://ha.test", "token", nil, { cert = "client.pem" })),
+  "Add the client private key that goes with the client certificate."
+)
+T.eq(
+  "a client key without its certificate names the missing certificate",
+  select(2, Connection.validate("https://ha.test", "token", nil, { key = "client-key.pem" })),
+  "Add the client certificate that goes with the client private key."
+)
+T.truthy(
+  "an empty client pair is no client certificate",
+  Connection.validate("http://ha.test", "token", nil, { cert = nil, key = nil })
+)
 
 T.section("authentication occurs only after valid upgrade and challenge")
 do

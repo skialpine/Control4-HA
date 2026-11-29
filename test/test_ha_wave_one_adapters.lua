@@ -519,7 +519,7 @@ T.eq("the 3-speed variant fixes three speeds and full-speed buttons", {
   Properties["Speeds"],
   Properties["Toggle and button speed"],
 }, { "3", "Full speed" })
-report("snapshot", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 67 })
+report("snapshot", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 66 })
 T.check(
   "the native setup keeps the variant's three speeds",
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>3</speeds_count>", 1, true)
@@ -545,7 +545,7 @@ ReceivedFromProxy(5001, "ON")
 T.eq("the proxy On still lets Home Assistant resume", requests[#requests].arguments.action, "turn_on")
 
 T.section("Changing Speeds republishes the native speed count without a new report")
-report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 67 })
+report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 66 })
 Properties["Speeds"] = "Automatic"
 OnPropertyChanged("Speeds")
 T.check(
@@ -553,6 +553,8 @@ T.check(
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
 )
 T.eq("the current speed is recounted", notices[#notices].params.SPEED, 4)
+report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 40 })
+T.eq("a percentage maps to the speed whose boundary covers it", notices[#notices].params.SPEED, 3)
 
 T.section("Only a BP predecessor is seeded")
 freshFan("HA.Fan.c4z", "fan.porch")

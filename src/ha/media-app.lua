@@ -67,9 +67,14 @@ function M.install(slug)
   if app.custom then
     OPC.App_Name, OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish, publish
   end
+  local started = false
+  require("ha.running-version").install(function()
+    return started
+  end)
   function OnDriverLateInit()
     publish()
     connected()
+    started = true
   end
 end
 

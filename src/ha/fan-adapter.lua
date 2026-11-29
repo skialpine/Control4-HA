@@ -75,22 +75,6 @@ local function thresholds(count)
   return #list == count - 1 and list or nil
 end
 
-local function speedFor(percentage, count)
-  if count == 0 then
-    return percentage
-  end
-  local steps = thresholds(count)
-  if steps then
-    for speed, top in ipairs(steps) do
-      if percentage <= top then
-        return speed
-      end
-    end
-    return count
-  end
-  return math.max(1, math.floor(percentage * count / 100 + 0.5))
-end
-
 local function percentFor(speed, count)
   if count == 0 then
     return speed
@@ -101,6 +85,19 @@ local function percentFor(speed, count)
   end
   -- Home Assistant maps each ordered speed to its integer percentage boundary.
   return math.floor(speed * 100 / count)
+end
+
+-- Each speed covers the percentages up to its boundary, as Home Assistant maps them.
+local function speedFor(percentage, count)
+  if count == 0 then
+    return percentage
+  end
+  for speed = 1, count - 1 do
+    if percentage <= percentFor(speed, count) then
+      return speed
+    end
+  end
+  return count
 end
 
 -- The speed count Home Assistant reports.

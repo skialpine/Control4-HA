@@ -493,6 +493,15 @@ T.eq("The thermostat's reading no longer replaces the sensor", lastNote("TEMPERA
 ReceivedFromProxy(1, "VALUE_UNAVAILABLE", {})
 T.eq("Losing the sensor falls back to the thermostat", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "23")
 owner:destroy()
+owner, report = thermostat(nil, true)
+local asked = {}
+for _, note in ipairs(notes) do
+  if note[2] == "GET_SENSOR_VALUE" then
+    asked[#asked + 1] = note[1]
+  end
+end
+T.eq("A reload asks the saved remote sensor for its reading", asked, { 1 })
+owner:destroy()
 
 T.section("Fahrenheit and Celsius: readings keep the thermostat's unit, the display scale is the user's")
 local function fahrenheitClimate(overrides)
@@ -583,6 +592,18 @@ T.eq("Programming can force the displayed HVAC state", lastNote("HVAC_STATE_CHAN
 local before = #notes
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
 T.eq("Identical feedback publishes nothing", #notes, before)
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "heating" }))
+T.eq("A reported action reaches the thermostat", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
+T.eq("A dropped action shows idle, not still heating", lastNote("HVAC_STATE_CHANGED"), { STATE = "Idle" })
+report("state", "climate.hall", "off", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
+T.eq("Turning off without an action shows off", lastNote("HVAC_STATE_CHANGED"), { STATE = "Off" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "heating" }))
+owner:lost("climate.hall")
+report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
+T.eq("After a lost connection, a report without an action clears heating", lastNote("HVAC_STATE_CHANGED"), {
+  STATE = "Idle",
+})
 owner:destroy()
 T.eq("Destroy removes the hold timer and handlers", { RFP[5001], RFP[1], OBC[1] }, { nil, nil, nil })
 -- Like the predecessor, the package does not declare the reading absent.

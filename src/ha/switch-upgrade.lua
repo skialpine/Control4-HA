@@ -2798,7 +2798,8 @@ function Upgrade:verifyAdditionalStage(plan, state, scope)
   local live, staged = assess.assess(source.id, { skipLighting = true }), project.device(device)
   assert(
     migrationCheck(
-      contract.state(state, target) and (state.state == "on" or state.state == "off"),
+      -- Covers, sensors and the other families report their own states.
+      contract.state(state, target) and state.state ~= "unavailable",
       "live Home Assistant load state"
     )
       and migrationCheck(sameOriginal(record, live), "original identity before cutover")

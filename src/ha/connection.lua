@@ -35,6 +35,29 @@ function Connection.authority(url)
   return authority, scheme
 end
 
+-- The client certificate and key for HTTPS, nil when neither is set, or nil
+-- and the installer's next step when the pair is incomplete or invalid.
+function Connection.clientTLS(scheme, clientTLS)
+  if not clientTLS or (clientTLS.cert == nil and clientTLS.key == nil) then
+    return nil
+  end
+  if scheme ~= "https" then
+    return nil, "Choose HTTPS in HA Protocol to use a client certificate."
+  end
+  -- Home Assistant's TLS needs the certificate and its key together.
+  if clientTLS.cert == nil then
+    return nil, "Add the client certificate that goes with the client private key."
+  elseif clientTLS.key == nil then
+    return nil, "Add the client private key that goes with the client certificate."
+  end
+  for _, path in pairs(clientTLS) do
+    if type(path) ~= "string" or path:find("[%c]") then
+      return nil, "Check the certificate and key paths in Properties."
+    end
+  end
+  return clientTLS
+end
+
 local function validateOrigin(url, ca, clientTLS)
   local authority, scheme = Connection.authority(url)
   if not authority then
@@ -43,15 +66,10 @@ local function validateOrigin(url, ca, clientTLS)
   if ca ~= nil and (type(ca) ~= "string" or ca:find("[%c]")) then
     return nil, "Check CA Certificate Path in Properties."
   end
-  if clientTLS then
-    if scheme ~= "https" then
-      return nil, "Choose HTTPS in HA Protocol to use a client certificate."
-    end
-    for _, path in pairs(clientTLS) do
-      if type(path) ~= "string" or path:find("[%c]") then
-        return nil, "Check the certificate and key paths in Properties."
-      end
-    end
+  local err
+  clientTLS, err = Connection.clientTLS(scheme, clientTLS)
+  if err then
+    return nil, err
   end
   return {
     clientTLS = clientTLS,
