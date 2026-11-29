@@ -486,6 +486,11 @@ do
   scenario.original.settingsOriginal = { ["Control Method"] = "Tilt", ["Blind Type"] = "Non-Positional" }
   local rows = scenario.wizard:list()
   T.eq("a legacy Blind with mapped settings is ready for review", rows[1].state, "ready")
+  T.eq("the result asks for a test that fits a blind", { rows[1].noun, rows[1].verb, rows[1].test }, {
+    "blind",
+    "controls",
+    "Open and close the blind, and try any stop, position or tilt controls it has.",
+  })
   local preview = scenario.wizard:review({ 51 })
   T.eq("review shows the original and new settings", preview.rows[1].settings, {
     original = { ["Control Method"] = "Tilt", ["Blind Type"] = "Non-Positional" },

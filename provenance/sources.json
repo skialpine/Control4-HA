@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "9a70c0ff284d7a4005a9cde3d0c51ca43bcd7e168bbc1c5aca34ee7f797275d1",
+          "sha256": "5c2fa6c8ab2e44659945c31da7fa4b393bbcaacbd0d3cfad8ab0d8150e04ab24",
           "changes": "Copier 9.19.1 render at v0.9.119 with the Coordinator carrying the suite driver folders, HA Media Apps and the Media App drivers"
         },
         {
@@ -233,7 +233,7 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "19c0b101bed11e2b1aae20a1b1d79227ad33e827ca75045f469dfea51e330ba8",
+          "sha256": "1ca43e6dcd00334b0ae4a702c8032d89645b8e2f98d0972cb98966f9e7afee71",
           "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps and the Media App drivers in the Coordinator"
         },
         {

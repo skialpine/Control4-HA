@@ -8,9 +8,6 @@ local packages = {
   { family = "Light", file = ids.packages.light.file, model = ids.packages.light.model, proxy = "light_v2" },
   { family = "Switch", file = ids.packages.switch.file, model = ids.packages.switch.model, proxy = "uibutton" },
 }
-local function predecessors(package)
-  return package.predecessorVersions or package.predecessorVersion and { [package.predecessorVersion] = true } or {}
-end
 for _, family in ipairs(families.order) do
   local package = families[family]
   packages[#packages + 1] = {
@@ -18,7 +15,6 @@ for _, family in ipairs(families.order) do
     file = package.file,
     model = package.model,
     proxies = package.proxies,
-    predecessorVersions = predecessors(package),
   }
   for _, variant in ipairs(package.variants or {}) do
     packages[#packages + 1] = {
@@ -26,7 +22,6 @@ for _, family in ipairs(families.order) do
       file = variant.file,
       model = package.model,
       proxies = package.proxies,
-      predecessorVersions = { [variant.predecessorVersion] = true },
     }
   end
 end
@@ -36,9 +31,9 @@ for _, package in ipairs(require("ha.media-app-packages").packages) do
   packages[#packages + 1] = package
 end
 
--- A verified BP original that shares a suite file name waits for the
--- installer's explicit import: it is not counted, so a suite update that has
--- no suite instance of that file does not write it.
+-- Every device using a suite file is counted, original BP drivers included:
+-- Director updates every instance of a file together, so an update brings
+-- each original up to the suite in place.
 function M.read()
   local installed, summary = {}, {}
   for _, package in ipairs(packages) do
@@ -58,13 +53,8 @@ function M.read()
       if not rev or rev < 1 or rev > 2147483647 or rev ~= math.floor(rev) then
         return nil
       end
-      local retainedPredecessor = package.predecessorVersions
-        and package.predecessorVersions[rev]
-        and C4:GetDeviceData(device, "manufacturer") == "BP"
-      if not retainedPredecessor then
-        instances[device] = rev
-        low, high = math.min(low or rev, rev), math.max(high or rev, rev)
-      end
+      instances[device] = rev
+      low, high = math.min(low or rev, rev), math.max(high or rev, rev)
     end
     if low then
       installed[#installed + 1] = { package = package, low = low, high = high, instances = instances }

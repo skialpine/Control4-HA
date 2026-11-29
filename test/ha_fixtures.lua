@@ -95,4 +95,20 @@ function M.project(drivers)
   end
 end
 
+--- Runs `fn` while a saved suite update is pending and returns its result.
+--- The real check is restored even when `fn` raises.
+function M.whileSuiteUpdatePending(fn)
+  local SuiteUpdate = require("ha.release-install")
+  local pending = SuiteUpdate.pending
+  SuiteUpdate.pending = function()
+    return true
+  end
+  local ok, result = pcall(fn)
+  SuiteUpdate.pending = pending
+  if not ok then
+    error(result, 0)
+  end
+  return result
+end
+
 return M

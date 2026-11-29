@@ -815,6 +815,9 @@ local function view(record, preview)
     id = s.id,
     name = s.name or "HA Switch",
     family = s.origin == "Legacy HA" and s.family or nil,
+    noun = families.noun(s.family),
+    verb = families.verb(s.family),
+    test = families.test(s.family),
     room = s.room,
     device = record.deviceName,
     state = record.phase == "upgraded" and not record.namesVerified and "naming" or record.phase,
@@ -3824,7 +3827,7 @@ local function reviewedPlan(record)
 end
 
 function Upgrade:start(token, backup, evidence)
-  if require("ha.release-install").pending() then
+  if require("ha.release-install"):pending() then
     return { error = "Finish the saved driver update before starting migration." }
   end
   local preview = self.preview

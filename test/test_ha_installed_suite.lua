@@ -4,9 +4,9 @@ local installed = require("ha.installed-suite")
 
 local REVISION = 2026010101
 local rows = {}
-local function install(file, model, device)
+local function install(file, model, device, original)
   rows[file] = rows[file] or {}
-  rows[file][device] = { model = model }
+  rows[file][device] = { model = model, original = original }
 end
 function C4:GetDevicesByC4iName(file)
   local found = {}
@@ -19,7 +19,11 @@ function C4:GetDeviceData(device, key)
   for _, devices in pairs(rows) do
     local row = devices[device]
     if row then
-      return ({ model = row.model, version = tostring(REVISION), manufacturer = "SkiAlpine Labs" })[key]
+      local version, manufacturer = REVISION, "SkiAlpine Labs"
+      if row.original then
+        version, manufacturer = row.original, "BP"
+      end
+      return ({ model = row.model, version = tostring(version), manufacturer = manufacturer })[key]
     end
   end
 end
@@ -35,5 +39,16 @@ T.eq("a Fan replacement from a variant package", installed.upgradeRevision(10, 3
 T.eq("a Switch replacement", installed.upgradeRevision(10, 40, "switch"), REVISION)
 T.eq("a replacement in another family's package is not found", installed.upgradeRevision(10, 20, "fan"), nil)
 T.eq("without a replacement only the Coordinator is checked", installed.upgradeRevision(10), REVISION)
+
+T.section("A BP original under a suite file name is counted, so an update brings it up in place")
+local climate = require("ha.endpoint-families").climate
+install(climate.file, climate.model, 50, 108)
+local counted = {}
+for _, row in ipairs(installed.read() or {}) do
+  counted[row.package.file] = row.instances
+end
+T.eq("the original is counted at its own version", counted[climate.file], { [50] = 108 })
+T.eq("a migration waits until the update has brought it up", installed.upgradeRevision(10, 20, "blinds"), nil)
+rows[climate.file] = nil
 
 T.finish()

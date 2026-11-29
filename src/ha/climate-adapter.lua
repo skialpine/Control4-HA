@@ -51,7 +51,7 @@ local function keys(raw, labels)
   if codec.isArray(raw) then
     for index = 1, math.min(#raw, 32) do
       local item = raw[index]
-      if type(item) == "string" and #item <= 64 and item:match("^[%w][%w _%-]*$") then
+      if comfort.optionName(item) then
         local label = not labels and item or labels[item]
         if label and not allowed[item] and not byLabel[label:lower()] then
           allowed[item], byLabel[label:lower()] = true, item
@@ -114,6 +114,8 @@ local function decode(state, attrs)
     fan = type(attrs.fan_mode) == "string" and attrs.fan_mode or nil,
     presets = keys(supported(16) and attrs.preset_modes),
     preset = type(attrs.preset_mode) == "string" and attrs.preset_mode or nil,
+    swings = keys(supported(32) and attrs.swing_modes),
+    swing = type(attrs.swing_mode) == "string" and attrs.swing_mode or nil,
     unit = scale(attrs.temperature_unit) or scale(attrs.unit_of_measurement),
     temperature = degrees(attrs.current_temperature),
     minimum = range.minimum,
@@ -263,14 +265,6 @@ local function setpoint(adapter, role, parameters)
     comfort.manualChange(adapter)
   end
   return sent
-end
-
-local function option(adapter, category, action, key, raw)
-  local state = adapter:confirmed()
-  local value = state
-    and type(raw) == "string"
-    and (state[category].allowed[raw] and raw or state[category].byLabel[raw:lower()])
-  return type(value) == "string" and adapter:command(action, { [key] = value })
 end
 
 local function humidity(adapter, raw)
@@ -470,15 +464,15 @@ local function setComfort(adapter, raw)
       end
     end
   end
-  return option(adapter, "presets", "set_preset_mode", "preset_mode", raw)
+  return comfort.selectOption(adapter, "preset_mode", raw)
 end
 
 local proxyCommands = {
   SET_MODE_HVAC = function(adapter, parameters)
-    return option(adapter, "hvac", "set_hvac_mode", "hvac_mode", parameters.MODE)
+    return comfort.selectOption(adapter, "hvac_mode", parameters.MODE)
   end,
   SET_MODE_FAN = function(adapter, parameters)
-    return option(adapter, "fans", "set_fan_mode", "fan_mode", parameters.MODE)
+    return comfort.selectOption(adapter, "fan_mode", parameters.MODE)
   end,
   SET_SETPOINT_HEAT = function(adapter, parameters)
     return setpoint(adapter, "heat", parameters)
@@ -513,15 +507,17 @@ local proxyCommands = {
   EXTRAS_CHANGE_COMFORT = function(adapter, parameters)
     return comfort.selectComfort(adapter, parameters.value)
   end,
-  SELECT_HA_PRESET_MODE = function(adapter, parameters)
-    return option(adapter, "presets", "set_preset_mode", "preset_mode", parameters.value)
-  end,
   SET_REMOTE_SENSOR = function(adapter, parameters)
     comfort.setRemoteSensor(adapter, parameters.IN_USE)
     refresh(adapter)
     return true
   end,
 }
+for command, field in pairs(comfort.extrasCommands) do
+  proxyCommands[command] = function(adapter, parameters)
+    return comfort.selectOption(adapter, field, parameters.value)
+  end
+end
 
 local function install(adapter)
   adapter.published = {}
@@ -547,6 +543,13 @@ local function install(adapter)
   end)
   adapter:handle(GCPL, "Set_Comfort_Setting", function()
     return comfortChoices(adapter)
+  end)
+  adapter:handle(EC, "Set_Swing_Mode", function(parameters)
+    return comfort.selectOption(adapter, "swing_mode", parameters.Mode)
+  end)
+  adapter:handle(GCPL, "Set_Swing_Mode", function()
+    local state = adapter:confirmed()
+    return state and state.swings.list or {}
   end)
   adapter:handle(EC, "Set_Target_Humidity", function(parameters)
     return humidity(adapter, parameters.Percent)
@@ -586,6 +589,7 @@ local function publish(state, previous, kind, adapter)
     values:update("Current HVAC action", "Unavailable", "STRING")
     values:update("Comfort Setting", "", "STRING")
     values:update("Target humidity", -1, "NUMBER")
+    values:update("Swing mode", "", "STRING")
     publishOptions(adapter, nil)
     return
   end
@@ -607,8 +611,9 @@ local function publish(state, previous, kind, adapter)
   if state.action and state.action ~= prior.action then
     notify("HVAC_STATE_CHANGED", { STATE = state.action })
   end
-  if state.fan and state.fans.allowed[state.fan] and state.fan ~= prior.fan then
-    notify("FAN_MODE_CHANGED", { MODE = state.fan })
+  local fan = comfort.current(state, "fans", "fan")
+  if fan ~= "" and fan ~= prior.fan then
+    notify("FAN_MODE_CHANGED", { MODE = fan })
   end
   if state.humidity ~= nil and state.humidity ~= prior.humidity then
     notify("HUMIDITY_CHANGED", { HUMIDITY = state.humidity })
@@ -626,12 +631,10 @@ local function publish(state, previous, kind, adapter)
     end
   end
   values:update("Current HVAC action", state.action or "Unknown", "STRING")
-  values:update(
-    "Comfort Setting",
-    state.preset and state.presets.allowed[state.preset] and state.preset or "",
-    "STRING"
-  )
+  values:update("Comfort Setting", comfort.current(state, "presets", "preset"), "STRING")
   values:update("Target humidity", state.targetHumidity or -1, "NUMBER")
+  -- Added after the predecessor variables so updated devices keep their order.
+  values:update("Swing mode", comfort.current(state, "swings", "swing"), "STRING")
   publishOptions(adapter, state)
 end
 
@@ -640,6 +643,7 @@ local stateFields = {
   "action",
   "fan",
   "preset",
+  "swing",
   "unit",
   "temperature",
   "minimum",
@@ -720,6 +724,7 @@ local definition = {
     return state.hvac.csv == previous.hvac.csv
       and state.fans.csv == previous.fans.csv
       and state.presets.csv == previous.presets.csv
+      and state.swings.csv == previous.swings.csv
   end,
 }
 

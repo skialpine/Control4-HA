@@ -386,7 +386,21 @@ local legacyPolicy = { supported_features = 7, code_format = "number", code_arm_
 state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
 T.eq("a mode the installer turned off is not offered", values:getValue("Supported arm modes").value, "Home, Away")
 T.eq("the code-to-arm choice overrides Home Assistant", notification("CODE_REQUIRED").CODE_REQUIRED_TO_ARM, false)
-T.falsy("a hidden mode cannot be armed", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Night" }))
+local notesBefore, requestsBefore = #notes, #requests
+T.falsy("a mode turned off cannot be armed", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Night" }))
+local told = false
+for i = notesBefore + 1, #notes do
+  told = told or notes[i].command == "ARM_FAILED"
+end
+T.truthy("the keypad is told arming failed", told)
+T.eq("nothing reaches Home Assistant", #requests, requestsBefore)
+T.eq("the result names the setting", Variables["Last Command Result"], "Arm night is turned off in Offer arm night.")
+ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Vacation" })
+T.eq(
+  "a mode Home Assistant lacks is not blamed on the setting",
+  Variables["Last Command Result"],
+  "Choose an arm mode supported by this alarm in Home Assistant."
+)
 T.truthy(
   "arming without a keypad code uses the saved code",
   ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away" })

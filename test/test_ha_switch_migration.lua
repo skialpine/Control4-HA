@@ -307,6 +307,19 @@ for _, v in ipairs({ "106", "107" }) do
     return result
   end
   T.eq("check before disconnect confirms a usable replacement route", action("check").can_configure, false)
+  for id in pairs(suiteVersions) do
+    suiteVersions[id] = revision + 1
+  end
+  T.eq("a check under another suite revision must be repeated", action("status").can_check, true)
+  T.contains(
+    "a check under another suite revision cannot authorize a move",
+    tostring(action("transfer", { confirmed = true }).error),
+    "Check Home Assistant from this replacement"
+  )
+  for id in pairs(suiteVersions) do
+    suiteVersions[id] = revision
+  end
+  T.eq("the check still holds at its own revision", action("status").can_check, false)
   T.truthy("configured old source blocks use of saved settings", action("configure", { confirmed = true }).error)
   T.eq("all earlier stages preserve original relay", { peer.id, changes }, { 51, 0 })
   require("c4_fixtures").coldStoredObject("HA.SwitchMigration.v1")

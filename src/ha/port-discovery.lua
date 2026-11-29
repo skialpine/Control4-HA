@@ -2,7 +2,7 @@
 local Connection = require("ha.connection")
 local M = {}
 
-function M.search(origin, scheme, ca, done)
+function M.search(origin, scheme, ca, client, done)
   local ports = { scheme == "https" and 443 or 80, 8123 }
   local probes, matches = {}, {}
   local remaining = #ports
@@ -21,7 +21,7 @@ function M.search(origin, scheme, ca, done)
       end
     end)
     probes[#probes + 1] = probe
-    probe:probe(origin .. ":" .. port, ca)
+    probe:probe(origin .. ":" .. port, ca, client)
   end
   return function()
     cancelled = true

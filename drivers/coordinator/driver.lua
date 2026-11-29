@@ -114,17 +114,46 @@ local function trustPath(name)
   return type(file) == "string" and file ~= "" and file or nil
 end
 
+-- Certificate files apply only to HTTPS, as in the original driver.
+local function tlsSettings(scheme)
+  if scheme ~= "https" then
+    return nil, nil
+  end
+  local files = {}
+  for _, field in ipairs(tlsFields) do
+    files[field.kind] = trust.path(field.kind) or trustPath(field.path)
+  end
+  return files.ca, (files.cert or files.key) and { cert = files.cert, key = files.key } or nil
+end
+
+-- The content behind a TLS path. A pasted value is always written to the same
+-- path, so a search compares content, not paths. Kept in memory only.
+local function tlsContent(path, kind)
+  if not path then
+    return ""
+  end
+  if trust.managed(path) then
+    return trust.stored(kind) or path
+  end
+  return trust.readFile(path, kind) or path
+end
+
+-- A port search is current only for the origin and TLS material it used.
+local function tlsKey(origin, ca, client)
+  return table.concat({
+    origin,
+    tlsContent(ca, "ca"),
+    tlsContent(client and client.cert, "cert"),
+    tlsContent(client and client.key, "key"),
+  }, "\n")
+end
+
 local function connectionSettings()
   if not legacySettings() then
     local url = splitSettings() and splitURL() or Properties["HA URL"]
     local _, scheme = Connection.authority(url)
-    -- Certificate files apply only to HTTPS, as in the original driver.
-    local files = {}
-    for _, field in ipairs(tlsFields) do
-      files[field.kind] = scheme == "https" and (trust.path(field.kind) or trustPath(field.path)) or nil
-    end
-    local client = (files.cert or files.key) and { cert = files.cert, key = files.key } or nil
-    return url, Properties["HA Token"], files.ca or Properties["CA Certificate Path"], client
+    local ca, client = tlsSettings(scheme)
+    return url, Properties["HA Token"], ca, client
   end
   local host = Properties["Home Assistant URL"] or ""
   local tls = legacyTLS()
@@ -388,15 +417,16 @@ local function apply()
         local origin, scheme = hostOrigin()
         local port = tostring(Properties["HA Port"] or "")
         if origin and port == "" then
-          local ca = Properties["CA Certificate Path"]
-          if portSearch and portSearch.origin == origin and portSearch.ca == ca then
+          local ca, client = tlsSettings(scheme)
+          local key = tlsKey(origin, ca, client)
+          if portSearch and portSearch.key == key then
             return
           end
           cancelPortSearch()
-          local search = { origin = origin, ca = ca }
+          local search = { key = key }
           portSearch = search
           setupStatus("Checking common ports for Home Assistant…")
-          search.cancel = PortDiscovery.search(origin, scheme, ca, function(found, matches)
+          search.cancel = PortDiscovery.search(origin, scheme, ca, client, function(found, matches)
             if
               not ready
               or portSearch ~= search
@@ -404,7 +434,7 @@ local function apply()
               or not splitSettings()
               or legacySettings()
               or (Properties["HA Port"] or "") ~= ""
-              or Properties["CA Certificate Path"] ~= ca
+              or tlsKey(origin, tlsSettings(scheme)) ~= key
             then
               return
             end
@@ -637,6 +667,8 @@ function OnDriverLateInit()
       end
     end
     ready = true
+    -- Loading the suite brings every driver under a suite file up in place.
+    require("ha.release-install").updateInPlace()
     UpdateProperty("Last action", "")
     SetPropertyVisible("Last action", false)
     connection = Connection.new()

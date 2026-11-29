@@ -4,6 +4,7 @@
 require("drivers-common-public.global.timer")
 require("lib.bindings")
 require("lib.utils")
+local companions = require("lib.companions")
 local catalog = require("ha.media-app-catalog")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
@@ -12,10 +13,14 @@ local packages = require("ha.media-app-packages")
 local topology = require("ha.media-topology")
 
 local M = setmetatable({}, { __index = topology })
-local ADD_TIMEOUT_MS, ADD_SPACING_MS = 30000, 3000
 
 local running = false
 local proxyOf = topology.proxyOf
+
+-- This player's room, by name.
+local function roomName()
+  return C4:GetDeviceDisplayName(tointeger(C4:RoomGetId()) or 0)
+end
 
 function M.view(adapter)
   local state = adapter and adapter:confirmed()
@@ -30,43 +35,27 @@ function M.view(adapter)
     ready = state ~= nil,
     listed = listed,
     busy = running,
-    switcher = switcher and C4:GetDeviceDisplayName(switcher) or nil,
+    room = roomName(),
     apps = apps,
   }
 end
 
--- Adds one driver to this player's room and calls back with its device and
--- proxy IDs, or nil when Director does not answer in time.
-local function addDevice(file, name, callback)
-  local settled = false
-  local timer = "HA.MediaApps.Add"
-  SetTimer(timer, ADD_TIMEOUT_MS, function()
-    if not settled then
-      settled = true
-      callback(nil)
-    end
-  end)
-  C4:AddDevice(file, tointeger(C4:RoomGetId()), name, function(deviceId, info)
-    if settled then
-      -- Counted as not added, it is in the room but connected to nothing.
-      log:warn("Media apps: %s was added as %s after its timeout", file, tostring(deviceId))
-      return
-    end
-    settled = true
-    CancelTimer(timer)
-    deviceId = tointeger(deviceId)
-    if not deviceId or deviceId == 0 then
-      callback(nil)
-      return
-    end
-    local proxy
-    for _, node in pairs(type(info) == "table" and info.ChildNodes or {}) do
-      if node.Name == "proxy" then
-        proxy = tointeger(node.Value)
+-- Adds one driver to this player's room and calls back with its proxy, or nil
+-- when Director does not add it in time. late receives the proxy of a driver
+-- that arrives after its timeout, so it can still be connected.
+local function addDevice(file, name, callback, late)
+  companions
+    :addSelected({ file = file, name = name }, function(added)
+      if added then
+        late(proxyOf(added.id) or added.id)
       end
-    end
-    callback(deviceId, proxy or proxyOf(deviceId))
-  end)
+    end)
+    :next(function(added)
+      callback(added and (proxyOf(added.id) or added.id))
+    end, function(reason)
+      log:warn("Media apps: %s was not added: %s", file, tostring(reason))
+      callback(nil)
+    end)
 end
 
 -- What one of the player's outputs is connected to now, as { device, binding }.
@@ -86,34 +75,34 @@ end
 -- HA Media Apps. Each connection is read back; one that does not take any
 -- class gets the player's output back. Returns false when one could not move.
 local function moveOutput(player, switcher, output, input, out, classes)
-  local moved = true
+  -- Binds a consumer to provider:binding with the first class it takes.
+  local function connect(provider, binding, peer)
+    for _, class in ipairs(classes) do
+      Bind(provider, binding, peer.device, peer.binding, class)
+      if tointeger(C4:GetBoundProviderDevice(peer.device, peer.binding)) == provider then
+        return true
+      end
+    end
+    return false
+  end
+  local moved = {}
   for _, peer in ipairs(consumersOf(player, output)) do
     if peer.device ~= switcher then
       C4:Unbind(peer.device, peer.binding)
-      local took = false
-      for _, class in ipairs(classes) do
-        Bind(switcher, out, peer.device, peer.binding, class)
-        if tointeger(C4:GetBoundProviderDevice(peer.device, peer.binding)) == switcher then
-          took = true
-          break
-        end
-      end
-      if not took then
+      moved[#moved + 1] = peer
+      if not connect(switcher, out, peer) then
+        -- Every connection moved so far gets the player's output back.
         log:warn("Media apps: %s:%s kept the player's output", peer.device, peer.binding)
-        for _, class in ipairs(classes) do
-          Bind(player, output, peer.device, peer.binding, class)
-          if tointeger(C4:GetBoundProviderDevice(peer.device, peer.binding)) == player then
-            break
-          end
+        for _, back in ipairs(moved) do
+          C4:Unbind(back.device, back.binding)
+          connect(player, output, back)
         end
-        moved = false
+        return false
       end
     end
   end
-  if moved then
-    Bind(player, output, switcher, input, classes[1])
-  end
-  return moved and tointeger(C4:GetBoundProviderDevice(switcher, input)) == player
+  Bind(player, output, switcher, input, classes[1])
+  return tointeger(C4:GetBoundProviderDevice(switcher, input)) == player
 end
 
 -- A player with no video connection is watched on HA Media Apps itself, as
@@ -150,6 +139,27 @@ end
 local function bindApp(app, switcher, input)
   Bind(app, M.APP_OUTPUT, switcher, input, "RF_MINI_APP")
   return tointeger(C4:GetBoundProviderDevice(switcher, input)) == app
+end
+
+-- A Media App that arrived after its add was reported as failed takes a free
+-- App input, so it is not left in the room connected to nothing.
+local function adoptApp(proxy)
+  local switcher = M.switcher()
+  local _, free = M.connected(switcher)
+  if switcher and free[1] and bindApp(proxy, switcher, free[1]) then
+    pcall(RefreshNavs)
+  else
+    log:warn("Media apps: %s arrived late and has no free App input", tostring(proxy))
+  end
+end
+
+-- HA Media Apps arriving late is connected when the player still has none.
+local function adoptSwitcher(proxy)
+  if not M.switcher() and bindSwitcher(proxy) then
+    pcall(RefreshNavs)
+  else
+    log:warn("Media apps: HA Media Apps %s arrived late and was left unconnected", tostring(proxy))
+  end
 end
 
 -- Adds the chosen apps. slugs names catalog apps; ones already connected are
@@ -193,7 +203,19 @@ function M.add(adapter, slugs, done)
         error = string.format("Added %d of %d apps. Not added: %s.", added, #wanted, table.concat(failed, ", ")),
       })
     else
-      done({ message = string.format("Added %d app%s to the room.", added, added == 1 and "" or "s") })
+      local names = {}
+      for _, app in ipairs(wanted) do
+        names[#names + 1] = app.name
+      end
+      local last = table.remove(names)
+      done({
+        message = string.format(
+          "Added %s to %s. %s in its Watch menu.",
+          #names > 0 and table.concat(names, ", ") .. " and " .. last or last,
+          roomName() or "the room",
+          #names > 0 and "They appear" or "It appears"
+        ),
+      })
     end
     -- Navigators show the new apps after a refresh; a refresh that fails changes nothing.
     pcall(RefreshNavs)
@@ -203,24 +225,25 @@ function M.add(adapter, slugs, done)
     if not app then
       return finish()
     end
-    local _, free = M.connected(switcher)
-    if #free == 0 then
+    if #select(2, M.connected(switcher)) == 0 then
       for i = index, #wanted do
         failed[#failed + 1] = wanted[i].name
       end
       return finish()
     end
-    addDevice(app.file, app.name, function(device, proxy)
-      if device and proxy and bindApp(proxy, switcher, free[1]) then
+    addDevice(app.file, app.name, function(proxy)
+      -- Read the free inputs now: an app that arrived late may have taken one.
+      local free = select(2, M.connected(switcher))
+      if proxy and free[1] and bindApp(proxy, switcher, free[1]) then
         added = added + 1
       else
         log:warn("Media apps: %s was not added and connected", app.file)
         failed[#failed + 1] = app.name
       end
-      SetTimer("HA.MediaApps.Next", ADD_SPACING_MS, function()
+      companions:afterAdd():next(function()
         nextApp(index + 1)
       end)
-    end)
+    end, adoptApp)
   end
   done({ message = "Adding apps…", pending = true })
   adapter.consumer:request("install_apps", adapter.entity, { files = files }):next(function()
@@ -228,16 +251,19 @@ function M.add(adapter, slugs, done)
       return nextApp(1)
     end
     local name = (C4:GetDeviceDisplayName(proxyOf(C4:GetDeviceID())) or "Media Player") .. " Apps"
-    addDevice(packages.switcher, name, function(device, proxy)
-      if not device or not proxy or not bindSwitcher(proxy) then
+    addDevice(packages.switcher, name, function(proxy)
+      if not proxy or not bindSwitcher(proxy) then
         return finish("HA Media Apps could not be added. Check the project in Composer and try again.")
       end
       switcher = proxy
-      SetTimer("HA.MediaApps.Next", ADD_SPACING_MS, function()
+      companions:afterAdd():next(function()
         nextApp(1)
       end)
-    end)
-  end, function()
+    end, adoptSwitcher)
+  end, function(err)
+    if type(err) == "table" and err.kind == "busy" then
+      return finish("A driver update is being installed. Try adding apps again once it finishes.")
+    end
     finish("The Home Assistant Connection could not install the app drivers. Update the suite and try again.")
   end)
 end

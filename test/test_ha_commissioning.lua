@@ -1,6 +1,7 @@
 -- Uses the actual deployment library and the template's Director simulator.
 local T = require("testlib")
 local fixtures = require("c4_fixtures")
+local haFixtures = require("ha_fixtures")
 local clock = fixtures.virtualClock()
 local Commissioning = require("ha.commissioning")
 local Transfer = require("ha.commission-transfer")
@@ -204,6 +205,11 @@ T.eq("default name from eligible choice", preview.items[1].name, "Pendant")
 T.eq("summary identifies the Home Assistant source", preview.items[1].source_name, "Pendant")
 T.eq("new endpoint previews an add", preview.items[2].decision, "add")
 T.eq("stray confirmation ID cannot add", await(commissioning:execute("other")).error, "preview_required")
+local refused = haFixtures.whileSuiteUpdatePending(function()
+  return await(commissioning:execute(preview.id))
+end)
+T.eq("a saved suite update refuses an add with its own reason", refused.error, "suite_update_pending")
+T.eq("the refused add leaves Director unchanged", addCount, 0)
 local operation = await(commissioning:execute(preview.id))
 T.eq("adds serialize", addCount, 1)
 T.eq(
@@ -982,13 +988,8 @@ legacy[19] = {
   entity = "light.other",
   variables = {},
 }
-T.eq(
-  "legacy instance after preview invalidates confirmation",
-  await(commissioning:execute(preview.id)).error,
-  "preview_changed"
-)
 preview = await(commissioning:preview(request(A, B))).value
-T.eq("legacy instance cannot attest the canonical package", preview.items[1].reason, "light_package_required")
+T.eq("an original BP Light no longer holds the add back; staging updates it in place", preview.items[1].decision, "add")
 T.eq("Switch keeps its independent package path", preview.items[2].decision, "add")
 T.eq(
   "no unsafe add, configuration, or persistent receipt",

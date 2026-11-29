@@ -37,6 +37,32 @@
 .setup-choice:hover, .setup-choice:focus-within { background: var(--surface-hover); }
 .setup-choice input { width: auto; flex: none; }
 .choice-detail { display: block; font-size: 12px; font-weight: 400; }
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; padding: 2px; }
+.app-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px;
+  border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; color: var(--text);
+  font-size: 12px; text-align: center;
+}
+.app-tile:hover { background: var(--surface-hover); }
+.app-tile:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.app-tile.is-chosen { border-color: var(--accent); background: var(--surface-hover); }
+.app-tile.is-added, .app-tile.is-disabled { cursor: default; }
+.app-tile.is-added .app-logo, .app-tile.is-disabled .app-logo { opacity: 0.55; }
+.app-tile.is-disabled .app-name { color: var(--text-muted); }
+.app-tile.is-added .app-check, .app-tile.is-disabled .app-check { display: none; }
+.app-logo { width: 44px; height: 44px; border-radius: 10px; }
+.app-logo-text { display: flex; align-items: center; justify-content: center; background: var(--border); font-size: 20px; font-weight: 700; }
+.app-name { font-weight: 600; overflow-wrap: anywhere; }
+.app-check {
+  position: absolute; top: 5px; right: 5px; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface);
+}
+.app-tile.is-chosen .app-check { background: var(--accent); border-color: var(--accent); }
+.app-tile.is-chosen .app-check::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#media-apps > .setup-actions { position: sticky; bottom: 0; background: var(--surface); padding: 6px 0; }
 .setup-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .indicator-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }

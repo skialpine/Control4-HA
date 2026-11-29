@@ -8,6 +8,13 @@ local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
 local PROXY, ROOM_OUTPUT = 5001, 7000
+-- Settings that only act through the player's remote, shown once one is set.
+-- Player Type stays visible: it also chooses the app IDs apps open with.
+local remoteProperties, remoteOnly = { "Room Off" }, { ["Room Off"] = true }
+for _, name in pairs(launch.buttons) do
+  remoteProperties[#remoteProperties + 1], remoteOnly[name] = name, true
+end
+table.sort(remoteProperties)
 local features = {
   media_pause = 1,
   volume_set = 4,
@@ -43,7 +50,6 @@ local dashboardButtons = {
 local transport = {
   PULSE_VOL_UP = "volume_up",
   PULSE_VOL_DOWN = "volume_down",
-  ON = "turn_on",
 }
 for _, button in ipairs(dashboardButtons) do
   transport[button[1]] = button[2]
@@ -257,9 +263,9 @@ local function install(owner)
       dashboard(state, params)
       progress(state, params)
     elseif command == "DEVICE_SELECTED" then
-      if state and (state.state == "off" or state.state == "standby") then
+      if launch.asleep(state) then
         rooms.commanded()
-        send(state, "turn_on")
+        launch.wake(owner)
       end
       dashboard(state, params)
       progress(state, params)
@@ -274,6 +280,8 @@ local function install(owner)
         or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+    elseif command == "ON" then
+      return launch.wake(owner)
     elseif transport[command] then
       return send(state, transport[command])
     elseif launch.remoteCommand(command) then
@@ -361,6 +369,10 @@ return {
       end,
       publish = publish,
       install = install,
+      managedProperties = remoteProperties,
+      offersProperty = function(_, name)
+        return remoteOnly[name] == true and launch.remoteEntity() ~= nil
+      end,
       -- BP Media Player 102 registered these before ENTITY_ID. Restore them
       -- first so an in-place update keeps their Programming variable IDs.
       restoreVariables = function()

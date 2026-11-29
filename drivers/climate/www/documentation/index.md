@@ -10,12 +10,18 @@ use the single setting or heat and cool bounds shown by the thermostat. The
 driver uses the temperature units reported by Home Assistant and waits for
 updated feedback after accepting a request.
 
-## Comfort settings and presets
+## Comfort settings, presets and swing
 
 Navigator's thermostat extras list the thermostat's Home Assistant presets. In
 Composer **Programming**, **Set Comfort Setting** selects one of them. **Set
 Target Humidity** requests a supported humidity level. **Target humidity** shows
 the reported target percentage. A value of −1 means the target is unknown.
+
+If the thermostat reports swing modes, which aim its air flow, Navigator's
+extras list them and **Set Swing Mode** selects one in Programming. **Swing
+mode** shows the current one. A schedule preset can also set the swing mode.
+Only Home Assistant's main swing mode is offered; a separate horizontal swing
+setting is not.
 
 Some thermostats choose Home, Away and Sleep through a separate Home Assistant
 select. To use one, set **Mode States Enabled** to True and enter its entity ID
@@ -28,8 +34,8 @@ why. Ordinary thermostat control continues.
 ## Schedules and holds
 
 Set **Scheduling Enabled** to True to let the Control4 thermostat schedule apply
-its saved presets. A preset can set the mode, setpoints, fan mode and a Home
-Assistant preset. A scheduled preset is skipped while a hold applies.
+its saved presets. A preset can set the mode, setpoints, fan mode, swing mode
+and a Home Assistant preset. A scheduled preset is skipped while a hold applies.
 
 Set **Hold Modes Enabled** to True to offer Off, Permanent, 2 Hours and 4 Hours
 holds. Timed holds continue after a driver restart and return to Off when they

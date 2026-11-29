@@ -241,4 +241,34 @@ newInstaller():runPending(allowWrites, done)
 T.eq("write intent cannot overwrite unrelated bytes", sent(tcp), {})
 tcp.restore()
 
+T.section("Loading the Coordinator brings every other suite file up in place")
+do
+  setup()
+  local requested
+  local savedInstall = InstallDrivers
+  InstallDrivers = function(packages)
+    requested = packages
+    return require("deferred").new():resolve({})
+  end
+  T.truthy("the owning Coordinator updates in place", Installer.updateInPlace())
+  local files = {}
+  for _, package in ipairs(requested or {}) do
+    files[#files + 1] = package.name
+  end
+  table.sort(files)
+  local expected = { light.file, switch.file }
+  table.sort(expected)
+  T.eq("every file a device uses, except the Coordinator's own", files, expected)
+  requested = nil
+  function C4:GetDeviceID()
+    return 41
+  end
+  T.falsy("another Coordinator leaves it to the owner", Installer.updateInPlace())
+  T.eq("and sends nothing", requested, nil)
+  function C4:GetDeviceID()
+    return 40
+  end
+  InstallDrivers = savedInstall
+end
+
 T.finish()

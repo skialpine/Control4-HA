@@ -25,41 +25,22 @@ function M.file(family)
   return package and package.file
 end
 
-function M.stageMissingPackage(family)
+-- Installs the family's package when Director lacks it or the project runs an
+-- older version. Director then updates every device using that file in place,
+-- original BP drivers included, before the new device is added.
+function M.stagePackage(family)
   local file = M.file(family)
-  local inspected, exists = pcall(function()
+  return InstallDrivers({ { name = file } }):next(function()
+    -- Nothing is written when the store already has a current file or the
+    -- package is not carried, so the file itself shows whether it is ready.
     UnlockC4ZRoot()
-    assert(C4:FileSetDir("C4Z_ROOT") ~= false)
-    return C4:FileExists(file)
-  end)
-  if not inspected or exists or next(C4:GetDevicesByC4iName(file) or {}) then
-    -- Director can still use its existing files when it denies driver-store
-    -- access. Keep established project drivers on the normal update path.
-    return deferred.new():resolve(true)
-  end
-  return InstallDrivers({ { name = file } }):next(function(installed)
-    return installed[1] == file
+    return C4:FileSetDir("C4Z_ROOT") ~= false and C4:FileExists(file) == true
   end)
 end
 
 function M.requiresPackageCheck(family)
   local package = ids.packages[family]
   return package and (family == "light" or package.retainsLegacyInput) or false
-end
-
-function M.retainedPackageReady(family, devices)
-  -- AddDevice resolves by filename. Existing legacy/opaque rows under that
-  -- name require an update unless a positively identified suite row exists.
-  local found = false
-  for _, device in ipairs(devices) do
-    if device.file == M.file(family) then
-      if device.family == family and not device.legacy then
-        return true
-      end
-      found = true
-    end
-  end
-  return not found
 end
 
 function M.rooms()

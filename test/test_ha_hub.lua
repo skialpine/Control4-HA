@@ -5,6 +5,7 @@ local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
 local ids = require("ha.identities")
 local deferred = require("deferred")
+local haFixtures = require("ha_fixtures")
 local Hub = require("ha.hub")
 local Consumer = require("ha.consumer")
 local contract = require("ha.contract")
@@ -1015,6 +1016,10 @@ do
   local unselected = operation(f, a, "install_apps", "media_player.other", { files = files })
   T.eq("an entity the player did not select is refused", unselected.failure, { kind = "unbound" })
   T.eq("neither refusal reached the Coordinator", #installs, 2)
+  local during = haFixtures.whileSuiteUpdatePending(function()
+    return operation(f, a, "install_apps", "media_player.lab", { files = files })
+  end)
+  T.eq("a saved suite update refuses an app install", { during.failure, #installs }, { { kind = "busy" }, 2 })
   local slow = operation(f, a, "install_apps", "media_player.lab", { files = files })
   clock.run(45000)
   T.eq("an install with no answer times out", slow.failure, { kind = "timeout" })
@@ -1690,6 +1695,9 @@ do
         staged = { ["light.bulb"] = { family = "light", room_id = 41, name = "Side lamp" } },
       })
     end,
+    execute = function()
+      return deferred.new():reject({ kind = "suite_update_pending" })
+    end,
     destroy = function() end,
   }
   local api = require("ha.commission-page")
@@ -1741,6 +1749,11 @@ do
     T.eq("eligible presentation options survive filtering", filtered.choices[1].families, { "light", "switch" })
   end
   T.truthy("unsupported device type is rejected", tab("HA_ADD_BROWSE", { setup = "other" }).error)
+  T.eq(
+    "an add during a driver update says when to try again",
+    tab("HA_ADD_APPLY", { id = "preview" }).error,
+    "A driver update is being installed. Add devices once it finishes."
+  )
   T.eq("tab switching and room discovery need no other HA operation", #f.connection.sent, 1)
   page.send = original
   f.close()

@@ -18,6 +18,7 @@ local endpointState = require("ha.endpoint-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
 local mediaAppPackages = require("ha.media-app-packages")
+local SuiteUpdate = require("ha.release-install")
 -- Home Assistant's reasons for refusing an alarm or lock code, so a refused
 -- code is told apart from other refusals.
 local codeRefusals = { invalid_code = true, invalid_code_format = true, add_default_code = true }
@@ -650,6 +651,10 @@ function Hub:_installApps(consumer, message)
         status = status,
       })
     end
+  end
+  if SuiteUpdate:pending() then
+    reply("busy")
+    return true
   end
   mediaAppPackages.install(files):next(function()
     reply("installed")
