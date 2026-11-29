@@ -115,7 +115,7 @@ function M.destinationIssue(cp, replacement, undo)
     end
   end
   local bindings = GetDeviceBindings(replacement)
-  local inputId = cp.source.family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
+  local inputId = ids.coordinatorInput(cp.source.family)
   local input = bindings[inputId]
   if not input or tonumber(input.deviceid) ~= replacement or input.provider ~= false then
     return "Control4 could not verify the replacement's connections. Recheck migration."

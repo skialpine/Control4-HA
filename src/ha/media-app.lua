@@ -7,8 +7,13 @@ require("lib.utils")
 local catalog = require("ha.media-app-catalog")
 local topology = require("ha.media-topology")
 
+local log = require("lib.logging")
+local persist = require("lib.persist")
+
 local M = {}
 local PROXY, OUTPUT = topology.PROXY, topology.APP_OUTPUT
+-- The name this driver last gave its proxy.
+local NAME_KEY = "HA.MediaApp.Name"
 
 local function text(value, limit)
   return type(value) == "string" and #value <= (limit or 255) and not value:find("%c") and value or ""
@@ -38,6 +43,24 @@ local function switchers()
   return list
 end
 
+-- The switchers a room's command is for: the one in that room, so an app
+-- shared by players in several rooms controls just that room's. A command
+-- from elsewhere, such as Programming or a room watching a rack's players,
+-- goes to all of them, as before.
+local function roomSwitchers(room)
+  local list, inRoom = switchers(), {}
+  for _, id in ipairs(list) do
+    local row = room and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
+    if row and tonumber(row.roomId) == room then
+      inRoom[#inRoom + 1] = id
+    end
+  end
+  if #inRoom == 0 and #list > 1 then
+    log:info("Media App: room %s has no player of its own; the command goes to every player", tostring(room))
+  end
+  return #inRoom > 0 and inRoom or list
+end
+
 local function connected()
   local names = {}
   for _, id in ipairs(switchers()) do
@@ -59,13 +82,25 @@ function M.install(slug)
     for key, value in pairs(params or {}) do
       forwarded[key] = value
     end
-    for _, id in ipairs(switchers()) do
+    for _, id in ipairs(roomSwitchers(tonumber(forwarded.ROOMID))) do
       C4:SendToDevice(id, "PASSTHROUGH", forwarded)
     end
   end
   OBC[OUTPUT] = connected
   if app.custom then
-    OPC.App_Name, OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish, publish
+    OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish
+    -- The room shows the app by its proxy's name. A name changed in Composer
+    -- since the last App Name is the installer's choice and is kept.
+    OPC.App_Name = function()
+      local proxy = topology.proxyOf()
+      local shown = proxy and C4:GetDeviceDisplayName(proxy)
+      local name = M.identity(app).APP_NAME
+      if shown and shown == (persist:get(NAME_KEY) or app.name) then
+        RenameDevice(proxy, name)
+        persist:set(NAME_KEY, name)
+      end
+      publish()
+    end
   end
   local started = false
   require("ha.running-version").install(function()

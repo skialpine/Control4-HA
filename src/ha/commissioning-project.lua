@@ -39,8 +39,7 @@ function M.stagePackage(family)
 end
 
 function M.requiresPackageCheck(family)
-  local package = ids.packages[family]
-  return package and (family == "light" or package.retainsLegacyInput) or false
+  return ids.packages[family] ~= nil and ids.coordinatorInput(family) == ids.lightCoordinatorBinding
 end
 
 function M.rooms()
@@ -77,8 +76,7 @@ local function identified(id, row, outputs)
     return nil
   end
   local input, provider = contract.consumerBinding(id, outputs)
-  local expected = (package == light or package.retainsLegacyInput) and ids.lightCoordinatorBinding
-    or ids.coordinatorBinding
+  local expected = ids.coordinatorInput(family)
   if input ~= expected then
     return nil
   end

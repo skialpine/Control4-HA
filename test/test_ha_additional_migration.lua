@@ -57,7 +57,7 @@ local function fixture(family, options)
     edges = {},
     programs = emptyPrograms,
   }
-  local input = options.input or (family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding)
+  local input = options.input or ids.coordinatorInput(family)
   local replacement = { id = 61, family = family, room_id = 7, name = "New Driver", input = input, provider = 0 }
   local record = {
     source = original,

@@ -133,13 +133,21 @@ local function roomEndpoint(switcher)
   end
 end
 
+local SWITCHER_FAILED = "HA Media Apps could not be added. Check the project in Composer and try again."
+
 -- Wires HA Media Apps in as one change: when any part fails, every part
--- already made is undone, so the room is left as it was.
+-- already made is undone, so the room is left as it was. Returns true, or
+-- false and the installer's next step.
 local function bindSwitcher(switcher)
   local player = proxyOf(C4:GetDeviceID())
   local undo = {}
   if #consumersOf(player, M.PLAYER_VIDEO) == 0 then
-    undo[#undo + 1] = roomEndpoint(switcher)
+    local endpoint = roomEndpoint(switcher)
+    if not endpoint then
+      return false,
+        "Connect the media player's video output to the room's display in Composer, then add the apps again."
+    end
+    undo[#undo + 1] = endpoint
   end
   for _, wiring in ipairs({
     { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI" } },
@@ -150,7 +158,7 @@ local function bindSwitcher(switcher)
       for index = #undo, 1, -1 do
         undo[index]()
       end
-      return false
+      return false, SWITCHER_FAILED
     end
     undo[#undo + 1] = back
   end
@@ -171,6 +179,27 @@ local function adoptApp(proxy)
     pcall(RefreshNavs)
   else
     log:warn("Media apps: %s arrived late and has no free App input", tostring(proxy))
+  end
+end
+
+-- An HA Media Apps in this room that no player feeds and that has no apps,
+-- as an add whose wiring failed leaves it. A driver cannot remove a device,
+-- so the next add reuses it.
+local function idleSwitcher()
+  local room = tointeger(C4:RoomGetId())
+  for id in pairs(C4:GetDevicesByC4iName(packages.switcher) or {}) do
+    id = tointeger(id)
+    local row = id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
+    local proxy = id and proxyOf(id)
+    if
+      proxy
+      and row
+      and tointeger(row.roomId) == room
+      and (tointeger(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN)) or 0) == 0
+      and next((M.connected(proxy))) == nil
+    then
+      return proxy
+    end
   end
 end
 
@@ -271,16 +300,25 @@ function M.add(adapter, slugs, done)
     if switcher then
       return nextApp(1)
     end
-    local name = (C4:GetDeviceDisplayName(proxyOf(C4:GetDeviceID())) or "Media Player") .. " Apps"
-    addDevice(packages.switcher, name, function(proxy)
-      if not proxy or not bindSwitcher(proxy) then
-        return finish("HA Media Apps could not be added. Check the project in Composer and try again.")
+    local function wire(proxy)
+      local wired, problem = false, SWITCHER_FAILED
+      if proxy then
+        wired, problem = bindSwitcher(proxy)
+      end
+      if not wired then
+        return finish(problem)
       end
       switcher = proxy
       companions:afterAdd():next(function()
         nextApp(1)
       end)
-    end, adoptSwitcher)
+    end
+    local idle = idleSwitcher()
+    if idle then
+      return wire(idle)
+    end
+    local name = (C4:GetDeviceDisplayName(proxyOf(C4:GetDeviceID())) or "Media Player") .. " Apps"
+    addDevice(packages.switcher, name, wire, adoptSwitcher)
   end, function(err)
     if type(err) == "table" and err.kind == "busy" then
       return finish("A driver update is being installed. Try adding apps again once it finishes.")

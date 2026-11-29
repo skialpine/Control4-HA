@@ -231,7 +231,7 @@ def driver_xml(app):
         <class><classname>MEDIA_PLAYER</classname></class>
       </classes>
     </connection>
-    <connection>
+    <connection proxybindingid="5001">
       <id>3101</id>
       <type>5</type>
       <connectionname>App</connectionname>
@@ -272,7 +272,8 @@ def manual(app):
             "A Media App for a service without its own Media App driver. Set\n"
             "**App Name** to the app's name as Home Assistant lists it in the\n"
             "player's sources. For a player without a source list, also set\n"
-            "**Apple TV App ID** or **Android TV App ID**.\n"
+            "**Apple TV App ID** or **Android TV App ID**. The room's Watch menu\n"
+            "shows the App Name, unless the app was renamed in Composer.\n"
         )
     else:
         intro = (
@@ -434,7 +435,7 @@ def glyph(app, size, workdir):
             y += mark.height + gap
         scale = size / max(mask.size)
         return mask.resize((round(mask.width * scale), round(mask.height * scale)))
-    font_path = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+    font_path = icon_font()
     text = icon["text"]
     font_size = size
     while True:
@@ -446,6 +447,32 @@ def glyph(app, size, workdir):
     mask = Image.new("L", (right - left, bottom - top))
     ImageDraw.Draw(mask).text((-left, -top), text, font=font, fill=255)
     return mask
+
+
+# Arial Bold draws the text icons. Pillow finds a bare file name in the
+# system font folders on Linux and Windows. Liberation Sans is the fallback
+# where Arial is missing; its letters differ, so the icons it draws change.
+ICON_FONTS = (
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "arialbd.ttf",
+    "LiberationSans-Bold.ttf",
+)
+
+
+def icon_font():
+    from PIL import ImageFont
+
+    for candidate in ICON_FONTS:
+        try:
+            ImageFont.truetype(candidate, 10)
+        except OSError:
+            continue
+        if "Liberation" in candidate:
+            print("Arial was not found; drawing the text icons in Liberation Sans")
+        return candidate
+    raise SystemExit(
+        "Install Arial or Liberation Sans to draw the text icons (Disney+, Custom App)."
+    )
 
 
 def render_icons(apps):

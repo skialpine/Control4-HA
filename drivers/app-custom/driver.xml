@@ -88,7 +88,7 @@
         <class><classname>MEDIA_PLAYER</classname></class>
       </classes>
     </connection>
-    <connection>
+    <connection proxybindingid="5001">
       <id>3101</id>
       <type>5</type>
       <connectionname>App</connectionname>

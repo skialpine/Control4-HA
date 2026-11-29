@@ -156,6 +156,7 @@ T.eq("the battery level is a Programming variable and a property", {
 }, { 64, "64%", "Unlocked" })
 state(lock, "state", "lock.fixture", "unlocked", {})
 T.eq("a lock that stops reporting its battery shows it unknown", Properties["Battery level"], "Unknown")
+T.eq("and Programming no longer sees the old reading", values:getValue("Battery Level").value, -1)
 state(lock, "state", "lock.fixture", "unlocked", { battery_level = 64 })
 T.truthy("a closed relay locks", ReceivedFromProxy(10, "CLOSE"))
 T.eq("the relay sends Lock", requests[#requests].rpc.service, "lock")

@@ -24,7 +24,7 @@ local indicatorBehaviorLabels = {
 function M.install(family, makeAdapter)
   local adapter = makeAdapter and makeAdapter()
   local endpoint = contract.endpointFamily(family)
-  local retainedInput = family == "light" or (endpoint and ids.packages[family].retainsLegacyInput)
+  local retainedInput = ids.coordinatorInput(family) == ids.lightCoordinatorBinding
   local connectionName = family == "light" and "Home Assistant Connection"
     or retainedInput and "Device Link"
     or "HA Suite Coordinator"
@@ -406,7 +406,7 @@ function M.install(family, makeAdapter)
   -- wire. Ignore both BP payloads before the general handler can debug-log
   -- their parameters. The capability reply lets the Coordinator verify this
   -- behavior even on a fresh, unconfigured driver.
-  local coordinatorInput = retainedInput and ids.lightCoordinatorBinding or ids.coordinatorBinding
+  local coordinatorInput = ids.coordinatorInput(family)
   RFP.suppressDebug[coordinatorInput] = RFP.suppressDebug[coordinatorInput] or {}
   for _, command in ipairs({ "RECEIEVE_STATE", "RECEIEVE_EVENT" }) do
     RFP.suppressDebug[coordinatorInput][command] = true

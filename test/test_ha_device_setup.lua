@@ -17,7 +17,7 @@ local config, family, links, pushes, attribs, selected, icons, levels
 local providerId = coordinator
 local requestedLEDLink
 local function coordinatorInput()
-  return family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
+  return ids.coordinatorInput(family)
 end
 local function wire(value)
   return codec.decode(codec.encode(value))

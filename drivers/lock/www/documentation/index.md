@@ -19,8 +19,8 @@ room. To reconnect an existing driver, choose the lock in **Device Setup**.
 drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
 switches the lock. In Programming, **Set Lock State** locks, unlocks or toggles
 the lock, **Battery Level** reports the lock's battery percentage when Home
-Assistant provides it, and **Device became unavailable** fires once when Home
-Assistant stops reporting the lock.
+Assistant provides it (-1 once it stops), and **Device became unavailable**
+fires once when Home Assistant stops reporting the lock.
 
 ## Updating a BP Lock
 

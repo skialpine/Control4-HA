@@ -43,6 +43,11 @@ local function notifyContact(state, transition)
 end
 
 function definition.install(adapter)
+  -- An Alarm Panel follows this variable, so it exists before the first report
+  -- and a sensor chosen as an alarm zone then is a zone at once.
+  if not values:getValue("Signal Active") then
+    values:update("Signal Active", false, "BOOL")
+  end
   adapter:handle(TC, "IS_ACTIVE", function()
     local state = adapter:confirmed()
     return state ~= nil and state.active

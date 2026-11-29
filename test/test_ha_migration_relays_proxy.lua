@@ -2,14 +2,17 @@
 local T = require("testlib")
 local relays = require("ha.migration-relays")
 
-local original, replacement, proxy, keypad = 85, 61, 62, 90
+local original, replacement, proxy, keypad, blind = 85, 61, 62, 90, 63
 -- consumer device and port -> { provider device, provider port }
 local links = { [keypad .. ".1"] = { original, 200 }, [keypad .. ".2"] = { original, 1 } }
 local ports = {
   [original] = { [200] = "BUTTON_LINK", [1] = "RELAY" },
   [replacement] = { [1] = "SKIALPINE_HA_SUITE_V1", [4] = "RELAY", [5001] = "BLIND" },
   [proxy] = { [300] = "BUTTON_LINK" },
+  [blind] = { [999] = "HA_DEVICE", [5001] = "BLIND" },
 }
+-- Each replacement's Coordinator input; every other port is an output.
+local inputs = { [replacement] = 1, [blind] = 999 }
 
 function C4:GetProxyDevicesById(id)
   return id == replacement and proxy or nil
@@ -49,7 +52,7 @@ function GetDeviceBindings(device, _, providerOnly)
         consumers[#consumers + 1] = { deviceid = tonumber(id), bindingid = tonumber(input) }
       end
     end
-    rows[port] = { deviceid = device, provider = port ~= 1 or device ~= replacement, boundconsumers = consumers }
+    rows[port] = { deviceid = device, provider = port ~= inputs[device], boundconsumers = consumers }
   end
   return rows
 end
@@ -85,6 +88,17 @@ T.eq(
   "Review the extra connections on the replacement in Composer, then recheck migration."
 )
 links["91.1"] = nil
+
+T.section("A Blinds replacement verifies on the input it keeps from its predecessor")
+T.eq(
+  "the retained Coordinator input is the one checked",
+  relays.destinationIssue(
+    { source = { id = original, family = "blinds", edges = {} }, mappedConnections = {} },
+    blind,
+    false
+  ),
+  nil
+)
 
 T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()
