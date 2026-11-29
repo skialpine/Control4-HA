@@ -42,8 +42,8 @@ local function lastRequest()
   return requests[#requests].rpc
 end
 
-local function lastNote(command)
-  for index = #notes, 1, -1 do
+local function lastNote(command, since)
+  for index = #notes, (since or 0) + 1, -1 do
     if notes[index][2] == command then
       return notes[index][3]
     end
@@ -173,9 +173,10 @@ end
 T.truthy("A positional shade offers the position override", blind.definition.offersProperty(blind, "Position control"))
 T.truthy("A shade with slats offers the native method", blind.definition.offersProperty(blind, "Control method"))
 local priorStopNotice = lastNote("STOPPED")
+local beforeMode = #notes
 selectCoverProperty("Position control", "Open and close")
-T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL").LEVEL_DISCRETE_CONTROL)
-T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP").CAN_STOP)
+T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL", beforeMode).LEVEL_DISCRETE_CONTROL)
+T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode).CAN_STOP)
 T.eq("Position-mode edits do not repeat a native stop notification", lastNote("STOPPED"), priorStopNotice)
 T.falsy("Intermediate target is refused", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
 T.truthy("Full open still works", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 100 }))
@@ -196,9 +197,11 @@ T.falsy("Partial tilt without direction does not guess a step", ReceivedFromProx
 T.truthy("Explicit lift Programming still controls lift", ExecuteCommand("Set Position", { Percent = "40" }))
 T.eq("Native axis choice leaves explicit lift Programming intact", lastRequest().service_data, { position = 40 })
 selectCoverProperty("Control method", "Automatic")
+local beforeReport = #notes
 sendBlind("state", "open", { supported_features = 3, current_position = 40 })
-T.truthy("Positional shows a read-only HA level", lastNote("SET_HAS_LEVEL").HAS_LEVEL)
-T.falsy("Read-only feedback does not enable intermediate requests", lastNote("SET_HAS_LEVEL").LEVEL_DISCRETE_CONTROL)
+local readOnly = lastNote("SET_HAS_LEVEL", beforeReport)
+T.truthy("Positional shows a read-only HA level", readOnly.HAS_LEVEL)
+T.falsy("Read-only feedback does not enable intermediate requests", readOnly.LEVEL_DISCRETE_CONTROL)
 T.falsy("Positional preserves HA capability checks", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
 T.truthy("Native LEVEL_TOGGLE routes control", ReceivedFromProxy(5001, "LEVEL_TOGGLE"))
 T.eq("Native toggle requests close from open", lastRequest().service, "close_cover")
@@ -486,7 +489,10 @@ T.section("Thermostat custom setpoint limits and the unavailable event")
 Properties["Custom setpoint limits"], Properties["Custom setpoint minimum"], Properties["Custom setpoint maximum"] =
   "On", "16", "26"
 climate, sendClimate = adapter("climate", "climate.test_thermostat")
-T.eq("the custom minimum shows while the limits are On", PropertyVisibility["Custom setpoint minimum"], true)
+T.truthy(
+  "the custom minimum is offered while the limits are On",
+  climate.definition.offersProperty(climate, "Custom setpoint minimum")
+)
 sendClimate("snapshot", "heat_cool", attrs)
 local limits = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
 T.eq("the custom limits narrow the range Control4 offers", {
@@ -501,11 +507,17 @@ T.eq(
   30
 )
 Properties["Custom setpoint limits"] = "Off"
+local refreshed = 0
+climate.propertiesChanged = function()
+  refreshed = refreshed + 1
+end
 OnPropertyChanged("Custom setpoint limits")
-T.eq("turning the limits off hides the minimum and maximum", {
-  PropertyVisibility["Custom setpoint minimum"],
-  PropertyVisibility["Custom setpoint maximum"],
-}, { false, false })
+T.eq("turning the limits off no longer offers the minimum and maximum", {
+  climate.definition.offersProperty(climate, "Custom setpoint minimum"),
+  climate.definition.offersProperty(climate, "Custom setpoint maximum"),
+  refreshed > 0,
+}, { false, false, true })
+climate.propertiesChanged = nil
 sendClimate("state", "heat_cool", attrs)
 T.eq(
   "turning the limits off restores Home Assistant's range",

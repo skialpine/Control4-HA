@@ -93,7 +93,15 @@ function Adapter:publish(state, previous, kind)
   values:update("Available", state ~= nil, "BOOL")
   values:update("State", state and state.label or "Unavailable", "STRING")
   self.definition.publish(state, previous, kind, self)
+  self:refreshProperties()
   metrics:finish(span, state and "ok" or "unavailable")
+end
+
+-- Shows or hides the family's managed settings after a report or a setting change.
+function Adapter:refreshProperties()
+  if self.propertiesChanged then
+    self.propertiesChanged()
+  end
 end
 
 function Adapter:lost(entity)

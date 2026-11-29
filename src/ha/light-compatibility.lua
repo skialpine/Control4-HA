@@ -6,7 +6,6 @@ local Color = require("lib.light.color")
 local capabilities = require("ha.light-capabilities")
 
 local key = "HA.LightCompatibility.v2"
-local legacyKey = "HA.LightCompatibility.v1"
 local automatic = "Automatic"
 local types =
   { automatic, "On/off", "Dimmable", "Dimmable with white temperature", "Color", "Color and white temperature" }
@@ -68,16 +67,7 @@ function M.range(raw)
 end
 
 local function readOverrides(storage)
-  local current = codec.storedObject(storage:get(key))
-  if current then
-    return current
-  end
-  local legacy = codec.storedObject(storage:get(legacyKey))
-  local overrides = codec.object({})
-  if legacy and contract.loadDomain(legacy.entity) == "light" and (legacy.kind or legacy.format or legacy.range) then
-    overrides[legacy.entity] = codec.object({ kind = legacy.kind, format = legacy.format, range = legacy.range })
-  end
-  return overrides
+  return codec.storedObject(storage:get(key)) or codec.object({})
 end
 
 function M.read(entity)

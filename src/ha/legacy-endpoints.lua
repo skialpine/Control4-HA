@@ -1,4 +1,5 @@
--- Read-only candidate identities. Detection never grants a migration or service lease.
+-- Read-only candidate identities for legacy drivers with no migration profile.
+-- Detection never grants a migration or service lease.
 local ids = require("ha.identities")
 local contract = require("ha.contract")
 local legacy = require("ha.legacy-driver-profile")
@@ -22,7 +23,6 @@ original("fan", "HA Fan", { ["103"] = true }, {
   "HA.Fan.6-speed.c4z",
 })
 original("fan", "HA Fan", { ["104"] = true }, { "HA.Fan.9-speed.c4z" })
-original("garage", "HA Garage Door", { ["101"] = true })
 original("sensor", "HA Generic Sensor", { ["110"] = true })
 original("lock", "HA Lock", { ["102"] = true })
 original("media_player", "HA Media Player", { ["102"] = true })
@@ -39,15 +39,10 @@ local function external(suffix, family, model, manufacturer)
 end
 external("alarm", "alarm_control_panel", "Home Assistant Alarm Control Panel", identity.vendor)
 external("binarysensor", "binary_sensor", "Home Assistant Binary Sensor")
-external("blind", "blinds", "Home Assistant Blind")
 external("climate", "climate", "Home Assistant Climate")
 external("lock", "lock", "Home Assistant Lock")
-external("sensor", "sensor", "Home Assistant Sensor")
 external("media_player_androidtv", "media_player", "Home Assistant Media Player - AndroidTV", identity.vendor)
 external("media_player_appletv", "media_player", "Home Assistant Media Player - AppleTV", identity.vendor)
-for count = 2, 6 do
-  external("fan_" .. count .. "_speed", "fan", "Home Assistant", identity.vendor)
-end
 
 function M.files()
   local matches = {}
@@ -77,13 +72,10 @@ function M.inspect(id, file)
   local scope = ids.packages[profile.family]
   local ok, properties = pcall(GetDeviceProperties, id)
   local entity = ok and type(properties) == "table" and properties["Entity ID"]
-  if profile.separateGateway and ok and type(properties) == "table" then
-    local selected = properties["Entity ID Selected"]
-    if contract.endpointDomain(selected) and contract.endpointDomain(entity) and selected ~= entity then
-      entity = nil
-    elseif contract.endpointDomain(selected) then
-      entity = selected
-    end
+  if profile.separateGateway and ok then
+    -- The same reading as a migration: Device Address Selection and the
+    -- bracketed "[entity] Label" form of Entity ID Selected.
+    entity = legacy.selection(properties, { domains = { [scope.domain] = true } })
   end
   local provider
   if profile.separateGateway then

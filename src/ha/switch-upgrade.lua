@@ -1979,14 +1979,21 @@ function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
   return true
 end
 
+-- Names the drivers; a failure leaves the installer a next step.
+function Upgrade:finishNaming(record, scope, verifiedProxy)
+  local finished, reason = self:finishRecordNames(record, nil, scope, verifiedProxy)
+  if not finished then
+    record.message = reason
+      or record.message
+      or "Check the old and new driver names in Composer, then finish naming again."
+    self:save()
+  end
+end
+
 function Upgrade:finishCutover(record)
   record.phase, record.message = "naming", "The new driver is connected. Finish saving its name."
   self:save()
-  local finished, reason = self:finishRecordNames(record)
-  if not finished then
-    record.message = reason or "Check the old and new driver names in Composer, then finish naming again."
-    self:save()
-  end
+  self:finishNaming(record)
 end
 
 function Upgrade:finishNames(token, manual, tested, evidence)
@@ -2684,7 +2691,7 @@ function Upgrade:finishAdditionalTransfer(plan, scope)
   -- Reuse the cutover proof only when no scene or connection writes
   -- intervened. Independently resumed naming always reads it again.
   local verifiedProxy = not scenePlan and not next(record.mappedConnections) and proxy or nil
-  self:finishRecordNames(record, nil, scope, verifiedProxy)
+  self:finishNaming(record, scope, verifiedProxy)
 end
 
 -- Moves control to the replacement: binds and selects it, releases the
@@ -3579,6 +3586,9 @@ function Upgrade:applyButtons(record, device, reviewed)
     end
     local ok, result = pcall(SendUIRequest, device, "HA_SWITCH_COPY_SETTINGS", { SOURCE = tostring(source.id) })
     record.copiedSettings = ok and result == "<upgrade>copied</upgrade>"
+    if not record.copiedSettings then
+      log:warn("Switch upgrade: settings were not copied to %s (%s)", tostring(device), tostring(result))
+    end
   end
   if
     record.mappedConnections

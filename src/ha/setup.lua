@@ -31,6 +31,8 @@ local function saveRecord(record)
 end
 
 function Setup:hasSavedSelection()
+  -- Reads Director's storage, not persist's write-behind cache: a migration
+  -- needs the selection durably saved, not only applied.
   local ok, raw = pcall(C4.PersistGetValue, C4, KEY, true)
   local saved = ok and codec.storedObject(raw)
   return not not (self.config and saved and codec.encode(saved) == codec.encode(self.config))

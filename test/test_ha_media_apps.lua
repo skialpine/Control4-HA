@@ -1096,4 +1096,40 @@ C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()
 ShimResetBindings()
 
+T.section("Every button action and auto-off delay in driver.xml has a meaning in the driver")
+do
+  local launch, rooms = require("ha.media-launch"), require("ha.media-rooms")
+  local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)test/[^/]+$") or "../"
+  local handle = assert(io.open(root .. "drivers/media-player/driver.xml"))
+  local xml = handle:read("*a")
+  handle:close()
+  local function items(name)
+    local property = assert(xml:match("<name>" .. name:gsub("%p", "%%%0") .. "</name>(.-)</property>"), name)
+    local list = {}
+    for item in property:gmatch("<item>(.-)</item>") do
+      list[#list + 1] = item
+    end
+    return list
+  end
+  local names = { "Room Off" }
+  for _, name in pairs(launch.buttons) do
+    names[#names + 1] = name
+  end
+  for _, name in ipairs(names) do
+    for _, item in ipairs(items(name)) do
+      if item ~= "Do Nothing" then
+        T.truthy(
+          name .. ": " .. item .. " sends a key on both platforms",
+          launch.actions.apple_tv[item] and launch.actions.android_tv[item]
+        )
+      end
+    end
+  end
+  for _, item in ipairs(items("Delay For Auto Off")) do
+    if item ~= "Disabled" then
+      T.truthy("Delay For Auto Off: " .. item .. " has a delay", rooms.delays[item])
+    end
+  end
+end
+
 T.finish()

@@ -586,19 +586,25 @@ T.check(
 )
 T.eq("the current speed is recounted", notices[#notices].params.SPEED, 4)
 do
-  local hidden = {}
-  local savedAttribs = C4.SetPropertyAttribs
-  function C4:SetPropertyAttribs(name, attribs)
-    hidden[name] = attribs == 1
+  local refreshed = 0
+  adapter.propertiesChanged = function()
+    refreshed = refreshed + 1
   end
-  T.eq("Speed thresholds is hidden while Speeds is Automatic", PropertyVisibility["Speed thresholds"], false)
+  T.falsy(
+    "Speed thresholds is not offered while Speeds is Automatic",
+    adapter.definition.offersProperty(adapter, "Speed thresholds")
+  )
   Properties["Speeds"] = "6"
   OnPropertyChanged("Speeds")
-  T.eq("a fixed speed count shows Speed thresholds", hidden["Speed thresholds"], false)
+  T.truthy(
+    "a fixed speed count offers Speed thresholds",
+    adapter.definition.offersProperty(adapter, "Speed thresholds")
+  )
+  T.truthy("and changing Speeds refreshes which settings show", refreshed > 0)
+  T.eq("Speed thresholds is a managed setting", adapter.definition.managedProperties, { "Speed thresholds" })
   Properties["Speeds"] = "Automatic"
   OnPropertyChanged("Speeds")
-  T.eq("Automatic hides it again", hidden["Speed thresholds"], true)
-  C4.SetPropertyAttribs = savedAttribs
+  adapter.propertiesChanged = nil
 end
 report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 40 })
 T.eq("a percentage maps to the speed whose boundary covers it", notices[#notices].params.SPEED, 3)

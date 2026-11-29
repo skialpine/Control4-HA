@@ -17,7 +17,8 @@ function values:update(name, raw)
   report = codec.decode(raw)
 end
 local owner = { online = true, connection = connection }
-dofile("lab/snapshot_benchmark.lua").install(function()
+local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)test/[^/]+$") or "../"
+dofile(root .. "lab/snapshot_benchmark.lua").install(function()
   return owner
 end)
 local run = UIR.HA_LAB_SNAPSHOT_BURST

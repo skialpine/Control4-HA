@@ -519,20 +519,12 @@ for command, field in pairs(comfort.extrasCommands) do
   end
 end
 
--- The custom minimum and maximum apply only while Custom setpoint limits is On.
-local function showCustomLimits()
-  local on = Properties["Custom setpoint limits"] == "On"
-  SetPropertyVisible("Custom setpoint minimum", on)
-  SetPropertyVisible("Custom setpoint maximum", on)
-end
-
 local function install(adapter)
   adapter.published = {}
-  showCustomLimits()
   -- Reread the thermostat so changed custom limits apply at once.
   for _, name in ipairs({ "Custom setpoint limits", "Custom setpoint minimum", "Custom setpoint maximum" }) do
     adapter:handle(OPC, (name:gsub("%W+", "_")), function()
-      showCustomLimits()
+      adapter:refreshProperties()
       return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
     end)
   end
@@ -675,13 +667,21 @@ local stateFields = {
   "canRange",
 }
 
-local helperProperties = {
-  ["Mode Selection Entity ID"] = "Mode States Enabled",
-  ["Home Mode Selection"] = "Mode States Enabled",
-  ["Away Mode Selection"] = "Mode States Enabled",
-  ["Sleep Mode Selection"] = "Mode States Enabled",
-  ["Clear Hold Entity ID"] = "Hold Modes Enabled",
+-- Each setting shown only while the property it depends on has the given value.
+local conditionalProperties = {
+  ["Mode Selection Entity ID"] = { "Mode States Enabled", "True" },
+  ["Home Mode Selection"] = { "Mode States Enabled", "True" },
+  ["Away Mode Selection"] = { "Mode States Enabled", "True" },
+  ["Sleep Mode Selection"] = { "Mode States Enabled", "True" },
+  ["Clear Hold Entity ID"] = { "Hold Modes Enabled", "True" },
+  ["Custom setpoint minimum"] = { "Custom setpoint limits", "On" },
+  ["Custom setpoint maximum"] = { "Custom setpoint limits", "On" },
 }
+local managedProperties = { "Comfort Status" }
+for name in pairs(conditionalProperties) do
+  managedProperties[#managedProperties + 1] = name
+end
+table.sort(managedProperties)
 
 local definition = {
   family = "climate",
@@ -706,20 +706,13 @@ local definition = {
       values:update("FORCED_STATE", Variables.FORCED_STATE or "", "STRING", true)
     end
   end,
-  managedProperties = {
-    "Mode Selection Entity ID",
-    "Home Mode Selection",
-    "Away Mode Selection",
-    "Sleep Mode Selection",
-    "Clear Hold Entity ID",
-    "Comfort Status",
-  },
+  managedProperties = managedProperties,
   offersProperty = function(_, name)
     if name == "Comfort Status" then
       return (Properties["Comfort Status"] or "") ~= ""
     end
-    local feature = helperProperties[name]
-    return feature ~= nil and Properties[feature] == "True"
+    local condition = conditionalProperties[name]
+    return condition ~= nil and Properties[condition[1]] == condition[2]
   end,
   destroy = function(adapter)
     if adapter and adapter.scaleProxy then
