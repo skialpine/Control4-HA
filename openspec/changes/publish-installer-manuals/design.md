@@ -2,59 +2,79 @@
 
 ## Context
 
-Each driver's manual source is `drivers/<driver>/www/documentation/index.md`.
-The template build preprocesses it per distribution into
-`build/<build>/drivers/<driver>/www/documentation/index.md`, then
-`make docs-html` renders `index.html` beside it for Composer. The committed
-`README.md` is already generated from the open-source build's documentation
-by `make docs-readme`, which is a precedent for committing generated docs.
+Each driver's Composer documentation is `drivers/<driver>/www/documentation/index.md`.
+Most are short (13 to 73 lines); the Connection driver's is the longest.
+Shared text lives in `documentation/` (for example `device-setup.md`) and is
+pulled into driver docs with `<!-- #embed <path> -->`, which
+`tools/preprocess.py` resolves per distribution.
 
-The template `Makefile` and the `tools/` files it owns are hash-pinned in
-`provenance/sources.json`, so project targets belong in `Makefile.local`.
+`tools/docs.py` already renders Markdown to HTML (`md2html`) and HTML to PDF
+with WeasyPrint (`html2pdf`). The template's `docs-pdf` target makes one PDF
+per driver and skips any PDF that already exists, so it would ship stale
+files. The suite build (`tools/build_suite.py`) does not run it, and releases
+have carried no PDFs since 2026-11-21. `package.py check-pdfs` only requires
+at least one PDF of any name.
+
+The template `Makefile` is hash-pinned in `provenance/sources.json`, so
+project targets belong in `Makefile.local`. `.github/workflows/release.yml` is
+a modified template file whose hash is recorded there too. It verifies every
+asset by digest before publishing.
+
 See proposal.md for motivation.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- One generated, committed Markdown manual per driver that GitHub renders.
-- A check that fails when a manual is missing or stale.
+- Two suite-level manuals, a Quick Start and an Installation Manual, attached
+  as PDFs to every release.
+- A content bar each manual must meet, and checks that catch a missing,
+  stale or incomplete manual.
+- One source for each piece of text shared with the drivers' Composer docs.
 
 **Non-Goals:**
 
-- Changing what drivers ship or how Composer shows it.
-- PDF manuals.
+- A manual per driver.
+- Changing the drivers or their in-Composer documentation.
 - A hosted documentation site.
 
 ## Decisions
 
-- **Committed Markdown in `manuals/`, not GitHub Pages or release assets.**
-  GitHub renders Markdown in the repository, every tag keeps its own copy, and
-  there is nothing to host or deploy. Pages adds a deploy workflow and a site
-  to maintain. Release assets would add a file per driver to every release
-  and can't be read in the browser.
-- **Generate from the open-source build's preprocessed documentation.** That
-  is exactly what the driver packages carry, with build-specific sections
-  already resolved, and it never includes DriverCentral support contacts.
-  Images the manuals reference are copied beside them.
-- **One file per source driver, named for the driver** (for example
-  `manuals/fan.md`), plus `manuals/README.md` as the index listing each
-  driver by its display name and the packages it covers. The Media Apps
-  share one generated manual pattern, so they get one entry for all apps
-  unless their sources differ.
-- **The check compares regenerated output with the committed files**, the
-  same approach `tools/media_apps.py --check` uses, and also checks that
-  every package in the suite inventory maps to a manual.
-- **No PDFs.** Releases stopped carrying PDFs on 2026-11-21, and the suite
-  build never made them. The stale PDFs in `dist/oss/docs` are a local
-  leftover; the template's `docs-pdf` target stays, unused, because removing
-  it means changing template-owned files.
+- **Two documents for the whole suite.** With 26 drivers, per-driver manuals
+  are too many to find and read. The Quick Start gets an installer to a first
+  working device; the Installation Manual is the reference, with one chapter
+  per driver family.
+- **Sources in `documentation/manuals/`** (`quick-start.md` and
+  `installation-manual.md`). GitHub renders them, so they are also readable in
+  the browser at any tag.
+- **Reuse, don't copy.** The Installation Manual pulls shared text through
+  the existing `#embed` mechanism: `device-setup.md`, the connection
+  documentation, and each family's driver documentation where it already says
+  what the manual needs. The manual adds what the Composer docs lack, such as
+  migration walk-throughs and troubleshooting.
+- **PDF is the release format.** Installers print and pass them around. Build
+  with the existing `md2html` and `html2pdf` path, from a `make manuals`
+  target in `Makefile.local`, always regenerating. Don't use the template's
+  `docs-pdf` loop, which makes one PDF per driver and keeps stale files.
+- **The suite build makes both PDFs**, into `dist/oss/docs/`, so every build
+  and release has them.
+- **The release attaches both PDFs** as assets checked by digest, like the
+  other assets. Update the recorded hash in `provenance/sources.json` with the
+  workflow edit.
+- **Checks:**
+  - A coverage check maps every package in the suite inventory to a heading
+    in the Installation Manual, so a new driver without a section fails.
+  - A replacement for `check-pdfs` that requires both named PDFs, non-empty.
+  - A link and image check for both sources.
+- **Review is part of the release.** The content bar is in the spec, and the
+  lab checks include following the Quick Start on a lab controller.
 
 ## Risks / Trade-offs
 
-- [Committed generated files can drift] → the check fails CI when they do.
-- [Relative links and images in driver docs may not resolve from
-  `manuals/`] → the generator rewrites them and the check confirms every
-  link target exists.
-- [The README is generated] → add the manuals link to its source in
-  `documentation/` so `make docs-readme` keeps it.
+- [Embedded driver text may read badly out of its Composer context] → write
+  chapter introductions around it, and fix the shared source when it reads
+  badly in both places.
+- [WeasyPrint needs native libraries in CI] → the template `Makefile` already
+  sets them up for `docs-pdf`; reuse that environment.
+- [A long manual is hard to keep current] → the coverage and link checks
+  catch structure; the release review catches content.

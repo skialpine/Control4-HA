@@ -4,31 +4,32 @@
 
 Installers can read a driver's manual only in Composer's Documentation tab,
 which is hard to read and only available after the driver is in a project.
-Installers need every driver's manual on GitHub so they can read it before
-and during an installation.
+The suite has 26 drivers, so one manual per driver is too many for an
+installer to find and read. Installers need a small set of good manuals that
+cover the whole suite and come with every release.
 
 ## What Changes
 
-- Publish a readable installer manual for every driver in the suite on
-  GitHub, generated from the same `drivers/*/www/documentation/index.md`
-  sources each driver ships.
-- Add a manuals index linked from the README, and link each release's notes
-  to the manuals at that release's tag.
-- Add a check, run by `make check` and CI, that fails when a packaged driver
-  has no published manual or a published manual differs from its driver's
-  source.
-- Leave PDF manuals out of releases. The suite build does not make PDFs;
-  `dist/oss/docs` holds only three stale PDFs (Connection, Light, Switch)
-  from an earlier template build, and releases stopped carrying PDFs on
-  2026-11-21.
+- Attach two PDF manuals, covering the whole suite, to every release:
+  - **Quick Start**: from a fresh install to the first working device.
+  - **Installation Manual**: every driver family, setup, migration from BP
+    and Chowmain drivers, updates and troubleshooting.
+- Write both in Markdown in the repository, so GitHub also renders them.
+  Reuse the text the drivers already ship, rather than copying it.
+- Link both from the README and from each release's notes.
+- Set a content bar for each manual, and review both against it before a
+  release.
+- Add checks, run by `make check`, the suite build and the release workflow,
+  that fail when either PDF is missing or stale, or when the Installation
+  Manual has no section for a packaged driver.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `installer-manuals`: where installers read each driver's manual outside
-  Composer, how the published copies stay identical to the shipped ones, and
-  how releases point to them.
+- `installer-manuals`: the two suite-level manuals installers read outside
+  Composer, what each must cover, how they stay in step with the drivers, and
+  how every release carries them.
 
 ### Modified Capabilities
 
@@ -36,10 +37,13 @@ None.
 
 ## Impact
 
-- New generated `manuals/` folder and a generator in `tools/` (a new
-  `tools/manuals.py` or a `tools/docs.py` subcommand), invoked from
-  `Makefile.local`, because the template `Makefile` is hash-pinned in
-  `provenance/sources.json`.
-- `README.md` (via its source in `documentation/`), the release workflow's
-  release notes, and CI.
-- No change to driver packages or their in-Composer documentation.
+- New manual sources in `documentation/manuals/`, a PDF build step invoked
+  from `Makefile.local` (the template `Makefile` is hash-pinned in
+  `provenance/sources.json`), and checks in `tools/`.
+- `tools/build_suite.py` and the suite verification, which must produce and
+  check both PDFs.
+- `.github/workflows/release.yml`, which must attach and verify both PDFs. It
+  is a modified template file with a recorded hash, so `provenance/sources.json`
+  changes with it.
+- `README.md` (via its source in `documentation/`) and the release notes.
+- No change to the drivers or their in-Composer documentation.
