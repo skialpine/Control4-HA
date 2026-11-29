@@ -173,6 +173,11 @@ do
   report("state", "unavailable")
   T.eq("an unavailable sensor no longer shows its last reading in Value", shown.Value, "unavailable")
   report("state", "Comfortable")
+  adapter:lost(entity)
+  T.eq("a lost connection clears Value too", shown.Value, "unavailable")
+  report("state", "unknown")
+  T.eq("an unknown sensor shows unknown in Value", shown.Value, "unknown")
+  report("state", "Comfortable")
   C4.UpdateProperty = savedUpdate
 end
 T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), consumer.refreshes }, { true, 1 })

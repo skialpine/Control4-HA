@@ -104,6 +104,10 @@ function definition.offersProperty(adapter, name)
   return state ~= nil and (name == "Sensor Type" or name == "Unit Fallback" and state.canUseFallback)
 end
 
+-- The unavailable or unknown state Home Assistant last reported, which the
+-- Value property shows while there is no reading.
+local missing
+
 function definition.observe(data)
   local timestamp = data.last_updated
   if type(timestamp) == "string" and #timestamp <= 64 then
@@ -114,9 +118,10 @@ function definition.observe(data)
       UpdateProperty("Last Updated", formatted)
     end
   end
-  if data.state == "unavailable" or data.state == "unknown" then
-    values:update("SENSOR_STATE", data.state, "STRING")
-    UpdateProperty("Value", data.state)
+  missing = (data.state == "unavailable" or data.state == "unknown") and data.state or nil
+  if missing then
+    values:update("SENSOR_STATE", missing, "STRING")
+    UpdateProperty("Value", missing)
   end
 end
 
@@ -192,8 +197,9 @@ function definition.publish(state, previous, kind)
     values:update("SENSOR_STATE", state.raw, "STRING")
     -- The legacy sensors' reading variables, offered on every Generic Sensor.
     values:update("Sensor String", state.raw, "STRING")
-    UpdateProperty("Value", state.raw)
   end
+  -- With no reading, Value shows why: the reported state, or else the lost connection.
+  UpdateProperty("Value", state and state.raw or missing or "unavailable")
   if state and state.number ~= nil then
     values:update("Numeric Reading", state.number, "NUMBER")
     values:update("Sensor Value", state.number, "FLOAT")
