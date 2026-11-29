@@ -126,7 +126,17 @@ function M.command(adapter, action, value)
     local key = axis == slats and "tilt_position" or "position"
     return adapter:command(action, { [key] = percent })
   end
-  return M.has(state, action) and adapter:command(action, {})
+  if M.has(state, action) then
+    return adapter:command(action, {})
+  end
+  -- A cover that offers only a position opens and closes by moving to 100 or 0.
+  for _, axis in ipairs({ lift, slats }) do
+    if (action == axis.open or action == axis.close) and M.has(state, axis.set) then
+      local key = axis == slats and "tilt_position" or "position"
+      return adapter:command(axis.set, { [key] = action == axis.open and 100 or 0 })
+    end
+  end
+  return false
 end
 
 local function movement(state, axis)
