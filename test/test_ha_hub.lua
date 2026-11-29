@@ -235,6 +235,42 @@ do
   f.close()
 end
 
+T.section("a climate subscription waits for Home Assistant's temperature unit")
+do
+  local f = fixture()
+  local units = {}
+  function f.connection:climateScale()
+    local promise = deferred.new()
+    units[#units + 1] = promise
+    return promise
+  end
+  local a = f.consumer(21)
+  at(21, function()
+    return a:select(codec.array({ "climate.hall" }))
+  end)
+  T.eq("no subscription before the unit is known", #f.connection.sent, 0)
+  units[1]:resolve(nil)
+  T.eq("a failed unit lookup does not subscribe", #f.connection.sent, 0)
+  clock.run(1000)
+  T.eq("a failed unit lookup is asked again", #units, 2)
+  units[2]:resolve("°F")
+  T.eq("the unit lets the subscription start", f.connection.sent[1].trigger.entity_id, "climate.hall")
+  f.close()
+end
+do
+  local f = fixture()
+  function f.connection:climateScale()
+    return deferred.new():resolve(nil)
+  end
+  local a = f.consumer(21)
+  at(21, function()
+    return a:select(codec.array({ "climate.hall" }))
+  end)
+  clock.run(10000)
+  T.eq("a unit that never arrives still lets modes and fans subscribe", #f.connection.sent, 1)
+  f.close()
+end
+
 T.section("selection diffs retain endpoints and reject older registrations")
 do
   local f = fixture()

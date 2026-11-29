@@ -259,6 +259,18 @@ do
   local expected = { light.file, switch.file }
   table.sort(expected)
   T.eq("every file a device uses, except the Coordinator's own", files, expected)
+  -- A BP Fan variant is the suite Fan under its own file name.
+  local variant = "HA.Fan.3-speed.c4z"
+  rows[variant], versions[30] = { [30] = require("ha.endpoint-families").fan }, previous
+  Installer.updateInPlace()
+  local sources = {}
+  for _, package in ipairs(requested) do
+    if package.source then
+      sources[#sources + 1] = { package.name, package.source }
+    end
+  end
+  T.eq("a Fan variant installs the carried Fan under its own file name", sources, { { variant, "HA.Fan.c4z" } })
+  rows[variant] = nil
   requested = nil
   function C4:GetDeviceID()
     return 41

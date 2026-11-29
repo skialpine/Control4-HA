@@ -360,11 +360,19 @@ function Hub:_start(entry)
   if contract.endpointDomain(entry.entity) == "climate" and entry.climateEpoch ~= epoch then
     if entry.climatePending ~= epoch then
       entry.climatePending = epoch
-      self.connection:climateScale():next(function()
-        if self.epoch == epoch and self.entities[entry.entity] == entry then
-          entry.climateEpoch = epoch
-          self:_start(entry)
+      self.connection:climateScale():next(function(unit)
+        if self.epoch ~= epoch or self.entities[entry.entity] ~= entry then
+          return
         end
+        -- Without Home Assistant's unit the thermostat has no temperatures, so
+        -- ask again; once the retries run out, modes and fans still work.
+        entry.scaleFailures = not unit and (entry.scaleFailures or 0) + 1 or nil
+        if unit or entry.scaleFailures >= MAX_FAILURES then
+          entry.climateEpoch, entry.scaleFailures = epoch, nil
+          return self:_start(entry)
+        end
+        entry.climatePending = nil
+        self:_retryTimer(entry, "subscribe", self._start, entry.scaleFailures)
       end)
     end
     return

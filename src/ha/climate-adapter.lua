@@ -608,8 +608,11 @@ local function publish(state, previous, kind, adapter)
   if state.mode ~= prior.mode then
     notify("HVAC_MODE_CHANGED", { MODE = state.label })
   end
-  if state.action and state.action ~= prior.action then
-    notify("HVAC_STATE_CHANGED", { STATE = state.action })
+  -- A report without an action shows idle, or off, not the last action.
+  local action = state.action or (state.mode == "off" and "Off" or "Idle")
+  if action ~= adapter.published.action then
+    adapter.published.action = action
+    notify("HVAC_STATE_CHANGED", { STATE = action })
   end
   local fan = comfort.current(state, "fans", "fan")
   if fan ~= "" and fan ~= prior.fan then

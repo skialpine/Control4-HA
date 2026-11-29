@@ -315,14 +315,9 @@ function M.install(family, makeAdapter)
   local register = setupPage.commands(function()
     return setup
   end)
-  UIR.HA_SUITE_RUNNING_VERSION = function()
-    if setup then
-      local version = tostring(C4:GetDriverConfigInfo("version"))
-      if version:match("^%d+$") then
-        return "<version>" .. version .. "</version>"
-      end
-    end
-  end
+  require("ha.running-version").install(function()
+    return setup ~= nil
+  end)
   require("ha.switch-migration").install(register, family, function()
     return setup
   end)

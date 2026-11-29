@@ -539,8 +539,8 @@
         {
           "path": "test/test_companions.lua",
           "source_path": "template/test/test_companions.lua",
-          "sha256": "fd757d5b6ac5706dc048766ee6274565dc9099c7976dd7b20abfe56b9e871efa",
-          "changes": "Unmodified copy"
+          "sha256": "7d71bbf74a53dbec2709e1e49c81f41a21a9da245ce08636fa4b330ee7c1a7cd",
+          "changes": "Cover installing a carried package under another file name"
         },
         {
           "path": "test/test_nonfinite_numbers.lua",
@@ -767,8 +767,8 @@
         {
           "path": "src/lib/utils.lua",
           "source_path": "template/src/lib/utils.lua",
-          "sha256": "2c716c3f2850ac79c2f0beb967a89daa78dcf92730d005683e51480fd367bd13",
-          "changes": "Check store access before writing, skip unpacked version lookup for missing files, and share acknowledged and cancellable Director reload with the suite updater"
+          "sha256": "c4e7697b5719b0247cd08535fd536e087913ed2aa59920807c8ee874afcd6cba",
+          "changes": "Check store access before writing, skip unpacked version lookup for missing files, and share acknowledged and cancellable Director reload with the suite updater; install a carried package under another file name"
         },
         {
           "path": "src/lib/support-code.lua",

@@ -164,6 +164,17 @@ T.eq("then the app opens", last(), {
   { media_content_type = "app", media_content_id = "com.netflix.Netflix" },
 })
 
+T.section("A launch waiting for a wake is dropped when the player changes")
+state(media, "media_player.fixture", "standby", { supported_features = features })
+T.eq("the launch is accepted", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Netflix" }), true)
+before = #requests
+local other = fixtures.consumer(requests, { ["media_player.other"] = true })
+media:bind(other, "media_player.other", function() end)
+state(media, "media_player.other", "on", { supported_features = features })
+ShimFireTimers()
+T.eq("the app is not opened on the newly chosen player", #requests, before)
+media:bind(fixtures.consumer(requests, { ["media_player.fixture"] = true }), "media_player.fixture", function() end)
+
 T.section("A player that cannot be turned on opens the app without trying")
 state(media, "media_player.fixture", "standby", { supported_features = features - 128 })
 before = #requests
@@ -223,6 +234,18 @@ T.eq("the room's On reconnects too", ReceivedFromProxy(5001, "ON"), true)
 T.eq("through the remote", last(), { "turn_on", "remote.fixture", {} })
 ShimFireTimers()
 T.eq("then turns the player on", last(), { "turn_on", "media_player.fixture", {} })
+state(media, "media_player.fixture", "off", { supported_features = features - 2048 })
+state(media, "remote.fixture", "off")
+ReceivedFromProxy(5001, "ON")
+before = #requests
+media:bind(
+  fixtures.consumer(requests, { ["media_player.other"] = true, ["remote.fixture"] = true }),
+  "media_player.other",
+  function() end
+)
+state(media, "media_player.other", "off", { supported_features = features })
+ShimFireTimers()
+T.eq("a reconnect wake is dropped when another player is chosen meanwhile", #requests, before)
 media:destroy()
 Properties["Remote Entity ID"] = ""
 media = require("ha.media-player-adapter").new()
@@ -385,6 +408,21 @@ T.eq("the custom app from its properties", mediaApp.identity(catalog.bySlug.cust
 })
 Properties["App Name"] = ""
 T.eq("an empty custom name keeps the default", mediaApp.identity(catalog.bySlug.custom).APP_NAME, "Custom App")
+do
+  local configInfo = C4.GetDriverConfigInfo
+  function C4:GetDriverConfigInfo(name)
+    return name == "version" and "20261128" or configInfo(self, name)
+  end
+  mediaApp.install("netflix")
+  T.eq("a Media App reports no running revision before it starts", UIR.HA_SUITE_RUNNING_VERSION(), nil)
+  OnDriverLateInit()
+  T.eq(
+    "a Media App reports its running revision for the suite update",
+    UIR.HA_SUITE_RUNNING_VERSION(),
+    "<version>20261128</version>"
+  )
+  C4.GetDriverConfigInfo = configInfo
+end
 
 -- HA Media Apps ----------------------------------------------------------------
 T.section("HA Media Apps opens the app a room routes to and passes its controls on")
@@ -434,6 +472,18 @@ end
 Properties["Last App"], Properties["Media Player"] = "", ""
 local switcher = require("ha.media-apps")
 switcher.install()
+T.eq("HA Media Apps reports no running revision before it starts", UIR.HA_SUITE_RUNNING_VERSION(), nil)
+OnDriverLateInit()
+local configInfo = C4.GetDriverConfigInfo
+function C4:GetDriverConfigInfo(name)
+  return name == "version" and "20261128" or configInfo(self, name)
+end
+T.eq(
+  "HA Media Apps reports its running revision for the suite update",
+  UIR.HA_SUITE_RUNNING_VERSION(),
+  "<version>20261128</version>"
+)
+C4.GetDriverConfigInfo = configInfo
 T.eq("the player is found through Player Video In", { switcher.player() }, { PLAYER, PLAYER_PROXY })
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101", OUTPUT = "2110" })
 T.eq("a Media App opens by its name and IDs", sent[#sent], {

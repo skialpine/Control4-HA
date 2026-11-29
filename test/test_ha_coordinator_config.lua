@@ -753,7 +753,12 @@ do
   tlsQuery = queries[#queries]
   searches = #queries
   property("Client Certificate", "")
-  T.eq("changing the TLS material starts a new port search", #queries, searches + 1)
+  T.eq("a key without its certificate starts no port search", #queries, searches)
+  T.eq(
+    "the installer is told which half of the pair is missing",
+    Properties["Driver Status"],
+    "Add the client certificate that goes with the client private key."
+  )
   T.check("the earlier search is cancelled", tlsQuery.cancelled)
   tlsQuery.done(8123, 1)
   T.eq("a search with old TLS material cannot save a port", Properties["HA Port"], "")

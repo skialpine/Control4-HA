@@ -136,9 +136,14 @@ function M.install()
     end
   end
   OBC[PLAYER_IN] = status
+  local started = false
+  require("ha.running-version").install(function()
+    return started
+  end)
   function OnDriverLateInit()
     hideInRooms()
     status()
+    started = true
   end
 end
 

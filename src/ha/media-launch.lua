@@ -209,10 +209,14 @@ function M.wake(owner, ready)
     -- app launch already waiting for the reconnect.
     waiting = ready or waiting
     owner:helperCommand("remote", "turn_on", {})
+    local entity = owner.entity
     SetTimer("HA.MediaWake", CONNECT_DELAY_MS, function()
       local run = waiting
       waiting = nil
-      powerOn(owner, run)
+      -- The installer may choose another player during the delay.
+      if owner.entity == entity then
+        powerOn(owner, run)
+      end
     end)
     return true
   end
@@ -229,8 +233,9 @@ function M.launch(owner, request)
   if not M.plan(owner, state, request) then
     return false
   end
+  local entity = owner.entity
   return M.wake(owner, function()
-    local current = owner:confirmed()
+    local current = owner.entity == entity and owner:confirmed()
     local plan = current and M.plan(owner, current, request)
     if not plan then
       return false

@@ -211,7 +211,11 @@ local function fixture(family, options)
           if f.feedback then
             state = f.feedback()
           end
-          return resolved(state or codec.object({ entity_id = entity, state = "off", attributes = codec.object({}) }))
+          -- Each family reports its own kind of state, as Home Assistant does.
+          local reported = entity:match("^cover%.") and "closed" or entity:match("^sensor%.") and "21.5" or "off"
+          return resolved(
+            state or codec.object({ entity_id = entity, state = reported, attributes = codec.object({}) })
+          )
         end,
       },
       transfer = {

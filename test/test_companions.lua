@@ -381,6 +381,22 @@ T.eq("Director is asked to update them once", updatesSent(tcp), 1)
 tcp.restore()
 restore()
 
+T.section("A carried package can be installed under another file name")
+do
+  local OTHER, OTHER_DIR = "example_light_alias.c4z", "C4Z_ROOT/example_light_alias"
+  restore = store({ carried = CARRIED, version = "20261125" })
+  ShimFiles("C4Z_ROOT")[OTHER] = "older alias package"
+  ShimFiles(OTHER_DIR)["driver.xml"] = "<devicedata><version>20261101</version></devicedata>"
+  InstallDrivers({ { name = OTHER, source = LIGHT } })
+  T.eq("the older file gets the carried package", ShimFiles("C4Z_ROOT")[OTHER], CARRIED)
+  ShimFiles("C4Z_ROOT")[OTHER] = "current alias package"
+  ShimFiles(OTHER_DIR)["driver.xml"] = "<devicedata><version>20261125</version></devicedata>"
+  InstallDrivers({ { name = OTHER, source = LIGHT } })
+  T.eq("a current file is left alone", ShimFiles("C4Z_ROOT")[OTHER], "current alias package")
+  ShimFiles("C4Z_ROOT")[OTHER], ShimFiles(OTHER_DIR)["driver.xml"] = nil, nil
+  restore()
+end
+
 T.section("Companions on the host's version or newer are left alone, and so is the store")
 for _, running in ipairs({ "20261125", "20261201" }) do
   restore = store({ stored = "their package", running = running, carried = CARRIED, version = "20261125" })
