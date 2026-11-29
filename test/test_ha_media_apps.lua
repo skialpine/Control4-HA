@@ -901,14 +901,12 @@ end
 
 T.section("A player chosen while Director adds an app leaves that app unbound")
 do
-  local requests = {}
   local switching = {
     entity = player.entity,
     confirmed = player.confirmed,
     consumer = {
-      request = function(_, operation, entity)
-        requests[#requests + 1] = { operation, entity }
-        return deferred.new():resolve({ status = operation == "install_apps" and "installed" or "released" })
+      request = function()
+        return deferred.new():resolve({ status = "installed" })
       end,
     },
   }
@@ -933,7 +931,6 @@ do
     )
   end
   T.eq("Director added the app before the player changed", added, 1)
-  T.eq("the Coordinator's update hold is released", requests[#requests], { "apps_added", player.entity })
 end
 
 T.section("A display that refuses HA Media Apps gets every moved connection back")

@@ -193,7 +193,6 @@ function Consumer:request(operation, entity, arguments)
   local verifying = operation == "verify_target"
   local reading = operation == "read_load"
   local installing = operation == "install_apps"
-  local releasing = operation == "apps_added"
   local files = installing and mediaAppPackages.files(arguments.files)
   local setup = browsing or resolving or verifying
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
@@ -206,13 +205,7 @@ function Consumer:request(operation, entity, arguments)
     or (verifying and not operations.verifyTarget(entity, arguments))
     or (reading and not operations.readLoad(entity, arguments))
     or (installing and not files)
-    or (
-      not setup
-      and not reading
-      and not installing
-      and not releasing
-      and not operations.build(operation, entity, arguments)
-    )
+    or (not setup and not reading and not installing and not operations.build(operation, entity, arguments))
   then
     promise:reject({ kind = "invalid_request" })
     return promise
@@ -412,7 +405,7 @@ function Consumer:receive(message)
     local request = self.pending[data.request_id]
     if
       not contract.integer(data.request_id)
-      or (not setup and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps" and operation ~= "apps_added")
+      or (not setup and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps")
       or type(data.status) ~= "string"
     then
       return false
@@ -440,8 +433,6 @@ function Consumer:receive(message)
       request.promise:resolve(data.catalog)
     elseif data.status == "installed" and data.operation == "install_apps" then
       request.promise:resolve({ status = "installed" })
-    elseif data.status == "released" and data.operation == "apps_added" then
-      request.promise:resolve({ status = "released" })
     elseif data.status == "accepted" and (data.operation == "service" or data.operation == "indicator") then
       request.promise:resolve({ status = "accepted" })
     elseif
