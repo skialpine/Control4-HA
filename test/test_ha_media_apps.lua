@@ -787,6 +787,52 @@ T.eq("the add is reported as failed", replies[#replies], {
 })
 T.eq("the display takes the player's output again", C4:GetBoundProviderDevice(TV, 3000), ME_PROXY)
 
+T.section("Audio refusing HA Media Apps gives the video connection back too")
+ShimResetDynamicBindings()
+local AMP = 503
+ShimSetDevices({
+  [ME] = {
+    deviceName = "Fixture Player",
+    driverFileName = "HA.Media.Player.c4z",
+    roomId = 1,
+    proxies = { [ME_PROXY] = true },
+  },
+  [ME_PROXY] = { deviceName = "Fixture Player", driverFileName = "proxy.c4i", roomId = 1 },
+  [TV] = { deviceName = "Fixture TV", driverFileName = "tv.c4i", roomId = 1 },
+  [AMP] = { deviceName = "Fixture Receiver", driverFileName = "receiver.c4i", roomId = 1 },
+})
+C4:Bind(ME_PROXY, 2001, TV, 3000, "HDMI")
+C4:Bind(ME_PROXY, 4001, AMP, 4000, "STEREO")
+function C4:Bind(provider, providerBinding, consumer, ...)
+  -- The receiver takes only the player's audio.
+  if consumer == AMP and provider ~= ME_PROXY then
+    return
+  end
+  return savedBind(self, provider, providerBinding, consumer, ...)
+end
+replies = {}
+setupApps.add(player, { "netflix" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+for _ = 1, 2 do
+  ShimAnswerAdds()
+  ShimFireTimers()
+end
+C4.Bind = savedBind
+T.eq("the add is reported as failed", replies[#replies], {
+  error = "HA Media Apps could not be added. Check the project in Composer and try again.",
+})
+T.eq(
+  "the display and the receiver take the player's outputs again",
+  { C4:GetBoundProviderDevice(TV, 3000), C4:GetBoundProviderDevice(AMP, 4000) },
+  { ME_PROXY, ME_PROXY }
+)
+local videoFeeds = {}
+for id in pairs(C4:GetBoundConsumerDevices(ME_PROXY, 2001) or {}) do
+  videoFeeds[#videoFeeds + 1] = tonumber(id)
+end
+T.eq("and the player's video feeds only the display", videoFeeds, { TV })
+
 C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()
 ShimResetBindings()

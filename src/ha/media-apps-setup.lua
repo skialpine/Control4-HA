@@ -73,7 +73,8 @@ end
 -- Puts HA Media Apps between the player and the display: whatever the
 -- player's output fed now takes HA Media Apps' output, and the player feeds
 -- HA Media Apps. Each connection is read back; one that does not take any
--- class gets the player's output back. Returns false when one could not move.
+-- class gets the player's output back. Returns false when one could not move,
+-- or a function that puts this output back as it was.
 local function moveOutput(player, switcher, output, input, out, classes)
   -- Binds a consumer to provider:binding with the first class it takes.
   local function connect(provider, binding, peer)
@@ -109,38 +110,51 @@ local function moveOutput(player, switcher, output, input, out, classes)
     log:warn("Media apps: HA Media Apps did not take the player's output")
     return restore()
   end
-  return true
+  return function()
+    C4:Unbind(switcher, input)
+    restore()
+  end
 end
 
 -- A player with no video connection is watched on HA Media Apps itself, as
--- the room's video endpoint, when the room has none yet.
+-- the room's video endpoint, when the room has none yet. Returns a function
+-- that removes it again.
 local function roomEndpoint(switcher)
   local room = tointeger(C4:RoomGetId())
   for _, endpoint in ipairs(room and M.ROOM_VIDEO_ENDPOINTS or {}) do
     if (tointeger(C4:GetBoundProviderDevice(room, endpoint)) or 0) == 0 then
       Bind(switcher, M.ROOM_SELECTION, room, endpoint, "VIDEO_SELECTION")
       if tointeger(C4:GetBoundProviderDevice(room, endpoint)) == switcher then
-        return
+        return function()
+          C4:Unbind(room, endpoint)
+        end
       end
     end
   end
 end
 
+-- Wires HA Media Apps in as one change: when any part fails, every part
+-- already made is undone, so the room is left as it was.
 local function bindSwitcher(switcher)
   local player = proxyOf(C4:GetDeviceID())
+  local undo = {}
   if #consumersOf(player, M.PLAYER_VIDEO) == 0 then
-    roomEndpoint(switcher)
+    undo[#undo + 1] = roomEndpoint(switcher)
   end
-  local video = moveOutput(player, switcher, M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI" })
-  local audio = moveOutput(
-    player,
-    switcher,
-    M.PLAYER_AUDIO,
-    M.AUDIO_IN,
-    M.SWITCH_AUDIO,
-    { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL" }
-  )
-  return video and audio
+  for _, wiring in ipairs({
+    { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI" } },
+    { M.PLAYER_AUDIO, M.AUDIO_IN, M.SWITCH_AUDIO, { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL" } },
+  }) do
+    local back = moveOutput(player, switcher, unpack(wiring))
+    if not back then
+      for index = #undo, 1, -1 do
+        undo[index]()
+      end
+      return false
+    end
+    undo[#undo + 1] = back
+  end
+  return true
 end
 
 local function bindApp(app, switcher, input)
