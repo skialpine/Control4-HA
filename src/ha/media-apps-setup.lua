@@ -86,23 +86,30 @@ local function moveOutput(player, switcher, output, input, out, classes)
     return false
   end
   local moved = {}
+  -- Every connection moved so far gets the player's output back.
+  local function restore()
+    for _, back in ipairs(moved) do
+      C4:Unbind(back.device, back.binding)
+      connect(player, output, back)
+    end
+    return false
+  end
   for _, peer in ipairs(consumersOf(player, output)) do
     if peer.device ~= switcher then
       C4:Unbind(peer.device, peer.binding)
       moved[#moved + 1] = peer
       if not connect(switcher, out, peer) then
-        -- Every connection moved so far gets the player's output back.
         log:warn("Media apps: %s:%s kept the player's output", peer.device, peer.binding)
-        for _, back in ipairs(moved) do
-          C4:Unbind(back.device, back.binding)
-          connect(player, output, back)
-        end
-        return false
+        return restore()
       end
     end
   end
   Bind(player, output, switcher, input, classes[1])
-  return tointeger(C4:GetBoundProviderDevice(switcher, input)) == player
+  if tointeger(C4:GetBoundProviderDevice(switcher, input)) ~= player then
+    log:warn("Media apps: HA Media Apps did not take the player's output")
+    return restore()
+  end
+  return true
 end
 
 -- A player with no video connection is watched on HA Media Apps itself, as

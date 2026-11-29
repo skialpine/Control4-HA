@@ -537,9 +537,11 @@ function Catalog:choice(id, family, expectedRevision)
 end
 
 -- Resolve a saved legacy target using the same verified visible light wrapper
--- preferred by discovery when it fits the installed driver's family.
+-- preferred by discovery when it fits the installed driver's family. Any
+-- family's entity resolves, so Blind, Sensor, Fan and Garage Door migrations
+-- find their targets too.
 function Catalog:exactLoadChoice(entity, family)
-  if not self:hasVerifiedSnapshot() or not contract.loadDomain(entity) then
+  if not self:hasVerifiedSnapshot() or not contract.endpointDomain(entity) then
     return
   end
   local hidden = self.snapshot.hiddenLoads[entity]

@@ -419,7 +419,9 @@ local function apply()
         if origin and port == "" then
           local ca, client = tlsSettings(scheme)
           local key = tlsKey(origin, ca, client)
-          if portSearch and portSearch.key == key then
+          -- A search under way for these settings keeps running; a finished
+          -- one runs again, so a fixed network or host can be found.
+          if portSearch and portSearch.key == key and not portSearch.finished then
             return
           end
           cancelPortSearch()
@@ -438,6 +440,7 @@ local function apply()
             then
               return
             end
+            search.finished = true
             if found then
               UpdateProperty("HA Port", tostring(found))
               if tostring(Properties["HA Port"]) == tostring(found) then
