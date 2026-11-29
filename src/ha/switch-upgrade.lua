@@ -147,6 +147,32 @@ local function readDurableObject(key)
   return stored, stored ~= nil, not stored and "stored value is invalid" or nil
 end
 
+-- A durable write is read back every READBACK_INTERVAL_MS, up to READBACK_CHECKS
+-- times, before the step that depends on it goes ahead.
+local READBACK_CHECKS, READBACK_INTERVAL_MS = 17, 125
+
+-- Calls check(attempt) until it returns true. A second return of false stops
+-- the checks early. giveUp(attempt, timerUnavailable) runs when they stop.
+local function pollReadback(check, giveUp)
+  local function run(attempt)
+    local done, retry = check(attempt)
+    if done then
+      return
+    end
+    if retry ~= false and attempt < READBACK_CHECKS then
+      local scheduled, timer = pcall(C4.SetTimer, C4, READBACK_INTERVAL_MS, function()
+        run(attempt + 1)
+      end)
+      if scheduled and timer then
+        return
+      end
+      return giveUp(attempt, true)
+    end
+    giveUp(attempt, false)
+  end
+  run(1)
+end
+
 local function restorableBatch()
   local batch = savedBatch()
   for index, record in ipairs(batch and batch.records or {}) do
@@ -990,10 +1016,10 @@ function Upgrade:checkpointSceneRemoval(record)
       return "saved migration phase does not permit scene removal"
     end
   end
-  local wroteIntent, previousStatus = false, nil
+  local wroteIntent, previousStatus, status = false, nil, nil
   record.phase = "scene_transfer"
-  local function check(attempt)
-    local status = "operation closed"
+  pollReadback(function(attempt)
+    status = "operation closed"
     if not self.closed then
       local planIssue = savedPlanIssue()
       if not wroteIntent and not planIssue then
@@ -1009,7 +1035,8 @@ function Upgrade:checkpointSceneRemoval(record)
         if not planIssue then
           if stored and codec.encode(stored) == intent then
             pcall(log.trace, log, "Scene migration removal checkpoint verified after %d checks", attempt)
-            return receipt:resolve()
+            receipt:resolve()
+            return true
           elseif readIssue then
             status = "removal intent " .. readIssue
           elseif stored then
@@ -1022,19 +1049,14 @@ function Upgrade:checkpointSceneRemoval(record)
       pcall(log.trace, log, "Scene migration removal checkpoint check %d: %s", attempt, status)
       previousStatus = status
     end
-    if not self.closed and attempt < 17 then
-      local scheduled, timer = pcall(C4.SetTimer, C4, 125, function()
-        check(attempt + 1)
-      end)
-      if scheduled and timer then
-        return
-      end
+    return false, not self.closed
+  end, function(attempt, timerUnavailable)
+    if timerUnavailable then
       status = status .. " (readback timer unavailable)"
     end
     pcall(log.trace, log, "Scene migration removal checkpoint unavailable after %d checks: %s", attempt, status)
     receipt:reject({ reason = "scene_checkpoint_unavailable" })
-  end
-  check(1)
+  end)
   return receipt, function()
     if wroteIntent then
       persist:delete(key)
@@ -1044,12 +1066,14 @@ end
 
 function Upgrade:confirmCutover(record, active)
   local receipt = deferred.new()
-  local function check(attempt)
+  local issue
+  pollReadback(function()
     if self.closed or not active() then
-      return receipt:resolve(false)
+      receipt:resolve(false)
+      return true
     end
     local batch, _, readIssue = readDurableObject(KEY)
-    local issue = readIssue and "saved migration " .. readIssue or "saved migration missing"
+    issue = readIssue and "saved migration " .. readIssue or "saved migration missing"
     if batch then
       issue = "saved migration batch differs"
     end
@@ -1068,7 +1092,8 @@ function Upgrade:confirmCutover(record, active)
             issue = sceneAttemptIssue(record.sceneRemovalAttempt, saved.sceneRemovalAttempt)
             if not issue then
               if saved.phase == "cutover" and saved.movingScenes == record.movingScenes then
-                return receipt:resolve(true)
+                receipt:resolve(true)
+                return true
               end
               issue = "saved migration phase does not match cutover"
             end
@@ -1076,14 +1101,11 @@ function Upgrade:confirmCutover(record, active)
         end
       end
     end
-    if attempt >= 17 or not C4:SetTimer(125, function()
-      check(attempt + 1)
-    end) then
-      traceLegacy("gateway release stopped after %d checkpoint checks: %s", attempt, issue)
-      receipt:resolve(false)
-    end
-  end
-  check(1)
+    return false
+  end, function(attempt)
+    traceLegacy("gateway release stopped after %d checkpoint checks: %s", attempt, issue)
+    receipt:resolve(false)
+  end)
   return receipt
 end
 
