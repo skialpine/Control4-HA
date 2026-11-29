@@ -96,6 +96,8 @@ local function sendReading(state, initialize)
   C4:SendToProxy(state.binding, "VALUE_CHANGED", params, "NOTIFY")
 end
 
+-- Shown once the sensor has reported, and the fallback only when it applies.
+definition.managedProperties = { "Sensor Type", "Unit Fallback" }
 function definition.offersProperty(adapter, name)
   local state = adapter.state
   if name == "Poll Timer" then

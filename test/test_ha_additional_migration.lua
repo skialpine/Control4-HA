@@ -424,6 +424,11 @@ T.eq("cutover releases, configures and verifies in safe order", f.calls, {
   "verify names",
 })
 T.eq("names remain a separate resumable phase", f.record.phase, "naming")
+T.eq(
+  "naming that does not finish leaves the installer a next step",
+  f.record.message,
+  "Check the old and new driver names in Composer, then finish naming again."
+)
 
 T.section("An original BP Garage Door without a proxy migrates the same way")
 f = fixture("garage", {
@@ -1990,15 +1995,24 @@ end
 function C4:GetDeviceDisplayName(id)
   return id == 52 and f.original.name or "Light"
 end
-T.truthy("old removal requires testing and reference review", reviewRemoval(f.wizard, false, false).error)
+T.eq(
+  "old removal requires testing and reference review",
+  reviewRemoval(f.wizard, false, false).error,
+  "Confirm testing and review scenes and programming before checking old drivers for removal."
+)
 local shown = f.wizard:state().removalScope
-T.truthy(
+T.eq(
   "a different batch cannot inherit testing approval",
-  f.wizard:reviewRemoval(true, true, nil, "previous" .. shown).error
+  f.wizard:reviewRemoval(true, true, nil, "previous" .. shown).error,
+  "Refresh migration status before continuing."
 )
 local destination = f.record.destination
 f.record.destination = destination + 1
-T.truthy("a changed replacement cannot inherit testing approval", f.wizard:reviewRemoval(true, true, nil, shown).error)
+T.eq(
+  "a changed replacement cannot inherit testing approval",
+  f.wizard:reviewRemoval(true, true, nil, shown).error,
+  "Refresh migration status before continuing."
+)
 T.eq("stale approval cannot mark any current driver tested", f.record.tested, nil)
 f.record.destination = destination
 T.eq(

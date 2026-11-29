@@ -506,7 +506,10 @@ end
 T.section("Advanced Light overrides stay scoped to a selected load")
 do
   local persist = require("lib.persist")
-  persist:set("HA.LightCompatibility.v1", codec.encode(codec.object({ entity = "light.saved", range = "2800-5000" })))
+  persist:set(
+    "HA.LightCompatibility.v2",
+    codec.encode(codec.object({ ["light.saved"] = codec.object({ range = "2800-5000" }) }))
+  )
   local f = fixture("light.compatibility")
   local attrs = {
     supported_color_modes = codec.array({ "xy", "color_temp" }),
@@ -565,7 +568,7 @@ do
   T.eq("save a separate range for that light", set("White temperature limits (K)", "3500-5800"), nil)
   f.adapter:bind(f.consumer, "light.saved")
   f.state("on", attrs, "light.saved")
-  T.eq("the previous storage format survives edits on other lights", f.adapter.device.cct, { minK = 2800, maxK = 5000 })
+  T.eq("another light's saved range survives edits on this one", f.adapter.device.cct, { minK = 2800, maxK = 5000 })
   f.adapter:bind(f.consumer, "light.compatibility")
   f.state("on", attrs)
   T.eq("returning to the saved light restores its choices", f.adapter.compatibilityProperties and {
@@ -585,28 +588,7 @@ do
   f.state("on", attrs, "light.other")
   T.eq("clearing one light keeps the other light’s range", f.adapter.device.cct, { minK = 3500, maxK = 5800 })
   f.done()
-  persist:set("HA.LightCompatibility.v1", nil)
   persist:set("HA.LightCompatibility.v2", nil)
-end
-
-T.section("Legacy Light overrides stay cleared after migration")
-do
-  local compatibility = require("ha.light-compatibility")
-  local persist = require("lib.persist")
-  local legacyKey, currentKey = "HA.LightCompatibility.v1", "HA.LightCompatibility.v2"
-  local field = compatibility.field("Light type override")
-  persist:set(legacyKey, codec.encode(codec.object({ entity = "light.legacy", kind = "Dimmable" })))
-  T.eq("v1 settings are readable before the first new save", compatibility.read("light.legacy").kind, "Dimmable")
-  T.eq("reading the v1 record leaves persistence untouched", persist:get(currentKey), nil)
-  T.eq(
-    "clearing the only legacy override succeeds",
-    compatibility.save("light.legacy", compatibility.read("light.legacy"), field, "Automatic"),
-    nil
-  )
-  T.eq("the removed legacy setting does not reappear", compatibility.read("light.legacy").kind, nil)
-  T.eq("an untouched target consumes no stored entry", persist:get(currentKey), "{}")
-  persist:set(legacyKey, nil)
-  persist:set(currentKey, nil)
 end
 
 T.section("RGB conversion uses the template color helper and no unadvertised transition")

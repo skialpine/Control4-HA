@@ -68,6 +68,7 @@ local definition = {
       ["Position control"] = { Automatic = true, Positional = true, ["Open and close"] = true },
     },
   },
+  managedProperties = { "Position control", "Control method" },
   offersProperty = function(adapter, name)
     return cover.offersProperty(adapter, name, true)
   end,

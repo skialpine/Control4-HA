@@ -81,6 +81,7 @@ local definition = {
     return result
   end,
   install = install,
+  managedProperties = { "Position control" },
   offersProperty = cover.offersProperty,
   publish = publish,
   same = function(state, previous)

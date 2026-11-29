@@ -367,16 +367,16 @@ local function recount(adapter)
 end
 
 -- Speed thresholds apply only to a fixed speed count.
-local function showThresholds()
-  SetPropertyVisible("Speed thresholds", fixedSpeeds() ~= nil)
+definition.managedProperties = { "Speed thresholds" }
+function definition.offersProperty(_, name)
+  return name == "Speed thresholds" and fixedSpeeds() ~= nil
 end
 
 function definition.install(adapter)
   seedPredecessor()
-  showThresholds()
   for _, name in ipairs({ "Speeds", "Speed_thresholds" }) do
     adapter:handle(OPC, name, function()
-      showThresholds()
+      adapter:refreshProperties()
       recount(adapter)
     end)
   end

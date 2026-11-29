@@ -2763,6 +2763,42 @@ do
   end
 end
 
+T.section("A Generic Sensor hides its unit fallback until a reading needs it")
+do
+  local sensor = "sensor.fixture_temperature"
+  local c = fixture("sensor", function()
+    Properties["Manual entity ID"] = ""
+    Properties["Log Mode"] = "Off"
+  end)
+  T.eq(
+    "before any reading, Sensor Type and Unit Fallback are hidden",
+    { attribs["Sensor Type"], attribs["Unit Fallback"] },
+    { 1, 1 }
+  )
+  setProperty("Manual entity ID", sensor)
+  c:completeRead(sensor, "21.5", { device_class = "temperature" })
+  local subscription = c:snapshot(sensor, "21.5", { device_class = "temperature" })
+  T.eq("a temperature with no unit shows both", { attribs["Sensor Type"], attribs["Unit Fallback"] }, { 0, 0 })
+  at(coordinator, function()
+    c.onMessage(wire({
+      id = subscription,
+      type = "event",
+      event = {
+        variables = {
+          trigger = {
+            to_state = {
+              entity_id = sensor,
+              state = "21.5",
+              attributes = { device_class = "temperature", unit_of_measurement = "°C" },
+            },
+          },
+        },
+      },
+    }))
+  end)
+  T.eq("a reported unit hides the fallback again", attribs["Unit Fallback"], 1)
+end
+
 T.section("Security and media diagnostics omit private Home Assistant fields")
 do
   local log = require("lib.logging")

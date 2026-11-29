@@ -1,7 +1,6 @@
 local Upgrade = require("ha.switch-upgrade")
 local setupPage = require("ha.setup-page")
 local page = require("lib.ui.page")
-local installed = require("ha.installed-suite")
 local project = require("ha.commissioning-project")
 local log = require("lib.logging")
 local metrics = require("ha.performance").shared
@@ -16,20 +15,6 @@ function M.install(current)
       end)
     end
     return owner.switchUpgrade
-  end
-  UIR.HA_MIGRATION_RECHECK_STATUS = function()
-    local owner = current()
-    if not owner then
-      return "<migration><issue>unavailable</issue></migration>"
-    end
-    local wizard = upgrade(owner)
-    local revision = installed.upgradeRevision(wizard.coordinator)
-    local issue, source = wizard:stagedReleaseIssue(revision)
-    return ("<migration><issue>%s</issue><source>%d</source><revision>%d</revision></migration>"):format(
-      issue or "ready",
-      source or 0,
-      revision or 0
-    )
   end
   register("HA_SWITCH_UPGRADE", "HA_SWITCH_UPGRADE_REPLY", function(owner, params, done)
     local scan = params.action == "scan"

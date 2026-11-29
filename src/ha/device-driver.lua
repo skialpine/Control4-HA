@@ -186,6 +186,14 @@ function M.install(family, makeAdapter)
     return set(self, name, value)
   end
   properties:serve()
+  -- An endpoint family's settings that apply only to some devices or modes.
+  local function showManaged()
+    for _, name in ipairs(endpoint and adapter and adapter.definition.managedProperties or {}) do
+      if Properties[name] ~= nil then
+        SetPropertyVisible(name, offered(name) or false)
+      end
+    end
+  end
   local function publish(state)
     if picker then
       picker:render()
@@ -239,18 +247,12 @@ function M.install(family, makeAdapter)
       "Gesture Count",
       "Last Sequence",
       "Button behavior",
-      "Position control",
-      "Control method",
     }) do
       if Properties[name] ~= nil then
         SetPropertyVisible(name, offered(name) or false)
       end
     end
-    for _, name in ipairs(endpoint and adapter.definition.managedProperties or {}) do
-      if Properties[name] ~= nil then
-        SetPropertyVisible(name, offered(name) or false)
-      end
-    end
+    showManaged()
     if family == "light" then
       SetPropertyVisible("App Control Link", offered("App Control Link") or false)
     end
@@ -496,6 +498,7 @@ function M.install(family, makeAdapter)
       events:restoreEvents()
       setup = Setup.new(family, publish, adapter)
       if adapter then
+        adapter.propertiesChanged = endpoint and showManaged or nil
         adapter:start()
       end
       setup:start()
