@@ -2,57 +2,94 @@
 
 ## Purpose
 
-Installers can read every driver's manual on GitHub, outside Composer, and
-the published manual always matches the one the driver ships.
+Every release gives installers two good manuals, a Quick Start and an
+Installation Manual, that cover the whole suite outside Composer and stay in
+step with the drivers they describe.
 
 ## ADDED Requirements
 
-### Requirement: Every packaged driver has a manual on GitHub
+### Requirement: Every release carries both manuals as PDFs
 
-The repository SHALL publish one installer manual for each driver package the
-suite builds, readable in a browser on GitHub without downloading or
-installing anything. Drivers that share one source driver, such as the Fan
-variants, MAY share one manual.
+Each release SHALL attach a Quick Start PDF and an Installation Manual PDF,
+built from that release's tagged sources, beside the driver packages.
 
-#### Scenario: Reading a manual before installing
+#### Scenario: Publishing a release
 
-- **WHEN** an installer opens the repository on GitHub
-- **THEN** they can reach a readable manual for any driver in the suite in
-  two clicks from the README
+- **WHEN** the release workflow publishes a release
+- **THEN** the release has both PDFs as assets, verified by digest like the
+  other assets
+
+#### Scenario: A manual is missing from the build
+
+- **WHEN** the suite build does not produce either PDF
+- **THEN** the suite verification and the release workflow fail, naming the
+  missing manual
+
+### Requirement: The Installation Manual covers every packaged driver
+
+The Installation Manual SHALL have a section for every driver package the
+suite builds. Packages that share one source, such as the Fan variants and
+the Media Apps, MAY share one section.
 
 #### Scenario: A new driver is added
 
-- **WHEN** a driver is added to the suite and has no published manual
+- **WHEN** a driver package is added to the suite and the Installation Manual
+  has no section for it
 - **THEN** `make check` and CI fail, naming the driver
 
-### Requirement: Published manuals match the shipped documentation
+### Requirement: The manuals meet a content bar
 
-Each published manual SHALL have the same content as the documentation
-packaged in its driver, generated from the same source.
+The Quick Start SHALL cover requirements, installing the suite, connecting it
+to Home Assistant, adding a first device, and where to read next. The
+Installation Manual SHALL cover, for each driver family, what it does, setup,
+properties, actions, Programming, migration from BP and Chowmain drivers where
+one exists, and known limits; and, for the suite, updates and
+troubleshooting. Both SHALL have a contents page, working links and images,
+and a readable printed layout.
 
-#### Scenario: The driver's documentation changes
+#### Scenario: Reviewing the manuals before a release
 
-- **WHEN** a driver's documentation source changes and the published manual
-  is not regenerated
-- **THEN** `make check` and CI fail, naming the manual that is out of date
+- **WHEN** a release is prepared
+- **THEN** both manuals have been reviewed against the content bar, and the
+  Quick Start has been followed on a lab controller from a fresh install to a
+  working device
 
-### Requirement: Manuals stay public-safe
+#### Scenario: A broken link or image
 
-Published manuals SHALL contain only what the shipped driver documentation
-contains, with no lab, controller or private installation details.
+- **WHEN** a manual links to a missing section or file, or references a
+  missing image
+- **THEN** `make check` fails, naming the manual and the target
 
-#### Scenario: Generating the manuals
+### Requirement: The manuals stay in step with the drivers
 
-- **WHEN** the manuals are generated
-- **THEN** they come only from the open-source build of each driver's
-  documentation, never the DriverCentral build or lab notes
+Text the drivers already ship in their Composer documentation SHALL be reused
+in the manuals from the same source, not copied, so a change to that text
+reaches both.
 
-### Requirement: Releases point to their manuals
+#### Scenario: Shared driver documentation changes
 
-Each release's notes SHALL link to the manuals as they were at that
-release's tag.
+- **WHEN** a shared documentation source changes
+- **THEN** the next build of the manuals includes the change without a
+  separate edit
 
-#### Scenario: Reading the manual for an installed release
+### Requirement: The manuals stay public-safe
+
+The manuals SHALL contain no lab, controller or private installation details,
+and SHALL be built only from the open-source build of shared documentation.
+
+#### Scenario: Building the manuals
+
+- **WHEN** the manuals are built
+- **THEN** they use the open-source build's documentation, never the
+  DriverCentral build or lab notes
+
+### Requirement: Installers can find the manuals
+
+The README SHALL link to both manuals, and each release's notes SHALL link to
+that release's PDFs.
+
+#### Scenario: Reading the manuals for an installed release
 
 - **WHEN** an installer opens a release on GitHub
-- **THEN** its notes link to the manuals index at that release's tag
+- **THEN** its notes link to that release's Quick Start and Installation
+  Manual
