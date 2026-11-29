@@ -40,8 +40,7 @@ notifications in the simulator.
 ## Readability and maintainability
 
 The shared catalog and preview handlers remain the production entry points.
-The private helper only relays pinned lab operations and projects their
-reports. Quick Setup's existing searches now also match exact endpoint aliases
+Quick Setup's existing searches now also match exact endpoint aliases
 while the rows retain device names. Blocked previews name the settings,
 connections or selection an installer can check.
 

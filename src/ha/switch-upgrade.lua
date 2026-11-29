@@ -710,12 +710,13 @@ end
 
 local function additionalEdges(source)
   local proxy = source.proxies[1] and source.proxies[1].id
+  local gateway = legacyProfile.gatewayLink(source).input
   local result = {}
   for _, edge in ipairs(source.edges) do
     local internal = edge.binding == ids.proxy
       and edge.port == ids.proxy
       and ((edge.owner == source.id and edge.device == proxy) or (edge.owner == proxy and edge.device == source.id))
-    if not internal and not (edge.owner == source.id and edge.binding == 5 and edge.direction == "input") then
+    if not internal and not (edge.owner == source.id and edge.binding == gateway and edge.direction == "input") then
       result[#result + 1] = edge
     end
   end
@@ -1576,7 +1577,8 @@ function Upgrade:rollback(record)
       return false
     end
     if old == 0 then
-      Bind(record.gateway, 5, source, 5, "HOMEASSISTANT_DEVICES")
+      local link = legacyProfile.gatewayLink(original)
+      Bind(record.gateway, link.port, source, link.input, link.class)
     end
     if legacyProfile.gateway(original) ~= record.gateway then
       return false
@@ -2533,7 +2535,7 @@ function Upgrade:releaseAdditionalGateway(plan, active)
       return false
     end
     traceLegacy("cutover checkpoint saved. Releasing the original gateway.")
-    C4:Unbind(source.id, 5)
+    C4:Unbind(source.id, legacyProfile.gatewayLink(source).input)
     return migrationCheck(legacyProfile.gateway(source) == 0, "original gateway released")
   end)
 end
@@ -2846,7 +2848,7 @@ function Upgrade:verifyAdditionalRegistry(plan, operation)
   local record = plan.record
   local endpoint, source = record.endpoint, record.source
   return timeEvidence(operation, function()
-    return self.hub.catalog:verifyLoadRegistry(
+    return self.hub.catalog:verifyEndpointRegistry(
       additionalLoad(record),
       endpoint.registry,
       endpoint.unregistered,

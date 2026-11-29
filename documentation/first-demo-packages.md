@@ -949,15 +949,15 @@ room under the original name, and Director showed the old connection
 disconnected. The replacement's selected endpoint matched the original, and its
 On and Off commands changed the same HA light.
 
-For the operator-requested restore, the private helper removed the disposable
-replacement, reconnected the original driver and restored its name. The original
-kept its saved entity and operated the HA light in both directions again. The
-test restored the light's starting power, removed the remaining fixture, and
-verified the existing project identities, names, connections, setup and
-programming. The native restore exercises operator recovery after a successful
-cutover. Simulated failure tests exercise automatic recovery for both BP 106 and
-prototype 107. This fixture had no saved scripts or relay connections. The
-prototype button and indicator migration still needs a physical walkthrough.
+For the operator-requested restore, the test removed the disposable replacement,
+reconnected the original driver and restored its name. The original kept its
+saved entity and operated the HA light in both directions again. The test
+restored the light's starting power, removed the remaining fixture, and verified
+the existing project identities, names, connections, setup and programming. The
+native restore exercises operator recovery after a successful cutover. Simulated
+failure tests exercise automatic recovery for both BP 106 and prototype 107.
+This fixture had no saved scripts or relay connections. The prototype button and
+indicator migration still needs a physical walkthrough.
 
 ### Built-package Home Assistant matrix and no-companion setup
 

@@ -604,6 +604,11 @@ report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1, hva
 T.eq("After a lost connection, a report without an action clears heating", lastNote("HVAC_STATE_CHANGED"), {
   STATE = "Idle",
 })
+T.eq("The fan mode reaches the thermostat", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "low" }))
+T.eq("A mode outside the allowed list clears the shown fan mode", lastNote("FAN_MODE_CHANGED"), { MODE = "" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "auto" }))
+T.eq("It shows again once Home Assistant reports it", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
 owner:destroy()
 T.eq("Destroy removes the hold timer and handlers", { RFP[5001], RFP[1], OBC[1] }, { nil, nil, nil })
 -- Like the predecessor, the package does not declare the reading absent.

@@ -135,9 +135,10 @@ local function fixture(family, options)
   function GetDeviceBindings()
     return { [input] = { deviceid = replacement.id, provider = false } }
   end
-  function C4:Unbind(id)
+  function C4:Unbind(id, binding)
     if id == original.id then
       f.calls[#f.calls + 1] = "release old"
+      f.releasedInput = binding
       f.link = 0
     else
       f.calls[#f.calls + 1] = "release replacement"
@@ -184,7 +185,7 @@ local function fixture(family, options)
         loadDetails = function()
           return nil, nil, f.registry, f.registryUnknown ~= true
         end,
-        verifyLoadRegistry = function(_, entity, registry, unregistered, oldEntity, oldRegistry)
+        verifyEndpointRegistry = function(_, entity, registry, unregistered, oldEntity, oldRegistry)
           if f.target then
             return resolved(
               entity == f.target
@@ -359,8 +360,8 @@ for _, outcome in ipairs({ "recovered", "timed out again", "registry changed", "
     return resolved(61)
   end
   local catalog = scenario.wizard.hub.catalog
-  local verifyRegistry, registryReads = catalog.verifyLoadRegistry, 0
-  catalog.verifyLoadRegistry = function(...)
+  local verifyRegistry, registryReads = catalog.verifyEndpointRegistry, 0
+  catalog.verifyEndpointRegistry = function(...)
     registryReads = registryReads + 1
     return verifyRegistry(...)
   end
@@ -442,6 +443,24 @@ T.eq("a driver without a proxy follows the same safe order", f.calls, {
   "verify names",
 })
 T.eq("the garage door reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+T.eq("its Coordinator connection is released from input 999", f.releasedInput, 999)
+f.original.edges = {
+  { owner = 51, binding = 999, direction = "input", device = coordinator, port = ids.coordinatorBinding },
+  { owner = 51, binding = 1, direction = "output", device = 77, port = 1, class = "RELAY" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+T.eq(
+  "review maps its relay and leaves the Coordinator connection to the cutover",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  { { from = 1, to = 4, device = 77, port = 1, class = "RELAY" } }
+)
+f.link, f.replacement.provider = 0, coordinator
+f.wizard:restoreControl(f.record)
+T.eq(
+  "recovery reconnects it to the Coordinator on input 999",
+  f.restoredBinding,
+  { coordinator, ids.coordinatorBinding, 51, 999 }
+)
 
 T.section("A legacy Blind stages its reviewed settings under its own family before release")
 local function legacyBlind()
@@ -2106,7 +2125,7 @@ do
       scenario.calls[#scenario.calls + 1] = "read HA"
       return state
     end
-    hub.catalog.verifyLoadRegistry = function()
+    hub.catalog.verifyEndpointRegistry = function()
       registryReads = registryReads + 1
       scenario.calls[#scenario.calls + 1] = "read registry"
       return registryReads == 1 and preRegistry or postRegistry

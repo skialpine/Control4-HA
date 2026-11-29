@@ -248,11 +248,11 @@ measurements describe driver and controller behavior using lab Home Assistant
 loads.
 
 `migration.scene_move` times the Coordinator's direct scene member transfer and
-readback. One successful DriverWorks qualification through the private test
-client took 853 ms from request submission to verified response. That wall clock
-sample includes the client, transport, and Director readbacks. It does not
-measure physical light response. Diagnostics were disabled for the probe, and
-one sample does not establish a distribution.
+readback. One successful DriverWorks qualification took 853 ms from request
+submission to verified response. That wall clock sample includes the client,
+transport, and Director readbacks. It does not measure physical light response.
+Diagnostics were disabled for the probe, and one sample does not establish a
+distribution.
 
 The scene-removal checkpoint regression used simulated Director storage. One
 successful run confirmed the removal intent on the first read, with no timer
@@ -494,8 +494,8 @@ under the same logging setting when evaluating performance differences.
 
 #### Controller snapshot burst
 
-Revision 2026-11-24 was tested through the private buddy driver. Each run sent
-38 read-only requests for the same synthetic state through the production
+The 2026-11-24 build was tested on a Control4 controller. Each run sent 38
+read-only requests for the same synthetic state through the production
 authenticated HTTP path, timed with `C4:GetTickCount`. Latency Diagnostics was
 On throughout. Burst elapsed time begins when the Coordinator starts the run.
 Each range covers the listed repetitions and is expressed in milliseconds. All
@@ -523,11 +523,7 @@ slot, and reconnect retires the previous queue. The multi-second production HTTP
 timing still needs a same-project comparison of time to first and last
 readiness.
 
-The lab runner is stored in `lab/snapshot_benchmark.lua`. In a disposable build
-checkout, place it in `src/ha/snapshot-benchmark-lab.lua` and append
-`require("ha.snapshot-benchmark-lab").install(function() return hub end)` to the
-Coordinator's entry point. Install that lab variant only in the dedicated test
-project. The normal suite build omits the runner.
+The benchmark runner is `lab/snapshot_benchmark.lua`. The suite build omits it.
 
 #### Controller switch commands with delayed replies
 
@@ -707,10 +703,10 @@ against Home Assistant.
 The initial test and rollback archives omitted the lab Coordinator's
 archive-relative CA file. The Coordinator entered reconnect retry after each
 reload. The lab HA and its TLS proxy accepted authenticated WebSocket
-connections with the lab CA. Adding the public CA to the private test archive
-restored the the controller connection with the same saved endpoint and
-credentials. Check for the trust resource in each lab test and rollback archive
-before reloading the driver.
+connections with the lab CA. Adding the public CA to the test archive restored
+the the controller connection with the same saved endpoint and credentials.
+Check for the trust resource in each lab test and rollback archive before
+reloading the driver.
 
 On the controller, the same Coordinator ran ten forced catalog refreshes against
 each companion version over the verified TLS lab connection. The larger fixture

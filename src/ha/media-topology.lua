@@ -44,23 +44,33 @@ function M.switcher()
   end
 end
 
--- The Media Apps on a switcher, by driver file, and its free App inputs. An
--- App input is bound to an app's proxy; its file is the driver's behind it.
-function M.connected(switcher)
-  local files, free = {}, {}
+-- Every app proxy on the switcher's App inputs, and the free inputs.
+function M.apps(switcher)
+  local apps, free = {}, {}
   for input = M.FIRST_INPUT, M.LAST_INPUT do
     local id = switcher and M.id(C4:GetBoundProviderDevice(switcher, input))
     if id then
-      local row = deviceRow(id)
-      if not (row and tostring(row.driverFileName):match("%.c4z$")) then
-        local protocol = M.id(C4:GetBoundProviderDevice(id, M.PROXY))
-        row = protocol and deviceRow(protocol) or row
-      end
-      if row and row.driverFileName then
-        files[row.driverFileName] = id
-      end
+      apps[#apps + 1] = id
     else
       free[#free + 1] = input
+    end
+  end
+  return apps, free
+end
+
+-- The Media Apps on a switcher, by driver file, and its free App inputs. An
+-- App input is bound to an app's proxy; its file is the driver's behind it.
+function M.connected(switcher)
+  local files = {}
+  local apps, free = M.apps(switcher)
+  for _, id in ipairs(apps) do
+    local row = deviceRow(id)
+    if not (row and tostring(row.driverFileName):match("%.c4z$")) then
+      local protocol = M.id(C4:GetBoundProviderDevice(id, M.PROXY))
+      row = protocol and deviceRow(protocol) or row
+    end
+    if row and row.driverFileName then
+      files[row.driverFileName] = id
     end
   end
   return files, free

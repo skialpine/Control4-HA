@@ -638,11 +638,13 @@ function Catalog:loadDetails(entity, includeHidden)
   end
 end
 
-function Catalog:verifyLoadRegistry(entity, registry, unregistered, sourceEntity, sourceRegistry)
+-- Confirms the registry entry of a migration's entity. A light wrapper's
+-- source is always a load; the entity itself is any supported endpoint.
+function Catalog:verifyEndpointRegistry(entity, registry, unregistered, sourceEntity, sourceRegistry)
   local result = deferred.new()
   local generation = self.generation
   if
-    not contract.loadDomain(entity)
+    not contract.endpointDomain(entity)
     or (unregistered == true and registry ~= nil)
     or (unregistered ~= true and not contract.registryId(registry))
     or (

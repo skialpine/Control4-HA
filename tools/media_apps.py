@@ -141,12 +141,14 @@ CUSTOM_PROPERTIES = """      <property>
         <type>STRING</type>
         <default />
         <readonly>false</readonly>
+        <attributes>1</attributes>
       </property>
       <property>
         <name>Android TV App ID</name>
         <type>STRING</type>
         <default />
         <readonly>false</readonly>
+        <attributes>1</attributes>
       </property>
 """
 

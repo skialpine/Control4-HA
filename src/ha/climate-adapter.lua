@@ -614,8 +614,10 @@ local function publish(state, previous, kind, adapter)
     adapter.published.action = action
     notify("HVAC_STATE_CHANGED", { STATE = action })
   end
+  -- A mode Home Assistant withdraws is cleared, not left showing.
   local fan = comfort.current(state, "fans", "fan")
-  if fan ~= "" and fan ~= prior.fan then
+  if fan ~= (adapter.published.fan or "") then
+    adapter.published.fan = fan
     notify("FAN_MODE_CHANGED", { MODE = fan })
   end
   if state.humidity ~= nil and state.humidity ~= prior.humidity then
