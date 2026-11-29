@@ -519,11 +519,20 @@ for command, field in pairs(comfort.extrasCommands) do
   end
 end
 
+-- The custom minimum and maximum apply only while Custom setpoint limits is On.
+local function showCustomLimits()
+  local on = Properties["Custom setpoint limits"] == "On"
+  SetPropertyVisible("Custom setpoint minimum", on)
+  SetPropertyVisible("Custom setpoint maximum", on)
+end
+
 local function install(adapter)
   adapter.published = {}
+  showCustomLimits()
   -- Reread the thermostat so changed custom limits apply at once.
   for _, name in ipairs({ "Custom setpoint limits", "Custom setpoint minimum", "Custom setpoint maximum" }) do
     adapter:handle(OPC, (name:gsub("%W+", "_")), function()
+      showCustomLimits()
       return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
     end)
   end

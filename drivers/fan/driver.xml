@@ -84,6 +84,7 @@
         <type>STRING</type>
         <default />
         <description>With a fixed Speeds count, the highest percentage of each speed except the top one, separated by commas, such as 15,30,45,60,75 for six speeds. Leave blank for even steps.</description>
+        <attributes>1</attributes>
       </property>
       <property>
         <name>State</name>
