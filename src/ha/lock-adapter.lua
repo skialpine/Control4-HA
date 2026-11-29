@@ -61,6 +61,11 @@ local function publish(current, previous, kind)
     UpdateProperty("Battery level", tostring(current.batteryLevel) .. "%")
   else
     UpdateProperty("Battery level", "Unknown")
+    -- -1 marks a reading that is gone, as Target humidity does. The Lock proxy
+    -- takes only normal, warning or critical, so its badge cannot be cleared.
+    if values:getValue("Battery Level") then
+      values:update("Battery Level", -1, "NUMBER")
+    end
   end
   if kind == "lost" then
     C4:FireEventByID(1002)

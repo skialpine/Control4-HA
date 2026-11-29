@@ -99,4 +99,11 @@ function M.changed(current, previous)
   end
 end
 
+-- Turning Delay For Auto Off to Disabled cancels a room-off already waiting.
+function M.delayChanged()
+  if not M.delays[Properties["Delay For Auto Off"]] then
+    CancelTimer(TIMER)
+  end
+end
+
 return M

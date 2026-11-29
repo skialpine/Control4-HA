@@ -375,6 +375,14 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     raise ValueError(
                         f"{name}: only Step-by-Step should be declared alongside native keypad links"
                     )
+            # Media App outputs and the switcher's inputs are the proxy's, which
+            # is what Add Apps connects and the drivers read back.
+            if any(
+                node.findtext("classes/class/classname") == "RF_MINI_APP"
+                and node.get("proxybindingid") != "5001"
+                for node in xml.findall("connections/connection")
+            ):
+                raise ValueError(f"{name}: an App connection must be on the proxy")
             if name == "HA.Blinds.c4z":
                 outputs = {
                     node.findtext("id"): node.findtext("classes/class/classname")

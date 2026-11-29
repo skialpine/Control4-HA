@@ -37,4 +37,11 @@ local families = require("ha.endpoint-families")
 for _, family in ipairs(families.order) do
   identities.packages[family] = families[family]
 end
+-- The Coordinator input a family's driver uses: the Light and every package
+-- that keeps its predecessor's connection use the legacy input.
+function identities.coordinatorInput(family)
+  local package = identities.packages[family]
+  return (family == "light" or package and package.retainsLegacyInput) and identities.lightCoordinatorBinding
+    or identities.coordinatorBinding
+end
 return identities

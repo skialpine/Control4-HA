@@ -350,6 +350,7 @@ local function install(owner)
     end
     return false
   end)
+  owner:handle(OPC, "Delay_For_Auto_Off", rooms.delayChanged)
   owner:handle(OPC, "Remote_Entity_ID", function()
     owner:helpersChanged()
   end)

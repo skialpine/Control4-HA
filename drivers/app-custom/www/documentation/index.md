@@ -3,6 +3,8 @@
 A Media App for a service without its own Media App driver. Set **App Name** to
 the app's name as Home Assistant lists it in the player's sources. For a player
 without a source list, also set **Apple TV App ID** or **Android TV App ID**.
+The room's Watch menu shows the App Name, unless the app was renamed in
+Composer.
 
 Add Media Apps from **Device Setup** on a Home Assistant Media Player: under
 **Apps**, choose the apps the player has and select **Add apps**. Each app is

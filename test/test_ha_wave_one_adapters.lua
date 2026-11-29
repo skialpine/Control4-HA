@@ -52,6 +52,7 @@ end
 T.section("Binary contact initializes without replay and keeps loss separate from a closed contact")
 begin("ha.binary-sensor-adapter", "binary_sensor.entry")
 T.eq("no contact feedback before a snapshot", #notices, 0)
+T.eq("Signal Active exists before the first report, for an Alarm Panel zone", value("Signal Active"), false)
 report("snapshot", "on", { device_class = "door" }, "binary_sensor.alternate")
 T.eq("a foreign contact cannot publish", #notices, 0)
 report("snapshot", "off", { device_class = "door" })

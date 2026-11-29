@@ -8,6 +8,7 @@ local services = require("ha.endpoint-services")
 local catalog = require("ha.media-app-catalog")
 local launch = require("ha.media-launch")
 local packages = require("ha.media-app-packages")
+local persist = require("lib.persist")
 require("drivers-common-public.global.handlers")
 
 function C4:SendToProxy() end
@@ -384,6 +385,12 @@ Properties["Delay For Auto Off"] = "Disabled"
 rooms.changed({ state = "off" }, { state = "on" })
 ShimFireTimers()
 T.eq("Disabled never turns rooms off", roomCommands, {})
+Properties["Delay For Auto Off"] = "10 seconds"
+rooms.changed({ state = "off" }, { state = "on" })
+Properties["Delay For Auto Off"] = "Disabled"
+rooms.delayChanged()
+ShimFireTimers()
+T.eq("turning auto off to Disabled cancels a room-off already waiting", roomCommands, {})
 C4.GetDeviceVariable, C4.SendToDevice, C4.GetProxyDevicesById = savedVariable, savedSend, savedProxies
 Properties["Auto Power Rooms"] = ""
 
@@ -422,6 +429,69 @@ do
     "<version>20261128</version>"
   )
   C4.GetDriverConfigInfo = configInfo
+end
+
+T.section("Renaming the Custom App renames it in the room, unless Composer renamed it")
+do
+  local CUSTOM, CUSTOM_PROXY = 970, 971
+  ShimSetDevices({
+    [CUSTOM] = {
+      deviceName = "Custom App",
+      driverFileName = "HA.App.Custom.c4z",
+      roomId = 1,
+      proxies = { [CUSTOM_PROXY] = true },
+    },
+    [CUSTOM_PROXY] = { deviceName = "Custom App", driverFileName = "proxy.c4i", roomId = 1 },
+  })
+  local id = C4.GetDeviceID
+  function C4:GetDeviceID()
+    return CUSTOM
+  end
+  persist:set("HA.MediaApp.Name", nil)
+  mediaApp.install("custom")
+  Properties["App Name"] = "Kids TV"
+  OnPropertyChanged("App Name")
+  T.eq("the room shows the new App Name", C4:GetDeviceDisplayName(CUSTOM_PROXY), "Kids TV")
+  C4:RenameDevice(CUSTOM_PROXY, "Playroom")
+  Properties["App Name"] = "Cartoons"
+  OnPropertyChanged("App Name")
+  T.eq("a name chosen in Composer is kept", C4:GetDeviceDisplayName(CUSTOM_PROXY), "Playroom")
+  Properties["App Name"] = ""
+  C4.GetDeviceID = id
+  ShimResetDevices()
+end
+
+T.section("A Media App shared by players in two rooms controls only the room's player")
+do
+  local APP_PROXY, KITCHEN_SWITCHER, DEN_SWITCHER = 950, 960, 961
+  local saved = {
+    proxies = C4.GetProxyDevicesById,
+    consumers = C4.GetBoundConsumerDevices,
+    devices = C4.GetDevices,
+    send = C4.SendToDevice,
+  }
+  local forwarded = {}
+  function C4:GetProxyDevicesById()
+    return tostring(APP_PROXY)
+  end
+  function C4:GetBoundConsumerDevices(device, binding)
+    return device == APP_PROXY and binding == 3101 and { [KITCHEN_SWITCHER] = "Kitchen", [DEN_SWITCHER] = "Den" } or {}
+  end
+  function C4:GetDevices(filter)
+    local id = tonumber(filter and filter.DeviceIds)
+    local rooms = { [KITCHEN_SWITCHER] = 12, [DEN_SWITCHER] = 13 }
+    return rooms[id] and { [id] = { roomId = rooms[id] } } or {}
+  end
+  function C4:SendToDevice(device, command)
+    forwarded[#forwarded + 1] = { device, command }
+  end
+  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "13" })
+  T.eq("Pause from the den reaches only the den's player", forwarded, { { DEN_SWITCHER, "PASSTHROUGH" } })
+  forwarded = {}
+  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "99" })
+  T.eq("a command from a room with no player of its own reaches both, as before", #forwarded, 2)
+  C4.GetProxyDevicesById, C4.GetBoundConsumerDevices = saved.proxies, saved.consumers
+  C4.GetDevices, C4.SendToDevice = saved.devices, saved.send
 end
 
 -- HA Media Apps ----------------------------------------------------------------
@@ -786,6 +856,37 @@ T.eq("the add is reported as failed", replies[#replies], {
   error = "HA Media Apps could not be added. Check the project in Composer and try again.",
 })
 T.eq("the display takes the player's output again", C4:GetBoundProviderDevice(TV, 3000), ME_PROXY)
+local switchers = 0
+for _ in pairs(C4:GetDevicesByC4iName(packages.switcher) or {}) do
+  switchers = switchers + 1
+end
+T.eq("a second attempt reuses the unconnected HA Media Apps instead of adding another", switchers, 1)
+
+T.section("A player with no display and no free room endpoint is not added")
+ShimResetDynamicBindings()
+ShimSetDevices({
+  [ME] = {
+    deviceName = "Fixture Player",
+    driverFileName = "HA.Media.Player.c4z",
+    roomId = 1,
+    proxies = { [ME_PROXY] = true },
+  },
+  [ME_PROXY] = { deviceName = "Fixture Player", driverFileName = "proxy.c4i", roomId = 1 },
+  [TV] = { deviceName = "Fixture TV", driverFileName = "tv.c4i", roomId = 1 },
+})
+C4:Bind(TV, 7000, C4:RoomGetId(), 1, "VIDEO_SELECTION")
+C4:Bind(TV, 7000, C4:RoomGetId(), 1000, "VIDEO_SELECTION")
+replies = {}
+setupApps.add(player, { "netflix" }, function(reply)
+  replies[#replies + 1] = reply
+end)
+for _ = 1, 2 do
+  ShimAnswerAdds()
+  ShimFireTimers()
+end
+T.eq("the installer is told how to give the apps a way into the room", replies[#replies], {
+  error = "Connect the media player's video output to the room's display in Composer, then add the apps again.",
+})
 
 T.section("Audio refusing HA Media Apps gives the video connection back too")
 ShimResetDynamicBindings()
