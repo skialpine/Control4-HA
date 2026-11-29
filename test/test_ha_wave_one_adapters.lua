@@ -585,6 +585,21 @@ T.check(
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
 )
 T.eq("the current speed is recounted", notices[#notices].params.SPEED, 4)
+do
+  local hidden = {}
+  local savedAttribs = C4.SetPropertyAttribs
+  function C4:SetPropertyAttribs(name, attribs)
+    hidden[name] = attribs == 1
+  end
+  T.eq("Speed thresholds is hidden while Speeds is Automatic", PropertyVisibility["Speed thresholds"], false)
+  Properties["Speeds"] = "6"
+  OnPropertyChanged("Speeds")
+  T.eq("a fixed speed count shows Speed thresholds", hidden["Speed thresholds"], false)
+  Properties["Speeds"] = "Automatic"
+  OnPropertyChanged("Speeds")
+  T.eq("Automatic hides it again", hidden["Speed thresholds"], true)
+  C4.SetPropertyAttribs = savedAttribs
+end
 report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 40 })
 T.eq("a percentage maps to the speed whose boundary covers it", notices[#notices].params.SPEED, 3)
 

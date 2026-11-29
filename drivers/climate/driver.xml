@@ -34,6 +34,7 @@
           <item>On</item>
         </items>
         <description>Narrow the setpoint range Control4 offers to the minimum and maximum below. Home Assistant's own range still applies.</description>
+        <attributes>1</attributes>
       </property>
       <property>
         <name>Custom setpoint minimum</name>
@@ -42,6 +43,7 @@
         <maximum>230</maximum>
         <default>0</default>
         <description>Lowest setpoint in Home Assistant's temperature unit.</description>
+        <attributes>1</attributes>
       </property>
       <property>
         <name>Custom setpoint maximum</name>
@@ -50,6 +52,7 @@
         <maximum>230</maximum>
         <default>0</default>
         <description>Highest setpoint in Home Assistant's temperature unit.</description>
+        <attributes>1</attributes>
       </property>
       <property>
         <name>Comfort Status</name>

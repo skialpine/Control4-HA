@@ -486,6 +486,7 @@ T.section("Thermostat custom setpoint limits and the unavailable event")
 Properties["Custom setpoint limits"], Properties["Custom setpoint minimum"], Properties["Custom setpoint maximum"] =
   "On", "16", "26"
 climate, sendClimate = adapter("climate", "climate.test_thermostat")
+T.eq("the custom minimum shows while the limits are On", PropertyVisibility["Custom setpoint minimum"], true)
 sendClimate("snapshot", "heat_cool", attrs)
 local limits = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
 T.eq("the custom limits narrow the range Control4 offers", {
@@ -500,6 +501,11 @@ T.eq(
   30
 )
 Properties["Custom setpoint limits"] = "Off"
+OnPropertyChanged("Custom setpoint limits")
+T.eq("turning the limits off hides the minimum and maximum", {
+  PropertyVisibility["Custom setpoint minimum"],
+  PropertyVisibility["Custom setpoint maximum"],
+}, { false, false })
 sendClimate("state", "heat_cool", attrs)
 T.eq(
   "turning the limits off restores Home Assistant's range",
