@@ -163,6 +163,18 @@ T.eq(
 report("state", "Comfortable")
 T.eq("text readings stay strings", { value("Reading"), value("Reading Is Numeric") }, { "Comfortable", false })
 T.eq("a text reading updates the legacy string variable", value("Sensor String"), "Comfortable")
+do
+  local shown = {}
+  local savedUpdate = C4.UpdateProperty
+  function C4:UpdateProperty(name, text)
+    shown[name] = text
+  end
+  report("state", "Comfortable")
+  report("state", "unavailable")
+  T.eq("an unavailable sensor no longer shows its last reading in Value", shown.Value, "unavailable")
+  report("state", "Comfortable")
+  C4.UpdateProperty = savedUpdate
+end
 T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), consumer.refreshes }, { true, 1 })
 clock.run(31000)
 T.eq("a fresh sensor does not poll", consumer.refreshes, 1)
@@ -568,6 +580,27 @@ T.eq("a new suite Fan stays automatic", { Properties["Speeds"], Properties["Togg
 Properties["Speeds"] = "4"
 begin("ha.fan-adapter", "fan.porch")
 T.eq("seeding runs once and keeps the installer's later choice", Properties["Speeds"], "4")
+T.section("A percentage fan cycles, presets and powers on by the percent")
+freshFan("HA.Fan.c4z", "")
+local continuous = { supported_features = 49, percentage_step = 1, percentage = 47 }
+report("snapshot", "on", continuous)
+ReceivedFromProxy(203, "DO_CLICK")
+T.eq("Cycle Up raises it one percent", requests[#requests].arguments.parameters.percentage, 48)
+ReceivedFromProxy(204, "DO_CLICK")
+T.eq("Cycle Down lowers it one percent", requests[#requests].arguments.parameters.percentage, 46)
+ReceivedFromProxy(205, "DO_CLICK")
+T.eq("the Cycle Button steps a running fan up instead of turning it off", requests[#requests].arguments.parameters, {
+  percentage = 48,
+})
+T.truthy("a preset percentage can be designated", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "65" }))
+T.falsy("a preset above 100 is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "101" }))
+report("state", "off", { supported_features = 49, percentage_step = 1, percentage = 0 })
+Properties["Power on speed"] = "Preset speed"
+ReceivedFromProxy(5001, "ON")
+T.eq("Preset speed starts at the preset percentage", requests[#requests].arguments.parameters.percentage, 65)
+Properties["Power on speed"] = "Previous speed"
+persist:delete("HA.Fan.PresetSpeed")
+
 T.section("Legacy fan thresholds, preset power-on, cycle links and Programming commands")
 freshFan("HA.Fan.c4z", "")
 Properties["Speeds"], Properties["Speed thresholds"] = "6", "15,30,45,60,75"

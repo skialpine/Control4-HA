@@ -116,9 +116,7 @@ function definition.observe(data)
   end
   if data.state == "unavailable" or data.state == "unknown" then
     values:update("SENSOR_STATE", data.state, "STRING")
-    if data.state == "unknown" then
-      UpdateProperty("Value", data.state)
-    end
+    UpdateProperty("Value", data.state)
   end
 end
 

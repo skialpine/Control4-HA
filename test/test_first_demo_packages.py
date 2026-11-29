@@ -304,7 +304,8 @@ class FirstDemoPackageTests(unittest.TestCase):
                 "packages": [
                     {"name": path.name, "sha256": sha}
                     for path, sha in self.candidates.values()
-                ],
+                ]
+                + [{"name": "HA.Fan.c4z", "sha256": "e" * 64}],
             }
         ).encode()
         inventory.write_bytes(encoded)

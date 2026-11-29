@@ -313,10 +313,11 @@ def inventory_paths(inventory):
     for item in decoded["packages"]:
         name, sha256 = item["name"], item["sha256"]
         family = CANDIDATE_NAMES.get(name)
-        if not family or family in candidates or not SHA256.fullmatch(sha256):
-            raise ValueError(
-                f"{inventory}: unknown, duplicate or unpinned package {name!r}"
-            )
+        # The suite build also carries the other families and apps.
+        if not family:
+            continue
+        if family in candidates or not SHA256.fullmatch(sha256):
+            raise ValueError(f"{inventory}: duplicate or unpinned package {name!r}")
         candidates[family] = (inventory.parent / "c4z" / name, sha256)
     if set(candidates) != set(FAMILIES):
         raise ValueError(

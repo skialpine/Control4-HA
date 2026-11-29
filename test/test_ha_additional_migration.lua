@@ -447,12 +447,16 @@ T.eq("its Coordinator connection is released from input 999", f.releasedInput, 9
 f.original.edges = {
   { owner = 51, binding = 999, direction = "input", device = coordinator, port = ids.coordinatorBinding },
   { owner = 51, binding = 1, direction = "output", device = 77, port = 1, class = "RELAY" },
+  { owner = 51, binding = 200, direction = "output", device = 78, port = 1, class = "BUTTON_LINK" },
 }
 f.wizard.hub.catalog.exactLoadChoice = function() end
 T.eq(
-  "review maps its relay and leaves the Coordinator connection to the cutover",
+  "review maps its relay, puts its keypad link on the blind proxy and leaves the Coordinator connection to the cutover",
   f.wizard:additionalRecord({}, f.original).mappedConnections,
-  { { from = 1, to = 4, device = 77, port = 1, class = "RELAY" } }
+  {
+    { from = 1, to = 4, device = 77, port = 1, class = "RELAY" },
+    { from = 200, to = 300, device = 78, port = 1, class = "BUTTON_LINK", proxy = true },
+  }
 )
 f.link, f.replacement.provider = 0, coordinator
 f.wizard:restoreControl(f.record)

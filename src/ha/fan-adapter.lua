@@ -213,9 +213,13 @@ local function setOption(adapter, option)
   return false
 end
 
+-- The top speed: a percentage fan (zero levels) has a speed per percent.
+local function topSpeed(state)
+  return state.levels == 0 and 100 or state.levels
+end
+
 local function setSpeed(adapter, state, speed)
-  local max = state.levels == 0 and 100 or state.levels
-  if not speed or speed < 0 or speed > max or speed ~= math.floor(speed) then
+  if not speed or speed < 0 or speed > topSpeed(state) or speed ~= math.floor(speed) then
     return false
   end
   if speed == 0 then
@@ -246,7 +250,7 @@ local presetKey = "HA.Fan.PresetSpeed"
 -- The Control4 preset speed, defaulting to the highest available speed.
 local function presetSpeed(state)
   local saved = tonumber(persist:get(presetKey))
-  local top = state and state.levels > 1 and state.levels or nil
+  local top = state and topSpeed(state) > 1 and topSpeed(state) or nil
   if saved and top and saved >= 1 and saved <= top then
     return saved
   end
@@ -265,7 +269,7 @@ local function onPercentage(state, fromButton)
   -- The legacy fans could start at the Control4 preset speed.
   if Properties["Power on speed"] == "Preset speed" then
     local preset = presetSpeed(state)
-    return preset and state.levels > 1 and percentFor(preset, state.levels) or nil
+    return preset and percentFor(preset, state.levels) or nil
   end
 end
 
@@ -283,11 +287,11 @@ end
 
 local function cycle(adapter, step)
   local state = adapter:confirmed()
-  if not (state and state.speed and state.levels > 1) then
+  if not (state and state.speed and topSpeed(state) > 1) then
     return false
   end
   local target = state.speed + step
-  if target < 0 or target > state.levels then
+  if target < 0 or target > topSpeed(state) then
     return false
   end
   return setSpeed(adapter, state, target)
@@ -391,7 +395,7 @@ function definition.install(adapter)
         return false
       elseif not state.on then
         return powerAction(adapter, power.ON)
-      elseif state.speed and state.levels > 1 and state.speed < state.levels then
+      elseif state.speed and state.speed < topSpeed(state) then
         return setSpeed(adapter, state, state.speed + 1)
       end
       return adapter:command(power.OFF, {})
@@ -415,7 +419,7 @@ function definition.install(adapter)
     elseif command == "DESIGNATE_PRESET" then
       local preset = tonumber(params.PRESET)
       local current = adapter:confirmed()
-      if preset and preset == math.floor(preset) and preset >= 1 and (not current or preset <= current.levels) then
+      if preset and preset == math.floor(preset) and preset >= 1 and (not current or preset <= topSpeed(current)) then
         persist:set(presetKey, preset)
         C4:SendToProxy(proxy, "PRESET_SPEED", { SPEED = preset }, "NOTIFY")
         return true

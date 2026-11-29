@@ -291,6 +291,7 @@ local function install(owner)
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "ON" then
+      rooms.commanded()
       return launch.wake(owner)
     elseif transport[command] then
       return send(state, transport[command])

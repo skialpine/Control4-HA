@@ -460,10 +460,11 @@ local problems = {
   unreachable = "Couldn’t reach GitHub. Try again in a few minutes.",
 }
 
-function M.installActions(isReady, migrationPending, usesDriverLocalTrust)
+function M.installActions(isReady, quickSetupBusy, usesDriverLocalTrust)
   local running
   local installer = Installer.new(usesDriverLocalTrust)
-  local migrationMessage = "Finish the current migration in Quick Setup before installing driver updates."
+  local quickSetupMessage =
+    "Finish the current migration or device setup in Quick Setup before installing driver updates."
   local function automaticEnabled()
     return Properties[AUTOMATIC] == "On"
   end
@@ -481,7 +482,7 @@ function M.installActions(isReady, migrationPending, usesDriverLocalTrust)
       return "This Coordinator uses a certificate file stored with its driver. Ask your installer to update it."
     end
     if status == "migration_pending" then
-      return migrationMessage
+      return quickSetupMessage
     end
     local action = status == "blocked" and "Ask your installer." or "Check for driver updates."
     if progress and #progress.pending > 0 then
@@ -521,8 +522,8 @@ function M.installActions(isReady, migrationPending, usesDriverLocalTrust)
       return
     end
     local apply = owner ~= nil
-    if apply and migrationPending and migrationPending() then
-      UpdateProperty(STATUS, migrationMessage)
+    if apply and quickSetupBusy and quickSetupBusy() then
+      UpdateProperty(STATUS, quickSetupMessage)
       return
     end
     local channel = Properties[CHANNEL] == "Pre-release" and "Pre-release" or "Production"
@@ -548,7 +549,7 @@ function M.installActions(isReady, migrationPending, usesDriverLocalTrust)
       if not canInstall() then
         return false
       end
-      if migrationPending and migrationPending() then
+      if quickSetupBusy and quickSetupBusy() then
         return false, "migration_pending"
       end
       if type(job.prerelease) ~= "boolean" then
@@ -580,8 +581,8 @@ function M.installActions(isReady, migrationPending, usesDriverLocalTrust)
       local current = " Installed: " .. result.installed .. "."
       if result.kind == "available" then
         if apply and canInstall() then
-          if migrationPending and migrationPending() then
-            complete(migrationMessage)
+          if quickSetupBusy and quickSetupBusy() then
+            complete(quickSetupMessage)
             return
           end
           local staged, accepted, problem = pcall(installer.prepare, installer, result)
