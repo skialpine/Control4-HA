@@ -31,6 +31,12 @@ local LEGACY_INPUT, LEGACY_CLASS = ids.lightCoordinatorBinding, ids.legacyCoordi
 local powerActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" } }
 local additionalActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } }
 local metrics = require("ha.performance").shared
+-- The two migration flows: a Legacy HA driver's migration, and a BP Switch
+-- upgrade. Each record belongs to one, chosen once by its source's origin.
+local legacyFlow, switchFlow = {}, {}
+local function flowOf(record)
+  return record.source.origin == "Legacy HA" and legacyFlow or switchFlow
+end
 
 local function traceLegacy(message, ...)
   pcall(log.trace, log, "Legacy migration " .. message, ...)
@@ -816,13 +822,63 @@ local function additionalProgramming(source, original, destination)
   return true
 end
 
+-- Adds what a Legacy HA migration's row shows beyond a BP Switch upgrade's.
+function legacyFlow.viewDetails(row, record, preview)
+  local s = record.source
+  row.family = s.family
+  row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
+  if preview and record.settings then
+    row.settings = { original = s.settingsOriginal, replacement = record.settings }
+  end
+  row.lighting = {}
+  row.lightingReview = record.phase == "review" and record.lightingReview or nil
+  row.automaticScenes = preview
+      and s.family == "light"
+      and s.proxies[1]
+      and lighting.directScenePlan(s.lighting, s.proxies[1].id) ~= nil
+    or nil
+  for _, kind in ipairs({ "scenes", "groups" }) do
+    local seen = {}
+    for _, references in pairs(s.lighting and s.lighting[kind] or {}) do
+      for id, reference in pairs(references) do
+        if not seen[id] then
+          row.lighting[#row.lighting + 1] = { kind = kind, name = reference.name }
+          seen[id] = true
+        end
+      end
+    end
+  end
+  table.sort(row.lighting, function(a, b)
+    return a.kind == b.kind and a.name < b.name or a.kind < b.kind
+  end)
+  row.connections = {}
+  for _, edge in ipairs(additionalEdges(s)) do
+    local role = assess.destination(edge.binding, s)
+    local transferable = record.mappedConnections and role and role.new and edge.owner == s.id
+    row.connections[#row.connections + 1] = {
+      role = role and role.name or "Connection",
+      target = assess.deviceLocation(edge.device),
+      transfer = transferable and true or nil,
+    }
+    row.unresolvedConnections = row.unresolvedConnections or not transferable
+  end
+  if record.namesVerified and not row.tested then
+    for _, reference in ipairs(s.programs.incoming) do
+      local item = assess.programReference(reference)
+      row.testEvents = row.testEvents or {}
+      row.testEvents[#row.testEvents + 1] = item
+    end
+  end
+end
+
+function switchFlow.viewDetails() end
+
 local function view(record, preview)
   local s = record.source
   local reviewed = preview and record.reviewedLoad
   local row = {
     id = s.id,
     name = s.name or "HA Switch",
-    family = s.origin == "Legacy HA" and s.family or nil,
     noun = families.noun(s.family),
     verb = families.verb(s.family),
     test = families.test(s.family),
@@ -848,44 +904,7 @@ local function view(record, preview)
     referencesReviewed = record.referencesReviewed == true or nil,
     unresolvedConnections = record.connectionLabels ~= nil and record.mappedConnections == nil or nil,
   }
-  if s.origin == "Legacy HA" then
-    row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
-    if preview and record.settings then
-      row.settings = { original = s.settingsOriginal, replacement = record.settings }
-    end
-    row.lighting = {}
-    row.lightingReview = record.phase == "review" and record.lightingReview or nil
-    row.automaticScenes = preview
-        and s.family == "light"
-        and s.proxies[1]
-        and lighting.directScenePlan(s.lighting, s.proxies[1].id) ~= nil
-      or nil
-    for _, kind in ipairs({ "scenes", "groups" }) do
-      local seen = {}
-      for _, references in pairs(s.lighting and s.lighting[kind] or {}) do
-        for id, reference in pairs(references) do
-          if not seen[id] then
-            row.lighting[#row.lighting + 1] = { kind = kind, name = reference.name }
-            seen[id] = true
-          end
-        end
-      end
-    end
-    table.sort(row.lighting, function(a, b)
-      return a.kind == b.kind and a.name < b.name or a.kind < b.kind
-    end)
-    row.connections = {}
-    for _, edge in ipairs(additionalEdges(s)) do
-      local role = assess.destination(edge.binding, s)
-      local transferable = record.mappedConnections and role and role.new and edge.owner == s.id
-      row.connections[#row.connections + 1] = {
-        role = role and role.name or "Connection",
-        target = assess.deviceLocation(edge.device),
-        transfer = transferable and true or nil,
-      }
-      row.unresolvedConnections = row.unresolvedConnections or not transferable
-    end
-  end
+  flowOf(record).viewDetails(row, record, preview)
   if record.namesVerified then
     row.replacement, row.oldDriver = s.name, record.retiredName
     for _, action in ipairs(record.powerPlan or {}) do
@@ -893,13 +912,6 @@ local function view(record, preview)
       item.command = action.label
       row.verifiedActions = row.verifiedActions or {}
       row.verifiedActions[#row.verifiedActions + 1] = item
-    end
-    if s.origin == "Legacy HA" and not row.tested then
-      for _, reference in ipairs(s.programs.incoming) do
-        local item = assess.programReference(reference)
-        row.testEvents = row.testEvents or {}
-        row.testEvents[#row.testEvents + 1] = item
-      end
     end
   elseif record.phase == "ready" then
     row.replacement = nil
@@ -1477,6 +1489,24 @@ local function preparedInRoom(record)
   return matches
 end
 
+-- Whether the original is still connected the way the review found it.
+function legacyFlow.originalLinked(_, record, original)
+  return legacyProfile.gateway(original) == record.gateway
+end
+
+function switchFlow.originalLinked(self, record)
+  return legacyLink(record.source.id) == self.coordinator
+end
+
+-- Whether the first replacement tries the plain "(new driver)" name.
+function legacyFlow.shortReplacementName()
+  return true
+end
+
+function switchFlow.shortReplacementName(record)
+  return record.buttonBehavior
+end
+
 function Upgrade:destination(record)
   local id = record.destination
   if id then
@@ -1498,22 +1528,16 @@ function Upgrade:destination(record)
     missing:reject("Check the prepared driver in Composer before continuing.")
     return missing
   end
+  local flow = flowOf(record)
   local original = assess.assess(record.source.id, { skipPrograms = true })
-  local source = record.source
-  local oldLink
-  if source.origin == "Legacy HA" then
-    oldLink = legacyProfile.gateway(original) == record.gateway
-  else
-    oldLink = legacyLink(source.id) == self.coordinator
-  end
-  if not sameOriginal(record, original) or not oldLink then
+  if not sameOriginal(record, original) or not flow.originalLinked(self, record, original) then
     local changed = deferred.new()
     changed:reject("original_changed")
     return changed
   end
   record.addAttempt = (record.addAttempt or 0) + 1
   local suffix = " (new driver " .. self.batch.token .. "-" .. record.source.id .. "-" .. record.addAttempt .. ")"
-  if (record.buttonBehavior or source.origin == "Legacy HA") and record.addAttempt == 1 then
+  if flow.shortReplacementName(record) and record.addAttempt == 1 then
     local shortSuffix = " (new driver)"
     record.name = page.cut(record.source.name, 128 - #shortSuffix) .. shortSuffix
     if #preparedInRoom(record) == 0 then
@@ -1562,46 +1586,50 @@ function Upgrade:destination(record)
     end)
 end
 
-function Upgrade:rollback(record)
+function legacyFlow.rollback(self, record)
   local device, source = record.destination, record.source.id
   local new = project.device(device)
   local original = assess.assess(source)
-  if record.source.origin == "Legacy HA" then
-    local old = legacyProfile.gateway(original)
+  local old = legacyProfile.gateway(original)
+  if
+    not sameOriginal(record, original)
+    or not sameStage(record, new)
+    or (old ~= 0 and old ~= record.gateway)
+    or (new.provider ~= 0 and new.provider ~= self.coordinator)
+  then
+    return false
+  end
+  if new.provider == self.coordinator then
+    C4:Unbind(device, new.input)
+  end
+  new = project.device(device)
+  if not new or new.provider ~= 0 then
+    return false
+  end
+  if old == 0 then
+    local link = legacyProfile.gatewayLink(original)
+    Bind(record.gateway, link.port, source, link.input, link.class)
+  end
+  if legacyProfile.gateway(original) ~= record.gateway then
+    return false
+  end
+  if record.relayStarted then
     if
-      not sameOriginal(record, original)
-      or not sameStage(record, new)
-      or (old ~= 0 and old ~= record.gateway)
-      or (new.provider ~= 0 and new.provider ~= self.coordinator)
+      not relays.canRestore(record, device, { edges = additionalEdges(original) })
+      or relays.move(record, device, true, function()
+        self:save()
+      end).error
     then
       return false
     end
-    if new.provider == self.coordinator then
-      C4:Unbind(device, new.input)
-    end
-    new = project.device(device)
-    if not new or new.provider ~= 0 then
-      return false
-    end
-    if old == 0 then
-      local link = legacyProfile.gatewayLink(original)
-      Bind(record.gateway, link.port, source, link.input, link.class)
-    end
-    if legacyProfile.gateway(original) ~= record.gateway then
-      return false
-    end
-    if record.relayStarted then
-      if
-        not relays.canRestore(record, device, { edges = additionalEdges(original) })
-        or relays.move(record, device, true, function()
-          self:save()
-        end).error
-      then
-        return false
-      end
-    end
-    return true
   end
+  return true
+end
+
+function switchFlow.rollback(self, record)
+  local device, source = record.destination, record.source.id
+  local new = project.device(device)
+  local original = assess.assess(source)
   local old = legacyLink(source)
   if
     not sameOriginal(record, original)
@@ -1641,6 +1669,40 @@ function Upgrade:rollback(record)
   return true
 end
 
+function Upgrade:rollback(record)
+  return flowOf(record).rollback(self, record)
+end
+
+-- Records where a migration stands once the original controls the device again.
+function legacyFlow.restored(_, record, stagedScenes)
+  local selection = migrationSelection.read(record.destination, record.settings, true)
+  record.resumeSelection = additionalIdentity(record, selection) or nil
+  if
+    (not record.sceneAttempted or stagedScenes)
+    and not record.sceneMoveVerified
+    and not record.relayStarted
+    and selection
+    and selection.stable
+    and (selection.key == "" or record.resumeSelection)
+  then
+    record.phase, record.message = "attention", "The original is connected. Retry driver setup to continue."
+  else
+    record.phase, record.message = "recovery", restoredControlRecovery
+  end
+end
+
+function switchFlow.restored(self, record)
+  record.phase = "restored"
+  record.message = (record.buttonBehavior or not self.hub.online)
+      and "The original driver’s connections were restored."
+    or "The old driver controls the switch again."
+  if hasProgrammingWork(record.source.programs) or record.manualProgramming == "confirmed" then
+    record.message = record.message
+      .. " Any programming you moved still points to the new driver. Restore the project backup to undo those edits."
+  end
+  record.message = record.message .. " Check the Home Assistant connection before retrying."
+end
+
 function Upgrade:restoreControl(record, stagedScenes)
   if record.phase == "cutover" and record.movingScenes then
     local source = record.source
@@ -1668,102 +1730,85 @@ function Upgrade:restoreControl(record, stagedScenes)
       "recovery", "Control could not be verified. Restore the project backup before continuing."
     return false
   end
-  if record.source.origin == "Legacy HA" then
+  flowOf(record).restored(self, record, stagedScenes)
+  return true
+end
+
+-- How a replacement's readiness is read while waiting for it. state() returns
+-- true when it is ready, "project_changed" when the project moved under it,
+-- and false to keep waiting.
+function legacyFlow.readiness(self, record)
+  local probe = { selectionSpan = metrics:start("migration.selection_readback") }
+  function probe.state()
+    if legacyProfile.gateway(record.source) ~= 0 or contract.provider(record.destination) ~= self.coordinator then
+      return "project_changed"
+    end
     local selection = migrationSelection.read(record.destination, record.settings, true)
-    record.resumeSelection = additionalIdentity(record, selection) or nil
-    if
-      (not record.sceneAttempted or stagedScenes)
-      and not record.sceneMoveVerified
-      and not record.relayStarted
-      and selection
-      and selection.stable
-      and (selection.key == "" or record.resumeSelection)
-    then
-      record.phase, record.message = "attention", "The original is connected. Retry driver setup to continue."
-    else
-      record.phase, record.message = "recovery", restoredControlRecovery
+    if not additionalIdentity(record, selection) then
+      return false
+    end
+    if probe.selectionSpan and not probe.afterSelectionSpan then
+      metrics:finish(probe.selectionSpan, "ok")
+      probe.selectionSpan = nil
+      probe.afterSelectionSpan = metrics:start("migration.feedback_after_selection")
+    end
+    if not selection.ready then
+      return false
+    end
+    metrics:finish(probe.afterSelectionSpan, "ok")
+    if installed.upgradeRevision(self.coordinator, record.destination, record.source.family) ~= self.batch.revision then
+      return "project_changed"
     end
     return true
   end
-  record.phase = "restored"
-  record.message = (record.buttonBehavior or not self.hub.online)
-      and "The original driver’s connections were restored."
-    or "The old driver controls the switch again."
-  if hasProgrammingWork(record.source.programs) or record.manualProgramming == "confirmed" then
-    record.message = record.message
-      .. " Any programming you moved still points to the new driver. Restore the project backup to undo those edits."
+  function probe.rejected(reason, attempts)
+    record.cutoverStep = "replacement feedback: " .. reason
+    traceLegacy("replacement feedback failed: %s after %d checks", reason, attempts + 1)
   end
-  record.message = record.message .. " Check the Home Assistant connection before retrying."
-  return true
+  return probe
+end
+
+function switchFlow.readiness(self, record)
+  return {
+    state = function()
+      if
+        installed.upgradeRevision(self.coordinator, record.destination) ~= self.batch.revision
+        or legacyLink(record.source.id) ~= 0
+        or contract.provider(record.destination) ~= self.coordinator
+      then
+        return "project_changed"
+      end
+      return replacementStatus(record) == "ready"
+    end,
+    rejected = function() end,
+  }
 end
 
 function Upgrade:waitReady(record)
   local pending = deferred.new()
   local attempts = 0
-  local legacy = record.source.origin == "Legacy HA"
-  local selectionSpan = legacy and metrics:start("migration.selection_readback")
+  local probe = flowOf(record).readiness(self, record)
   local feedbackSpan = metrics:start("migration.feedback")
-  local afterSelectionSpan
   local function finish(outcome)
-    metrics:finish(selectionSpan, outcome)
+    metrics:finish(probe.selectionSpan, outcome)
     metrics:finish(feedbackSpan, outcome)
-    metrics:finish(afterSelectionSpan, outcome)
+    metrics:finish(probe.afterSelectionSpan, outcome)
   end
   local function reject(reason)
-    if legacy then
-      record.cutoverStep = "replacement feedback: " .. reason
-      traceLegacy("replacement feedback failed: %s after %d checks", reason, attempts + 1)
-    end
+    probe.rejected(reason, attempts)
     finish(reason == "no_feedback" and "timeout" or reason == "retired" and "retired" or "rejected")
     pending:reject(reason)
   end
-  local function ready()
-    if not legacy then
-      return replacementStatus(record) == "ready"
-    end
-    local selection = migrationSelection.read(record.destination, record.settings, true)
-    if additionalIdentity(record, selection) then
-      if selectionSpan and not afterSelectionSpan then
-        metrics:finish(selectionSpan, "ok")
-        selectionSpan = nil
-        afterSelectionSpan = metrics:start("migration.feedback_after_selection")
-      end
-      if selection.ready then
-        metrics:finish(afterSelectionSpan, "ok")
-      end
-      return selection.ready
-    end
-    return false
-  end
   local function check()
     local ok = pcall(function()
+      local state = not self.closed and probe.state()
       if self.closed then
         reject("retired")
-      elseif
-        legacy
-        and (legacyProfile.gateway(record.source) ~= 0 or contract.provider(record.destination) ~= self.coordinator)
-      then
+      elseif state == "project_changed" then
         reject("project_changed")
-      elseif
-        not legacy
-        and (
-          installed.upgradeRevision(self.coordinator, record.destination) ~= self.batch.revision
-          or legacyLink(record.source.id) ~= 0
-          or contract.provider(record.destination) ~= self.coordinator
-        )
-      then
-        reject("project_changed")
-      elseif ready() then
-        if
-          legacy
-          and installed.upgradeRevision(self.coordinator, record.destination, record.source.family)
-            ~= self.batch.revision
-        then
-          reject("project_changed")
-        else
-          finish("ok")
-          pending:resolve(true)
-        end
+      elseif state then
+        finish("ok")
+        pending:resolve(true)
       elseif attempts >= 16 then
         reject("no_feedback")
       else
@@ -1789,45 +1834,51 @@ function Upgrade:waitReady(record)
   return pending
 end
 
-function Upgrade:checkReplacement(record, requireReady, evidence, verifyAllScenes, verifiedProxy)
-  local source, device = record.source, record.destination
+-- The replacement device and its single proxy, as Director reports them now.
+local function replacementDevice(record)
+  local device = record.destination
   local new = device and project.device(device)
   local proxy, extraProxy
   if device then
     proxy, extraProxy = C4:GetProxyDevicesById(device)
     proxy = tonumber(proxy)
   end
-  if source.origin == "Legacy HA" then
-    local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
-    if
-      migrationCheck(
-        new and new.family == source.family and new.room_id == source.room_id,
-        "replacement family and room"
-      )
-      and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement proxy")
-      and migrationCheck(installed.upgradeRevision(self.coordinator, device, source.family), "replacement release")
-      and migrationCheck(contract.provider(device) == self.coordinator, "replacement Coordinator binding")
-      and migrationCheck(additionalStatus(record), "replacement target and feedback")
-      and migrationCheck(
-        referencesVerified or additionalLighting(record, proxy, self.batch.records, verifyAllScenes),
-        "replacement lighting references"
-      )
-      and migrationCheck(additionalProgramming(source, nil, device), "replacement programming references")
-      and migrationCheck(
-        referencesVerified
-          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence),
-        "replacement target ownership"
-      )
-      and migrationCheck(
-        record.mappedConnections and relays.transferred(record, device),
-        "replacement connection transfer"
-      )
-      and migrationCheck(not relays.destinationIssue(record, device, false), "replacement connections verified")
-    then
-      return new, proxy
-    end
-    return
+  return new, proxy, extraProxy
+end
+
+function legacyFlow.checkReplacement(self, record, evidence, verifyAllScenes, verifiedProxy)
+  local source, device = record.source, record.destination
+  local new, proxy, extraProxy = replacementDevice(record)
+  local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
+  if
+    migrationCheck(new and new.family == source.family and new.room_id == source.room_id, "replacement family and room")
+    and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement proxy")
+    and migrationCheck(installed.upgradeRevision(self.coordinator, device, source.family), "replacement release")
+    and migrationCheck(contract.provider(device) == self.coordinator, "replacement Coordinator binding")
+    and migrationCheck(additionalStatus(record), "replacement target and feedback")
+    and migrationCheck(
+      referencesVerified or additionalLighting(record, proxy, self.batch.records, verifyAllScenes),
+      "replacement lighting references"
+    )
+    and migrationCheck(additionalProgramming(source, nil, device), "replacement programming references")
+    and migrationCheck(
+      referencesVerified
+        or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence),
+      "replacement target ownership"
+    )
+    and migrationCheck(
+      record.mappedConnections and relays.transferred(record, device),
+      "replacement connection transfer"
+    )
+    and migrationCheck(not relays.destinationIssue(record, device, false), "replacement connections verified")
+  then
+    return new, proxy
   end
+end
+
+function switchFlow.checkReplacement(self, record, requireReady)
+  local source, device = record.source, record.destination
+  local new, proxy = replacementDevice(record)
   if
     new
     and new.family == "switch"
@@ -1851,6 +1902,13 @@ function Upgrade:checkReplacement(record, requireReady, evidence, verifyAllScene
   end
 end
 
+function Upgrade:checkReplacement(record, requireReady, evidence, verifyAllScenes, verifiedProxy)
+  if flowOf(record) == legacyFlow then
+    return legacyFlow.checkReplacement(self, record, evidence, verifyAllScenes, verifiedProxy)
+  end
+  return switchFlow.checkReplacement(self, record, requireReady)
+end
+
 local function verifiedManualTarget(record, device)
   local actual = migrationSelection.read(device.id)
   local source = record.source
@@ -1871,51 +1929,54 @@ local function verifiedManualTarget(record, device)
   end
 end
 
-function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
+-- Saves the original's name on the replacement once both are verified.
+function legacyFlow.finishNames(self, record, evidence, verifiedProxy)
   local source = record.source
   -- The replacement check below verifies live scene membership separately.
   local original = assess.assess(source.id, { skipLighting = true })
-  local new, proxy = self:checkReplacement(record, not record.buttonBehavior, evidence, nil, verifiedProxy)
-  if source.origin == "Legacy HA" then
-    if
-      not migrationCheck(new, "replacement before naming")
-      or not migrationCheck(sameSource(source, original), "original identity before naming")
-      or not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming")
-      or not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming")
-      or not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming")
-    then
-      return false
-    end
-    if original.name == source.name then
-      RenameDevice(namedDevice(source), record.retiredName)
-    end
-    if
-      not migrationCheck(
-        C4:GetDeviceDisplayName(namedDevice(source)) == record.retiredName,
-        "retired driver name readback"
-      )
-    then
-      return false
-    end
-    if C4:GetDeviceDisplayName(proxy) ~= source.name then
-      RenameDevice(proxy, source.name)
-    end
-    if
-      not migrationCheck(C4:GetDeviceDisplayName(proxy) == source.name, "replacement driver name readback")
-      or not migrationCheck(
-        contract.provider(record.destination) == self.coordinator,
-        "replacement binding after naming"
-      )
-      or not migrationCheck(additionalStatus(record), "replacement feedback after naming")
-    then
-      return false
-    end
-    record.phase, record.namesVerified = "upgraded", true
-    record.message = "New driver connected and feedback verified."
-    self:save()
-    traceLegacy("verified: names, replacement connection and confirmed feedback. Ready for testing.")
-    return true
+  local new, proxy = self:checkReplacement(record, nil, evidence, nil, verifiedProxy)
+  if
+    not migrationCheck(new, "replacement before naming")
+    or not migrationCheck(sameSource(source, original), "original identity before naming")
+    or not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming")
+    or not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming")
+    or not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming")
+  then
+    return false
   end
+  if original.name == source.name then
+    RenameDevice(namedDevice(source), record.retiredName)
+  end
+  if
+    not migrationCheck(
+      C4:GetDeviceDisplayName(namedDevice(source)) == record.retiredName,
+      "retired driver name readback"
+    )
+  then
+    return false
+  end
+  if C4:GetDeviceDisplayName(proxy) ~= source.name then
+    RenameDevice(proxy, source.name)
+  end
+  if
+    not migrationCheck(C4:GetDeviceDisplayName(proxy) == source.name, "replacement driver name readback")
+    or not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
+    or not migrationCheck(additionalStatus(record), "replacement feedback after naming")
+  then
+    return false
+  end
+  record.phase, record.namesVerified = "upgraded", true
+  record.message = "New driver connected and feedback verified."
+  self:save()
+  traceLegacy("verified: names, replacement connection and confirmed feedback. Ready for testing.")
+  return true
+end
+
+function switchFlow.finishNames(self, record, tested)
+  local source = record.source
+  -- The replacement check below verifies live scene membership separately.
+  local original = assess.assess(source.id, { skipLighting = true })
+  local new, proxy = self:checkReplacement(record, not record.buttonBehavior)
   if
     not sameSource(source, original, record.buttonBehavior)
     or not new
@@ -1977,6 +2038,13 @@ function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
     or "New driver connected and feedback verified."
   self:save()
   return true
+end
+
+function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
+  if flowOf(record) == legacyFlow then
+    return legacyFlow.finishNames(self, record, evidence, verifiedProxy)
+  end
+  return switchFlow.finishNames(self, record, tested)
 end
 
 -- Names the drivers; a failure leaves the installer a next step.
