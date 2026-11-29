@@ -6,6 +6,7 @@ require("lib.utils")
 local prototypeSelection = require("ha.prototype-selection")
 local legacyProfile = require("ha.legacy-driver-profile")
 local lighting = require("ha.migration-lighting")
+local states = require("ha.migration-states")
 local M = {}
 local roles = {
   [999] = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false, new = ids.coordinatorBinding },
@@ -111,7 +112,7 @@ function M.source(id, row)
         file = row.driverFileName,
         model = profile.model,
         family = profile.family,
-        origin = "Legacy HA",
+        origin = states.origin.legacy,
         version = installedVersion,
         room = row.roomName,
         room_id = numeric(row.roomId),
@@ -123,7 +124,7 @@ function M.source(id, row)
     return nil
   end
   local version = tostring(C4:GetDeviceData(id, "version"))
-  local origin = version == package.version and "Prototype" or version == "106" and "BP" or nil
+  local origin = version == package.version and states.origin.prototype or version == "106" and states.origin.bp or nil
   if not origin then
     return nil
   end
