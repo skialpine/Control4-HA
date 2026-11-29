@@ -1,5 +1,5 @@
 // Apps card on Media Player's Device Setup: choose the Media Apps to add.
-function installMediaApps(requestId) {
+function installMediaApps(requestId, busyChanged) {
   "use strict";
   var slot = document.getElementById("media-apps-slot");
   if (!slot) return null;
@@ -99,8 +99,10 @@ function installMediaApps(requestId) {
     var apps = chosen();
     if (!apps.length || pending) return;
     pending = { request: requestId() };
+    if (busyChanged) busyChanged();
     pending.timer = setTimeout(function () {
       pending = null;
+      if (busyChanged) busyChanged();
       say("The driver did not reply. Check its connection and try again.");
       refresh();
     }, 600000);
@@ -112,6 +114,10 @@ function installMediaApps(requestId) {
 
   return {
     refresh: refresh,
+    // True while apps are being added, so the device cannot be changed meanwhile.
+    busy: function () {
+      return !!pending;
+    },
     view: function (data) {
       if (data.request === readId && !data.error) render(data);
     },
@@ -121,6 +127,7 @@ function installMediaApps(requestId) {
       if (data.pending) return;
       clearTimeout(pending.timer);
       pending = null;
+      if (busyChanged) busyChanged();
       refresh();
     },
   };

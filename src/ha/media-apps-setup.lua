@@ -250,6 +250,9 @@ function M.add(adapter, slugs, done)
     return done({ message = "The chosen apps are already added." })
   end
   running = true
+  -- The installer may choose another player while the apps are added.
+  local entity = adapter.entity
+  local changed = "The media player was changed while its apps were being added. Add the apps again."
   local added, failed = 0, {}
   local function finish(err)
     running = false
@@ -279,7 +282,9 @@ function M.add(adapter, slugs, done)
   end
   local function nextApp(index)
     local app = wanted[index]
-    if not app then
+    if adapter.entity ~= entity then
+      return finish(changed)
+    elseif not app then
       return finish()
     end
     if #select(2, M.connected(switcher)) == 0 then
@@ -311,11 +316,16 @@ function M.add(adapter, slugs, done)
     end, adoptApp)
   end
   done({ message = "Adding apps…", pending = true })
-  adapter.consumer:request("install_apps", adapter.entity, { files = files }):next(function()
-    if switcher then
+  adapter.consumer:request("install_apps", entity, { files = files }):next(function()
+    if adapter.entity ~= entity then
+      return finish(changed)
+    elseif switcher then
       return nextApp(1)
     end
     local function wire(proxy)
+      if adapter.entity ~= entity then
+        return finish(changed)
+      end
       local wired, problem = false, SWITCHER_FAILED
       if proxy then
         wired, problem = bindSwitcher(proxy)

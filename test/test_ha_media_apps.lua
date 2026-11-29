@@ -836,6 +836,48 @@ T.eq("the next add connects that Plex instead of adding another", {
   replies[#replies].message,
 }, { 1, true, "Added Plex to the room. It appears in its Watch menu." })
 
+T.section("Choosing another player while apps are added stops the add")
+do
+  local before = {}
+  for id in pairs(C4:GetDevicesByC4iName("HA.App.Hulu.c4z") or {}) do
+    before[id] = true
+  end
+  local switching
+  switching = {
+    entity = player.entity,
+    confirmed = player.confirmed,
+    consumer = {
+      request = function()
+        -- The installer picks another player while the drivers install.
+        switching.entity = "media_player.other"
+        return deferred.new():resolve({ status = "installed" })
+      end,
+    },
+  }
+  replies = {}
+  setupApps.add(switching, { "hulu" }, function(reply)
+    replies[#replies + 1] = reply
+  end)
+  answerRounds(3)
+  T.eq("the add stops and says why", replies[#replies], {
+    error = "The media player was changed while its apps were being added. Add the apps again.",
+  })
+  local added = 0
+  for id in pairs(C4:GetDevicesByC4iName("HA.App.Hulu.c4z") or {}) do
+    added = added + (before[id] and 0 or 1)
+  end
+  T.eq("no app is added for the player that was left", added, 0)
+  local next = {}
+  setupApps.add(player, { "hulu" }, function(reply)
+    next[#next + 1] = reply
+  end)
+  T.eq("a later add starts, so the stopped add left nothing running", next[1], {
+    message = "Adding apps…",
+    pending = true,
+  })
+  answerRounds(3)
+end
+
 T.section("A display that refuses HA Media Apps gets every moved connection back")
 ShimResetDynamicBindings()
 local TV2 = 502
