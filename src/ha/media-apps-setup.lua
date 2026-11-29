@@ -58,13 +58,19 @@ local function addDevice(file, name, callback, late)
     end)
 end
 
--- What one of the player's outputs is connected to now, as { device, binding }.
+-- What one of the player's outputs is connected to now, as { device,
+-- binding, class }: the class it is connected with, such as DIGITAL_OPTICAL.
 local function consumersOf(player, output)
   local info = GetDeviceBindings(player)[output]
   local list = {}
   for _, peer in pairs(type(info) == "table" and info.boundconsumers or {}) do
     if type(peer) == "table" and tointeger(peer.deviceid) and tointeger(peer.bindingid) then
-      list[#list + 1] = { device = tointeger(peer.deviceid), binding = tointeger(peer.bindingid) }
+      local _, class = next(type(peer.boundclasses) == "table" and peer.boundclasses or {})
+      list[#list + 1] = {
+        device = tointeger(peer.deviceid),
+        binding = tointeger(peer.bindingid),
+        class = type(class) == "string" and class or nil,
+      }
     end
   end
   return list
@@ -76,9 +82,10 @@ end
 -- class gets the player's output back. Returns false when one could not move,
 -- or a function that puts this output back as it was.
 local function moveOutput(player, switcher, output, input, out, classes)
-  -- Binds a consumer to provider:binding with the first class it takes.
+  -- Binds a consumer to provider:binding with the class it was connected
+  -- with, or else the first class it takes.
   local function connect(provider, binding, peer)
-    for _, class in ipairs(classes) do
+    for _, class in ipairs(peer.class and { peer.class, unpack(classes) } or classes) do
       Bind(provider, binding, peer.device, peer.binding, class)
       if tointeger(C4:GetBoundProviderDevice(peer.device, peer.binding)) == provider then
         return true

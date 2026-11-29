@@ -230,21 +230,6 @@ local function setSpeed(adapter, state, speed)
   return adapter:command("set_percentage", { percentage = percentFor(speed, state.levels) })
 end
 
-local function publishProxy(state, previous)
-  if not state or not previous then
-    C4:SendToProxy(proxy, "ONLINE_CHANGED", { STATE = state ~= nil }, "NOTIFY")
-  end
-  if not state then
-    return
-  end
-  if not previous or state.levels ~= previous.levels then
-    C4:SendToProxy(proxy, "DYNAMIC_CAPABILITIES_CHANGED", { DISCRETE_LEVELS = state.levels }, "NOTIFY")
-  end
-  if state.speed ~= nil and (not previous or state.speed ~= previous.speed or state.levels ~= previous.levels) then
-    C4:SendToProxy(proxy, "CURRENT_SPEED", { SPEED = state.speed }, "NOTIFY")
-  end
-end
-
 local presetKey = "HA.Fan.PresetSpeed"
 
 -- The Control4 preset speed, defaulting to the highest available speed.
@@ -255,6 +240,39 @@ local function presetSpeed(state)
     return saved
   end
   return top
+end
+
+-- The speed the proxy last showed.
+local shown
+
+-- The speed the proxy shows. A fan that is on with no percentage, as many
+-- report in a preset mode such as auto, keeps its last speed, or else the
+-- preset speed, so Control4 does not show it off.
+local function shownSpeed(state)
+  if state.speed ~= nil or not state.on then
+    return state.speed
+  end
+  if shown and shown >= 1 and shown <= topSpeed(state) then
+    return shown
+  end
+  return presetSpeed(state) or 1
+end
+
+local function publishProxy(state, previous)
+  if not state or not previous then
+    C4:SendToProxy(proxy, "ONLINE_CHANGED", { STATE = state ~= nil }, "NOTIFY")
+  end
+  if not state then
+    return
+  end
+  if not previous or state.levels ~= previous.levels then
+    C4:SendToProxy(proxy, "DYNAMIC_CAPABILITIES_CHANGED", { DISCRETE_LEVELS = state.levels }, "NOTIFY")
+  end
+  local speed = shownSpeed(state)
+  if speed ~= nil and (not previous or speed ~= shown or state.levels ~= previous.levels) then
+    C4:SendToProxy(proxy, "CURRENT_SPEED", { SPEED = speed }, "NOTIFY")
+    shown = speed
+  end
 end
 
 -- The speed a power-on request starts at: nil lets Home Assistant resume.
@@ -441,8 +459,9 @@ function definition.install(adapter)
         preset and ("<preset_speed>%d</preset_speed>"):format(preset) or ""
       )
     elseif command == "GET_STATE" then
-      if state and state.speed then
-        return ("<fan_state><current_speed>%d</current_speed></fan_state>"):format(state.speed)
+      local speed = state and shownSpeed(state)
+      if speed then
+        return ("<fan_state><current_speed>%d</current_speed></fan_state>"):format(speed)
       end
     elseif state and command == "SET_SPEED" then
       return setSpeed(adapter, state, tonumber(params.SPEED))
