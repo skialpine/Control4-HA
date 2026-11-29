@@ -391,6 +391,28 @@ Properties["Delay For Auto Off"] = "Disabled"
 rooms.delayChanged()
 ShimFireTimers()
 T.eq("turning auto off to Disabled cancels a room-off already waiting", roomCommands, {})
+-- Two Custom Apps on one HA Media Apps, each watched in its own room.
+local topology = require("ha.media-topology")
+local savedSwitcher, savedProvider = topology.switcher, C4.GetBoundProviderDevice
+topology.switcher = function()
+  return 600
+end
+function C4:GetBoundProviderDevice(device, binding)
+  if device == 600 then
+    return ({ [3101] = 801, [3102] = 802 })[binding] or 0
+  end
+  return savedProvider(self, device, binding)
+end
+roomVideo[21], roomVideo[22] = 801, 802
+Properties["Delay For Auto Off"] = "10 seconds"
+rooms.changed({ state = "off" }, { state = "on" })
+ShimFireTimers()
+T.eq("rooms watching either copy of the same app turn off", roomCommands, {
+  { 21, "ROOM_OFF", {} },
+  { 22, "ROOM_OFF", {} },
+})
+roomCommands = {}
+topology.switcher, C4.GetBoundProviderDevice = savedSwitcher, savedProvider
 C4.GetDeviceVariable, C4.SendToDevice, C4.GetProxyDevicesById = savedVariable, savedSend, savedProxies
 Properties["Auto Power Rooms"] = ""
 

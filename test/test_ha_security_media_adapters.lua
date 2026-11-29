@@ -545,6 +545,33 @@ T.eq("volume uses the room output and rounds to the nearest level", notification
 T.eq("room output exposes the reported volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), 42)
 T.eq("room output reports support for discrete volume", ReceivedFromProxy(7000, "GET_HAS_DISCRETE_VOLUME"), true)
 T.eq("confirmed mute uses the room output", notification("MUTE_CHANGED"), { MUTE = true, OUTPUT = 7000 })
+local function capability(name)
+  for i = #notes, 1, -1 do
+    if notes[i].command == "CAPABILITIES_CHANGED" and notes[i].params.NAME == name then
+      return notes[i].params.VALUE
+    end
+  end
+end
+local silent = {}
+for key, value in pairs(active) do
+  silent[key] = value
+end
+silent.volume_level, silent.is_volume_muted = nil, nil
+state(media, "state", "media_player.fixture", "playing", silent)
+T.eq("a player that stops reporting volume and mute withdraws the slider and mute toggle", {
+  capability("has_discrete_volume_control"),
+  capability("has_toggle_mute_control"),
+  ReceivedFromProxy(7000, "GET_HAS_DISCRETE_VOLUME"),
+}, { false, false, false })
+T.eq("volume steps and discrete mute stay available", {
+  capability("has_up_down_volume_control"),
+  capability("has_discrete_mute_control"),
+}, { true, true })
+state(media, "state", "media_player.fixture", "playing", active)
+T.eq("they return with the next reported values", {
+  capability("has_discrete_volume_control"),
+  capability("has_toggle_mute_control"),
+}, { true, true })
 ReceivedFromProxy(5001, "GetQueue", { NAVID = "fixture-nav", ROOMID = "fixture-room" })
 for _, eventName in ipairs({ "QueueChanged", "DashboardChanged", "ProgressChanged" }) do
   local event = navigatorEvent(eventName)

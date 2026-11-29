@@ -108,7 +108,7 @@
     </connection>
     <connection>
       <id>1</id>
-      <facing>1</facing>
+      <facing>6</facing>
       <connectionname>Contact Sensor</connectionname>
       <type>1</type>
       <consumer>False</consumer>

@@ -51,7 +51,7 @@ local function watched()
   end
   local switcher = topology.switcher()
   if switcher then
-    for _, id in pairs((topology.connected(switcher))) do
+    for _, id in ipairs((topology.apps(switcher))) do
       set[id] = true
     end
   end

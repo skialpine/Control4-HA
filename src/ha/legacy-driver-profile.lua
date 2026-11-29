@@ -223,6 +223,12 @@ function M.gateway(source)
   return M.gatewayAt(source.id, profile.gateway)
 end
 
+-- The input, class and Coordinator port of the original's gateway link.
+function M.gatewayLink(source)
+  local profile = M.forSource(source)
+  return profile and profile.gateway or legacyGateway
+end
+
 -- Returns the gateway device, 0 when the link is verifiably empty, or nil when
 -- the link cannot be proven. `link` defaults to the separate legacy gateway.
 function M.gatewayAt(id, link)

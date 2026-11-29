@@ -75,6 +75,21 @@ local function has(state, action)
   return state and bit.band(state.features, features[action]) ~= 0
 end
 
+-- Room volume controls: the action each needs and, for the slider and the
+-- mute toggle, the reported value it shows. The proxy has no unknown volume or
+-- mute, so those two are offered only while Home Assistant reports the value.
+local roomControls = {
+  has_discrete_volume_control = { "volume_set", "volume" },
+  has_up_down_volume_control = { "volume_up" },
+  has_discrete_mute_control = { "volume_mute" },
+  has_toggle_mute_control = { "volume_mute", "muted" },
+}
+
+local function offers(state, name)
+  local rule = roomControls[name]
+  return has(state, rule[1]) == true and (not rule[2] or state[rule[2]] ~= nil)
+end
+
 local function bounded(value, maximum)
   return type(value) == "number" and value >= 0 and value <= maximum and value or nil
 end
@@ -227,15 +242,10 @@ local function publish(current, previous)
     ALBUM = state.album or "",
     IMAGEURL = "",
   }, "COMMAND", true)
-  for name, action in pairs({
-    has_discrete_volume_control = "volume_set",
-    has_up_down_volume_control = "volume_up",
-    has_discrete_mute_control = "volume_mute",
-    has_toggle_mute_control = "volume_mute",
-  }) do
-    local enabled = has(current, action) == true
-    if not previous or enabled ~= (has(previous, action) == true) then
-      C4:SendToProxy(ROOM_OUTPUT, "CAPABILITIES_CHANGED", { NAME = name, VALUE = enabled }, "NOTIFY")
+  for name in pairs(roomControls) do
+    local now = offers(current, name)
+    if not previous or now ~= offers(previous, name) then
+      C4:SendToProxy(ROOM_OUTPUT, "CAPABILITIES_CHANGED", { NAME = name, VALUE = now }, "NOTIFY")
     end
   end
   if state.volume ~= nil and (not previous or previous.volume ~= state.volume) then
@@ -289,7 +299,7 @@ local function install(owner)
     elseif command == "GET_VOLUME_LEVEL" then
       return state and state.volume
     elseif command == "GET_HAS_DISCRETE_VOLUME" then
-      return has(state, "volume_set") == true
+      return offers(state, "has_discrete_volume_control")
     elseif command == "SET_VOLUME_LEVEL" then
       local level = bounded(tonumber(params.LEVEL), 100)
       return level ~= nil and send(state, "volume_set", { volume_level = level / 100 })

@@ -30,6 +30,7 @@
         <type>STRING</type>
         <readonly>false</readonly>
         <default />
+        <attributes>1</attributes>
         <description>Optional. The player's remote entity in Home Assistant, such as remote.living_room_apple_tv. Set it to navigate from the room, open Android TV apps, wake an Apple TV that Home Assistant has disconnected, and choose what room buttons and Room Off send; those settings appear once it is set. Without a remote, turning the room off stops or turns off the player.</description>
       </property>
       <property>

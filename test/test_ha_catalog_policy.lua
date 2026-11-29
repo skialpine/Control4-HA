@@ -56,7 +56,7 @@ do
   local observed
   local function verify(expected, unregistered)
     observed = nil
-    verification:verifyLoadRegistry("switch.a", expected, unregistered):next(function(match)
+    verification:verifyEndpointRegistry("switch.a", expected, unregistered):next(function(match)
       observed = match
     end)
     T.eq("only the exact reviewed entity is requested", requests[#requests].message.entity_ids, { "switch.a" })
@@ -79,6 +79,36 @@ do
   verification:invalidate()
   answer(#requests, metadata(false))
   T.eq("a result from a retired connection is declined", observed, false)
+  requests = {}
+end
+
+T.section("Blind, Sensor, Fan and Garage migrations check their own endpoint's registry entry")
+do
+  local verification = Catalog.new(request)
+  local registry = string.rep("d", 32)
+  for _, entity in ipairs({ "cover.garage", "sensor.porch", "fan.ceiling" }) do
+    local observed
+    verification:verifyEndpointRegistry(entity, registry):next(function(match)
+      observed = match
+    end)
+    T.eq(entity .. " is requested", requests[#requests].message.entity_ids, { entity })
+    answer(#requests, {
+      [entity] = {
+        entity_id = entity,
+        id = registry,
+        platform = "lab",
+        disabled_by = codec.null,
+        hidden_by = codec.null,
+        entity_category = codec.null,
+      },
+    })
+    T.eq(entity .. " passes with its exact registry ID", observed, true)
+  end
+  local count, observed = #requests, nil
+  verification:verifyEndpointRegistry("light.wrapper", registry, false, "cover.garage", registry):next(function(match)
+    observed = match
+  end)
+  T.eq("a light wrapper's source must still be a load", { observed, #requests }, { false, count })
   requests = {}
 end
 local upstream = string.rep("c", 64)
@@ -710,7 +740,7 @@ for _, companion in ipairs({ false, true }) do
   T.eq("ownership includes both endpoints", { aliases[lightId], aliases[switchId] }, { true, true })
   local function verify()
     local result
-    catalog:verifyLoadRegistry(lightId, wrapper.id, false, switchId, relay.id):next(function(value)
+    catalog:verifyEndpointRegistry(lightId, wrapper.id, false, switchId, relay.id):next(function(value)
       result = value
     end)
     return result
