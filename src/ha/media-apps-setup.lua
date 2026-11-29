@@ -371,7 +371,7 @@ function M.install(register, current)
     M.add(owner.adapter, params.apps, done)
   end)
   -- The same as Add apps on the page, for a command sent through Director.
-  -- APPS lists the apps' catalog names, separated by commas.
+  -- APPS lists the apps' catalog slugs, such as netflix,hbomax.
   EC.ADD_MEDIA_APPS = function(params)
     local owner, slugs = current(), {}
     for slug in tostring(params.APPS or ""):gmatch("[^,%s]+") do
