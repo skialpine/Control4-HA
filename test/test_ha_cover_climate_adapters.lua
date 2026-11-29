@@ -143,6 +143,25 @@ T.falsy("Recovered simple shade does not expose discrete position", lastNote("SE
 T.falsy("Recovered simple shade does not expose unsupported stop", lastNote("SET_CAN_STOP").CAN_STOP)
 blind:destroy()
 
+T.section("A cover that offers only a position opens and closes by position")
+blind, sendBlind = adapter("blinds", "cover.study_shade")
+-- Set position (4) and set tilt position (128), with no open or close features.
+sendBlind("snapshot", "open", { supported_features = 132, current_position = 50, current_tilt_position = 50 })
+for _, case in ipairs({
+  { "Open", "set_cover_position", { position = 100 } },
+  { "Close", "set_cover_position", { position = 0 } },
+  { "Open Tilt", "set_cover_tilt_position", { tilt_position = 100 } },
+  { "Close Tilt", "set_cover_tilt_position", { tilt_position = 0 } },
+}) do
+  T.truthy(case[1] .. " is accepted", ExecuteCommand(case[1], {}))
+  T.eq(case[1] .. " moves to the end position", { lastRequest().service, lastRequest().service_data }, {
+    case[2],
+    case[3],
+  })
+end
+T.falsy("Stop stays unavailable without the stop feature", ExecuteCommand("Stop", {}))
+blind:destroy()
+
 T.section("Legacy cover mode and native axis settings")
 Properties["Position control"], Properties["Control method"] = "Automatic", "Automatic"
 blind, sendBlind = adapter("blinds", "cover.study_shade")
