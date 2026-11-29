@@ -19,7 +19,11 @@
     focusRecovery();
   }) : function () {};
 
-  var mediaApps = typeof installMediaApps === "function" ? installMediaApps(requestId) : null;
+  var mediaApps = typeof installMediaApps === "function" ? installMediaApps(requestId, function () { renderState(); }) : null;
+  // A Media Player keeps its device while its apps are being added.
+  function addingApps() {
+    return !!(mediaApps && mediaApps.busy());
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -97,7 +101,7 @@
     fact("target-label", "device-target", buttonsOnly ? "Off" : target);
     fact("capabilities-label", "device-capabilities", capabilities);
     el("browse").textContent = state.selected_id ? "Change device" : "Choose device";
-    el("browse").disabled = !state.can_browse || !!pending;
+    el("browse").disabled = !state.can_browse || !!pending || addingApps();
     el("browse").hidden = !!state.read_retry;
     el("retry").textContent = state.feedback_retry ? "Refresh device state" : "Retry setup";
     el("retry").hidden = state.retry !== true;
@@ -349,7 +353,7 @@
   }
 
   function openPicker(refresh) {
-    if (!state.can_browse || pending) return;
+    if (!state.can_browse || pending || addingApps()) return;
     var query = refresh && browse ? el("search").value : "";
     closePicker(false);
     message("setup-message", "");
