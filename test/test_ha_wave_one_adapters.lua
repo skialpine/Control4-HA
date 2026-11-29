@@ -265,6 +265,18 @@ ReceivedFromProxy(5001, "CYCLE_SPEED_DOWN")
 T.eq("cycle uses last confirmed speed", requests[5].arguments.parameters.percentage, 55)
 T.eq("optional direction is unavailable", ReceivedFromProxy(5001, "SET_DIRECTION"), nil)
 T.eq("out-of-range speed is rejected locally", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "10" }), false)
+-- Many fans report no percentage in a preset mode such as auto.
+noteCount = #notices
+report("state", "on", { supported_features = 49, percentage_step = 100 / 9 })
+T.eq("a fan on with no percentage keeps showing its last speed", #notices, noteCount)
+report("state", "off", { supported_features = 49, percentage_step = 100 / 9 })
+T.eq("off shows speed zero", notices[#notices].params.SPEED, 0)
+report("state", "on", { supported_features = 49, percentage_step = 100 / 9 })
+T.eq("turned on with no percentage, it shows the preset speed, not off", notices[#notices].params.SPEED, 9)
+T.check(
+  "and reports that speed when asked",
+  ReceivedFromProxy(5001, "GET_STATE"):find("<current_speed>9</current_speed>", 1, true)
+)
 report("state", "unavailable")
 requests[5].promise:resolve({})
 T.eq("late acceptance cannot survive endpoint loss", results, { "accepted" })
@@ -272,7 +284,7 @@ T.eq("loss does not report an off speed", { value("Available"), notices[#notices
 T.eq("dispatch and feedback timing are distinct", {
   metrics:report().operations["fan.dispatch"].count,
   metrics:report().operations["fan.feedback"].count,
-}, { 5, 4 })
+}, { 5, 7 })
 adapter:destroy()
 T.eq("destroy removes native handler", RFP[5001], nil)
 

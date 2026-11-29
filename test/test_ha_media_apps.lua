@@ -658,7 +658,8 @@ function C4:GetBindingsByDevice(device)
           bindingclasses = { { class = c.class } },
           boundconsumers = {},
         }
-      row.boundconsumers[#row.boundconsumers + 1] = { deviceid = c.consumer, bindingid = c.consumerBinding }
+      row.boundconsumers[#row.boundconsumers + 1] =
+        { deviceid = c.consumer, bindingid = c.consumerBinding, boundclasses = { c.class } }
       byBinding[c.providerBinding] = row
     end
   end
@@ -1052,7 +1053,8 @@ ShimSetDevices({
   [AMP] = { deviceName = "Fixture Receiver", driverFileName = "receiver.c4i", roomId = 1 },
 })
 C4:Bind(ME_PROXY, 2001, TV, 3000, "HDMI")
-C4:Bind(ME_PROXY, 4001, AMP, 4000, "STEREO")
+-- Wired optical, which the receiver keeps when it gets the player back.
+C4:Bind(ME_PROXY, 4001, AMP, 4000, "DIGITAL_OPTICAL")
 function C4:Bind(provider, providerBinding, consumer, ...)
   -- The receiver takes only the player's audio.
   if consumer == AMP and provider ~= ME_PROXY then
@@ -1077,6 +1079,13 @@ T.eq(
   { C4:GetBoundProviderDevice(TV, 3000), C4:GetBoundProviderDevice(AMP, 4000) },
   { ME_PROXY, ME_PROXY }
 )
+local receiverClass
+for _, c in ipairs(ShimConnections()) do
+  if c.consumer == AMP and c.consumerBinding == 4000 then
+    receiverClass = c.class
+  end
+end
+T.eq("the receiver is connected with optical again, not stereo", receiverClass, "DIGITAL_OPTICAL")
 local videoFeeds = {}
 for id in pairs(C4:GetBoundConsumerDevices(ME_PROXY, 2001) or {}) do
   videoFeeds[#videoFeeds + 1] = tonumber(id)
