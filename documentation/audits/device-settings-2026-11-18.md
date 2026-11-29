@@ -83,7 +83,7 @@ establish editing, hardware response or preservation of saved programming.
 
 ### Controller observations
 
-Director confirmed revision 2026111808 on the existing Coordinator, Light
+Director confirmed revision 2026-11-18 on the existing Coordinator, Light
 and suite Switch. The original Switch remained at revision 106. None of the
 three updated devices reported the retired visibility switch as visible. The
 separate Docker test completed 1,109 family checks on the packaged code.
@@ -147,13 +147,13 @@ targets the app and touchscreens.
 
 The Switch uses the UI Button proxy to appear in Control4 experience menus.
 Composer showed the default music-and-film symbol in its device tree. Revision
-2026112002 declares packaged rocker-switch icons for Composer's device tree and
+2026-11-20 declares packaged rocker-switch icons for Composer's device tree and
 driver list. The independent preview review checked the 16-pixel icon on both
 normal and selected rows and the 32-pixel list icon. The packaged GIFs match
 those assets. Director served both expected GIFs after the in-place update and preserved
 the existing Switch name, selection and relay connection. The installed suite
 reconnected. Composer still showed the default icon for the existing row on
-revision 2026112006. Revision 2026112007
+revision 2026-11-20. Revision 2026-11-20
 explicitly declares the proxy count shown in the DriverWorks single-proxy icon
 example. The rocker artwork and proxy identity are unchanged. Composer still
 needs to verify the existing row with this revision.

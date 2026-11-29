@@ -5,12 +5,12 @@ before the feedback handoff. A missing sample means unmeasured, not zero
 latency. The operation matrix below is a release obligation alongside functional
 tests; reserved metric names alone do not establish coverage.
 
-## Linked toggle comparison on 2026111921
+## Linked toggle comparison on 2026-11-19
 
 The pinned BP original, prototype and suite family archives each handled their
 native linked-button `DO_CLICK` on the same simulated HA load. The Light used
 the lab binary light and the Switch used the lab relay. All six cases used the
-exact 2026111921 Coordinator, HA 2026.11.1 and the same Director shim with a 1
+exact 2026-11-19 Coordinator, HA 2026.11.1 and the same Director shim with a 1
 ms selector wait. The host monotonic clock measured dispatch, Coordinator
 delivery of confirmed HA state and family consumption separately. Log Mode and
 the legacy drivers' Debug Mode were off. Each case used four warmup clicks and
@@ -20,16 +20,16 @@ ten measured clicks per direction. Both loads returned to their starting state.
 | ------ | ---------------- | ----------------------------------- | --------------------------------------- | ------------------------------ |
 | Light  | BP 106           | 5.55 / 5.35 ms                      | 6.83 / 6.56 ms                          | 7.48 ms                        |
 | Light  | Prototype 1      | 5.03 / 4.97 ms                      | 6.25 / 6.20 ms                          | 8.76 ms                        |
-| Light  | Suite 2026111921 | 5.12 / 5.39 ms                      | 6.38 / 6.68 ms                          | 10.64 ms                       |
+| Light  | Suite 2026-11-19 | 5.12 / 5.39 ms                      | 6.38 / 6.68 ms                          | 10.64 ms                       |
 | Switch | BP 106           | 4.39 / 4.48 ms                      | 5.54 / 5.63 ms                          | 9.09 ms                        |
 | Switch | Prototype 107    | 4.43 / 4.32 ms                      | 5.58 / 5.47 ms                          | 6.17 ms                        |
-| Switch | Suite 2026111921 | 4.36 / 4.51 ms                      | 5.59 / 5.76 ms                          | 6.59 ms                        |
+| Switch | Suite 2026-11-19 | 4.36 / 4.51 ms                      | 5.59 / 5.76 ms                          | 6.59 ms                        |
 
 With ten samples per direction, the reported p95 is the largest observed sample
 in that direction. The comparison covers the family drivers sharing one
 Coordinator build. It includes the shim's process and network boundaries.
 
-The installed 2026111921 suite was timed separately on the the controller lab
+The installed 2026-11-19 suite was timed separately on the the controller lab
 controller. Native Light V2 Toggle reached the independent HA WebSocket state
 push in a median 79 ms from Off and 75 ms from On. The corresponding p95 samples
 were 84 and 86 ms. Native Switch Navigator Select took 35 ms from Off and 34 ms
@@ -41,7 +41,7 @@ from the simulated Home Assistant device.
 ## Controller toggle timing by phase
 
 To locate the delay in the native Light Toggle and Switch Select paths, a second
-run on 2026111921 observed the Home Assistant service event and state push for
+run on 2026-11-19 observed the Home Assistant service event and state push for
 each command. It replayed the exact same service and parameters over a direct
 Home Assistant WebSocket for comparison, alternating the order of the two
 routes. Each route had ten measured commands per direction. The simulated dimmer
@@ -63,13 +63,13 @@ command endpoint to asynchronous acknowledgment produced similar feedback times,
 about 58–60 ms for Light and 35 ms for Switch. Neither run covers a physical
 device or the Navigator interface.
 
-Revision 2026111922 reuses the two fresh binding responses when validating a
+Revision 2026-11-19 reuses the two fresh binding responses when validating a
 retained legacy Light connection. The regression test verifies one read per
 endpoint and checks that both legacy class declarations and the reciprocal peers
 still have to match. All three candidate archives contain this same runtime
 change.
 
-| Native request to confirmed HA feedback | 2026111921 median off→on / on→off | 2026111922 median off→on / on→off |
+| Native request to confirmed HA feedback | 2026-11-19 median off→on / on→off | 2026-11-19 median off→on / on→off |
 | --------------------------------------- | --------------------------------- | --------------------------------- |
 | Light Toggle                            | 58.87 / 58.43 ms                  | 55.31 / 53.94 ms                  |
 | Switch Select                           | 34.04 / 34.38 ms                  | 34.86 / 34.45 ms                  |
@@ -85,7 +85,7 @@ at 5 and 2 ms. The controller verified the upgrade across the suite and
 preserved selections, bindings and programming. Both simulated loads and the
 diagnostics settings returned to their initial values.
 
-### Revision 2026111923 feedback recovery
+### Revision 2026-11-19 feedback recovery
 
 The native toggle test used the same simulated dimmer and relay, with Log Mode
 and Latency Diagnostics off. The workstation monotonic clock ran from the native
@@ -98,7 +98,7 @@ ten samples.
 | Switch Select  | 34.33 / 33.96 ms       | 41.42 / 40.19 ms                |
 
 Each directional p95 is the slowest sample at this sample count. The relay
-medians remain close to the previous 2026111922 run. The test restored both
+medians remain close to the previous 2026-11-19 run. The test restored both
 loads and covers software feedback.
 
 The paired recovery qualification withheld the expected HA state push from one
@@ -115,7 +115,7 @@ family's confirmed state. Log Mode was Off.
 Each family has two recovery samples. These intervals include the confirmation
 deadline, the harness and the state read.
 
-### Revision 2026112009 packaged Light and Switch
+### Revision 2026-11-20 packaged Light and Switch
 
 The exact packages passed 1,466 Light and 727 Switch checks against Home
 Assistant 2026.11.1. The driver processes used simulated Director IPC. Log Mode
@@ -138,7 +138,7 @@ The separate packaged picker run passed six checks per family. Both selected a
 simulated wall control, then returned to the original binary light through the
 shipped HTML and verified the saved choice.
 
-### Revision 2026112012 linked Light Group
+### Revision 2026-11-20 linked Light Group
 
 The installer verified Off and On from a linked switch tile, followed by slider
 zero and On. The Light Group stayed in sync. The linked driver reported the
@@ -157,7 +157,7 @@ The send timing includes synchronous Director work. It begins after the linked
 target check and ends when the native send returns. The report does not measure
 the time between the initial tap and visible light output.
 
-### Revision 2026112013 linked bottom hold
+### Revision 2026-11-20 linked bottom hold
 
 The paddle sent press and release through its connected Control4 Light Group.
 The linked group used its own configured hold rate and reported intermediate
@@ -174,7 +174,7 @@ A separate lab hold with the same group and suite revisions verified the
 forwarded press and release. The group, fixture member and wall proxy settled at
 the same level after release and held it on a later read.
 
-## Revision 2026112101 native reconnect
+## Revision 2026-11-21 native reconnect
 
 On the clean project, each of three runs disconnected the Coordinator, confirmed
 all three drivers went offline, and issued the native Connect action. The
@@ -195,14 +195,14 @@ This was an explicit reconnect on native Director with the companion loaded. The
 packaged comparison below measures different boundaries, including
 disrupted-socket and Coordinator lifecycle recovery.
 
-An earlier native single run on 2026111813 timed a Coordinator-only reload. The
+An earlier native single run on 2026-11-18 timed a Coordinator-only reload. The
 Director update operation took 6.968 s. The client first confirmed the Light
 ready 1.359 s after that operation and the Switch ready after 1.425 s. The
 client used its monotonic clock and sampled Director status. The receipt does
 not record logging settings. This supplies a native reload sample, separate from
 the current candidate's startup measurement.
 
-## Revision 2026112101 paired startup and recovery
+## Revision 2026-11-21 paired startup and recovery
 
 The same three packages ran against the same Home Assistant 2026.11.1 fixture
 installation, first without HA Gesture Bridge and then with version 0.1.3. The
@@ -227,7 +227,7 @@ separate measurements.
 
 ## Legacy Light and Switch migration
 
-Revision 2026112301 recorded opt-in Coordinator spans on the controller with
+Revision 2026-11-23 recorded opt-in Coordinator spans on the controller with
 `C4:GetTickCount`, Log Mode Off and Log Level Info. The collector retained up to
 64 samples per operation and excluded no clock samples. One migration batch
 first staged two replacements and stopped on their dependencies. Both
@@ -474,7 +474,7 @@ read before it is sent. Retired work is recorded as such. These spans cover
 background snapshots for confirmed subscriptions. Explicit one-shot reads and
 Home Assistant service commands keep their existing dispatch paths.
 
-On a Control4 controller lab controller running 2026112416, the first reconnect
+On a Control4 controller lab controller running 2026-11-24, the first reconnect
 after install and a later explicit reconnect each yielded four successful
 snapshots with `C4:GetTickCount`. Both runs used Latency Diagnostics. The table
 gives median and p95 in milliseconds. With four samples, p95 is the observed
@@ -494,7 +494,7 @@ under the same logging setting when evaluating performance differences.
 
 #### Controller snapshot burst
 
-Revision 2026112418 was tested through the private buddy driver. Each run sent
+Revision 2026-11-24 was tested through the private buddy driver. Each run sent
 38 read-only requests for the same synthetic state through the production
 authenticated HTTP path, timed with `C4:GetTickCount`. Latency Diagnostics was
 On throughout. Burst elapsed time begins when the Coordinator starts the run.
@@ -542,10 +542,10 @@ Off and Log Level Info. Times are milliseconds.
 
 | the controller revision | On service outcome / time | Off queue wait | Off service outcome / time |
 | ----------------------- | ------------------------- | -------------: | -------------------------- |
-| 2026112419, baseline    | Rejected / 705            |              0 | Accepted / 33              |
-| 2026112420, sequenced   | Accepted / 2526           |           1828 | Accepted / 25              |
+| 2026-11-24, baseline    | Rejected / 705            |              0 | Accepted / 33              |
+| 2026-11-24, sequenced   | Accepted / 2526           |           1828 | Accepted / 25              |
 
-In a separate run on 2026112420, the fixture switched Off and the adapter
+In a separate run on 2026-11-24, the fixture switched Off and the adapter
 dropped the service reply. The queued On expired after 4,000 ms. The Off request
 timed out at 10,000 ms even though the fixture had reported Off. A fresh On and
 Off both succeeded and the fixture returned to its initial state.
@@ -665,7 +665,7 @@ counts depend on metadata size. A companion connection still runs the native
 supplement during a forced refresh in the current Coordinator.
 
 For context, a separate, previously captured the controller sample on revision
-2026112420 reported 20 binding validations at 2 / 3 ms p50 / p95 with logging
+2026-11-24 reported 20 binding validations at 2 / 3 ms p50 / p95 with logging
 Off at Info and the controller tick clock. That run covered normal switch
 traffic. The larger-project results still need native scale qualification.
 
@@ -751,7 +751,7 @@ finish the scene. The bench uses a local service stub. Native scene routing,
 connected target confirmation, HA acceptance and physical response require
 separate measurement.
 
-On a lab the controller, Light revision 2026111804 returned its full set of 32
+On a lab the controller, Light revision 2026-11-18 returned its full set of 32
 native driver properties on ten consecutive GET_PROPERTIES_SYNC requests.
 Elapsed time measured with the client’s Python monotonic clock was 51.83 ms
 minimum, 53.74 ms median, and 61.50 ms nearest-rank p95 and maximum. The driver

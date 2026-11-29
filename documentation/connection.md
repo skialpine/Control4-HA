@@ -32,7 +32,7 @@ operate the current connection. Disconnect also cancels pending automatic
 retries. The negotiated Home Assistant version appears in Advanced after
 authentication.
 
-The exact 2026112102 packages passed a retained-settings rehearsal over TLS 1.3.
+The exact 2026-11-21 packages passed a retained-settings rehearsal over TLS 1.3.
 The packaged Coordinator started with the legacy address and access token fields
 and with **Use SSL** saved as either `Yes` or `True`. In each case, it
 authenticated over WSS. The packaged Light and Switch obtained their scoped
