@@ -4,7 +4,6 @@ local assess = require("ha.migration-assessment")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local deferred = require("deferred")
-local families = require("ha.endpoint-families")
 local ids = require("ha.identities")
 local installed = require("ha.installed-suite")
 local legacyProfile = require("ha.legacy-driver-profile")
@@ -20,12 +19,33 @@ local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 require("lib.bindings")
+local shared = require("ha.upgrade-shared")
+local approvedActions = shared.approvedActions
+local blankStage = shared.blankStage
+local hasProgrammingWork = shared.hasProgrammingWork
+local loadRetryMessages = shared.loadRetryMessages
+local migrationCheck = shared.migrationCheck
+local movedScenesNeedRecheck = shared.movedScenesNeedRecheck
+local namedDevice = shared.namedDevice
+local oldDriverName = shared.oldDriverName
+local ownershipMessage = shared.ownershipMessage
+local programmingBlock = shared.programmingBlock
+local readMigrationLoad = shared.readMigrationLoad
+local replacementDevice = shared.replacementDevice
+local reply = shared.reply
+local restoredControlRecovery = shared.restoredControlRecovery
+local sameOriginal = shared.sameOriginal
+local sameSource = shared.sameSource
+local sameStage = shared.sameStage
+local sceneRecoveryMessage = shared.sceneRecoveryMessage
+local timeEvidence = shared.timeEvidence
+local traceLegacy = shared.traceLegacy
+local additionalLoad = shared.additionalLoad
+local additionalIdentity = shared.additionalIdentity
 
 local M = {}
 local Upgrade, legacyFlow = {}, {}
-local additionalLoad, additionalIdentity, additionalStatus, approvedSceneMoves, additionalLighting
--- Helpers shared with the BP Switch flow, set by attach.
-local approvedActions, blankStage, hasProgrammingWork, loadRetryMessages, migrationCheck, movedScenesNeedRecheck, namedDevice, oldDriverName, ownershipMessage, programmingBlock, readMigrationLoad, replacementDevice, reply, restoredControlRecovery, sameOriginal, sameSource, sameStage, sceneRecoveryMessage, timeEvidence, traceLegacy
+local additionalStatus, approvedSceneMoves, additionalLighting
 
 local function additionalEdges(source)
   local proxy = source.proxies[1] and source.proxies[1].id
@@ -413,22 +433,6 @@ function legacyFlow.finishNames(self, record, evidence, verifiedProxy)
   self:save()
   traceLegacy("verified: names, replacement connection and confirmed feedback. Ready for testing.")
   return true
-end
-
-function additionalLoad(record)
-  return record.endpoint and record.endpoint.entity or record.source.entity
-end
-
-function additionalIdentity(record, value)
-  local target = additionalLoad(record)
-  return value
-    and value.stable
-    and value.mode == "Home Assistant device"
-    and value.key == target
-    and value.load == target
-    and not value.buttons
-    and value.saved == true
-    and (not record.settings or value.settings_verified == true)
 end
 
 function additionalStatus(record, requireReady)
@@ -1228,29 +1232,8 @@ function Upgrade:legacyStageIssue(record, revision)
   traceLegacy("saved stage verified on the updated release")
 end
 
--- Adds the Legacy HA methods to Upgrade, takes the shared helpers they use,
--- and returns the Legacy HA flow functions.
-function M.attach(target, shared)
-  approvedActions = shared.approvedActions
-  blankStage = shared.blankStage
-  hasProgrammingWork = shared.hasProgrammingWork
-  loadRetryMessages = shared.loadRetryMessages
-  migrationCheck = shared.migrationCheck
-  movedScenesNeedRecheck = shared.movedScenesNeedRecheck
-  namedDevice = shared.namedDevice
-  oldDriverName = shared.oldDriverName
-  ownershipMessage = shared.ownershipMessage
-  programmingBlock = shared.programmingBlock
-  readMigrationLoad = shared.readMigrationLoad
-  replacementDevice = shared.replacementDevice
-  reply = shared.reply
-  restoredControlRecovery = shared.restoredControlRecovery
-  sameOriginal = shared.sameOriginal
-  sameSource = shared.sameSource
-  sameStage = shared.sameStage
-  sceneRecoveryMessage = shared.sceneRecoveryMessage
-  timeEvidence = shared.timeEvidence
-  traceLegacy = shared.traceLegacy
+-- Adds the Legacy HA methods to Upgrade and returns the Legacy HA flow functions.
+function M.attach(target)
   for name, method in pairs(Upgrade) do
     target[name] = method
   end
@@ -1258,7 +1241,6 @@ function M.attach(target, shared)
 end
 
 M.additionalEdges = additionalEdges
-M.additionalIdentity = additionalIdentity
 M.additionalProgramming = additionalProgramming
 M.approvedSceneMoves = approvedSceneMoves
 
