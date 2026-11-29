@@ -441,8 +441,9 @@ function M.presetFieldsXml(state, core)
         role,
         unit:lower(),
         label,
-        math.floor(low),
-        math.ceil(high),
+        -- Inside the limits, so the field never offers a value the thermostat rejects.
+        math.ceil(low - 1e-9),
+        math.floor(high + 1e-9),
         resolution,
         exclude
       )

@@ -303,12 +303,15 @@ local function powerAction(adapter, action, fromButton)
   return adapter:command("set_percentage", { percentage = percentage })
 end
 
+-- Cycling starts from the speed Control4 shows, which a fan in a preset mode
+-- reports without a percentage.
 local function cycle(adapter, step)
   local state = adapter:confirmed()
-  if not (state and state.speed and topSpeed(state) > 1) then
+  local speed = state and shownSpeed(state)
+  if not (speed and topSpeed(state) > 1) then
     return false
   end
-  local target = state.speed + step
+  local target = speed + step
   if target < 0 or target > topSpeed(state) then
     return false
   end
@@ -413,8 +416,10 @@ function definition.install(adapter)
         return false
       elseif not state.on then
         return powerAction(adapter, power.ON)
-      elseif state.speed and state.speed < topSpeed(state) then
-        return setSpeed(adapter, state, state.speed + 1)
+      end
+      local speed = shownSpeed(state)
+      if speed < topSpeed(state) then
+        return setSpeed(adapter, state, speed + 1)
       end
       return adapter:command(power.OFF, {})
     end

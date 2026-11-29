@@ -282,6 +282,8 @@ T.check(
   "and reports that speed when asked",
   ReceivedFromProxy(5001, "GET_STATE"):find("<current_speed>9</current_speed>", 1, true)
 )
+T.truthy("Cycle Down starts from the shown speed", ReceivedFromProxy(5001, "CYCLE_SPEED_DOWN"))
+T.eq("so it asks for one speed lower", requests[#requests].arguments.parameters.percentage, 88)
 report("state", "unavailable")
 requests[5].promise:resolve({})
 T.eq("late acceptance cannot survive endpoint loss", results, { "accepted" })
@@ -289,7 +291,7 @@ T.eq("loss does not report an off speed", { value("Available"), notices[#notices
 T.eq("dispatch and feedback timing are distinct", {
   metrics:report().operations["fan.dispatch"].count,
   metrics:report().operations["fan.feedback"].count,
-}, { 5, 7 })
+}, { 6, 7 })
 adapter:destroy()
 T.eq("destroy removes native handler", RFP[5001], nil)
 
