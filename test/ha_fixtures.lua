@@ -95,6 +95,68 @@ function M.project(drivers)
   end
 end
 
+--- A rig for one adapter under test. It creates the adapter from `module`,
+--- starts it, binds it to `entity` and records what it sends:
+---   rig.notes    each C4:SendToProxy as { binding, command, params, direction }
+---   rig.events   each C4:FireEventByID id
+---   rig.requests each consumer request (see M.consumer)
+---   rig.results  each bind result
+--- opts.ready     what the consumer treats as ready (default: entity), as for M.consumer
+--- opts.unchecked passed to M.consumer
+--- opts.consumer  a consumer to bind instead of M.consumer's
+--- opts.bindArgs  extra arguments bind passes after the result callback
+--- opts.project   send states through the endpoint projection, as the Coordinator does
+--- opts.bind      false to bind later with rig.bind(target)
+function M.adapter(module, entity, opts)
+  opts = opts or {}
+  local codec = require("ha.codec")
+  local rig = { entity = entity, notes = {}, events = {}, requests = {}, results = {} }
+  function C4:SendToProxy(binding, command, params, direction)
+    rig.notes[#rig.notes + 1] = { binding = binding, command = command, params = params, direction = direction }
+  end
+  function C4:FireEventByID(id)
+    rig.events[#rig.events + 1] = id
+  end
+  rig.consumer = opts.consumer or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked })
+  rig.owner = require(module).new()
+  rig.owner:start()
+  function rig.bind(target)
+    rig.owner:bind(rig.consumer, target or entity, function(status)
+      rig.results[#rig.results + 1] = status
+    end, unpack(opts.bindArgs or {}))
+  end
+  if opts.bind ~= false then
+    rig.bind()
+  end
+  -- Sends the adapter a state message for its entity, or for `target`.
+  function rig.send(kind, state, attributes, target, updated)
+    local id = target or entity
+    local message = codec.object({
+      entity_id = id,
+      state = state,
+      attributes = codec.object(attributes or {}),
+      last_updated = updated,
+    })
+    if opts.project then
+      message = require("ha.endpoint-state").project(message, id:match("^[^.]+"))
+    end
+    rig.owner:message(kind, message)
+  end
+  -- The params of the newest note with `command`, sent after note number `since`.
+  function rig.lastNote(command, since)
+    for index = #rig.notes, (since or 0) + 1, -1 do
+      if rig.notes[index].command == command then
+        return rig.notes[index].params
+      end
+    end
+  end
+  function rig.lastRequest()
+    local request = rig.requests[#rig.requests]
+    return request and request.rpc
+  end
+  return rig
+end
+
 --- Runs `fn` while a saved suite update is pending and returns its result.
 --- The real check is restored even when `fn` raises.
 function M.whileSuiteUpdatePending(fn)

@@ -1,53 +1,24 @@
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
-local deferred = require("deferred")
-local operations = require("ha.operations")
 require("drivers-common-public.global.handlers")
 
-local notes, events, requests, results
-function C4:SendToProxy(binding, command, params)
-  notes[#notes + 1] = { binding, command, params }
-end
-function C4:FireEventByID(id)
-  events[#events + 1] = id
-end
+local rig
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
 
 local function adapter(family, entity)
-  notes, events, requests, results = {}, {}, {}, {}
-  local owner = require("ha." .. family .. "-adapter").new()
-  local consumer = fixtures.consumer(requests, entity)
-  owner:start()
-  owner:bind(consumer, entity, function(status)
-    results[#results + 1] = status
-  end)
-  return owner,
-    function(kind, state, attributes, target)
-      owner:message(
-        kind,
-        codec.object({
-          entity_id = target or entity,
-          state = state,
-          attributes = codec.object(attributes or {}),
-        })
-      )
-    end,
-    consumer
+  rig = fixtures.adapter("ha." .. family .. "-adapter", entity)
+  return rig.owner, rig.send, rig.consumer
 end
 
 local function lastRequest()
-  return requests[#requests].rpc
+  return rig.lastRequest()
 end
 
 local function lastNote(command, since)
-  for index = #notes, (since or 0) + 1, -1 do
-    if notes[index][2] == command then
-      return notes[index][3]
-    end
-  end
+  return rig.lastNote(command, since)
 end
 
 T.section("Blind keypad, simple cover, and independent tilt")
@@ -58,7 +29,7 @@ T.falsy(
   ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 40 })
 )
 T.falsy("Unsupported stop sends nothing", ReceivedFromProxy(5001, "STOP", {}))
-T.eq("No writes yet", #requests, 0)
+T.eq("No writes yet", #rig.requests, 0)
 T.truthy("Open button runs the open service", ReceivedFromProxy(200, "DO_CLICK", {}))
 T.eq("Open targets the selected cover", lastRequest().target.entity_id, "cover.study_shade")
 T.eq("Open uses the native cover operation", lastRequest().service, "open_cover")
@@ -71,8 +42,8 @@ T.eq("Current lift recorded independently", Variables.Position, "39")
 T.eq("Current tilt recorded independently", Variables["Tilt Position"], "27")
 T.truthy("Set tilt via Programming", ExecuteCommand("Set Tilt", { Percent = "65" }))
 T.eq("Only tilt is commanded", lastRequest().service_data, { tilt_position = 65 })
-requests[#requests].promise:resolve({})
-T.eq("HA acceptance reaches diagnostics", results, { "accepted" })
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("HA acceptance reaches diagnostics", rig.results, { "accepted" })
 T.eq("Accepting a tilt request retains old tilt until HA confirms", Variables["Tilt Position"], "27")
 sendBlind("state", "open", { supported_features = 255, current_position = 39, current_tilt_position = 65 })
 T.eq("Tilt updates with HA feedback", Variables["Tilt Position"], "65")
@@ -119,19 +90,19 @@ T.truthy("Toggle keypad link opens a confirmed closed shade", ReceivedFromProxy(
 T.eq("Toggle selects open from the confirmed state", lastRequest().service, "open_cover")
 T.truthy("The native stop controls the shade", ReceivedFromProxy(5001, "STOP", {}))
 T.eq("Native stop uses the supported service", lastRequest().service, "stop_cover")
-local blindRequests = #requests
+local blindRequests = #rig.requests
 T.falsy(
   "A keypad press without a click does not move the shade",
   ReceivedFromProxy(202, "BUTTON_ACTION", { ACTION = 1 })
 )
 T.falsy("Fractional position is rejected", ExecuteCommand("Set Position", { Percent = "40.5" }))
 T.falsy("Out-of-range tilt is rejected", ExecuteCommand("Set Tilt", { Percent = "101" }))
-T.eq("The invalid inputs send nothing", #requests, blindRequests)
+T.eq("The invalid inputs send nothing", #rig.requests, blindRequests)
 sendBlind("state", "opening", { supported_features = 255, current_position = 16, current_tilt_position = 10 })
 T.eq("The native proxy receives confirmed movement", lastNote("MOVING").LEVEL, 16)
-local nativeNotices = #notes
+local nativeNotices = #rig.notes
 sendBlind("state", "opening", { supported_features = 255, current_position = 16, current_tilt_position = 10 })
-T.eq("An identical report does not repeat native notifications", #notes, nativeNotices)
+T.eq("An identical report does not repeat native notifications", #rig.notes, nativeNotices)
 sendBlind("state", "open", { supported_features = 255, current_position = 35, current_tilt_position = 10 })
 T.eq("A settled shade reports the confirmed intermediate position", lastNote("STOPPED").LEVEL, 35)
 sendBlind("state", "unavailable")
@@ -173,7 +144,7 @@ end
 T.truthy("A positional shade offers the position override", blind.definition.offersProperty(blind, "Position control"))
 T.truthy("A shade with slats offers the native method", blind.definition.offersProperty(blind, "Control method"))
 local priorStopNotice = lastNote("STOPPED")
-local beforeMode = #notes
+local beforeMode = #rig.notes
 selectCoverProperty("Position control", "Open and close")
 T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL", beforeMode).LEVEL_DISCRETE_CONTROL)
 T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode).CAN_STOP)
@@ -197,7 +168,7 @@ T.falsy("Partial tilt without direction does not guess a step", ReceivedFromProx
 T.truthy("Explicit lift Programming still controls lift", ExecuteCommand("Set Position", { Percent = "40" }))
 T.eq("Native axis choice leaves explicit lift Programming intact", lastRequest().service_data, { position = 40 })
 selectCoverProperty("Control method", "Automatic")
-local beforeReport = #notes
+local beforeReport = #rig.notes
 sendBlind("state", "open", { supported_features = 3, current_position = 40 })
 local readOnly = lastNote("SET_HAS_LEVEL", beforeReport)
 T.truthy("Positional shows a read-only HA level", readOnly.HAS_LEVEL)
@@ -213,41 +184,57 @@ blind, sendBlind = adapter("blinds", "cover.study_shade")
 local shade = { supported_features = 15 }
 local function contactNotes()
   local found = {}
-  for _, note in ipairs(notes) do
-    if note[1] == 2 or note[1] == 3 then
+  for _, note in ipairs(rig.notes) do
+    if note.binding == 2 or note.binding == 3 then
       found[#found + 1] = note
     end
   end
   return found
 end
 sendBlind("snapshot", "closed", shade)
-T.eq("No transition events on the initial read", events, {})
+T.eq("No transition events on the initial read", rig.events, {})
 OnBindingChanged(2, "CONTACT_SENSOR", true, 25, 1)
-T.eq("A newly bound closed contact initializes without a transition", notes[#notes], { 2, "STATE_CLOSED", {} })
+T.eq(
+  "A newly bound closed contact initializes without a transition",
+  rig.notes[#rig.notes],
+  { binding = 2, command = "STATE_CLOSED", params = {}, direction = "NOTIFY" }
+)
 OnBindingChanged(3, "CONTACT_SENSOR", true, 25, 1)
-T.eq("A newly bound open contact initializes released", notes[#notes], { 3, "STATE_OPENED", {} })
+T.eq(
+  "A newly bound open contact initializes released",
+  rig.notes[#rig.notes],
+  { binding = 3, command = "STATE_OPENED", params = {}, direction = "NOTIFY" }
+)
 T.truthy("The relay Open request is explicit", ReceivedFromProxy(4, "OPEN"))
 T.eq("The relay opens the selected blind", { lastRequest().target.entity_id, lastRequest().service }, {
   "cover.study_shade",
   "open_cover",
 })
-notes = {}
+rig.notes = {}
 sendBlind("state", "opening", shade)
-T.eq("Leaving the closed limit releases only the closed contact", contactNotes(), { { 2, "OPENED", {} } })
-notes = {}
+T.eq(
+  "Leaving the closed limit releases only the closed contact",
+  contactNotes(),
+  { { binding = 2, command = "OPENED", params = {}, direction = "NOTIFY" } }
+)
+rig.notes = {}
 sendBlind("state", "open", { supported_features = 15, current_position = 60 })
 T.eq("A partly open blind asserts neither contact", contactNotes(), {})
-notes = {}
+rig.notes = {}
 sendBlind("state", "open", { supported_features = 15, current_position = 100 })
-T.eq("Reaching fully open asserts only the open contact", contactNotes(), { { 3, "CLOSED", {} } })
+T.eq(
+  "Reaching fully open asserts only the open contact",
+  contactNotes(),
+  { { binding = 3, command = "CLOSED", params = {}, direction = "NOTIFY" } }
+)
 T.truthy("The relay close request is explicit", ReceivedFromProxy(4, "CLOSE"))
 T.eq("The relay closes the blind", lastRequest().service, "close_cover")
 T.truthy("A relay pulse toggles from the confirmed open limit", ReceivedFromProxy(4, "PULSE"))
 T.eq("The pulse closes the open blind", lastRequest().service, "close_cover")
 sendBlind("state", "unavailable", shade)
-T.eq("Loss fires the unavailable event once", events, { 1004 })
+T.eq("Loss fires the unavailable event once", rig.events, { 1004 })
 sendBlind("snapshot", "closed", shade)
-T.eq("Recovery fires no further event", events, { 1004 })
+T.eq("Recovery fires no further event", rig.events, { 1004 })
 blind:destroy()
 T.eq("Destroy releases the relay and contact handlers", { RFP[4], OBC[2], OBC[3] }, {})
 Properties["Position control"], Properties["Control method"] = nil, nil
@@ -258,9 +245,13 @@ local garage, sendGarage = adapter("garage", "cover.test_garage")
 local garageAttrs = { device_class = "garage", supported_features = 3 }
 sendGarage("snapshot", "closed", garageAttrs)
 T.truthy("Closed limit is confirmed", TestCondition("IS_CLOSED"))
-T.eq("No transitions on initial read", events, {})
+T.eq("No transitions on initial read", rig.events, {})
 OnBindingChanged(2, "CONTACT_SENSOR", true, 25, 1)
-T.eq("A newly bound limit initializes without creating a transition", notes[#notes], { 2, "STATE_CLOSED", {} })
+T.eq(
+  "A newly bound limit initializes without creating a transition",
+  rig.notes[#rig.notes],
+  { binding = 2, command = "STATE_CLOSED", params = {}, direction = "NOTIFY" }
+)
 T.truthy("Relay Open is explicit", ReceivedFromProxy(4, "OPEN"))
 T.eq("Uses HA Open", lastRequest().service, "open_cover")
 sendGarage("state", "opening", garageAttrs)
@@ -268,13 +259,13 @@ T.falsy("Opening is not confirmed open", TestCondition("IS_OPEN"))
 T.falsy("Opening is not confirmed closed", TestCondition("IS_CLOSED"))
 T.eq("Door distinguishes opening", Properties["Door status"], "Opening")
 T.falsy("Relay toggle does not guess a direction during movement", ReceivedFromProxy(4, "TOGGLE"))
-T.eq("Toggle during movement sends no request", #requests, 1)
+T.eq("Toggle during movement sends no request", #rig.requests, 1)
 sendGarage("state", "unavailable", garageAttrs)
 T.eq("Lost feedback displayed", Properties["Door status"], "Unavailable")
-T.eq("Movement and loss are separate events", events, { 1002, 1004 })
+T.eq("Movement and loss are separate events", rig.events, { 1002, 1004 })
 T.eq("Neither limit asserts on loss", { Variables["Open limit"], Variables["Closed limit"] }, { "0", "0" })
-requests[1].promise:resolve({})
-T.eq("A service response from before signal loss is retired", results, {})
+rig.requests[1].promise:resolve({})
+T.eq("A service response from before signal loss is retired", rig.results, {})
 sendGarage("snapshot", "open", garageAttrs)
 T.eq("Opening without position still reports the door state", Properties["Door status"], "Open")
 T.falsy("Missing position does not imply the fully open limit", TestCondition("IS_OPEN"))
@@ -286,10 +277,10 @@ T.eq("Native Toggle closes the open door", lastRequest().service, "close_cover")
 sendGarage("snapshot", "open", { device_class = "garage", supported_features = 3, current_position = 40 })
 T.eq("Partly open is distinct from open limit", Properties["Door status"], "Partly open")
 T.falsy("Partly open does not assert open limit", TestCondition("IS_OPEN"))
-T.eq("Reconnect emits no phantom endpoint event", events, { 1002, 1004 })
+T.eq("Reconnect emits no phantom endpoint event", rig.events, { 1002, 1004 })
 sendGarage("state", "open", { device_class = "garage", supported_features = 3, current_position = 100 })
 T.truthy("Confirmed limit is now fully open", TestCondition("IS_OPEN"))
-T.eq("Open limit emits once", events, { 1002, 1004, 1000 })
+T.eq("Open limit emits once", rig.events, { 1002, 1004, 1000 })
 T.truthy("Programming Toggle requests close from the confirmed open limit", ExecuteCommand("Toggle", {}))
 T.eq("Toggle sends close to the selected door", { lastRequest().target.entity_id, lastRequest().service }, {
   "cover.test_garage",
@@ -305,18 +296,18 @@ T.eq("Both limit contacts release while the door closes", { Variables["Open limi
 })
 sendGarage("state", "closed", garageAttrs)
 sendGarage("state", "closed", garageAttrs)
-T.eq("Closing and closed each emit once", events, { 1002, 1004, 1000, 1003, 1001 })
+T.eq("Closing and closed each emit once", rig.events, { 1002, 1004, 1000, 1003, 1001 })
 T.eq("Open and closed contacts are mutually exclusive", { Variables["Open limit"], Variables["Closed limit"] }, {
   "0",
   "1",
 })
 T.truthy("The relay trigger opens a confirmed closed door", ReceivedFromProxy(4, "TRIGGER"))
 T.eq("Trigger uses the HA open service", lastRequest().service, "open_cover")
-local beforeRelays = #requests
+local beforeRelays = #rig.requests
 T.falsy("Releasing the open relay sends no command", ReceivedFromProxy(5, "OPEN"))
 T.falsy("The stop relay is inactive without the HA Stop feature", ReceivedFromProxy(7, "PULSE"))
 T.falsy("Unsupported position control sends no command", ExecuteCommand("Set Position", { Percent = "50" }))
-T.eq("No writes for release or unsupported controls", #requests, beforeRelays)
+T.eq("No writes for release or unsupported controls", #rig.requests, beforeRelays)
 T.truthy("The open relay closure requests Open", ReceivedFromProxy(5, "CLOSE"))
 T.eq("The open relay sends only the open service", lastRequest().service, "open_cover")
 T.truthy("The close relay pulse requests Close", ReceivedFromProxy(6, "PULSE"))
@@ -412,16 +403,17 @@ T.truthy(
 )
 T.eq("HA receives converted range", lastRequest().service_data, { target_temp_low = 20, target_temp_high = 25 })
 T.falsy("Inverted range is rejected", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 16 }))
-T.eq("Inverted range sends no write", #requests, 1)
-requests[#requests].promise:resolve({})
-local before = #notes
+T.eq("Inverted range sends no write", #rig.requests, 1)
+rig.requests[#rig.requests].promise:resolve({})
+local before = #rig.notes
 attrs.target_temp_low = 20
 sendClimate("state", "heat_cool", attrs)
-T.eq("One range notification follows confirmed feedback", #notes, before + 1)
-T.eq("Confirmation publishes the reported heating bound", notes[#notes], {
-  5001,
-  "HEAT_SETPOINT_CHANGED",
-  { SETPOINT = "20", SCALE = "C" },
+T.eq("One range notification follows confirmed feedback", #rig.notes, before + 1)
+T.eq("Confirmation publishes the reported heating bound", rig.notes[#rig.notes], {
+  binding = 5001,
+  command = "HEAT_SETPOINT_CHANGED",
+  params = { SETPOINT = "20", SCALE = "C" },
+  direction = "NOTIFY",
 })
 T.truthy("Auto remains distinct from Heat/Cool", ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Auto" }))
 T.eq("Auto resolves to exact HA mode", lastRequest().service_data, { hvac_mode = "auto" })
@@ -472,9 +464,9 @@ T.truthy(
   ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21 })
 )
 T.eq("The Fahrenheit value is rounded to the reported step", lastRequest().service_data, { temperature = 70 })
-local noticeCount = #notes
+local noticeCount = #rig.notes
 sendClimate("state", "heat", attrs)
-T.eq("Identical Fahrenheit feedback does not repeat notifications", #notes, noticeCount)
+T.eq("Identical Fahrenheit feedback does not repeat notifications", #rig.notes, noticeCount)
 attrs.temperature_unit, attrs.temperature = "°C", 20
 attrs.current_temperature, attrs.min_temp, attrs.max_temp, attrs.target_temp_step = 21, 10, 30, 0.5
 sendClimate("state", "heat", attrs)
@@ -524,9 +516,9 @@ T.eq(
   lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MIN_C,
   10
 )
-events = {}
+rig.events = {}
 sendClimate("state", "unavailable", attrs)
-T.eq("losing the thermostat fires the unavailable event once", events, { 1002 })
+T.eq("losing the thermostat fires the unavailable event once", rig.events, { 1002 })
 climate:destroy()
 Properties["Custom setpoint limits"], Properties["Custom setpoint minimum"], Properties["Custom setpoint maximum"] =
   nil, nil, nil
@@ -558,8 +550,8 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
     second .. " can be edited before either result",
     ReceivedFromProxy(5001, "SET_SETPOINT_" .. second, { CELSIUS = edits[second] })
   )
-  T.eq("Only one range write is in flight", #requests, 1)
-  requests[1].promise:resolve({})
+  T.eq("Only one range write is in flight", #rig.requests, 1)
+  rig.requests[1].promise:resolve({})
   T.eq("The next service merges both changes into the same pair", lastRequest().service_data, {
     target_temp_low = 20,
     target_temp_high = 24,
@@ -568,7 +560,7 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
     lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
   }, { "18", "25" })
-  requests[2].promise:resolve({})
+  rig.requests[2].promise:resolve({})
   sendClimate("state", "heat_cool", reportedRange(20, 24))
   T.eq("Confirmed feedback updates both native bounds", {
     lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
@@ -585,13 +577,13 @@ T.truthy(
   "The first heat edit can be accepted before feedback",
   ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 20 })
 )
-requests[1].promise:resolve({})
+rig.requests[1].promise:resolve({})
 T.truthy("A cool edit before feedback is available", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 }))
 T.eq("The accepted heat edit remains in the pending pair", lastRequest().service_data, {
   target_temp_low = 20,
   target_temp_high = 24,
 })
-requests[2].promise:resolve({})
+rig.requests[2].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(20, 25))
 T.truthy(
   "A delayed first acknowledgement allows another edit",
@@ -605,9 +597,9 @@ T.truthy(
   "Another cool edit waits behind the active request",
   ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
 )
-requests[3].promise:reject({ kind = "rejected" })
-T.eq("A rejected write discards its dependent follow-up", #requests, 3)
-T.eq("The original rejection still reaches command feedback", results[#results], "rejected")
+rig.requests[3].promise:reject({ kind = "rejected" })
+T.eq("A rejected write discards its dependent follow-up", #rig.requests, 3)
+T.eq("The original rejection still reaches command feedback", rig.results[#rig.results], "rejected")
 T.truthy(
   "A subsequent cool edit can start from confirmed state",
   ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 })
@@ -622,8 +614,8 @@ function consumer.readiness:view(target)
   return { evidence_ready = target == replacement }
 end
 climate:bind(consumer, replacement)
-requests[4].promise:resolve({})
-T.eq("Retired command acceptance cannot dispatch a queued edit to the replacement", #requests, 4)
+rig.requests[4].promise:resolve({})
+T.eq("Retired command acceptance cannot dispatch a queued edit to the replacement", #rig.requests, 4)
 sendClimate("snapshot", "heat_cool", reportedRange(16, 27), replacement)
 T.truthy("The new thermostat uses its own range", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
 T.eq("The retired pair cannot contaminate the new thermostat's range", lastRequest().service_data, {
@@ -631,7 +623,7 @@ T.eq("The retired pair cannot contaminate the new thermostat's range", lastReque
   target_temp_high = 25,
 })
 T.eq("The new command belongs to the replacement thermostat", lastRequest().target.entity_id, replacement)
-requests[5].promise:resolve({})
+rig.requests[5].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
 T.truthy(
   "The replacement can be controlled after an external range change",
@@ -641,7 +633,7 @@ T.eq("Authoritative external feedback overrides earlier accepted values", lastRe
   target_temp_low = 18,
   target_temp_high = 26,
 })
-requests[6].promise:resolve({})
+rig.requests[6].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(18, 26), replacement)
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
 T.truthy(
