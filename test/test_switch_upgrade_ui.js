@@ -550,3 +550,20 @@ test("reopening a mixed result shows a specific retry without starting it", () =
   next.onclick();
   assert.equal(sent.at(-1).action, "scan");
 });
+
+test("the result shows each programming step as Lua words it", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, token: "steps", rows: [{
+    state: "review", id: 70, family: "light", name: "Den Light", room: "Den", replacement: "Den Light",
+    programming: "found", connections: [],
+    details: [{ location: "Den Keypad", event: "Pressed", action: "TurnOn", count: 1, instruction: "Step from Lua." }],
+  }] });
+  function copy(node) {
+    return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
+  }
+  const rows = copy(get("migration-switches"));
+  assert.ok(rows.includes("Den Keypad · Pressed"));
+  assert.ok(rows.includes("Step from Lua."));
+});

@@ -145,6 +145,49 @@ local function ownershipMessage(peer, originalConnected)
     .. (originalConnected and " The original stays connected." or "")
 end
 
+-- In the migration result, a review row's programming steps name the exact
+-- drivers to edit in Composer.
+local function resultStep(row, entry)
+  local replacement = assess.deviceLabel(row.replacement, row.room)
+  local original = assess.deviceLabel(row.oldDriver or row.name, row.room)
+  local count = entry.count or 0
+  if entry.moveTimer then
+    return "Copy the Timer Agent action to the "
+      .. tostring(entry.event or ("Event " .. tostring(entry.eventId)))
+      .. " event on "
+      .. replacement
+      .. ". Keep the same timer, then remove the action from the old driver."
+  elseif entry.action and row.family then
+    return "Under Commands, choose Device Specific Command → "
+      .. entry.action
+      .. ". In Script Actions, keep "
+      .. (count > 1 and ("exactly " .. count .. " copies") or "one copy")
+      .. " for "
+      .. replacement
+      .. " in the original position in the script. Remove any matching actions for "
+      .. original
+      .. "."
+  elseif entry.action then
+    return "Under Commands, select Device Specific Command → "
+      .. entry.action
+      .. ". Drag "
+      .. (count > 1 and (count .. " copies of the action") or "the action")
+      .. " into Script Actions"
+      .. (entry.addOnly and "" or (", then remove the matching action for " .. original))
+      .. "."
+  end
+  return entry.instruction
+end
+
+local function resultSteps(row)
+  if row.state ~= "review" or not row.replacement or row.replacement == "" then
+    return
+  end
+  for _, entry in ipairs(row.details or {}) do
+    entry.instruction = resultStep(row, entry)
+  end
+end
+
 local function reply(promiseValue)
   local promise = deferred.new()
   promise:resolve(promiseValue)
@@ -250,6 +293,7 @@ M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice
 M.reply = reply
 M.restoredControlRecovery = restoredControlRecovery
+M.resultSteps = resultSteps
 M.sameOriginal = sameOriginal
 M.sameSource = sameSource
 M.sameStage = sameStage

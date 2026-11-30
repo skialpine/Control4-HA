@@ -331,6 +331,230 @@ var SwitchUpgradePage = (function () {
     };
   }
 
+  function detailLine(text, tag) {
+    var line = document.createElement(tag || "p");
+    line.className = "setup-detail";
+    line.textContent = text;
+    return line;
+  }
+  function worklist(tag, entries, text) {
+    var items = document.createElement(tag);
+    items.className = "upgrade-worklist";
+    entries.forEach(function (entry) {
+      var item = document.createElement("li");
+      item.textContent = text(entry);
+      items.appendChild(item);
+    });
+    return items;
+  }
+  function eventLabel(entry) {
+    return entry.location + (entry.event ? " · " + entry.event : " · Event " + entry.eventId);
+  }
+
+  // A migrated row in a mixed result whose testing is already confirmed.
+  function completedRow(item, row) {
+    item.className = "upgrade-complete";
+    var completed = document.createElement("strong");
+    completed.textContent = driverLabel(row.name, row.room);
+    item.appendChild(completed);
+    item.appendChild(document.createTextNode(" · Testing confirmed"));
+  }
+
+  function selectBox(label, row, view) {
+    var checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selection.has(row.id);
+    checkbox.onchange = function () {
+      if (checkbox.checked) selection.add(row.id);
+      else selection.delete(row.id);
+      renderList(false);
+    };
+    if (String(row.id) === view.focusId) view.restore = checkbox;
+    label.appendChild(checkbox);
+  }
+
+  // What to change in Composer for a row whose replacement waits for review.
+  function reviewTargets(body, row) {
+    if (!row.confirmProgramming && row.details && row.details.length) {
+      body.appendChild(detailLine(row.details.some(function (entry) { return entry.moveTimer; })
+        ? "In Composer Programming, follow the steps below for the light events and the timer event."
+        : row.details.some(function (entry) { return entry.action; })
+        ? "In Device Actions, select " + driverLabel(row.replacement, row.room)
+          + ". Keep the other actions in each script."
+        : "Move the listed programming to " + driverLabel(row.replacement, row.room) + "."));
+    }
+    if (row.unresolvedConnections) {
+      body.appendChild(detailLine("In Composer Connections, check the marked links for "
+        + driverLabel(row.replacement, row.room) + "."));
+    }
+    if (row.oldDriver) {
+      body.appendChild(detailLine(driverLabel(row.oldDriver, row.room) + " still " + row.verb + " the " + row.noun + "."));
+    }
+  }
+
+  function rowBody(row, testRow, connectionReview) {
+    var body = document.createElement("span"), name = document.createElement("strong");
+    name.textContent = driverLabel(row.name, row.room);
+    body.appendChild(name);
+    if (row.state === "review" && row.replacement) reviewTargets(body, row);
+    if (row.device) {
+      body.appendChild(detailLine(phase === "review" && row.reviewedLoad && row.reviewedLoad.previous
+        ? "Currently controls " + row.reviewedLoad.previous
+        : "Controls " + row.device, "span"));
+    }
+    if (testRow) {
+      body.appendChild(detailLine(row.buttonBehavior === "Buttons only" ? "Test the buttons you use."
+        : row.buttonBehavior ? "Test on/off control and the buttons you use."
+        : row.test));
+    }
+    var namedConnectionReview = connectionReview && row.programming === "none" && row.replacement && row.oldDriver;
+    if (row.message && !namedConnectionReview || phase === "review" && row.buttonBehavior) {
+      body.appendChild(detailLine(phase === "review" && row.unresolvedConnections
+        ? "Resolve the connections marked below. The original stays connected."
+        : phase === "review" && row.buttonBehavior
+        ? "Quick Setup adds a Home Assistant Switch in " + row.room
+          + ", copies its supported settings and transfers control when it can verify the device and connections."
+        : row.message));
+    }
+    if (phase === "review" && programmingNotes[row.programming]) {
+      body.appendChild(detailLine(programmingNotes[row.programming]));
+    }
+    return body;
+  }
+
+  // The Home Assistant load and settings a reviewed row will move to.
+  function reviewedLoad(item, row) {
+    item.appendChild(detailLine(row.reviewedLoad.previous
+      ? "The new driver will control the same device through this Home Assistant light."
+      : "Home Assistant load to transfer"));
+    showLoad(item, row.reviewedLoad);
+    if (row.settings) {
+      [["Original settings", row.settings.original], ["Settings on the new driver", row.settings.replacement]]
+        .forEach(function (entry) {
+          item.appendChild(detailLine(entry[0] + " · " + settingsText(entry[1], row.family === "light")));
+        });
+    } else if (row.lightType) {
+      item.appendChild(detailLine("Light type · " + row.lightType));
+    }
+  }
+
+  function lightingList(item, row, testRow) {
+    var previewLighting = phase === "review";
+    var lighting = document.createElement(previewLighting ? "details" : "div");
+    var lightingTitle = document.createElement(previewLighting ? "summary" : "p");
+    lightingTitle.textContent = testRow ? "Lighting to test" : "Lighting scenes and load groups (" + row.lighting.length + ")";
+    lighting.appendChild(lightingTitle);
+    if (previewLighting && row.automaticScenes) {
+      lighting.appendChild(detailLine("Quick Setup will verify the saved settings as it moves the light in these scenes. It will show you any Composer edits to make. If the move stops partway through, restore the project backup."));
+    }
+    lighting.appendChild(worklist("ul", row.lighting, function (reference) {
+      return testRow && reference.kind === "scenes"
+        ? "In Agents → Advanced Lighting, select “" + reference.name + "”, click Activate Scene and verify the new light responds."
+        : (reference.kind === "scenes" ? "Advanced Lighting · " : "Load group · ") + reference.name;
+    }));
+    item.appendChild(lighting);
+  }
+
+  function programTests(item, row) {
+    var events = row.testEvents || row.verifiedActions || [];
+    item.appendChild(detailLine(events.length ? "In Programming → Device Events, select each event below. Click Execute in the Script pane and verify the new driver responds."
+      : "Run the programming you changed and verify the new driver responds."));
+    if (events.length) item.appendChild(worklist("ul", events, eventLabel));
+  }
+
+  function programmingChanges(item, row, view) {
+    var references = document.createElement("ol");
+    references.className = "upgrade-worklist";
+    row.details.forEach(function (entry) {
+      var ref = document.createElement("li");
+      var event = document.createElement("strong");
+      event.textContent = eventLabel(entry);
+      ref.appendChild(event);
+      var instruction = document.createElement("p");
+      instruction.textContent = entry.instruction;
+      ref.appendChild(instruction);
+      references.appendChild(ref);
+    });
+    if (phase === "review") {
+      var details = document.createElement("details"), expand = document.createElement("summary");
+      details.dataset.id = row.id;
+      details.open = view.open.has(String(row.id));
+      expand.textContent = "See programming changes";
+      details.appendChild(expand);
+      details.appendChild(references);
+      if (String(row.id) === view.focusId) view.restore = expand;
+      item.appendChild(details);
+      return;
+    }
+    if (row.state === "manual") {
+      var heading = document.createElement("p");
+      heading.textContent = "Programming to move";
+      item.appendChild(heading);
+    }
+    item.appendChild(references);
+  }
+
+  function programmingConfirmation(item, row) {
+    var reviewLabel = document.createElement("label"), reviewed = document.createElement("input");
+    reviewLabel.className = "upgrade-backup upgrade-programming-confirm";
+    reviewed.type = "checkbox";
+    reviewed.dataset.manualReview = row.id;
+    reviewLabel.appendChild(reviewed);
+    reviewLabel.appendChild(document.createTextNode(
+      "I verified the programming uses " + driverLabel(row.replacement, row.room) + "."));
+    item.appendChild(reviewLabel);
+  }
+
+  function verifiedActions(item, row) {
+    var confirmation = document.createElement("p");
+    confirmation.textContent = "Programming check passed";
+    item.appendChild(confirmation);
+    item.appendChild(worklist("ul", row.verifiedActions, function (entry) {
+      return entry.location + " · " + (entry.event || "Event " + entry.eventId)
+        + " → " + entry.command + " on " + driverLabel(row.name, row.room);
+    }));
+  }
+
+  // One row of the list. view holds what every row shares: selectable,
+  // running, mixed, open (expanded rows), focusId, and restore (the control to refocus).
+  function renderRow(row, view) {
+    var item = document.createElement("li");
+    item.dataset.row = row.id;
+    if (view.mixed && row.state === "upgraded" && row.tested && row.referencesReviewed) {
+      completedRow(item, row);
+      return item;
+    }
+    var selectable = view.selectable && row.state === "ready";
+    var label = document.createElement(selectable ? "label" : "div");
+    label.className = "upgrade-row";
+    if (selectable) selectBox(label, row, view);
+    var testRow = phase === "result" && row.state === "upgraded" && !row.tested;
+    var connectionReview = row.state === "review" && row.unresolvedConnections;
+    label.appendChild(rowBody(row, testRow, connectionReview));
+    item.appendChild(label);
+    if (phase === "review" && row.reviewedLoad) reviewedLoad(item, row);
+    else if (row.recheckLoad) showLoad(item, row.recheckLoad);
+    if (row.lighting && row.lighting.length && (phase === "review" || row.state === "review" || testRow)) {
+      lightingList(item, row, testRow);
+    }
+    if (testRow && row.hadProgramming) programTests(item, row);
+    if (phase === "review" || row.state === "manual" || connectionReview || row.family && row.state === "review") {
+      showConnections(item, row);
+    }
+    if (!view.running && row.state === "manual") manualSteps(item, row);
+    if (!view.running && row.state === "target" && row.targetToConfirm) confirmLoad(item, row);
+    if ((row.state === "review" || row.state === "manual" || phase === "review") && row.details && row.details.length) {
+      programmingChanges(item, row, view);
+    }
+    if (!view.running && row.state === "manual"
+      && !(row.connections || []).some(function (link) { return link.migratePeerFirst; })) manualNaming(item, row);
+    if (!view.running && row.state === "review" && row.confirmProgramming) programmingConfirmation(item, row);
+    if (!testRow && row.state === "upgraded" && row.verifiedActions && row.verifiedActions.length) {
+      verifiedActions(item, row);
+    }
+    return item;
+  }
+
   function display(heading, message, rows, selectable, focus, running) {
     var title = el("heading");
     if (title.textContent !== heading) title.textContent = heading;
@@ -347,261 +571,24 @@ var SwitchUpgradePage = (function () {
     });
     if (guide.hidden) guide.open = false;
     el("guide-timing").textContent = "Select the staged driver when moving actions. Test the edited programs after migration finishes.";
-    var open = new Set(Array.from(list.querySelectorAll("details[open]")).map(function (item) { return item.dataset.id; }));
     var active = document.activeElement;
     var focusInside = panel.contains(active);
-    var focusRow = active && active.closest("[data-row]"), focusId = focusRow && focusRow.dataset.row, restore;
+    var focusRow = active && active.closest("[data-row]");
+    var view = {
+      selectable: selectable,
+      running: running,
+      mixed: phase === "result" && rows.some(function (row) { return row.state === "review"; }),
+      open: new Set(Array.from(list.querySelectorAll("details[open]")).map(function (item) { return item.dataset.id; })),
+      focusId: focusRow && focusRow.dataset.row,
+    };
     list.textContent = "";
-    var mixed = phase === "result" && rows.some(function (row) { return row.state === "review"; });
-    if (mixed) {
+    if (view.mixed) {
       rows = rows.filter(function (row) { return row.state === "upgraded"; })
         .concat(rows.filter(function (row) { return row.state !== "upgraded"; }));
     }
-    (rows || []).forEach(function (row) {
-      var item = document.createElement("li");
-      item.dataset.row = row.id;
-      if (mixed && row.state === "upgraded" && row.tested && row.referencesReviewed) {
-        item.className = "upgrade-complete";
-        var completed = document.createElement("strong");
-        completed.textContent = driverLabel(row.name, row.room);
-        item.appendChild(completed);
-        item.appendChild(document.createTextNode(
-          " · Testing confirmed"));
-        list.appendChild(item);
-        return;
-      }
-      var label = document.createElement(selectable && row.state === "ready" ? "label" : "div");
-      label.className = "upgrade-row";
-      if (selectable && row.state === "ready") {
-        var checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.checked = selection.has(row.id);
-        checkbox.onchange = function () {
-          if (checkbox.checked) selection.add(row.id);
-          else selection.delete(row.id);
-          renderList(false);
-        };
-        if (String(row.id) === focusId) restore = checkbox;
-        label.appendChild(checkbox);
-      }
-      var body = document.createElement("span"), name = document.createElement("strong");
-      var connectionReview = row.state === "review" && row.unresolvedConnections;
-      name.textContent = driverLabel(row.name, row.room);
-      body.appendChild(name);
-      if (row.state === "review" && row.replacement) {
-        if (!row.confirmProgramming && row.details && row.details.length) {
-          var target = document.createElement("p");
-          target.className = "setup-detail";
-          target.textContent = row.details.some(function (entry) { return entry.moveTimer; })
-            ? "In Composer Programming, follow the steps below for the light events and the timer event."
-            : row.details.some(function (entry) { return entry.action; })
-            ? "In Device Actions, select " + driverLabel(row.replacement, row.room)
-              + ". Keep the other actions in each script."
-            : "Move the listed programming to " + driverLabel(row.replacement, row.room) + ".";
-          body.appendChild(target);
-        }
-        if (connectionReview) {
-          var destination = document.createElement("p");
-          destination.className = "setup-detail";
-          destination.textContent = "In Composer Connections, check the marked links for "
-            + driverLabel(row.replacement, row.room) + ".";
-          body.appendChild(destination);
-        }
-        if (row.oldDriver) {
-          var source = document.createElement("p");
-          source.className = "setup-detail";
-          source.textContent = driverLabel(row.oldDriver, row.room) + " still " + row.verb + " the " + row.noun + ".";
-          body.appendChild(source);
-        }
-      }
-      if (row.device) {
-        var facts = document.createElement("span");
-        facts.className = "setup-detail";
-        facts.textContent = phase === "review" && row.reviewedLoad && row.reviewedLoad.previous
-          ? "Currently controls " + row.reviewedLoad.previous
-          : "Controls " + row.device;
-        body.appendChild(facts);
-      }
-      var testRow = phase === "result" && row.state === "upgraded" && !row.tested;
-      if (testRow) {
-        var test = document.createElement("p");
-        test.className = "setup-detail";
-        test.textContent = row.buttonBehavior === "Buttons only" ? "Test the buttons you use."
-          : row.buttonBehavior ? "Test on/off control and the buttons you use."
-          : row.test;
-        body.appendChild(test);
-      }
-      var namedConnectionReview = connectionReview && row.programming === "none" && row.replacement && row.oldDriver;
-      if (row.message && !namedConnectionReview || phase === "review" && row.buttonBehavior) {
-        var note = document.createElement("p");
-        note.className = "setup-detail";
-        note.textContent = phase === "review" && row.unresolvedConnections
-          ? "Resolve the connections marked below. The original stays connected."
-          : phase === "review" && row.buttonBehavior
-          ? "Quick Setup adds a Home Assistant Switch in " + row.room
-            + ", copies its supported settings and transfers control when it can verify the device and connections."
-          : row.message;
-        body.appendChild(note);
-      }
-      if (phase === "review" && programmingNotes[row.programming]) {
-        var programming = document.createElement("p");
-        programming.className = "setup-detail";
-        programming.textContent = programmingNotes[row.programming];
-        body.appendChild(programming);
-      }
-      label.appendChild(body);
-      item.appendChild(label);
-      if (phase === "review" && row.reviewedLoad) {
-        var proposed = document.createElement("p");
-        proposed.className = "setup-detail";
-        proposed.textContent = row.reviewedLoad.previous
-          ? "The new driver will control the same device through this Home Assistant light."
-          : "Home Assistant load to transfer";
-        item.appendChild(proposed);
-        showLoad(item, row.reviewedLoad);
-        if (row.settings) {
-          [["Original settings", row.settings.original], ["Settings on the new driver", row.settings.replacement]]
-            .forEach(function (entry) {
-              var line = document.createElement("p");
-              line.className = "setup-detail";
-              line.textContent = entry[0] + " · " + settingsText(entry[1], row.family === "light");
-              item.appendChild(line);
-            });
-        } else if (row.lightType) {
-          var lightType = document.createElement("p");
-          lightType.className = "setup-detail";
-          lightType.textContent = "Light type · " + row.lightType;
-          item.appendChild(lightType);
-        }
-      } else if (row.recheckLoad) {
-        showLoad(item, row.recheckLoad);
-      }
-      if (row.lighting && row.lighting.length && (phase === "review" || row.state === "review" || testRow)) {
-        var previewLighting = phase === "review";
-        var lighting = document.createElement(previewLighting ? "details" : "div");
-        var lightingTitle = document.createElement(previewLighting ? "summary" : "p");
-        lightingTitle.textContent = testRow ? "Lighting to test" : "Lighting scenes and load groups (" + row.lighting.length + ")";
-        lighting.appendChild(lightingTitle);
-        if (previewLighting && row.automaticScenes) {
-          var sceneTransfer = document.createElement("p");
-          sceneTransfer.className = "setup-detail";
-          sceneTransfer.textContent = "Quick Setup will verify the saved settings as it moves the light in these scenes. It will show you any Composer edits to make. If the move stops partway through, restore the project backup.";
-          lighting.appendChild(sceneTransfer);
-        }
-        var dependencies = document.createElement("ul");
-        dependencies.className = "upgrade-worklist";
-        row.lighting.forEach(function (reference) {
-          var dependency = document.createElement("li");
-          dependency.textContent = testRow && reference.kind === "scenes"
-            ? "In Agents → Advanced Lighting, select “" + reference.name + "”, click Activate Scene and verify the new light responds."
-            : (reference.kind === "scenes" ? "Advanced Lighting · " : "Load group · ") + reference.name;
-          dependencies.appendChild(dependency);
-        });
-        lighting.appendChild(dependencies);
-        item.appendChild(lighting);
-      }
-      if (testRow && row.hadProgramming) {
-        var runProgram = document.createElement("p");
-        runProgram.className = "setup-detail";
-        var events = row.testEvents || row.verifiedActions || [];
-        runProgram.textContent = events.length ? "In Programming → Device Events, select each event below. Click Execute in the Script pane and verify the new driver responds."
-          : "Run the programming you changed and verify the new driver responds.";
-        item.appendChild(runProgram);
-        if (events.length) {
-          var programs = document.createElement("ul");
-          programs.className = "upgrade-worklist";
-          events.forEach(function (entry) {
-            var program = document.createElement("li");
-            program.textContent = entry.location + (entry.event ? " · " + entry.event : " · Event " + entry.eventId);
-            programs.appendChild(program);
-          });
-          item.appendChild(programs);
-        }
-      }
-      if (phase === "review" || row.state === "manual" || connectionReview || row.family && row.state === "review") {
-        showConnections(item, row);
-      }
-      if (!running && row.state === "manual") manualSteps(item, row);
-      if (!running && row.state === "target" && row.targetToConfirm) confirmLoad(item, row);
-      if ((row.state === "review" || row.state === "manual" || phase === "review") && row.details && row.details.length) {
-        var references = document.createElement("ol");
-        references.className = "upgrade-worklist";
-        row.details.forEach(function (entry) {
-          var ref = document.createElement("li");
-          var event = document.createElement("strong");
-          event.textContent = entry.location + (entry.event ? " · " + entry.event : " · Event " + entry.eventId);
-          ref.appendChild(event);
-          var instruction = document.createElement("p");
-          var instructions = entry.instruction;
-          if (phase === "result" && row.state === "review" && row.replacement && entry.moveTimer) {
-            instructions = "Copy the Timer Agent action to the " + entry.event + " event on "
-              + driverLabel(row.replacement, row.room) + ". Keep the same timer, then remove the action from the old driver.";
-          } else if (phase === "result" && row.state === "review" && row.replacement && entry.action && row.family) {
-            instructions = "Under Commands, choose Device Specific Command → " + entry.action
-              + ". In Script Actions, keep " + (entry.count > 1 ? "exactly " + entry.count + " copies" : "one copy")
-              + " for " + driverLabel(row.replacement, row.room)
-              + " in the original position in the script. Remove any matching actions for "
-              + driverLabel(row.oldDriver || row.name, row.room) + ".";
-          } else if (phase === "result" && row.state === "review" && row.replacement && entry.action) {
-            instructions = "Under Commands, select Device Specific Command → " + entry.action
-              + ". Drag " + (entry.count > 1 ? entry.count + " copies of the action" : "the action")
-              + " into Script Actions";
-            if (!entry.addOnly) instructions += ", then remove the matching action for "
-              + driverLabel(row.oldDriver || row.name, row.room);
-            instructions += ".";
-          }
-          instruction.textContent = instructions;
-          ref.appendChild(instruction);
-          references.appendChild(ref);
-        });
-        if (phase === "review") {
-          var details = document.createElement("details"), expand = document.createElement("summary");
-          details.dataset.id = row.id;
-          details.open = open.has(String(row.id));
-          expand.textContent = "See programming changes";
-          details.appendChild(expand);
-          details.appendChild(references);
-          if (String(row.id) === focusId) restore = expand;
-          item.appendChild(details);
-        } else {
-          if (row.state === "manual") {
-            var heading = document.createElement("p");
-            heading.textContent = "Programming to move";
-            item.appendChild(heading);
-          }
-          item.appendChild(references);
-        }
-      }
-      if (!running && row.state === "manual"
-        && !(row.connections || []).some(function (link) { return link.migratePeerFirst; })) manualNaming(item, row);
-      if (!running && row.state === "review" && row.confirmProgramming) {
-        var reviewLabel = document.createElement("label"), reviewed = document.createElement("input");
-        reviewLabel.className = "upgrade-backup upgrade-programming-confirm";
-        reviewed.type = "checkbox";
-        reviewed.dataset.manualReview = row.id;
-        var confirmationText = "I verified the programming uses " + driverLabel(row.replacement, row.room) + ".";
-        reviewLabel.appendChild(reviewed);
-        reviewLabel.appendChild(document.createTextNode(confirmationText));
-        item.appendChild(reviewLabel);
-      }
-      if (!testRow && row.state === "upgraded" && row.verifiedActions && row.verifiedActions.length) {
-        var confirmation = document.createElement("p");
-        confirmation.textContent = "Programming check passed";
-        var verified = document.createElement("ul");
-        verified.className = "upgrade-worklist";
-        row.verifiedActions.forEach(function (entry) {
-          var action = document.createElement("li");
-          action.textContent = entry.location + " · " + (entry.event || "Event " + entry.eventId)
-            + " → " + entry.command + " on " + driverLabel(row.name, row.room);
-          verified.appendChild(action);
-        });
-        item.appendChild(confirmation);
-        item.appendChild(verified);
-      }
-      list.appendChild(item);
-    });
+    (rows || []).forEach(function (row) { list.appendChild(renderRow(row, view)); });
     if (focus && (focusInside || active === document.body)) title.focus();
-    else if (restore) restore.focus({preventScroll: true});
+    else if (view.restore) view.restore.focus({preventScroll: true});
   }
 
   function renderList(focus) {
@@ -714,6 +701,127 @@ var SwitchUpgradePage = (function () {
     startDialog.showModal();
   }
 
+  // A saved migration that must be restored or rechecked before anything else.
+  function showHold(heading, message, rows, focus, nextLabel) {
+    display(heading, message, rows, false, focus, false);
+    el("backup-label").hidden = true;
+    button(back, false);
+    button(refresh, true, "Refresh status");
+    button(cleanup, false);
+    button(next, !!nextLabel, nextLabel);
+    if (nextLabel) next.dataset.command = "recheck_release";
+    changed();
+  }
+
+  function showRunning(data, rows, focus) {
+    display("Migrating drivers", data.progress || "Checking the project and Home Assistant connection…", rows.map(function (row) {
+      return { id: row.id, name: row.name, room: row.room, device: row.device };
+    }), false, focus, true);
+    el("backup-label").hidden = true;
+    button(back, false);
+    button(cleanup, false);
+    button(next, false);
+    button(refresh, true, "Refresh status");
+    if (!pending) {
+      migrationStatusTimer = setTimeout(function () { read(false, false, data.token); }, statusWait);
+    }
+    changed();
+  }
+
+  // Shows the saved migration's restore or recheck step, if it has one.
+  function showSavedHold(data, rows, focus) {
+    var recovery = rows.filter(function (row) { return row.state === "recovery"; });
+    var releaseRecheck = rows.filter(function (row) { return row.state === "release_recheck"; });
+    var interrupted = data.interruptedCutover;
+    if (recovery.length) {
+      showHold("Restore the project backup", "After restoring the backup, select Refresh status.", recovery, focus);
+    } else if (releaseRecheck.length) {
+      showHold("Check the saved migration", "Quick Setup will check the original drivers, their replacements, and the saved lighting scenes. Then you can review what to do next.",
+        releaseRecheck, focus, "Check saved migration");
+    } else if (interrupted || data.releaseChanged) {
+      showHold(interrupted ? "Migration was interrupted" : "Recheck saved migration",
+        interrupted ? "The drivers were updated before migration finished. Restore the original connections before trying again."
+          : "The drivers were updated after migration started. Recheck the original and its replacement before confirming the Home Assistant load.",
+        rows.filter(function (row) { return interrupted ? row.state === "cutover" : row.targetToConfirm; }).map(function (row) {
+          return { id: row.id, name: row.name, room: row.room, recheckLoad: row.targetToConfirm,
+            message: row.replacement ? "Staged replacement · " + driverLabel(row.replacement, row.room) : "" };
+        }), focus, interrupted ? "Restore original connections" : "Recheck drivers");
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  // The result's next step, in priority order: the first state that holds
+  // gives the heading. Summaries follow their own order below.
+  var resultHeadings = [
+    ["programming", "Update programming"],
+    ["targetPending", "Confirm the Home Assistant load"],
+    ["testPending", "Test the new drivers"],
+    ["lighting", "Update lighting scenes"],
+    ["connections", "Check connections"],
+    ["attention", "Driver setup needs attention"],
+    ["manual", "Finish migration in Composer"],
+    ["allTested", "Review migrated drivers"],
+    ["allUpgraded", "Test the new drivers"],
+  ];
+  var resultSummaries = [
+    ["needsNames", function () { return "Finish applying the original names to the new drivers."; }],
+    ["allTested", function () { return "Review the old drivers for removal."; }],
+    ["allUpgraded", function (s) {
+      return (s.noOtherDrivers ? "No other older Home Assistant drivers were found. " : "")
+        + "In Composer’s System Design, double-click each new driver to test its controls. Follow any scene and programming checks below."
+        + (s.confirmingTests ? " Then choose Confirm testing to see which old drivers are ready to remove." : "")
+        + (!s.noOtherDrivers ? " To see other drivers you can migrate, choose Review more drivers." : "");
+    }],
+    ["programming", function () { return "Complete the Composer changes below, then check your changes. The original drivers stay connected while you work."; }],
+    ["targetPending", function () { return "The original stays connected until you confirm its load."; }],
+    ["lighting", function () { return "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."; }],
+    ["connections", function (s) {
+      return "Check the marked connections in Composer, then choose Check connections."
+        + (s.confirmingTests ? " Follow the tests below for drivers that are ready." : "");
+    }],
+    ["attention", function (s) {
+      return "Check the devices with setup issues below, then choose Retry driver setup."
+        + (s.confirmingTests ? " You can test the drivers that are ready." : "");
+    }],
+  ];
+  function firstMatch(table, states) {
+    for (var index = 0; index < table.length; index++) {
+      if (states[table[index][0]]) return table[index][1];
+    }
+  }
+
+  function resultStates(data, rows, noOtherDrivers) {
+    function any(test) { return rows.some(test); }
+    var count = rows.filter(function (row) { return row.state === "upgraded"; }).length;
+    var tested = rows.length > 0 && rows.every(function (row) { return row.tested && row.referencesReviewed; });
+    return {
+      count: count,
+      needsNames: data.needsNames,
+      noOtherDrivers: noOtherDrivers,
+      programming: any(function (row) {
+        return row.state === "review" && (row.details && row.details.length || row.programming === "check");
+      }),
+      connections: any(function (row) { return row.state === "review" && row.unresolvedConnections; }),
+      lighting: any(function (row) { return row.state === "review" && row.lightingReview; }),
+      attention: any(function (row) { return row.state === "attention"; }),
+      manual: any(function (row) { return row.state === "manual"; }),
+      stageDone: rows.every(function (row) { return row.state === "upgraded" || row.state === "manual"; }),
+      testPending: any(function (row) { return row.state === "manual" && row.connectedAutomatically; }),
+      targetPending: any(function (row) { return row.state === "target"; }),
+      tested: tested,
+      allUpgraded: count === rows.length,
+      allTested: count === rows.length && tested,
+      confirmingTests: any(function (row) {
+        return row.state === "upgraded" && row.oldDriver && (!row.tested || !row.referencesReviewed);
+      }),
+      canResume: any(function (row) {
+        return ["review", "attention", "pending", "adding", "prepared", "cutover", "restored"].indexOf(row.state) >= 0;
+      }),
+    };
+  }
+
   function renderStatus(data, focus, noOtherDrivers) {
     clearTimeout(migrationStatusTimer);
     if (!data.saved) {
@@ -721,121 +829,35 @@ var SwitchUpgradePage = (function () {
       return;
     }
     phase = "result";
-    var rows = data.rows || [], count = rows.filter(function (row) { return row.state === "upgraded"; }).length;
+    var rows = data.rows || [];
     var wasRunning = migrationRunning;
     results = rows;
     resultToken = data.token;
     removalScope = data.removalScope;
     migrationRunning = data.running === true;
     if (migrationRunning) {
-      display("Migrating drivers", data.progress || "Checking the project and Home Assistant connection…", rows.map(function (row) {
-        return { id: row.id, name: row.name, room: row.room, device: row.device };
-      }), false, focus, true);
-      el("backup-label").hidden = true;
-      button(back, false);
-      button(cleanup, false);
-      button(next, false);
-      button(refresh, true, "Refresh status");
-      if (!pending) {
-        migrationStatusTimer = setTimeout(function () { read(false, false, data.token); }, statusWait);
-      }
-      changed();
+      showRunning(data, rows, focus);
       return;
     }
     focus = focus || wasRunning;
-    var recovery = rows.filter(function (row) { return row.state === "recovery"; });
-    if (recovery.length) {
-      display("Restore the project backup", "After restoring the backup, select Refresh status.",
-        recovery, false, focus, data.running);
-      button(back, false);
-      button(refresh, !data.running, "Refresh status");
-      button(cleanup, false);
-      button(next, false);
-      el("backup-label").hidden = true;
-      changed();
-      return;
-    }
-    var releaseRecheck = rows.filter(function (row) { return row.state === "release_recheck"; });
-    if (releaseRecheck.length) {
-      display("Check the saved migration", "Quick Setup will check the original drivers, their replacements, and the saved lighting scenes. Then you can review what to do next.",
-        releaseRecheck, false, focus, false);
-      el("backup-label").hidden = true;
-      button(back, false);
-      button(refresh, true, "Refresh status");
-      button(cleanup, false);
-      button(next, true, "Check saved migration");
-      next.dataset.command = "recheck_release";
-      changed();
-      return;
-    }
-    if (data.interruptedCutover || data.releaseChanged) {
-      var interrupted = data.interruptedCutover;
-      display(interrupted ? "Migration was interrupted" : "Recheck saved migration",
-        interrupted ? "The drivers were updated before migration finished. Restore the original connections before trying again."
-          : "The drivers were updated after migration started. Recheck the original and its replacement before confirming the Home Assistant load.",
-        rows.filter(function (row) { return interrupted ? row.state === "cutover" : row.targetToConfirm; }).map(function (row) {
-          return { id: row.id, name: row.name, room: row.room, recheckLoad: row.targetToConfirm,
-            message: row.replacement ? "Staged replacement · " + driverLabel(row.replacement, row.room) : "" };
-        }), false, focus, false);
-      el("backup-label").hidden = true;
-      button(back, false);
-      button(refresh, true, "Refresh status");
-      button(cleanup, false);
-      button(next, true, interrupted ? "Restore original connections" : "Recheck drivers");
-      next.dataset.command = "recheck_release";
-      changed();
-      return;
-    }
-    var programming = rows.some(function (row) {
-      return row.state === "review" && (row.details && row.details.length || row.programming === "check");
-    });
-    var connections = rows.some(function (row) { return row.state === "review" && row.unresolvedConnections; });
-    var lighting = rows.some(function (row) { return row.state === "review" && row.lightingReview; });
-    var attention = rows.some(function (row) { return row.state === "attention"; });
-    var manual = rows.some(function (row) { return row.state === "manual"; });
-    var stageDone = rows.every(function (row) { return row.state === "upgraded" || row.state === "manual"; });
-    var testPending = rows.some(function (row) { return row.state === "manual" && row.connectedAutomatically; });
-    var targetPending = rows.some(function (row) { return row.state === "target"; });
-    var tested = rows.length > 0 && rows.every(function (row) { return row.tested && row.referencesReviewed; });
-    var confirmingTests = rows.some(function (row) {
-      return row.state === "upgraded" && row.oldDriver && (!row.tested || !row.referencesReviewed);
-    });
-    var canResume = rows.some(function (row) {
-      return ["review", "attention", "pending", "adding", "prepared", "cutover", "restored"].indexOf(row.state) >= 0;
-    });
+    if (showSavedHold(data, rows, focus)) return;
+    var s = resultStates(data, rows, noOtherDrivers);
     el("backup-label").hidden = true;
-    var heading = data.running ? (rows.some(function (row) { return row.family; }) ? "Migrating drivers" : "Migrating switch drivers") : programming ? "Update programming"
-        : targetPending ? "Confirm the Home Assistant load" : testPending ? "Test the new drivers"
-        : lighting ? "Update lighting scenes" : connections ? "Check connections" : attention ? "Driver setup needs attention"
-          : manual ? "Finish migration in Composer" : count === rows.length
-          ? (tested ? "Review migrated drivers" : "Test the new drivers") : "Continue migration";
-    var nextTaskAppeared = !data.running && !programming && (targetPending || count === rows.length && !tested)
+    var heading = firstMatch(resultHeadings, s) || "Continue migration";
+    var nextTaskAppeared = !s.programming && (s.targetPending || s.allUpgraded && !s.tested)
       && el("heading").textContent !== heading;
-    display(heading,
-      data.running ? "Preparing new drivers and checking their connections…"
-        : data.needsNames ? "Finish applying the original names to the new drivers."
-        : count === rows.length && tested ? "Review the old drivers for removal."
-        : count === rows.length ? (noOtherDrivers ? "No other older Home Assistant drivers were found. " : "")
-          + "In Composer’s System Design, double-click each new driver to test its controls. Follow any scene and programming checks below."
-          + (confirmingTests ? " Then choose Confirm testing to see which old drivers are ready to remove." : "")
-          + (!noOtherDrivers ? " To see other drivers you can migrate, choose Review more drivers." : "")
-        : programming ? "Complete the Composer changes below, then check your changes. The original drivers stay connected while you work."
-        : targetPending ? "The original stays connected until you confirm its load."
-        : lighting ? "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."
-        : connections ? "Check the marked connections in Composer, then choose Check connections."
-          + (confirmingTests ? " Follow the tests below for drivers that are ready." : "")
-        : attention ? "Check the devices with setup issues below, then choose Retry driver setup."
-          + (confirmingTests ? " You can test the drivers that are ready." : "")
-        : "Follow the next step for each driver below.", rows, false, focus || nextTaskAppeared, data.running);
+    var summaryText = firstMatch(resultSummaries, s);
+    var message = summaryText ? summaryText(s) : "Follow the next step for each driver below.";
+    display(heading, message, rows, false, focus || nextTaskAppeared, false);
     button(back, false);
-    button(refresh, !data.running, "Refresh status");
-    button(cleanup, !data.running && !programming && data.canReviewRemoval,
-      confirmingTests ? (count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Review old drivers for removal");
-    button(next, !data.running && (data.needsNames || (stageDone && !noOtherDrivers) || canResume),
-      data.needsNames ? "Finish naming drivers" : stageDone ? "Review more drivers"
-        : programming || lighting ? "Check Composer changes" : connections ? "Check connections"
-        : attention ? "Retry driver setup" : "Continue migration");
-    next.dataset.command = data.needsNames ? "finish_names" : stageDone ? "scan" : "resume";
+    button(refresh, true, "Refresh status");
+    button(cleanup, !s.programming && data.canReviewRemoval,
+      s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Review old drivers for removal");
+    button(next, (data.needsNames || (s.stageDone && !noOtherDrivers) || s.canResume),
+      data.needsNames ? "Finish naming drivers" : s.stageDone ? "Review more drivers"
+        : s.programming || s.lighting ? "Check Composer changes" : s.connections ? "Check connections"
+        : s.attention ? "Retry driver setup" : "Continue migration");
+    next.dataset.command = data.needsNames ? "finish_names" : s.stageDone ? "scan" : "resume";
     changed();
   }
 

@@ -1641,7 +1641,11 @@ destinationOff = 1
 T.eq("a pre-existing destination action does not satisfy the plan", wizard():resume().rows[1].state, "review")
 local pending = wizard():state().rows[1].details
 T.eq("reopened worklist shows only the missing action", #pending, 1)
-T.eq("the missing action is specific", pending[1].instruction, "Add Turn On on the new driver.")
+T.eq(
+  "the missing action is specific",
+  pending[1].instruction,
+  "Under Commands, select Device Specific Command → Turn On. Drag the action into Script Actions."
+)
 T.eq("the original remains connected while a move is unverified", topology(), { 42, 42, 51, 1, "reserved" })
 T.eq("a missing mapped action does not ask for a manual confirmation", wizard():state().rows[1].confirmProgramming, nil)
 destinationNamedOn = 1
@@ -1768,4 +1772,55 @@ installed.upgradeRevision, SetTimer = revisionRead, originalTimer
 T.eq("the failure settles with one verified owner", upgrade:state().rows[1].state, "restored")
 T.eq("rollback detaches the unverified replacement", topology(), { 42, 0, 51, 1, "matching" })
 hub.transfer.directSwitch = ordinaryTransfer
+
+T.section("The migration result names the drivers in each programming step")
+local shared = require("ha.upgrade-shared")
+local function steps(row)
+  shared.resultSteps(row)
+  local text = {}
+  for _, entry in ipairs(row.details) do
+    text[#text + 1] = entry.instruction
+  end
+  return text
+end
+local stepDetails = function()
+  return {
+    { event = "Pressed", action = "TurnOn", count = 1, instruction = "Change the TurnOn action." },
+    { event = "Held", action = "Toggle", count = 3, addOnly = true, instruction = "Add 3." },
+    { eventId = 8, moveTimer = true, instruction = "Move the timer." },
+    { event = "Released", instruction = "Review the actions." },
+  }
+end
+T.eq(
+  "a switch row's steps name the replacement and the old driver",
+  steps({
+    state = "review",
+    name = "Den",
+    room = "Den",
+    replacement = "Den Light",
+    oldDriver = "Den (old)",
+    details = stepDetails(),
+  }),
+  {
+    "Under Commands, select Device Specific Command → TurnOn. Drag the action into Script Actions, then remove the matching action for Den (old) in Den.",
+    "Under Commands, select Device Specific Command → Toggle. Drag 3 copies of the action into Script Actions.",
+    "Copy the Timer Agent action to the Event 8 event on Den Light in Den. Keep the same timer, then remove the action from the old driver.",
+    "Review the actions.",
+  }
+)
+T.eq(
+  "another family's row keeps the actions in place",
+  steps({ state = "review", family = "light", name = "Den", replacement = "Den Light", details = stepDetails() })[2],
+  "Under Commands, choose Device Specific Command → Toggle. In Script Actions, keep exactly 3 copies for Den Light in an unknown room in the original position in the script. Remove any matching actions for Den in an unknown room."
+)
+T.eq(
+  "rows outside review keep the assessment's steps",
+  steps({ state = "manual", name = "Den", replacement = "Den Light", details = stepDetails() })[1],
+  "Change the TurnOn action."
+)
+T.eq(
+  "a row with no replacement keeps the assessment's steps",
+  steps({ state = "review", name = "Den", details = stepDetails() })[1],
+  "Change the TurnOn action."
+)
 T.finish()
