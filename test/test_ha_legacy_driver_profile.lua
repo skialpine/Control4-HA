@@ -51,15 +51,17 @@ T.truthy("matching bindings and proxy are recognized", light.interfaces)
 T.eq("automatic selection keeps the switch-as-Light target", { light.family, light.entity }, { "light", "switch.lamp" })
 T.eq(
   "the owned unavailable event maps by exact source identity",
-  assessment.programReference({ device = 80, event = 1 }, light).replacementEventId,
-  require("ha.identities").lightUnavailableEvent
+  assessment.programReference({ device = 80, event = 1 }, light).target,
+  { event = require("ha.identities").lightUnavailableEvent }
 )
 T.eq(
-  "the same event ID on a different device has no mapping",
-  assessment.programReference({
-    device = 81,
-    event = 1,
-  }, light).replacementEventId,
+  "an event on the Light's proxy maps to the same event on the replacement's proxy",
+  assessment.programReference({ device = 81, event = 1 }, light).target,
+  { event = 1, onProxy = true }
+)
+T.eq(
+  "the same event ID on an unrelated device has no mapping",
+  assessment.programReference({ device = 99, event = 1 }, light).target,
   nil
 )
 room.proxies[82] = { driverFileName = "light_v2.c4i" }

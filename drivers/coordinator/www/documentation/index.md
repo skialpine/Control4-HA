@@ -103,12 +103,13 @@ had, with the same name. Quick Setup lists each event to move and the event on
 the new driver that takes it.
 
 In **Programming**, copy each listed event's script to that event on the new
-driver without changing it, then remove the actions from the event on the old
-driver. Change actions in other programs that target the old driver so they
+driver. Change any action in it that uses the old driver to use the new driver,
+keep everything else unchanged, then remove the actions from the event on the
+old driver. Change actions in other programs that target the old driver so they
 target the new driver, in the same position. Return to Quick Setup and choose
 **Check Composer changes**. Quick Setup moves control only when every script is
-on its matching event unchanged and nothing is left on the old driver. Until
-then the old driver stays connected.
+on its matching event and nothing is left on the old driver. Until then the old
+driver stays connected.
 
 ### Migrate a switch with button events
 

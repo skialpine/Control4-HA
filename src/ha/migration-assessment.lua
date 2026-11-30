@@ -58,10 +58,6 @@ local lightEvents = { [5100] = "Turned On", [5101] = "Turned Off" }
 -- The roles of the devices a migration moves, as members of one driver.
 local DRIVER, PROXY = "driver", "proxy"
 
-local function showable(name)
-  return type(name) == "string" and #name <= 160 and name:match("%S") and not name:find("%c") and name or nil
-end
-
 -- The names a legacy Event or Select published for its events, by event ID:
 -- event n carries the name in variable `prefix .. n`. nil when unreadable.
 function M.legacyEventNames(id, prefix)
@@ -75,7 +71,7 @@ function M.legacyEventNames(id, prefix)
       and type(item.name) == "string"
       and numeric(item.name:match("^" .. prefix .. "(%d+)$"))
     if event then
-      names[event] = showable(item.value)
+      names[event] = contract.eventName(item.value)
       if not names[event] then
         return nil
       end
@@ -104,7 +100,7 @@ local function eventName(device, reference, original)
   end
   for _, event in pairs(events.id and { events } or events) do
     if type(event) == "table" and tonumber(event.id) == reference.event then
-      return showable(event.name)
+      return contract.eventName(event.name)
     end
   end
 end
@@ -122,7 +118,7 @@ function M.replacementEvents(id)
     return nil
   end
   for name, event in pairs(events) do
-    if not showable(name) or not numeric(event) then
+    if not contract.eventName(name) or not numeric(event) then
       return nil
     end
   end
@@ -145,7 +141,6 @@ function M.programReference(reference, original)
     location = location,
     event = name,
     eventId = reference.event,
-    replacementEventId = target and not target.onProxy and target.event or nil,
     target = target,
     moveTo = moveTo,
   }

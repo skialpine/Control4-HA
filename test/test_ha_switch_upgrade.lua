@@ -1840,10 +1840,14 @@ T.eq(
     room = "Hall",
     replacement = "Paddle (new driver)",
     oldDriver = "Paddle (old driver 70)",
-    details = { { event = "KeyPressed1x", moveTo = "KeyPressed1x", instruction = "Copy it." } },
+    details = {
+      { event = "KeyPressed1x", target = { name = "KeyPressed1x" }, moveTo = "KeyPressed1x", instruction = "Copy it." },
+      { event = "Event 1", target = { event = 1000 }, instruction = "Copy it." },
+    },
   }),
   {
-    "Copy this event’s script unchanged to the KeyPressed1x event on Paddle (new driver) in Hall, then remove the actions from this event on Paddle (old driver 70) in Hall.",
+    "Copy this event’s script to the KeyPressed1x event on Paddle (new driver) in Hall. Change any action in it that uses Paddle (old driver 70) in Hall to use Paddle (new driver) in Hall and keep everything else unchanged, then remove the actions from this event on Paddle (old driver 70) in Hall.",
+    "Copy this event’s script to the matching event on Paddle (new driver) in Hall. Change any action in it that uses Paddle (old driver 70) in Hall to use Paddle (new driver) in Hall and keep everything else unchanged, then remove the actions from this event on Paddle (old driver 70) in Hall.",
   }
 )
 T.finish()

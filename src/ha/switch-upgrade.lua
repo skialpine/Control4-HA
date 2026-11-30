@@ -541,9 +541,7 @@ local function worklist(programs, original, manualOnly)
       item.moveTimer = true
       item.instruction = "Move the Timer Agent action to the same event on the replacement, using the same timer."
     elseif item.target then
-      item.instruction = "Copy this event’s script unchanged to "
-        .. (item.moveTo and ("the " .. item.moveTo .. " event") or "the matching event")
-        .. " on the new driver. Then remove the actions from this event on the old driver."
+      item.instruction = shared.copyScriptStep(item.moveTo, "the new driver", "the old driver")
     else
       item.instruction = "Recreate this event’s programming on the new driver and verify it in Composer."
         .. " Then remove the actions from this event on the old driver."

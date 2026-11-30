@@ -122,6 +122,7 @@ for _, case in ipairs({
   }, { eventId(namespace, first), eventId(namespace, second) })
   T.falsy(namespace .. ": another family's entity is refused", adapter.verifyMigrationSettings(other, settings))
   for _, bad in ipairs({ "", "a,b", "a, , b", "line\nbreak", string.rep("x", 161) }) do
+    applied = nil
     adapter.stageMigrationSettings(entity, { ["Programming events"] = bad }, function(result)
       applied = result
     end)

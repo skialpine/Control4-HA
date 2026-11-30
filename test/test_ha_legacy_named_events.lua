@@ -153,8 +153,8 @@ T.eq(
 )
 T.eq(
   "the Humidifier's unavailable event maps to the replacement's",
-  assessment.programReference({ device = 72, event = 1 }, humidifier).replacementEventId,
-  1000
+  assessment.programReference({ device = 72, event = 1 }, humidifier).target,
+  { event = 1000 }
 )
 T.eq(
   "a thermostat event on the Humidifier's proxy has none",

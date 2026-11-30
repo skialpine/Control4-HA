@@ -150,7 +150,8 @@ function M.install(current)
         return
       end
     end
-    local lists = catalogs(owner)
+    -- Status and availability reads never refresh a device list.
+    local lists = not read and catalogs(owner) or {}
     local refresh = scan and params.refresh == true
     local resume = params.action == "resume"
     local migration = params.action == "start" and wizard.preview or resume and wizard.batch

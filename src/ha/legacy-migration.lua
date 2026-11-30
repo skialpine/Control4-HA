@@ -162,7 +162,13 @@ local function movedScripts(source, destination)
     local device = target and (target.onProxy and proxy or destination)
     local event = target and target.event
     if target and target.name then
-      names = names or assess.replacementEvents(destination) or {}
+      if not names then
+        names = assess.replacementEvents(destination)
+        if not names then
+          traceLegacy("check rejected: the replacement did not report its events")
+          return nil
+        end
+      end
       event = names[target.name]
     end
     local key = device and event and device .. ":" .. event
