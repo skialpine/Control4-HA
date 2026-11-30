@@ -207,6 +207,20 @@ T.truthy(
   moved({ action(90, turnOn, 41), action(99, turnOn, 40) }) ~= original.programs.attached[1].script
 )
 
+do
+  local onProxy = { event_mgr = { eventScript(73, 5, { action(73, turnOn, 4) }) } }
+  local proxyScript = assessment.assess(72, { programming = onProxy, skipLighting = true }).programs.attached[1].script
+  local function copied(target)
+    assessment.programmingSnapshot = function()
+      return { event_mgr = { eventScript(93, 5, { action(target, turnOn, 40) }) } }
+    end
+    return assessment.deviceProgramming(92, "humidifier").attached[1].script
+  end
+  T.eq("an action on the proxy matches the same action on the replacement's proxy", copied(93), proxyScript)
+  T.truthy("the same action aimed at the replacement's driver does not match", copied(92) ~= proxyScript)
+  assessment.programmingSnapshot = savedSnapshot
+end
+
 T.section("The replacement reports its event IDs by name")
 for _, reply in ipairs({
   {

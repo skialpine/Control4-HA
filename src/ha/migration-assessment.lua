@@ -55,6 +55,8 @@ function M.deviceLocation(id, fallbackName, fallbackRoom)
 end
 
 local lightEvents = { [5100] = "Turned On", [5101] = "Turned Off" }
+-- The roles of the devices a migration moves, as members of one driver.
+local DRIVER, PROXY = "driver", "proxy"
 
 local function showable(name)
   return type(name) == "string" and #name <= 160 and name:match("%S") and not name:find("%c") and name or nil
@@ -345,7 +347,8 @@ end
 
 -- A fingerprint of an event's whole script that survives copying it to another
 -- driver in Composer. Item IDs, creators and display text are left out, and an
--- action on any of `members` counts as one on the driver being migrated.
+-- action on one of `members` counts by its role, the driver or its proxy, so
+-- the same action on the replacement's driver or proxy matches.
 local function scriptFingerprint(code, members)
   local remaining = 25000
   local function text(value)
@@ -367,7 +370,7 @@ local function scriptFingerprint(code, members)
     end)
     local parts = {
       text(node.type),
-      text(target and members[target] and "migrated" or node.device),
+      text(target and members[target] or node.device),
       text(type(node.cmdcond) == "table" and node.cmdcond.xml),
       text(node.enabled ~= false),
     }
@@ -503,7 +506,7 @@ function M.deviceProgramming(id, family)
   if not row or next(row.protocol or {}) then
     return { readable = false, attached = {}, incoming = {} }
   end
-  local members, nativePower = { [id] = true }, {}
+  local members, nativePower = { [id] = DRIVER }, {}
   if family == "switch" then
     nativePower[id] = { Toggle = "Toggle" }
   end
@@ -512,7 +515,7 @@ function M.deviceProgramming(id, family)
     if not proxy then
       return { readable = false, attached = {}, incoming = {} }
     end
-    members[proxy] = true
+    members[proxy] = PROXY
     if family == "light" then
       nativePower[proxy] = { ON = "TurnOn", OFF = "TurnOff" }
     elseif family == "switch" then
@@ -549,14 +552,14 @@ function M.assess(requested, options)
   if not report then
     return nil
   end
-  local members = { [id] = true }
+  local members = { [id] = DRIVER }
   report.proxies, report.edges = {}, {}
   for key, proxy in pairs(row.proxies or {}) do
     local proxyId = numeric(key)
     if not proxyId then
       return nil
     end
-    members[proxyId] = true
+    members[proxyId] = PROXY
     report.proxies[#report.proxies + 1] = { id = proxyId, file = proxy.driverFileName }
   end
   table.sort(report.proxies, function(a, b)
