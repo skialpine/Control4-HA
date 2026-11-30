@@ -50,6 +50,12 @@ local function addEvent(option)
 end
 
 function definition.install(adapter)
+  -- Programming can use these before the first report.
+  for _, name in ipairs({ "Selected Option", "Options" }) do
+    if not values:getValue(name) then
+      values:update(name, "", "STRING")
+    end
+  end
   adapter:handle(TC, "IS_AVAILABLE", function()
     return adapter:confirmed() ~= nil
   end)

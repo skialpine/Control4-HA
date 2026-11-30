@@ -36,6 +36,11 @@ end
 
 T.section("An Event driver fires each new event once and keeps vanished types")
 local rig = fixtures.adapter("ha.event-adapter", "event.doorbell", { project = true })
+T.eq(
+  "Programming has the last-event variables before any report",
+  { value("Last Event Type"), value("Last Event Time") },
+  { "", "" }
+)
 local types = { "pressed", "double_press" }
 rig.send("snapshot", "unknown", { event_types = codec.array(types) })
 T.truthy(
@@ -63,6 +68,11 @@ rig.owner:destroy()
 
 T.section("A Select driver fires the confirmed option and refuses options it no longer offers")
 local select = fixtures.adapter("ha.select-adapter", "select.mode", { project = true })
+T.eq(
+  "Programming has the select variables before any report",
+  { value("Selected Option"), value("Options") },
+  { "", "" }
+)
 local options = codec.array({ "Eco", "Comfort" })
 select.send("snapshot", "Eco", { options = options })
 T.truthy("each option has a Programming event", eventId("HA.Select", "Eco") and eventId("HA.Select", "Comfort"))
@@ -96,6 +106,10 @@ local scope = "{% for item in states.event %}{% set entry = config_entry_id(item
   .. "{% if not (entry and config_entry_attr(entry, 'domain') == 'ha_gesture_bridge') %}"
 T.truthy("the event index skips ha_gesture_bridge entities", catalog.template(nil, 0, "event"):find(scope, 1, true))
 T.falsy("other indexes do not filter by integration", catalog.template(nil, 0, "binary_sensor"):find(scope, 1, true))
+T.truthy(
+  "an event that has not fired yet is offered as available",
+  catalog.template(nil, 0, "event"):find("item.state != 'unavailable' if item.domain == 'event'", 1, true)
+)
 
 T.section("An Event driver selects, verifies and restores its own event entity")
 do

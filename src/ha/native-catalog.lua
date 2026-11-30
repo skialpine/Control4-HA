@@ -58,7 +58,8 @@ local projection = [=[
 {% set row = dict(entity_id=item.entity_id, domain=item.domain,
 name=item.attributes.get('friendly_name', item.entity_id), device_id=device,
 bridge_gesture_entity_id=gestures.by_device.get(device),
-available=item.state not in ['unknown', 'unavailable'] if native_endpoint else item.state in ['on', 'off'],
+available=(item.state != 'unavailable' if item.domain == 'event' else item.state not in ['unknown', 'unavailable'])
+if native_endpoint else item.state in ['on', 'off'],
 area_name=area_name(item.entity_id), attributes=attrs, c4_exported=policy.exported or false,
 device_disabled=device and device_attr(device, 'disabled_by') is not none or false,
 is_group=members is iterable and members is not string and members is not mapping and members|list|length > 0) %}

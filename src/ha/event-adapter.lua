@@ -45,6 +45,12 @@ local function addEvent(kind)
 end
 
 function definition.install(adapter)
+  -- Programming can use these before the first report.
+  for _, name in ipairs({ "Last Event Type", "Last Event Time" }) do
+    if not values:getValue(name) then
+      values:update(name, "", "STRING")
+    end
+  end
   adapter:handle(TC, "IS_AVAILABLE", function()
     return adapter:confirmed() ~= nil
   end)
