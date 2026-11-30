@@ -98,7 +98,7 @@ end
 --- opts.consumer  a consumer to bind instead of M.consumer's
 --- opts.bindArgs  extra arguments bind passes after the result callback
 --- opts.project   send states through the endpoint projection, as the Coordinator does
---- opts.bind      false to bind later with rig.bind(target)
+--- opts.bind      false to bind later with rig.bind(target); rig.bind(nil) binds no entity
 function M.adapter(module, entity, opts)
   opts = opts or {}
   local codec = require("ha.codec")
@@ -112,8 +112,10 @@ function M.adapter(module, entity, opts)
   rig.consumer = opts.consumer or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked })
   rig.owner = require(module).new()
   rig.owner:start()
-  function rig.bind(target)
-    rig.owner:bind(rig.consumer, target or entity, function(status)
+  -- Binds the rig's entity, `target`, or no entity when passed an explicit nil.
+  function rig.bind(...)
+    local target = select("#", ...) == 0 and entity or ...
+    rig.owner:bind(rig.consumer, target, function(status)
       rig.results[#rig.results + 1] = status
     end, unpack(opts.bindArgs or {}))
   end

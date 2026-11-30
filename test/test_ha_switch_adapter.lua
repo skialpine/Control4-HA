@@ -134,10 +134,7 @@ T.eq("pending edit prevents native command", EC.TurnOn(), false)
 T.eq("pending edit clears icon", rig.notes[#rig.notes], icon("unavailable", "Unavailable"))
 T.eq("pending edit sends no service", #rig.requests, 4)
 current = true
--- rig.bind(nil) binds the rig's own entity, so the unbound selection binds directly.
-adapter:bind(consumer, nil, function(status)
-  rig.results[#rig.results + 1] = status
-end, unpack(bindArgs))
+rig.bind(nil)
 state("snapshot", "on")
 T.eq("buttons-only/unbound selection has no load state", TestCondition("IS_ON"), false)
 T.eq("buttons-only/unbound selection cannot control a load", EC.Toggle(), false)
