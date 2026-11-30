@@ -51,6 +51,8 @@ local nativeStates = {
     standby = true,
   },
 }
+-- Text that may be shown in Control4: short, one line and not a link or a
+-- query string, which can carry an access token.
 local function safeText(value)
   return type(value) == "string"
       and #value <= 255
@@ -175,4 +177,5 @@ function M.project(state, domain)
   local label = (nativeStates[domain][state.state] or state.state == "unavailable") and state.state or "unknown"
   return codec.object({ entity_id = state.entity_id, state = label, attributes = projected })
 end
+M.safeText = safeText
 return M

@@ -190,6 +190,63 @@ rig.owner:destroy()
 clock.run(30000)
 T.eq("retiring the driver disposes of the poll timer", rig.consumer.refreshes, 0)
 
+T.section("Every Generic Sensor offers the legacy sensor's STATUS_SENSOR_* variables")
+begin("ha.sensor-adapter", "sensor.head_temp")
+rig.owner:message(
+  "state",
+  codec.object({
+    entity_id = "sensor.head_temp",
+    state = "93.5",
+    last_changed = "2026-11-30T15:00:00+00:00",
+    last_updated = "2026-11-30T15:00:01+00:00",
+    last_reported = "2026-11-30T15:00:02+00:00",
+    context = codec.object({ id = "01ABC", user_id = codec.null }),
+    attributes = codec.object({
+      unit_of_measurement = "°C",
+      device_class = "temperature",
+      friendly_name = "Head Temp",
+      restored = true,
+      supported_features = 0,
+      options = codec.array({ "low", "high" }),
+      entity_picture = "/api/sensor_proxy/head?token=secret",
+      ["not a name"] = "x",
+    }),
+  })
+)
+T.eq("the state, entity and times keep their legacy names and text", {
+  value("STATUS_SENSOR_STATE"),
+  value("STATUS_SENSOR_ENTITY_ID"),
+  value("STATUS_SENSOR_LAST_CHANGED"),
+  value("STATUS_SENSOR_LAST_UPDATED"),
+  value("STATUS_SENSOR_LAST_REPORTED"),
+  value("STATUS_SENSOR_CONTEXT_ID"),
+}, {
+  "93.5",
+  "sensor.head_temp",
+  "2026-11-30T15:00:00+00:00",
+  "2026-11-30T15:00:01+00:00",
+  "2026-11-30T15:00:02+00:00",
+  "01ABC",
+})
+T.eq("each attribute keeps its legacy name and type", {
+  value("STATUS_SENSOR_ATTRIBUTES_UNIT_OF_MEASUREMENT"),
+  value("STATUS_SENSOR_ATTRIBUTES_DEVICE_CLASS"),
+  value("STATUS_SENSOR_ATTRIBUTES_FRIENDLY_NAME"),
+  value("STATUS_SENSOR_ATTRIBUTES_RESTORED"),
+  value("STATUS_SENSOR_ATTRIBUTES_SUPPORTED_FEATURES"),
+}, { "°C", "temperature", "Head Temp", true, 0 })
+T.eq(
+  "a list attribute is numbered",
+  { value("STATUS_SENSOR_ATTRIBUTES_OPTIONS_1"), value("STATUS_SENSOR_ATTRIBUTES_OPTIONS_2") },
+  { "low", "high" }
+)
+T.eq("a link that can carry a token and a null context field are left out", {
+  value("STATUS_SENSOR_ATTRIBUTES_ENTITY_PICTURE"),
+  value("STATUS_SENSOR_CONTEXT_USER_ID"),
+}, { nil, nil })
+report("state", "unavailable")
+T.eq("an unavailable sensor says so, as the legacy sensor did", value("STATUS_SENSOR_STATE"), "unavailable")
+
 T.section("Fan power and nine discrete speeds use native commands and confirmed feedback")
 begin("ha.fan-adapter", "fan.workshop")
 metrics:setEnabled(true)

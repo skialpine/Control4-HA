@@ -24,6 +24,13 @@ humidity connections, and Programming variables. The last confirmed numeric
 values stay available through the legacy numeric aliases. Use **Sensor is
 available** or **Reading is numeric** to guard these readings.
 
+Every sensor also offers the legacy suite's status variables:
+**STATUS_SENSOR_STATE**, **STATUS_SENSOR_ENTITY_ID**, the last changed, updated
+and reported times, the context ID, and one **STATUS_SENSOR_ATTRIBUTES\_**
+variable for each Home Assistant attribute, with list items numbered. Links are
+left out, since they can carry an access token. Programming that used these
+variables on a legacy sensor must be pointed at the new driver's variables.
+
 The sensor follows Home Assistant's live updates. Turn on **Poll Timer** under
 **Troubleshooting** to also refresh it every 30 seconds. A BP Generic Sensor
 that had Poll Timer on keeps it on after an in-place update. Verify the selected

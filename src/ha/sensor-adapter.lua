@@ -4,6 +4,7 @@ require("drivers-common-public.global.timer")
 local Adapter = require("ha.endpoint-adapter")
 local contract = require("ha.contract")
 local codec = require("ha.codec")
+local endpointState = require("ha.endpoint-state")
 local values = require("lib.values")
 
 local temperature, humidity = 500, 600
@@ -107,11 +108,55 @@ function definition.offersProperty(adapter, name)
   return state ~= nil and (name == "Sensor Type" or name == "Unit Fallback" and state.canUseFallback)
 end
 
+-- The legacy sensor's STATUS_SENSOR_* variables, named and typed as it did:
+-- the state, entity, times and context, and each Home Assistant attribute,
+-- with list items numbered. Links and query strings are left out.
+local STATUS = "STATUS_SENSOR_"
+local LIMIT = 64
+
+local function status(name, value)
+  if type(value) == "boolean" then
+    values:update(STATUS .. name, value, "BOOL")
+  elseif type(value) == "number" and tofinite(value) then
+    values:update(STATUS .. name, value, "NUMBER")
+  elseif endpointState.safeText(value) then
+    values:update(STATUS .. name, value, "STRING")
+  end
+end
+
+local function publishStatus(data)
+  status("STATE", data.state)
+  status("ENTITY_ID", data.entity_id)
+  for _, field in ipairs({ "last_changed", "last_updated", "last_reported" }) do
+    status(field:upper(), data[field])
+  end
+  if codec.isObject(data.context) then
+    for _, field in ipairs({ "id", "user_id", "parent_id" }) do
+      status("CONTEXT_" .. field:upper(), data.context[field])
+    end
+  end
+  local count = 0
+  for key, value in pairs(data.attributes) do
+    local name = type(key) == "string" and #key <= LIMIT and key:match("^[%w_]+$") and key:upper()
+    if name and count < LIMIT then
+      count = count + 1
+      if codec.isArray(value) then
+        for index = 1, math.min(#value, LIMIT) do
+          status("ATTRIBUTES_" .. name .. "_" .. index, value[index])
+        end
+      else
+        status("ATTRIBUTES_" .. name, value)
+      end
+    end
+  end
+end
+
 -- The unavailable or unknown state Home Assistant last reported, which the
 -- Value property shows while there is no reading.
 local missing
 
 function definition.observe(data)
+  publishStatus(data)
   local timestamp = data.last_updated
   if type(timestamp) == "string" and #timestamp <= 64 then
     local ok, _, seconds = pcall(C4.ParseIso8601DateTime, C4, timestamp, true)
