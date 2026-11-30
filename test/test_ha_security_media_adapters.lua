@@ -179,8 +179,12 @@ T.falsy(
 lock:destroy()
 
 T.section("Alarm guards credentials, exact target, and stale outcomes")
-local alarm = adapter("ha.alarm-adapter", "alarm_control_panel.fixture", {
-  ready = { ["alarm_control_panel.fixture"] = true, ["alarm_control_panel.replacement"] = true },
+-- Only the panel currently bound is ready, as when the rebind made a new consumer.
+local alarmTarget = "alarm_control_panel.fixture"
+local alarm = adapter("ha.alarm-adapter", alarmTarget, {
+  ready = function()
+    return alarmTarget
+  end,
 })
 local policy = { supported_features = 3, code_format = "number", code_arm_required = true }
 rig.send("snapshot", "disarmed", policy)
@@ -249,7 +253,8 @@ T.falsy(
 )
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
 local stale = rig.requests[#rig.requests]
-rig.bind("alarm_control_panel.replacement")
+alarmTarget = "alarm_control_panel.replacement"
+rig.bind(alarmTarget)
 stale.promise:reject({ kind = "timeout" })
 T.eq("stale rejection is ignored", rig.results, { "invalid_code", "rejected" })
 rig.send("snapshot", "armed_away", policy, "alarm_control_panel.replacement")

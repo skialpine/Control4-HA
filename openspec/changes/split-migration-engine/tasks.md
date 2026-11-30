@@ -23,6 +23,6 @@
 
 ## 4. Test infrastructure
 
-- [ ] 4.1 Add `ha_fixtures.adapter(module, entity, opts)` with `lastNote(command, since)`, and move the five adapter test files onto it. Verify: each file passes with the same assertion count.
+- [x] 4.1 Add `ha_fixtures.adapter(module, entity, opts)` with `lastNote(command, since)`, and move the five adapter test files onto it. Verify: each file passes with the same assertion count.
 - [x] 4.2 Build `ha_fixtures.project` on the shim's device lookup, and move `test_ha_legacy_driver_profile.lua` onto it. Verify: the tests pass, including list-based `GetDevices` lookups.
 - [x] 4.3 Pick one way to stub the Upgrade wizard (module patching or `package.loaded` injection) and use it in both Upgrade test files. Verify: both pass.
