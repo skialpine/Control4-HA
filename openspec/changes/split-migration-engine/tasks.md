@@ -9,11 +9,11 @@
 
 ## 2. Break up long functions
 
-- [ ] 2.1 Split `migration-lighting.lua` `moveDirectScenes` into stage, removal and cleanup steps that share one context table. Verify: the scene migration tests pass, and each function is under about 80 lines.
-- [ ] 2.2 Give `Hub:_operation` a table of handlers, one per operation, and use the same `request_id` check for `install_apps`. Verify: the Hub tests pass.
-- [ ] 2.3 Lift the closures of `Catalog:refresh`, `Consumer:receive`, `choices.apply`, `release-check` `installActions` and `device-driver` `M.install` into functions with an explicit context. Verify: each test file passes, and no function is over about 80 lines.
-- [ ] 2.4 Split Media Apps `M.add` into validate, install-switcher and add-app steps with one run table and one stale-player check. Verify: `test_ha_media_apps.lua` passes.
-- [ ] 2.5 In `switch-upgrade-ui.js`, extract the per-row renderers and a state-to-heading table. Have Lua send the result-phase instruction wording, and have the page render only `entry.instruction`. Verify: the JS UI tests pass, and a rendered page shows the same text as before.
+- [x] 2.1 Split `migration-lighting.lua` `moveDirectScenes` into stage, removal and cleanup steps that share one context table. Verify: the scene migration tests pass, and each function is under about 80 lines.
+- [x] 2.2 Give `Hub:_operation` a table of handlers, one per operation, and use the same `request_id` check for `install_apps`. Verify: the Hub tests pass.
+- [x] 2.3 Lift the closures of `Catalog:refresh`, `Consumer:receive`, `choices.apply`, `release-check` `installActions` and `device-driver` `M.install` into functions with an explicit context. Verify: each test file passes, and no function is over about 80 lines.
+- [x] 2.4 Split Media Apps `M.add` into validate, install-switcher and add-app steps with one run table and one stale-player check. Verify: `test_ha_media_apps.lua` passes.
+- [x] 2.5 In `switch-upgrade-ui.js`, extract the per-row renderers and a state-to-heading table. Have Lua send the result-phase instruction wording, and have the page render only `entry.instruction`. Verify: the JS UI tests pass, and a rendered page shows the same text as before.
 
 ## 3. One definition per fact
 

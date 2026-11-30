@@ -725,6 +725,7 @@ function Upgrade:state()
       row.lightingReview = nil
       row.message = "The drivers were updated. Choose Continue migration to recheck the saved scenes."
     end
+    shared.resultSteps(row)
     rows[#rows + 1] = row
   end
   return {

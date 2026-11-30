@@ -186,6 +186,10 @@ function Consumer:_retireRequests(reason)
   end
 end
 
+local function isSetupOperation(operation)
+  return operation == "catalog" or operation == "resolve" or operation == "verify_target"
+end
+
 function Consumer:request(operation, entity, arguments)
   local promise = deferred.new()
   local browsing = operation == "catalog"
@@ -194,7 +198,7 @@ function Consumer:request(operation, entity, arguments)
   local reading = operation == "read_load"
   local installing = operation == "install_apps"
   local files = installing and mediaAppPackages.files(arguments.files)
-  local setup = browsing or resolving or verifying
+  local setup = isSetupOperation(operation)
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
     promise:reject({ kind = "unbound" })
     return promise
@@ -276,263 +280,290 @@ function Consumer:acknowledge(data)
   return self:_send("acknowledge", { arguments = arguments })
 end
 
--- Direct calls use decoded test/transport data. The driver passes its wire string
--- so binding and pending property changes are checked once, before decoding.
-function Consumer:receive(message)
-  if not self:_current() then
-    return false
-  end
-  if type(message) == "string" then
-    local span = metrics:start("consumer.decode")
-    local ok, decoded = pcall(codec.decode, message)
-    metrics:finish(span, ok and "ok" or "rejected")
-    if not ok then
-      return false
-    end
-    message = decoded
-  end
+-- Failure statuses a result may report verbatim; any other failure becomes
+-- invalid_response.
+local RESULT_FAILURES = {
+  rejected = true,
+  timeout = true,
+  disconnected = true,
+  busy = true,
+  invalid_response = true,
+  permission_denied = true,
+  not_found = true,
+  unavailable = true,
+  invalid_catalog = true,
+  unsupported_catalog_version = true,
+  invalid_revision_confirmation = true,
+  incomplete_catalog = true,
+  invalid_filtered_catalog = true,
+  filtered_read_failed = true,
+  read_failed = true,
+  redirect_refused = true,
+  request_failed = true,
+  catalog_unverified = true,
+  revision_changed = true,
+  invalid_cursor = true,
+  invalid_family = true,
+  invalid_endpoint_metadata = true,
+  filtered_registry_failed = true,
+  unsupported_endpoint = true,
+  indicator_unavailable = true,
+  invalid_code = true,
+  unsupported_preparation_version = true,
+}
+
+local function decodeWire(message)
+  local span = metrics:start("consumer.decode")
+  local ok, decoded = pcall(codec.decode, message)
+  metrics:finish(span, ok and "ok" or "rejected")
+  return ok, decoded
+end
+
+-- Retire everything tied to the previous transport when the boot or epoch moves on.
+function Consumer:_retireTransport()
+  self:_invalidate("transport")
+  self:_retireRequests("disconnected")
+  self.readiness:select(self.wanted, true)
+end
+
+function Consumer:_fromProvider(message)
+  return codec.isObject(message)
+    and message.version == ids.api
+    and self.provider
+    and message.coordinator == self.provider
+    and contract.integer(message.boot)
+end
+
+function Consumer:_forSelection(message)
+  return not self.destroyed
+    and self.wanted
+    and message.session == self.session
+    and message.selection == self.selection
+    and codec.isObject(message.data)
+end
+
+function Consumer:_receiveReset(message)
   if
-    not codec.isObject(message)
-    or message.version ~= ids.api
-    or not self.provider
-    or message.coordinator ~= self.provider
-    or not contract.integer(message.boot)
+    not self.wanted
+    or message.boot < self.bootFloor
+    or (message.boot == self.bootFloor and (self.boot ~= nil or self.bootRetried))
   then
     return false
   end
-  if message.kind == "reset" then
-    if
-      not self.wanted
-      or message.boot < self.bootFloor
-      or (message.boot == self.bootFloor and (self.boot ~= nil or self.bootRetried))
-    then
-      return false
-    end
-    self.bootRetried = message.boot == self.bootFloor
-    self.bootFloor = message.boot
-    return self:select(codec.array(self.entities))
-  end
+  self.bootRetried = message.boot == self.bootFloor
+  self.bootFloor = message.boot
+  return self:select(codec.array(self.entities))
+end
+
+function Consumer:_receiveSelected(message)
   if
-    self.destroyed
-    or not self.wanted
-    or not codec.isObject(message)
-    or message.session ~= self.session
-    or message.selection ~= self.selection
-    or not codec.isObject(message.data)
+    message.boot < self.bootFloor
+    or not contract.integer(message.epoch)
+    or (message.boot == self.boot and message.epoch < self.epoch)
   then
     return false
   end
-  if message.kind == "selected" then
-    if
-      message.boot < self.bootFloor
-      or not contract.integer(message.epoch)
-      or (message.boot == self.boot and message.epoch < self.epoch)
-    then
-      return false
-    end
-    if self.boot and message.boot > self.boot then
-      self:_invalidate("transport")
-      self:_retireRequests("disconnected")
-      self.readiness:select(self.wanted, true)
-    end
-    self.boot, self.bootFloor, self.epoch = message.boot, message.boot, message.epoch
-    if next(self.wanted) == nil then
-      self:_cancelRejoin()
-    end
-    return true
+  if self.boot and message.boot > self.boot then
+    self:_retireTransport()
   end
+  self.boot, self.bootFloor, self.epoch = message.boot, message.boot, message.epoch
+  if next(self.wanted) == nil then
+    self:_cancelRejoin()
+  end
+  return true
+end
+
+-- Accept a message from the current boot, retiring older work on a new epoch.
+function Consumer:_advanceEpoch(message)
   if message.boot ~= self.boot or not contract.integer(message.epoch) or message.epoch < self.epoch then
     return false
   end
   if message.epoch > self.epoch then
-    self:_invalidate("transport")
-    self:_retireRequests("disconnected")
-    self.readiness:select(self.wanted, true)
+    self:_retireTransport()
     self.epoch = message.epoch
   end
-  if message.kind == "commission_offer" or message.kind == "commission_apply" then
-    local data = message.data
-    if not contract.integer(data.ticket) or not self.options.mayCommission then
-      return false
-    end
-    if message.kind == "commission_offer" then
-      local stage = data.stage_settings == true
-      local accept = (not stage or self.options.stageSettings ~= nil)
-        and self.options.mayCommission(data.family, data.key)
-      self.commissionOffer = accept
-          and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
-        or nil
-      return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept } })
-    end
-    local offer = self.commissionOffer
-    self.commissionOffer = nil
-    local settings = data.settings
-    if
-      not offer
-      or offer.ticket ~= data.ticket
-      or (offer.stageSettings and (data.config ~= nil or not codec.isObject(settings)))
-      or (not offer.stageSettings and not Selection.valid(data.config, offer))
-    then
-      return false
-    end
-    local function acknowledge(applied)
-      return self:_send("commission_ack", { request_id = data.ticket, arguments = { applied = applied == true } })
-    end
-    if not self.options.mayCommission(offer.family, offer.choice_id) then
-      return acknowledge(false)
-    end
-    if offer.stageSettings then
-      return self.options.stageSettings(offer.choice_id, settings, function(applied)
-        if
-          self.selection == message.selection
-          and self.boot == message.boot
-          and self.epoch == message.epoch
-          and self:_current()
-        then
-          return acknowledge(applied and self.options.mayCommission(offer.family, offer.choice_id))
-        end
-      end)
-    end
-    return acknowledge(self.options.applyCommission(data.config, settings))
-  end
-  local operation = message.data.operation
-  local setup = operation == "catalog" or operation == "resolve" or operation == "verify_target"
-  if not self.wanted[message.data.entity_id] and not (message.kind == "result" and setup) then
+  return true
+end
+
+function Consumer:_commissionAck(ticket, applied)
+  return self:_send("commission_ack", { request_id = ticket, arguments = { applied = applied == true } })
+end
+
+function Consumer:_receiveCommissionOffer(data)
+  local stage = data.stage_settings == true
+  local accept = (not stage or self.options.stageSettings ~= nil) and self.options.mayCommission(data.family, data.key)
+  self.commissionOffer = accept
+      and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
+    or nil
+  return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept } })
+end
+
+function Consumer:_receiveCommissionApply(message)
+  local data = message.data
+  local offer = self.commissionOffer
+  self.commissionOffer = nil
+  local settings = data.settings
+  if
+    not offer
+    or offer.ticket ~= data.ticket
+    or (offer.stageSettings and (data.config ~= nil or not codec.isObject(settings)))
+    or (not offer.stageSettings and not Selection.valid(data.config, offer))
+  then
     return false
   end
-  local kind, data = message.kind, message.data
-  if kind == "result" then
-    local request = self.pending[data.request_id]
-    if
-      not contract.integer(data.request_id)
-      or (not setup and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps")
-      or type(data.status) ~= "string"
-    then
-      return false
-    end
-    if not request then
-      return true
-    end -- valid receipt for already-retired work
-    if request.entity ~= data.entity_id or request.operation ~= data.operation then
-      return false
-    end
-    self.pending[data.request_id] = nil
-    pcall(CancelTimer, self.prefix .. data.request_id)
-    if
-      data.status == "resolved"
-      and data.operation == "resolve"
-      and Selection.valid(data.resolved, request.arguments)
-    then
-      request.promise:resolve(data.resolved)
-    elseif
-      data.status == "catalog"
-      and data.operation == "catalog"
-      and contract.catalogPage(data.catalog)
-      and data.catalog.family == request.arguments.family
-    then
-      request.promise:resolve(data.catalog)
-    elseif data.status == "installed" and data.operation == "install_apps" then
-      request.promise:resolve({ status = "installed" })
-    elseif data.status == "accepted" and (data.operation == "service" or data.operation == "indicator") then
-      request.promise:resolve({ status = "accepted" })
-    elseif
-      data.status == "load_state"
-      and data.operation == "read_load"
-      and contract.state(data.load_state, request.entity)
-    then
-      request.promise:resolve(data.load_state)
-    elseif data.status == "verified" and data.operation == "verify_target" then
-      if request.arguments.event_control then
-        if operations.eventReceiptMatches(data.resolved, request.entity, request.arguments) then
-          request.promise:resolve({
-            status = "verified",
-            event_registry_id = data.resolved.event_registry_id,
-            load_registry_id = data.resolved.load_registry_id,
-          })
-        else
-          request.promise:reject({ kind = "invalid_response" })
-        end
-      else
-        request.promise:resolve({ status = "verified" })
+  if not self.options.mayCommission(offer.family, offer.choice_id) then
+    return self:_commissionAck(data.ticket, false)
+  end
+  if offer.stageSettings then
+    return self.options.stageSettings(offer.choice_id, settings, function(applied)
+      if
+        self.selection == message.selection
+        and self.boot == message.boot
+        and self.epoch == message.epoch
+        and self:_current()
+      then
+        return self:_commissionAck(data.ticket, applied and self.options.mayCommission(offer.family, offer.choice_id))
       end
-    elseif
-      data.status == "prepared"
-      and data.operation == "prepare"
-      and operations.prepared(codec.object({ response = data.prepared }), request.entity, request.arguments)
-    then
-      self.readiness:prepare(data.entity_id, "prepared", nil, data.prepared.input_ready)
-      request.promise:resolve({ status = "prepared", prepared = data.prepared })
+    end)
+  end
+  return self:_commissionAck(data.ticket, self.options.applyCommission(data.config, settings))
+end
+
+function Consumer:_receiveCommission(message)
+  if not contract.integer(message.data.ticket) or not self.options.mayCommission then
+    return false
+  end
+  if message.kind == "commission_offer" then
+    return self:_receiveCommissionOffer(message.data)
+  end
+  return self:_receiveCommissionApply(message)
+end
+
+-- Settle a matched pending request from its result receipt.
+function Consumer:_settleResult(request, data)
+  if
+    data.status == "resolved"
+    and data.operation == "resolve"
+    and Selection.valid(data.resolved, request.arguments)
+  then
+    request.promise:resolve(data.resolved)
+  elseif
+    data.status == "catalog"
+    and data.operation == "catalog"
+    and contract.catalogPage(data.catalog)
+    and data.catalog.family == request.arguments.family
+  then
+    request.promise:resolve(data.catalog)
+  elseif data.status == "installed" and data.operation == "install_apps" then
+    request.promise:resolve({ status = "installed" })
+  elseif data.status == "accepted" and (data.operation == "service" or data.operation == "indicator") then
+    request.promise:resolve({ status = "accepted" })
+  elseif
+    data.status == "load_state"
+    and data.operation == "read_load"
+    and contract.state(data.load_state, request.entity)
+  then
+    request.promise:resolve(data.load_state)
+  elseif data.status == "verified" and data.operation == "verify_target" then
+    if not request.arguments.event_control then
+      request.promise:resolve({ status = "verified" })
+    elseif operations.eventReceiptMatches(data.resolved, request.entity, request.arguments) then
+      request.promise:resolve({
+        status = "verified",
+        event_registry_id = data.resolved.event_registry_id,
+        load_registry_id = data.resolved.load_registry_id,
+      })
     else
-      local allowed = {
-        rejected = true,
-        timeout = true,
-        disconnected = true,
-        busy = true,
-        invalid_response = true,
-        permission_denied = true,
-        not_found = true,
-        unavailable = true,
-        invalid_catalog = true,
-        unsupported_catalog_version = true,
-        invalid_revision_confirmation = true,
-        incomplete_catalog = true,
-        invalid_filtered_catalog = true,
-        filtered_read_failed = true,
-        read_failed = true,
-        redirect_refused = true,
-        request_failed = true,
-        catalog_unverified = true,
-        revision_changed = true,
-        invalid_cursor = true,
-        invalid_family = true,
-        invalid_endpoint_metadata = true,
-        filtered_registry_failed = true,
-        unsupported_endpoint = true,
-        indicator_unavailable = true,
-        invalid_code = true,
-        unsupported_preparation_version = true,
-      }
-      if data.operation == "prepare" then
-        self.readiness:prepare(data.entity_id, "failed", allowed[data.status] and data.status or "invalid_response")
-      end
-      request.promise:reject({ kind = allowed[data.status] and data.status or "invalid_response" })
+      request.promise:reject({ kind = "invalid_response" })
     end
-    return true
-  elseif kind == "state" or kind == "snapshot" then
-    if not contract.state(data, data.entity_id) then
-      self:_invalidate("malformed", data.entity_id)
-      return false
-    end
-    if not self.readiness:view(data.entity_id).snapshot then
-      kind = "snapshot"
-    end
-    self.readiness:state(data)
-    if not contract.reportsAvailable(data.entity_id, data.state) then
-      self:_invalidate("entity", data.entity_id)
-    end
-  elseif kind == "readiness" then
-    for _, key in ipairs({ "transport", "subscription", "snapshot", "available" }) do
-      if type(data[key]) ~= "boolean" then
-        return false
-      end
-    end
-    self.readiness:update(data)
-    if data.transport then
-      self:_cancelRejoin()
-    else
-      self:_scheduleRejoin()
-    end
-    if not data.transport or not data.subscription or not data.snapshot or not data.available then
-      self:_invalidate("readiness", data.entity_id)
-    end
-  elseif kind == "failure" then
-    if type(data.boundary) ~= "string" or type(data.kind) ~= "string" then
-      return false
-    end
-    self:_invalidate("source_failure", data.entity_id)
+  elseif
+    data.status == "prepared"
+    and data.operation == "prepare"
+    and operations.prepared(codec.object({ response = data.prepared }), request.entity, request.arguments)
+  then
+    self.readiness:prepare(data.entity_id, "prepared", nil, data.prepared.input_ready)
+    request.promise:resolve({ status = "prepared", prepared = data.prepared })
   else
+    local failure = RESULT_FAILURES[data.status] and data.status or "invalid_response"
+    if data.operation == "prepare" then
+      self.readiness:prepare(data.entity_id, "failed", failure)
+    end
+    request.promise:reject({ kind = failure })
+  end
+end
+
+function Consumer:_receiveResult(data)
+  local operation = data.operation
+  local request = self.pending[data.request_id]
+  if
+    not contract.integer(data.request_id)
+    or (not isSetupOperation(operation) and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps")
+    or type(data.status) ~= "string"
+  then
     return false
   end
+  if not request then
+    return true
+  end -- valid receipt for already-retired work
+  if request.entity ~= data.entity_id or request.operation ~= data.operation then
+    return false
+  end
+  self.pending[data.request_id] = nil
+  pcall(CancelTimer, self.prefix .. data.request_id)
+  self:_settleResult(request, data)
+  return true
+end
+
+-- Entity stream handlers: each returns the kind to deliver, or nil to reject.
+local function receiveState(self, kind, data)
+  if not contract.state(data, data.entity_id) then
+    self:_invalidate("malformed", data.entity_id)
+    return nil
+  end
+  if not self.readiness:view(data.entity_id).snapshot then
+    kind = "snapshot"
+  end
+  self.readiness:state(data)
+  if not contract.reportsAvailable(data.entity_id, data.state) then
+    self:_invalidate("entity", data.entity_id)
+  end
+  return kind
+end
+
+local function receiveReadiness(self, kind, data)
+  for _, key in ipairs({ "transport", "subscription", "snapshot", "available" }) do
+    if type(data[key]) ~= "boolean" then
+      return nil
+    end
+  end
+  self.readiness:update(data)
+  if data.transport then
+    self:_cancelRejoin()
+  else
+    self:_scheduleRejoin()
+  end
+  if not data.transport or not data.subscription or not data.snapshot or not data.available then
+    self:_invalidate("readiness", data.entity_id)
+  end
+  return kind
+end
+
+local function receiveFailure(self, kind, data)
+  if type(data.boundary) ~= "string" or type(data.kind) ~= "string" then
+    return nil
+  end
+  self:_invalidate("source_failure", data.entity_id)
+  return kind
+end
+
+local STREAM_HANDLERS = {
+  state = receiveState,
+  snapshot = receiveState,
+  readiness = receiveReadiness,
+  failure = receiveFailure,
+}
+
+function Consumer:_deliver(kind, data)
   if self.onMessage then
     local span = metrics:start("consumer.handler")
     local handled = pcall(self.onMessage, kind, data)
@@ -543,6 +574,58 @@ function Consumer:receive(message)
     end
   end
   return true
+end
+
+-- Route a current-epoch entity message: results settle requests; stream kinds
+-- update readiness and reach the driver's handler.
+function Consumer:_receiveRouted(message)
+  local kind, data = message.kind, message.data
+  if not self.wanted[data.entity_id] and not (kind == "result" and isSetupOperation(data.operation)) then
+    return false
+  end
+  if kind == "result" then
+    return self:_receiveResult(data)
+  end
+  local handle = STREAM_HANDLERS[kind]
+  kind = handle and handle(self, kind, data)
+  if not kind then
+    return false
+  end
+  return self:_deliver(kind, data)
+end
+
+-- Direct calls use decoded test/transport data. The driver passes its wire string
+-- so binding and pending property changes are checked once, before decoding.
+function Consumer:receive(message)
+  if not self:_current() then
+    return false
+  end
+  if type(message) == "string" then
+    local ok, decoded = decodeWire(message)
+    if not ok then
+      return false
+    end
+    message = decoded
+  end
+  if not self:_fromProvider(message) then
+    return false
+  end
+  if message.kind == "reset" then
+    return self:_receiveReset(message)
+  end
+  if not self:_forSelection(message) then
+    return false
+  end
+  if message.kind == "selected" then
+    return self:_receiveSelected(message)
+  end
+  if not self:_advanceEpoch(message) then
+    return false
+  end
+  if message.kind == "commission_offer" or message.kind == "commission_apply" then
+    return self:_receiveCommission(message)
+  end
+  return self:_receiveRouted(message)
 end
 
 function Consumer:destroy()
