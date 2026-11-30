@@ -191,7 +191,8 @@ function M.resolve(catalog, request, arguments, active)
   })
   local choice = row.attributes.device_choice
   if not choice then
-    if row.domain == "event" then
+    -- An event row is a Light or Switch's buttons, unless an Event driver chose it.
+    if row.domain == "event" and not contract.endpointFamily(arguments.family) then
       config.gesture_entity_id = row.entity_id
     else
       config.controlled_load =

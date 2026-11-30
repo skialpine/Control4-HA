@@ -314,7 +314,7 @@ function M.catalogRow(value)
     or type(value.name) ~= "string"
     or #value.name > 4096
     or (value.available ~= nil and type(value.available) ~= "boolean")
-    or (not loadDomains[value.domain] and not families.domains[value.domain] and value.domain ~= "event")
+    or (not loadDomains[value.domain] and not families.domains[value.domain])
   then
     return false
   end
@@ -323,8 +323,10 @@ function M.catalogRow(value)
   end
   local choice = value.attributes.device_choice
   if choice ~= nil then
+    -- A device choice is a light, switch or buttons-only ("event") device,
+    -- never an endpoint family's row.
     if
-      families.domains[value.domain]
+      (families.domains[value.domain] and value.domain ~= "event")
       or not codec.isObject(choice)
       or choice.type ~= "device_choice"
       or choice.version ~= 1

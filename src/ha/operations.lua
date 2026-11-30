@@ -206,11 +206,17 @@ function M.eventRegistryReceipt(response, entity, args)
   return M.eventReceiptMatches(receipt, entity, args) and receipt or nil
 end
 
+-- A Gesture Bridge target names its device and control; an Event driver's names
+-- its family, or its registry entry when restored.
+local function gestureTarget(entity, arguments)
+  return entity:match("^event%.") ~= nil and arguments.family == nil and arguments.registry_id == nil
+end
+
 function M.verifyTarget(entity, arguments)
   if not contract.entity(entity) or not codec.isObject(arguments) then
     return false
   end
-  if entity:match("^event%.") then
+  if gestureTarget(entity, arguments) then
     if arguments.event_control ~= nil then
       return M.eventRegistryTargets(entity, arguments) ~= nil
     end
@@ -234,7 +240,7 @@ function M.targetAvailable(entity, state, arguments)
   if not contract.state(state, entity) then
     return false
   end
-  if entity:match("^event%.") then
+  if gestureTarget(entity, arguments) then
     return state.state ~= "unavailable"
       and gestureContract.sourceReady(state.attributes, arguments.device, arguments.control)
   end
@@ -246,7 +252,8 @@ function M.targetAvailable(entity, state, arguments)
   then
     return false, "unsupported_endpoint"
   end
-  return state.state ~= "unavailable" and state.state ~= "unknown"
+  -- An event entity reads unknown until its first event.
+  return state.state ~= "unavailable" and (state.state ~= "unknown" or contract.endpointDomain(entity) == "event")
 end
 
 function M.readLoad(entity, arguments)

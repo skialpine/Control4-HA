@@ -143,6 +143,10 @@ function Hub:_members(entry, kind, data, legacyStamp)
 end
 
 local function available(state)
+  -- An event entity reads unknown until its first event; its projection says none.
+  if state ~= nil and contract.endpointDomain(state.entity_id) == "event" then
+    state = endpointState.project(state, "event")
+  end
   return state ~= nil and contract.reportsAvailable(state.entity_id, state.state)
 end
 

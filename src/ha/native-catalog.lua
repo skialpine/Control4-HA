@@ -78,7 +78,15 @@ function M.template(ids, offset, family)
     local domain = families[family].domain
     prefix = "{% set native_endpoint = true %}\n"
     -- Default the absent attribute before looking at any other properties.
-    if domain == "cover" then
+    -- The Gesture Bridge's event entities are the buttons of Light and Switch
+    -- drivers, never Event drivers of their own.
+    if domain == "event" then
+      indexScope = "{% set result = namespace(ids=[]) %}{% for item in states.event %}"
+        .. "{% set entry = config_entry_id(item.entity_id) %}"
+        .. "{% if not (entry and config_entry_attr(entry, 'domain') == 'ha_gesture_bridge') %}"
+        .. "{% set result.ids = result.ids + [item.entity_id] %}{% endif %}{% endfor %}"
+        .. "{% set ids = result.ids | sort %}\n"
+    elseif domain == "cover" then
       local operator = family == "garage" and "==" or "!="
       indexScope = (
         "{%% set result = namespace(ids=[]) %%}{%% for item in states.cover %%}"

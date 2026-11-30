@@ -95,7 +95,37 @@ local function projectHelper(state, domain)
 end
 local helpers = { select = true, input_select = true, button = true, input_button = true }
 
+-- An event entity crosses with its event types and the last event's type. Its
+-- state is the last event's time, or "none" before the first event, which Home
+-- Assistant reports as unknown.
+local function projectEvent(state)
+  local types = codec.array({})
+  local reported = state.attributes.event_types
+  if codec.isArray(reported) and #reported <= 100 then
+    for _, item in ipairs(reported) do
+      types[#types + 1] = safeText(item)
+    end
+  end
+  local label = state.state == "unknown" and "none"
+    or state.state == "unavailable" and "unavailable"
+    or safeText(state.state)
+    or "unknown"
+  return codec.object({
+    entity_id = state.entity_id,
+    state = label,
+    attributes = codec.object({
+      friendly_name = safeText(state.attributes.friendly_name),
+      event_type = safeText(state.attributes.event_type),
+      event_types = types,
+    }),
+  })
+end
+
 function M.project(state, domain)
+  -- A Gesture Bridge event is a Light or Switch's buttons and crosses whole, as before.
+  if domain == "event" and state.attributes.bridge_contract_version == nil then
+    return projectEvent(state)
+  end
   if helpers[domain] then
     return projectHelper(state, domain)
   end
