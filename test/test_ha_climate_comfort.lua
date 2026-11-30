@@ -63,8 +63,10 @@ local function thermostat(properties, keepPersisted)
     owner.reselected = (owner.reselected or 0) + 1
   end
   rig.bind()
+  -- Each thermostat's report reaches that thermostat, even after another is made.
+  local send = rig.send
   local function report(kind, entity, state, attributes)
-    rig.send(kind, state, attributes, entity)
+    send(kind, state, attributes, entity)
   end
   return owner, report
 end

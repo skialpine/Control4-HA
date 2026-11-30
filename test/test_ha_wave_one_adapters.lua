@@ -369,7 +369,7 @@ T.eq("reconnection initializes even if the contact moved offline", { rig.notes[3
 })
 local retiredContact = entity
 entity = "binary_sensor.leak"
-rig.owner:bind(rig.consumer, entity)
+rig.bind(entity)
 report("state", "off", { device_class = "window" }, retiredContact)
 T.eq(
   "feedback from the previous selection cannot publish",
