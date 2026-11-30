@@ -460,227 +460,283 @@ local problems = {
   unreachable = "Couldn’t reach GitHub. Try again in a few minutes.",
 }
 
-function M.installActions(isReady, quickSetupBusy, usesDriverLocalTrust)
-  local running
-  local installer = Installer.new(usesDriverLocalTrust)
-  local quickSetupMessage =
-    "Finish the current migration or device setup in Quick Setup before installing driver updates."
-  local function automaticEnabled()
-    return Properties[AUTOMATIC] == "On"
+local QUICK_SETUP_BUSY = "Finish the current migration or device setup in Quick Setup before installing driver updates."
+
+-- The Composer action handlers below share one context table, built by
+-- M.installActions:
+--   isReady         function returning true once the driver can show status
+--   quickSetupBusy  optional function returning true while Quick Setup is busy
+--   installer       the Installer created with the driver's usesDriverLocalTrust
+--   running         the active check request, or nil. A request holds
+--                   scheduled (started by the daily timer), channel (the
+--                   release channel it checks) and stale (set once the
+--                   channel or the automatic setting changes under it).
+
+local function automaticEnabled()
+  return Properties[AUTOMATIC] == "On"
+end
+
+local function installStatus(status, revision, progress)
+  if status == "updated" then
+    return "Installed version " .. revision .. " on all suite drivers."
   end
-  local function installStatus(status, revision, progress)
-    if status == "updated" then
-      return "Installed version " .. revision .. " on all suite drivers."
-    end
-    if status == "prerelease_channel" then
-      return "A prerelease update is pending. Set Update channel to Pre-release in Properties, then choose Check for driver updates in Actions."
-    end
-    if status == "unverified_channel" then
-      return "This saved update needs to be checked before it can continue. Ask your installer to finish it."
-    end
-    if status == "driver_local_trust" then
-      return "This Coordinator uses a certificate file stored with its driver. Ask your installer to update it."
-    end
-    if status == "migration_pending" then
-      return quickSetupMessage
-    end
-    local action = status == "blocked" and "Ask your installer." or "Check for driver updates."
-    if progress and #progress.pending > 0 then
-      local completed = #progress.completed > 0 and " Updated " .. table.concat(progress.completed, ", ") .. "." or ""
-      return table.concat(progress.pending, ", ") .. " pending. " .. action .. completed
-    end
-    if status == "blocked" then
-      return "Saved files or installed drivers changed. " .. action
-    end
-    return "The suite update needs attention. " .. action
+  if status == "prerelease_channel" then
+    return "A prerelease update is pending. Set Update channel to Pre-release in Properties, then choose Check for driver updates in Actions."
   end
-  local function ownerMessage(owner)
-    local name = C4:GetDeviceData(owner, "name")
-    if type(name) == "string" and name ~= "" then
-      return "Driver updates are managed by " .. name .. "."
-    end
-    return "Driver updates are managed by the other Home Assistant Coordinator."
+  if status == "unverified_channel" then
+    return "This saved update needs to be checked before it can continue. Ask your installer to finish it."
   end
-  local function reset()
-    -- One active request can settle after the channel changes. Its response
-    -- still clears the request, but it no longer owns the status field.
-    if running then
-      running.stale = true
+  if status == "driver_local_trust" then
+    return "This Coordinator uses a certificate file stored with its driver. Ask your installer to update it."
+  end
+  if status == "migration_pending" then
+    return QUICK_SETUP_BUSY
+  end
+  local action = status == "blocked" and "Ask your installer." or "Check for driver updates."
+  if progress and #progress.pending > 0 then
+    local completed = #progress.completed > 0 and " Updated " .. table.concat(progress.completed, ", ") .. "." or ""
+    return table.concat(progress.pending, ", ") .. " pending. " .. action .. completed
+  end
+  if status == "blocked" then
+    return "Saved files or installed drivers changed. " .. action
+  end
+  return "The suite update needs attention. " .. action
+end
+
+local function ownerMessage(owner)
+  local name = C4:GetDeviceData(owner, "name")
+  if type(name) == "string" and name ~= "" then
+    return "Driver updates are managed by " .. name .. "."
+  end
+  return "Driver updates are managed by the other Home Assistant Coordinator."
+end
+
+local function resetStatus(ctx)
+  -- One active request can settle after the channel changes. Its response
+  -- still clears the request, but it no longer owns the status field.
+  if ctx.running then
+    ctx.running.stale = true
+  end
+  if Properties[STATUS] ~= nil then
+    UpdateProperty(STATUS, ctx.running and "Waiting for the previous update check to finish…" or HELP)
+  end
+end
+
+local function complete(ctx, request, message, installing)
+  if ctx.running ~= request then
+    return
+  end
+  ctx.running = nil
+  if ctx.isReady() then
+    UpdateProperty(STATUS, request.stale and not installing and HELP or message)
+  end
+end
+
+local function canInstall(ctx, request)
+  return ctx.running == request
+    and not request.stale
+    and ctx.isReady()
+    and (not request.scheduled or automaticEnabled())
+    and Installer.isOwner()
+end
+
+local function mayWrite(ctx, request, job)
+  if not canInstall(ctx, request) then
+    return false
+  end
+  if ctx.quickSetupBusy and ctx.quickSetupBusy() then
+    return false, "migration_pending"
+  end
+  if type(job.prerelease) ~= "boolean" then
+    return false, "unverified_channel"
+  end
+  if job.prerelease and request.channel == "Production" then
+    return false, "prerelease_channel"
+  end
+  return true
+end
+
+-- Runs the saved suite update and reports its outcome as this request's status.
+-- Without mayWriteSaved, the installer reports the saved update but writes no drivers.
+local function runPending(ctx, request, mayWriteSaved)
+  local guard = mayWriteSaved and function(job)
+    return mayWrite(ctx, request, job)
+  end or nil
+  if
+    not ctx.installer:runPending(guard, function(status, revision, progress)
+      complete(ctx, request, installStatus(status, revision, progress), true)
+    end)
+  then
+    complete(ctx, request, installStatus("attention"), true)
+  end
+end
+
+local function installAvailable(ctx, request, result)
+  if ctx.quickSetupBusy and ctx.quickSetupBusy() then
+    complete(ctx, request, QUICK_SETUP_BUSY)
+    return
+  end
+  local installer = ctx.installer
+  local staged, accepted, problem = pcall(installer.prepare, installer, result)
+  if not staged or not accepted then
+    complete(ctx, request, staged and problem or "Could not prepare the suite update. Ask your installer.", true)
+    return
+  end
+  UpdateProperty(STATUS, "Installing suite version " .. result.revision .. "…")
+  runPending(ctx, request, true)
+end
+
+local function reportResult(ctx, request, apply, result)
+  local channel = request.channel
+  local current = " Installed: " .. result.installed .. "."
+  if result.kind == "available" then
+    if apply and canInstall(ctx, request) then
+      installAvailable(ctx, request, result)
+      return
     end
-    if Properties[STATUS] ~= nil then
-      UpdateProperty(STATUS, running and "Waiting for the previous update check to finish…" or HELP)
+    complete(
+      ctx,
+      request,
+      "Version " .. result.revision .. " is available. Ask your Control4 installer to update the suite." .. current
+    )
+  elseif result.kind == "ahead" then
+    complete(
+      ctx,
+      request,
+      "An installed driver is newer than " .. channel .. " version " .. result.revision .. "." .. current
+    )
+  else
+    complete(ctx, request, "Installed drivers are current on " .. channel .. "." .. current)
+  end
+end
+
+local function reportFailure(ctx, request, error)
+  local kind = type(error) == "table" and error.kind or error
+  if kind == "incomplete" then
+    complete(
+      ctx,
+      request,
+      "Version "
+        .. error.revision
+        .. " is missing the "
+        .. error.detail
+        .. " driver. Check again after the release is fixed."
+    )
+  elseif kind == "incompatible" then
+    complete(
+      ctx,
+      request,
+      "Version "
+        .. error.revision
+        .. " requires Control4 OS "
+        .. error.detail
+        .. ". Ask your installer to check compatibility."
+    )
+  else
+    complete(ctx, request, problems[kind] or problems.unreachable)
+  end
+end
+
+local function checkForUpdates(ctx, scheduled)
+  if ctx.running or not ctx.isReady() or (scheduled and not automaticEnabled()) then
+    return
+  end
+  local owner = Installer.owner()
+  if owner and owner ~= C4:GetDeviceID() then
+    UpdateProperty(STATUS, ownerMessage(owner))
+    return
+  end
+  local apply = owner ~= nil
+  if apply and ctx.quickSetupBusy and ctx.quickSetupBusy() then
+    UpdateProperty(STATUS, QUICK_SETUP_BUSY)
+    return
+  end
+  local channel = Properties[CHANNEL] == "Pre-release" and "Pre-release" or "Production"
+  local request = { scheduled = scheduled, channel = channel }
+  ctx.running = request
+  if ctx.installer:pending() then
+    UpdateProperty(STATUS, "Checking the saved suite update…")
+    runPending(ctx, request, apply)
+    return
+  end
+  UpdateProperty(STATUS, "Checking GitHub for driver updates…")
+  local ok, promise = pcall(apply and M.prepare or M.check, channel)
+  if not ok then
+    complete(ctx, request, problems.installed_unknown)
+    return
+  end
+  promise:next(function(result)
+    reportResult(ctx, request, apply, result)
+  end, function(error)
+    reportFailure(ctx, request, error)
+  end)
+end
+
+local function scheduledCheck(ctx)
+  if not ctx.installer:pending() then
+    checkForUpdates(ctx, true)
+  end
+  if ctx.isReady() and automaticEnabled() and Installer.isOwner() then
+    SetTimer(SCHEDULE, 86400000, function()
+      scheduledCheck(ctx)
+    end)
+  end
+end
+
+local function start(ctx, checkSoon)
+  CancelTimer(SCHEDULE)
+  if not ctx.isReady() then
+    return
+  end
+  local owner = Installer.owner()
+  local ownsUpdates = owner == C4:GetDeviceID()
+  for _, property in ipairs({ AUTOMATIC, CHANNEL }) do
+    if Properties[property] ~= nil then
+      SetPropertyVisible(property, ownsUpdates)
     end
   end
-  OPC.Update_channel = reset
-  local function checkForUpdates(scheduled)
-    if running or not isReady() or (scheduled and not automaticEnabled()) then
-      return
-    end
-    local owner = Installer.owner()
-    if owner and owner ~= C4:GetDeviceID() then
-      UpdateProperty(STATUS, ownerMessage(owner))
-      return
-    end
-    local apply = owner ~= nil
-    if apply and quickSetupBusy and quickSetupBusy() then
-      UpdateProperty(STATUS, quickSetupMessage)
-      return
-    end
-    local channel = Properties[CHANNEL] == "Pre-release" and "Pre-release" or "Production"
-    local request = { scheduled = scheduled }
-    running = request
-    local function complete(message, installing)
-      if running ~= request then
-        return
-      end
-      running = nil
-      if isReady() then
-        UpdateProperty(STATUS, request.stale and not installing and HELP or message)
-      end
-    end
-    local function canInstall()
-      return running == request
-        and not request.stale
-        and isReady()
-        and (not scheduled or automaticEnabled())
-        and Installer.isOwner()
-    end
-    local function mayWrite(job)
-      if not canInstall() then
-        return false
-      end
-      if quickSetupBusy and quickSetupBusy() then
-        return false, "migration_pending"
-      end
-      if type(job.prerelease) ~= "boolean" then
-        return false, "unverified_channel"
-      end
-      if job.prerelease and channel == "Production" then
-        return false, "prerelease_channel"
-      end
-      return true
-    end
-    if installer:pending() then
-      UpdateProperty(STATUS, "Checking the saved suite update…")
-      if
-        not installer:runPending(apply and mayWrite or nil, function(status, revision, progress)
-          complete(installStatus(status, revision, progress), true)
-        end)
-      then
-        complete(installStatus("attention"), true)
-      end
-      return
-    end
-    UpdateProperty(STATUS, "Checking GitHub for driver updates…")
-    local ok, promise = pcall(apply and M.prepare or M.check, channel)
-    if not ok then
-      complete(problems.installed_unknown)
-      return
-    end
-    promise:next(function(result)
-      local current = " Installed: " .. result.installed .. "."
-      if result.kind == "available" then
-        if apply and canInstall() then
-          if quickSetupBusy and quickSetupBusy() then
-            complete(quickSetupMessage)
-            return
-          end
-          local staged, accepted, problem = pcall(installer.prepare, installer, result)
-          if not staged or not accepted then
-            complete(staged and problem or "Could not prepare the suite update. Ask your installer.", true)
-            return
-          end
-          UpdateProperty(STATUS, "Installing suite version " .. result.revision .. "…")
-          if
-            not installer:runPending(mayWrite, function(status, revision, progress)
-              complete(installStatus(status, revision, progress), true)
-            end)
-          then
-            complete(installStatus("attention"), true)
-          end
-          return
-        end
-        complete(
-          "Version " .. result.revision .. " is available. Ask your Control4 installer to update the suite." .. current
-        )
-      elseif result.kind == "ahead" then
-        complete("An installed driver is newer than " .. channel .. " version " .. result.revision .. "." .. current)
-      else
-        complete("Installed drivers are current on " .. channel .. "." .. current)
-      end
-    end, function(error)
-      local kind = type(error) == "table" and error.kind or error
-      if kind == "incomplete" then
-        complete(
-          "Version "
-            .. error.revision
-            .. " is missing the "
-            .. error.detail
-            .. " driver. Check again after the release is fixed."
-        )
-      elseif kind == "incompatible" then
-        complete(
-          "Version "
-            .. error.revision
-            .. " requires Control4 OS "
-            .. error.detail
-            .. ". Ask your installer to check compatibility."
-        )
-      else
-        complete(problems[kind] or problems.unreachable)
+  if owner and not ownsUpdates and Properties[STATUS] ~= nil then
+    UpdateProperty(STATUS, ownerMessage(owner))
+  end
+  if not ctx.running and ctx.installer:pending() then
+    ctx.installer:runPending(nil, function(status, revision, progress)
+      if ctx.isReady() then
+        UpdateProperty(STATUS, installStatus(status, revision, progress))
       end
     end)
   end
-  EC.CheckDriverUpdates = function()
-    checkForUpdates(false)
+  if ownsUpdates and automaticEnabled() then
+    SetTimer(SCHEDULE, checkSoon and 5000 or 86400000, function()
+      scheduledCheck(ctx)
+    end)
   end
-  local function start(checkSoon)
-    CancelTimer(SCHEDULE)
-    if not isReady() then
-      return
-    end
-    local owner = Installer.owner()
-    local ownsUpdates = owner == C4:GetDeviceID()
-    for _, property in ipairs({ AUTOMATIC, CHANNEL }) do
-      if Properties[property] ~= nil then
-        SetPropertyVisible(property, ownsUpdates)
-      end
-    end
-    if owner and not ownsUpdates and Properties[STATUS] ~= nil then
-      UpdateProperty(STATUS, ownerMessage(owner))
-    end
-    if not running and installer:pending() then
-      installer:runPending(nil, function(status, revision, progress)
-        if isReady() then
-          UpdateProperty(STATUS, installStatus(status, revision, progress))
-        end
-      end)
-    end
-    if ownsUpdates and automaticEnabled() then
-      local function scheduledCheck()
-        if not installer:pending() then
-          checkForUpdates(true)
-        end
-        if isReady() and automaticEnabled() and Installer.isOwner() then
-          SetTimer(SCHEDULE, 86400000, scheduledCheck)
-        end
-      end
-      SetTimer(SCHEDULE, checkSoon and 5000 or 86400000, scheduledCheck)
-    end
+end
+
+function M.installActions(isReady, quickSetupBusy, usesDriverLocalTrust)
+  local ctx = {
+    isReady = isReady,
+    quickSetupBusy = quickSetupBusy,
+    installer = Installer.new(usesDriverLocalTrust),
+  }
+  OPC.Update_channel = function()
+    resetStatus(ctx)
+  end
+  EC.CheckDriverUpdates = function()
+    checkForUpdates(ctx, false)
   end
   OPC.Automatic_Updates = function()
-    if running and running.scheduled then
-      running.stale = true
+    if ctx.running and ctx.running.scheduled then
+      ctx.running.stale = true
     end
-    start(true)
+    start(ctx, true)
   end
   return function()
-    running = nil
-    installer:stop()
+    ctx.running = nil
+    ctx.installer:stop()
     CancelTimer(SCHEDULE)
-    reset()
+    resetStatus(ctx)
   end, function()
-    start(true)
+    start(ctx, true)
   end
 end
 
