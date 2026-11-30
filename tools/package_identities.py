@@ -25,8 +25,8 @@ local function add(file, model, proxies, kind)
   rows[file] = { model = model, proxies = proxies or {}, kind = kind }
 end
 add(ids.packages.coordinator.file, ids.packages.coordinator.model, nil, "suite")
-add(ids.packages.light.file, ids.packages.light.model, { ["5001"] = "light_v2" }, "suite")
-add(ids.packages.switch.file, ids.packages.switch.model, { ["5001"] = "uibutton" }, "suite")
+add(ids.packages.light.file, ids.packages.light.model, { ["5001"] = ids.packages.light.proxy }, "suite")
+add(ids.packages.switch.file, ids.packages.switch.model, { ["5001"] = ids.packages.switch.proxy }, "suite")
 for _, family in ipairs(families.order) do
   local package = families[family]
   for index, file in ipairs(families.files(family)) do

@@ -302,7 +302,7 @@ function M.catalogQuery(value)
   if value.revision ~= nil and not catalogRevision(value.revision) then
     return false
   end
-  if value.cursor ~= nil and (not M.integer(value.cursor) or value.cursor > 5001) then
+  if value.cursor ~= nil and (not M.integer(value.cursor) or value.cursor > M.CATALOG_MAX_ROWS + 1) then
     return false
   end
   return value.cursor == nil or (value.revision ~= nil and value.cursor > 1)

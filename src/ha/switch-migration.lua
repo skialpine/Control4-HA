@@ -539,7 +539,7 @@ function M.install(register, family, current)
       end
       local existing, led = Properties["Button behavior"], Properties["LED Behavior"]
       if
-        (existing ~= "Automatic" and existing ~= behavior)
+        (existing ~= MODE.automatic and existing ~= behavior)
         or (source.ledBehavior and led ~= "Use Device Setting" and led ~= source.ledBehavior)
       then
         return

@@ -5,8 +5,18 @@ local families = require("ha.endpoint-families")
 local M = {}
 local packages = {
   { family = "Coordinator", file = ids.packages.coordinator.file, model = ids.packages.coordinator.model },
-  { family = "Light", file = ids.packages.light.file, model = ids.packages.light.model, proxy = "light_v2" },
-  { family = "Switch", file = ids.packages.switch.file, model = ids.packages.switch.model, proxy = "uibutton" },
+  {
+    family = "Light",
+    file = ids.packages.light.file,
+    model = ids.packages.light.model,
+    proxy = ids.packages.light.proxy,
+  },
+  {
+    family = "Switch",
+    file = ids.packages.switch.file,
+    model = ids.packages.switch.model,
+    proxy = ids.packages.switch.proxy,
+  },
 }
 for _, family in ipairs(families.order) do
   local package = families[family]
