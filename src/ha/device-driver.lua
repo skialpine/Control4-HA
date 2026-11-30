@@ -29,6 +29,7 @@ local indicatorBehaviorLabels = {
 --   connectionName       the Composer connection named in the Coordinator row
 --   picker               the Light's native picker, or false for other families
 --   programs             the indicator programs module
+--   currentSetup         a function returning setup, for modules that read it later
 --   setup                the current Setup owner, or nil before late init and after retire
 --   visible              true once the setup page has asked for its state
 --   previous, previousCapabilities  the setup state and capability text last sent to the page
@@ -391,9 +392,7 @@ local function setupAction(_, params, done)
 end
 
 local function registerSetupCommands(driver)
-  local function currentSetup()
-    return driver.setup
-  end
+  local currentSetup = driver.currentSetup
   local register = setupPage.commands(currentSetup)
   require("ha.running-version").install(function()
     return driver.setup ~= nil
@@ -581,13 +580,13 @@ function M.install(family, makeAdapter)
   driver.connectionName = family == "light" and "Home Assistant Connection"
     or driver.retainedInput and "Device Link"
     or "HA Suite Coordinator"
-  local function currentSetup()
+  function driver.currentSetup()
     return driver.setup
   end
-  driver.picker = family == "light" and require("ha.native-picker").install(currentSetup)
+  driver.picker = family == "light" and require("ha.native-picker").install(driver.currentSetup)
   driver.programs = require("ha.indicator-programs")
   if not driver.endpoint then
-    driver.programs.install(family, currentSetup)
+    driver.programs.install(family, driver.currentSetup)
   end
   local list, set = properties.list, properties.set
   function properties:list()

@@ -558,7 +558,7 @@ end
 
 -- Runs the saved suite update and reports its outcome as this request's status.
 -- Without mayWriteSaved, the installer reports the saved update but writes no drivers.
-local function runPending(ctx, request, mayWriteSaved)
+local function runSavedUpdate(ctx, request, mayWriteSaved)
   local guard = mayWriteSaved and function(job)
     return mayWrite(ctx, request, job)
   end or nil
@@ -583,7 +583,7 @@ local function installAvailable(ctx, request, result)
     return
   end
   UpdateProperty(STATUS, "Installing suite version " .. result.revision .. "…")
-  runPending(ctx, request, true)
+  runSavedUpdate(ctx, request, true)
 end
 
 local function reportResult(ctx, request, apply, result)
@@ -656,7 +656,7 @@ local function checkForUpdates(ctx, scheduled)
   ctx.running = request
   if ctx.installer:pending() then
     UpdateProperty(STATUS, "Checking the saved suite update…")
-    runPending(ctx, request, apply)
+    runSavedUpdate(ctx, request, apply)
     return
   end
   UpdateProperty(STATUS, "Checking GitHub for driver updates…")

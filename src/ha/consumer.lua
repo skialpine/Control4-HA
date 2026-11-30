@@ -186,6 +186,10 @@ function Consumer:_retireRequests(reason)
   end
 end
 
+local function isSetupOperation(operation)
+  return operation == "catalog" or operation == "resolve" or operation == "verify_target"
+end
+
 function Consumer:request(operation, entity, arguments)
   local promise = deferred.new()
   local browsing = operation == "catalog"
@@ -194,7 +198,7 @@ function Consumer:request(operation, entity, arguments)
   local reading = operation == "read_load"
   local installing = operation == "install_apps"
   local files = installing and mediaAppPackages.files(arguments.files)
-  local setup = browsing or resolving or verifying
+  local setup = isSetupOperation(operation)
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
     promise:reject({ kind = "unbound" })
     return promise
@@ -308,10 +312,6 @@ local RESULT_FAILURES = {
   unsupported_preparation_version = true,
 }
 
-local function isSetupOperation(operation)
-  return operation == "catalog" or operation == "resolve" or operation == "verify_target"
-end
-
 local function decodeWire(message)
   local span = metrics:start("consumer.decode")
   local ok, decoded = pcall(codec.decode, message)
@@ -337,7 +337,6 @@ end
 function Consumer:_forSelection(message)
   return not self.destroyed
     and self.wanted
-    and codec.isObject(message)
     and message.session == self.session
     and message.selection == self.selection
     and codec.isObject(message.data)
