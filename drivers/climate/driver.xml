@@ -92,6 +92,7 @@
         <name>Humidifier Entity ID</name>
         <type>STRING</type>
         <default />
+        <attributes>1</attributes>
         <description>Optional. The Home Assistant humidifier or dehumidifier this thermostat runs, for example humidifier.hallway. Control4 then shows its humidity modes and target on the thermostat.</description>
       </property>
       <property>

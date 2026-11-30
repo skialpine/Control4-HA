@@ -89,7 +89,7 @@ function M.fromClimate(state)
     target = state.targetHumidity,
     minimum = state.minimumHumidity,
     maximum = state.maximumHumidity,
-    step = 1,
+    step = state.humidityStep or 1,
   }
 end
 
@@ -118,6 +118,8 @@ end
 -- Send what changed since the last publication, with the room's current
 -- humidity when known; no controls clear them.
 function M.publish(published, control, notify, current)
+  -- The proxy takes a whole percentage; Home Assistant may report a fraction.
+  current = current and math.floor(current + 0.5)
   if current ~= nil and current ~= published.humidity then
     published.humidity = current
     notify("HUMIDITY_CHANGED", { HUMIDITY = current })
@@ -127,7 +129,12 @@ function M.publish(published, control, notify, current)
     published.humiditySetpoint = nil
     return
   end
-  -- Modes need power control; a thermostat's own target humidity has none.
+  -- Modes need power control; a thermostat's own target humidity has none, so
+  -- the modes of a humidifier it no longer links to are withdrawn.
+  if not control.power and published.humidityModes then
+    published.humidityModes, published.humidityMode, published.humidityState = nil, nil, nil
+    notify("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = "" })
+  end
   if control.power and control.modes.csv ~= published.humidityModes then
     published.humidityModes = control.modes.csv
     notify("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = control.modes.csv })

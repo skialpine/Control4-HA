@@ -196,7 +196,7 @@ do
     capabilities.HAS_TEMPERATURE,
     capabilities.DEHUMIDIFY_SETPOINT_MAX,
   }, { true, false, true, false, 80 })
-  T.eq("The room humidity shows", rig.lastNote("HUMIDITY_CHANGED"), { HUMIDITY = 59.4 })
+  T.eq("The room humidity shows", rig.lastNote("HUMIDITY_CHANGED"), { HUMIDITY = 59 })
   T.eq("It shows dehumidifying", rig.lastNote("HUMIDITY_STATE_CHANGED"), { STATE = "Dehumidifying" })
   T.eq("The target shows", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 54 })
   T.truthy("A target in range is sent", ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "40" }))

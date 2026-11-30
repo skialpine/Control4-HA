@@ -131,6 +131,7 @@ local function decode(state, attrs)
     targetHumidity = supported(4) and number(attrs.humidity or attrs.target_humidity, 0, 100) or nil,
     minimumHumidity = number(attrs.min_humidity, 0, 100) or 0,
     maximumHumidity = number(attrs.max_humidity, 0, 100) or 100,
+    humidityStep = number(attrs.target_humidity_step, 1, 50),
     canSetHumidity = supported(4),
     canSingle = supported(1),
     canRange = supported(2),
@@ -278,7 +279,15 @@ local function humidity(adapter, state)
   if entity then
     return humidityControl.fromHumidifier(linked),
       function(action, parameters, onResult)
-        return adapter:helperCommand("humidifier", action, parameters, onResult)
+        -- Report the humidifier's outcome as the thermostat's own commands do.
+        return adapter:helperCommand("humidifier", action, parameters, function(result)
+          if adapter.onResult then
+            adapter.onResult(result)
+          end
+          if onResult then
+            onResult(result)
+          end
+        end)
       end
   end
   return humidityControl.fromClimate(state),
@@ -672,6 +681,7 @@ local stateFields = {
   "targetHumidity",
   "minimumHumidity",
   "maximumHumidity",
+  "humidityStep",
   "canSetHumidity",
   "canSingle",
   "canRange",

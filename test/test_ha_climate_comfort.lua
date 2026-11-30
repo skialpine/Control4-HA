@@ -706,6 +706,8 @@ do
   T.eq("as its target", lastRequest().target.entity_id, "humidifier.hall")
   T.truthy("Off turns the humidifier off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
   T.eq("with its own service", { lastRequest().domain, lastRequest().service }, { "humidifier", "turn_off" })
+  rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+  T.eq("The humidifier's refusal is reported like the thermostat's own", rig.results[#rig.results], "rejected")
   report("state", "humidifier.hall", "unavailable", humidifierState)
   T.eq("A lost humidifier withdraws humidity control", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY, false)
   T.truthy("The installer sees why", Properties["Comfort Status"]:find("humidifier is unavailable") ~= nil)
@@ -717,6 +719,18 @@ do
   T.truthy("The installer is told what to enter", Properties["Comfort Status"]:find("humidifier's entity ID") ~= nil)
   owner:destroy()
 
+  owner, report = thermostat({ ["Humidifier Entity ID"] = "humidifier.hall" })
+  ready["humidifier.hall"] = true
+  report("snapshot", "climate.hall", "heat", climate({ supported_features = 1 + 4, humidity = 40 }))
+  report("snapshot", "humidifier.hall", "on", humidifierState)
+  T.eq("The linked humidifier's modes show", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), { MODES = "Off,Auto,Manual" })
+  Properties["Humidifier Entity ID"] = ""
+  OnPropertyChanged("Humidifier Entity ID")
+  report("state", "climate.hall", "heat", climate({ supported_features = 1 + 4, humidity = 41 }))
+  T.eq("Removing the link withdraws its modes", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), { MODES = "" })
+  T.eq("and the thermostat's own target takes over", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 41 })
+  owner:destroy()
+
   owner, report = thermostat()
   report("snapshot", "climate.hall", "heat", climate({ supported_features = 1 + 4, humidity = 40, min_humidity = 20 }))
   T.eq("A thermostat that sets humidity humidifies on its own", {
@@ -724,6 +738,17 @@ do
     lastNote("HUMIDIFY_SETPOINT_CHANGED"),
   }, { true, { SETPOINT = 40 } })
   T.eq("It offers no humidity modes", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), nil)
+  report(
+    "state",
+    "climate.hall",
+    "heat",
+    climate({ supported_features = 1 + 4, humidity = 40, target_humidity_step = 5 })
+  )
+  T.eq(
+    "Its own humidity step is the resolution",
+    lastNote("DYNAMIC_CAPABILITIES_CHANGED").HUMIDIFY_SETPOINT_RESOLUTION,
+    5
+  )
   T.truthy("Its target is set on the thermostat", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "35" }))
   T.eq("with set_humidity", { lastRequest().domain, lastRequest().service_data }, { "climate", { humidity = 35 } })
   T.falsy("It has no humidity modes", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
