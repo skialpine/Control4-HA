@@ -287,7 +287,7 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 		host="build/$$build/drivers/coordinator"; \
 		[ -d "$$host" ] || { echo "embedded_drivers names coordinator, which $$build has no driver folder for"; exit 1; }; \
 		mkdir -p "$$host/c4z"; \
-		for child in alarm app-applemusic app-appletv app-custom app-disneyplus app-espn app-hbomax app-hulu app-netflix app-paramountplus app-peacock app-plex app-primevideo app-youtube binary-sensor blinds climate event fan garage light lock media-apps media-player select sensor switch; do \
+		for child in alarm app-applemusic app-appletv app-custom app-disneyplus app-espn app-hbomax app-hulu app-netflix app-paramountplus app-peacock app-plex app-primevideo app-youtube binary-sensor blinds climate event fan garage humidifier light lock media-apps media-player select sensor switch; do \
 			filename=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/$$child/driver.c4zproj") || exit 1; \
 			cp "dist/$$build/c4z/$$filename" "$$host/c4z/" || exit 1; \
 		done; \

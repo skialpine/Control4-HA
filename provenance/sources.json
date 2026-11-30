@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "0165acc776f6838854e72338d50d3acf3d7800f19151e60778591078c86b00ef",
-          "changes": "Copier 9.19.1 render at v0.9.119 with the Coordinator carrying the suite driver folders, HA Media Apps, the Media App drivers and the Event and Select drivers"
+          "sha256": "cf51215b86f1167cf6f23a879c1569ec05e796b6bf6d00b681581d424f4b4661",
+          "changes": "Copier 9.19.1 render at v0.9.119 with the Coordinator carrying the suite driver folders, HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers"
         },
         {
           "path": "LICENSE",
@@ -233,8 +233,8 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "03777ea6d5223c3e11015ac4af67578cad4c5f4b41ba46db7e6ec3e28e698a26",
-          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event and Select drivers in the Coordinator"
+          "sha256": "1b456731ea5ecd491f251bbe9c6e96639f634886d8b77e947703a8384c194c84",
+          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator"
         },
         {
           "path": "tools/package.py",

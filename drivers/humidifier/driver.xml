@@ -1,0 +1,102 @@
+<devicedata>
+  <name>HA Humidifier</name>
+  <version />
+  <manufacturer>SkiAlpine Labs</manufacturer>
+  <model>Control4.HA.Humidifier</model>
+  <creator>skialpine</creator>
+  <control>lua_gen</control>
+  <driver>DriverWorks</driver>
+  <copyright>Copyright 2026 skialpine. Template components copyright Finite Labs and their respective authors.</copyright>
+  <created>11/29/2026 12:00:00 PM</created>
+  <modified />
+  <minimum_os_version>3.3.0</minimum_os_version>
+  <composer_categories>
+    <category>Other</category>
+  </composer_categories>
+  <events>
+    <event>
+      <id>1000</id>
+      <name>Device became unavailable</name>
+      <description>When NAME stops reporting its current state</description>
+    </event>
+  </events>
+  <config>
+    <script file="driver.lua" jit="1" />
+    <documentation file="www/documentation/index.html" />
+    <properties>
+      <!-- #embed ../../src/ha/endpoint-properties.xml -->
+      <property>
+        <name>State</name>
+        <type>STRING</type>
+        <default>Unavailable</default>
+        <readonly>true</readonly>
+      </property>
+    </properties>
+    <tabs>
+      <tab name="Device Setup" file="html/index.html" />
+    </tabs>
+    <actions>
+      <!-- #embed ../../src/ha/endpoint-actions.xml -->
+    </actions>
+  </config>
+  <capabilities>
+    <has_connection_status>true</has_connection_status>
+    <has_temperature>false</has_temperature>
+    <has_humidity>true</has_humidity>
+    <has_single_setpoint>false</has_single_setpoint>
+    <can_heat>false</can_heat>
+    <can_cool>false</can_cool>
+    <can_auto>false</can_auto>
+    <can_change_scale>false</can_change_scale>
+    <can_preset>false</can_preset>
+    <can_preset_schedule>false</can_preset_schedule>
+    <can_humidify>true</can_humidify>
+    <can_dehumidify>false</can_dehumidify>
+    <humidity_modes>Off,Humidify</humidity_modes>
+    <humidity_states>Off,Idle,Humidifying,Dehumidifying</humidity_states>
+  </capabilities>
+  <proxies qty="1">
+    <proxy proxybindingid="5001" primary="True" name="HA Humidifier">thermostatV2</proxy>
+  </proxies>
+  <connections>
+    <connection>
+      <id>1</id>
+      <facing>5</facing>
+      <connectionname>HA Suite Coordinator</connectionname>
+      <type>1</type>
+      <consumer>True</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>5001</id>
+      <facing>6</facing>
+      <connectionname>Thermostat</connectionname>
+      <type>2</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>THERMOSTAT</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>7000</id>
+      <facing>6</facing>
+      <connectionname>Room Temperature Control</connectionname>
+      <type>7</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>TEMPERATURE_CONTROL</classname><autobind>True</autobind></class>
+      </classes>
+    </connection>
+  </connections>
+</devicedata>

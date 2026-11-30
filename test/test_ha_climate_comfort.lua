@@ -25,6 +25,7 @@ local defaults = {
   ["Scheduling Enabled"] = "False",
   ["Hold Modes Enabled"] = "False",
   ["Clear Hold Entity ID"] = "",
+  ["Humidifier Entity ID"] = "",
   ["Mode States Enabled"] = "False",
   ["Mode Selection Entity ID"] = "",
   ["Home Mode Selection"] = "",
@@ -644,6 +645,90 @@ T.truthy(
   "The package declares a temperature reading statically",
   declared and declared:find("<has_temperature>true</has_temperature>", 1, true) ~= nil
 )
+
+T.section("A linked humidifier puts its humidity controls on the thermostat")
+do
+  local values = require("lib.values")
+  local humidifierState = {
+    min_humidity = 30,
+    max_humidity = 60,
+    current_humidity = 35,
+    humidity = 45,
+    action = "humidifying",
+    device_class = "humidifier",
+    supported_features = 1,
+    available_modes = codec.array({ "auto", "manual" }),
+    mode = "auto",
+  }
+  owner, report = thermostat({ ["Humidifier Entity ID"] = "humidifier.hall" })
+  ready["humidifier.hall"] = true
+  T.eq("The humidifier joins the driver's scope", owner:auxiliaries(), { "humidifier.hall" })
+  report("snapshot", "climate.hall", "heat", climate())
+  T.eq("Before the humidifier reports no humidity control is offered", {
+    lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY,
+    lastNote("DYNAMIC_CAPABILITIES_CHANGED").HAS_HUMIDITY,
+  }, { false, false })
+  report("snapshot", "humidifier.hall", "on", humidifierState)
+  local capabilities = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
+  T.eq("The thermostat can humidify within the humidifier's range", {
+    capabilities.CAN_HUMIDIFY,
+    capabilities.HUMIDIFY_SETPOINT_MIN,
+    capabilities.HUMIDIFY_SETPOINT_MAX,
+    capabilities.HAS_HUMIDITY,
+  }, { true, 30, 60, true })
+  T.eq("Its modes follow Off", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), { MODES = "Off,Auto,Manual" })
+  T.eq("The current mode shows", lastNote("HUMIDITY_MODE_CHANGED"), { MODE = "Auto" })
+  T.eq("It shows humidifying", lastNote("HUMIDITY_STATE_CHANGED"), { STATE = "Humidifying" })
+  T.eq("The target shows", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 45 })
+  T.eq("The room humidity comes from the humidifier", lastNote("HUMIDITY_CHANGED"), { HUMIDITY = 35 })
+  T.eq("Programming sees the target", values:getValue("Target humidity").value, 45)
+  T.truthy("A target in range is sent", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "50" }))
+  T.eq("to the humidifier", {
+    lastRequest().domain,
+    lastRequest().service,
+    lastRequest().service_data,
+    lastRequest().target.entity_id,
+  }, { "humidifier", "set_humidity", { humidity = 50 }, "humidifier.hall" })
+  local count = #rig.requests
+  T.falsy("A target above the range is refused", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "70" }))
+  T.eq("and nothing is sent", #rig.requests, count)
+  T.eq(
+    "Programming sees the accepted range",
+    values:getValue("Last Command Result").value,
+    "70% is outside the accepted range 30–60%."
+  )
+  T.truthy(
+    "The saved Programming command uses the humidifier too",
+    ExecuteCommand("Set Target Humidity", {
+      Percent = "40",
+    })
+  )
+  T.eq("as its target", lastRequest().target.entity_id, "humidifier.hall")
+  T.truthy("Off turns the humidifier off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
+  T.eq("with its own service", { lastRequest().domain, lastRequest().service }, { "humidifier", "turn_off" })
+  report("state", "humidifier.hall", "unavailable", humidifierState)
+  T.eq("A lost humidifier withdraws humidity control", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY, false)
+  T.truthy("The installer sees why", Properties["Comfort Status"]:find("humidifier is unavailable") ~= nil)
+  T.truthy("Thermostat control still works", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
+  T.eq("The setpoint reaches the thermostat", lastRequest().service_data, { temperature = 22 })
+  Properties["Humidifier Entity ID"] = "light.hall"
+  OnPropertyChanged("Humidifier Entity ID")
+  T.eq("Only a humidifier can be linked", owner:auxiliaries(), {})
+  T.truthy("The installer is told what to enter", Properties["Comfort Status"]:find("humidifier's entity ID") ~= nil)
+  owner:destroy()
+
+  owner, report = thermostat()
+  report("snapshot", "climate.hall", "heat", climate({ supported_features = 1 + 4, humidity = 40, min_humidity = 20 }))
+  T.eq("A thermostat that sets humidity humidifies on its own", {
+    lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY,
+    lastNote("HUMIDIFY_SETPOINT_CHANGED"),
+  }, { true, { SETPOINT = 40 } })
+  T.eq("It offers no humidity modes", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), nil)
+  T.truthy("Its target is set on the thermostat", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "35" }))
+  T.eq("with set_humidity", { lastRequest().domain, lastRequest().service_data }, { "climate", { humidity = 35 } })
+  T.falsy("It has no humidity modes", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
+  owner:destroy()
+end
 
 T.eq("No timer errors", clock.errors, {})
 T.finish()

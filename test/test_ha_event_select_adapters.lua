@@ -212,6 +212,7 @@ do
     media_player = "media-player",
     event = "event",
     select = "select",
+    humidifier = "humidifier",
   }
   for _, family in ipairs(require("ha.endpoint-families").order) do
     local folder = assert(folders[family], family .. " has no driver folder")
