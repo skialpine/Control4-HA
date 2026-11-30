@@ -4,6 +4,7 @@ local deferred = require("deferred")
 local operations = require("ha.operations")
 
 local M = {}
+local shimGetDevices = C4.GetDevices
 
 --- A Consumer stand-in for an adapter under test.
 --- `ready` names the entities with confirmed evidence: one entity ID, a set of
@@ -58,27 +59,18 @@ end
 --- proxies), metadata answers C4:GetDeviceData, properties GetDeviceProperties,
 --- and bindings maps each binding ID to { class, provider }. Each proxy listed
 --- in a row answers C4:GetDevices with its driver.
+--- The rows go into the shim's device registry, so C4:GetDevices answers
+--- them as Director does, including comma-separated DeviceIds and C4iNames.
 function M.project(drivers)
-  local proxies = {}
+  local devices = {}
   for id, driver in pairs(drivers) do
+    devices[id] = driver.row
     for proxy, row in pairs(driver.row.proxies or {}) do
-      proxies[tostring(proxy)] = { protocol = { [id] = true }, driverFileName = row.driverFileName }
+      devices[tonumber(proxy)] = { protocol = { [id] = true }, driverFileName = row.driverFileName }
     end
   end
-  function C4:GetDevices(filter)
-    local found = {}
-    for id, driver in pairs(drivers) do
-      local row = driver.row
-      if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
-        found[id] = row
-      end
-    end
-    local proxy = proxies[filter.DeviceIds or ""]
-    if proxy then
-      found[tonumber(filter.DeviceIds)] = proxy
-    end
-    return found
-  end
+  ShimSetDevices(devices)
+  C4.GetDevices = shimGetDevices
   function C4:GetDeviceData(id, field)
     local driver = drivers[id]
     return driver and driver.metadata[field] or nil
@@ -93,6 +85,70 @@ function M.project(drivers)
   function GetDeviceProperties(id)
     return drivers[id] and drivers[id].properties or nil
   end
+end
+
+--- A rig for one adapter under test. It creates the adapter from `module`,
+--- starts it, binds it to `entity` and records what it sends:
+---   rig.notes    each C4:SendToProxy as { binding, command, params, direction }
+---   rig.events   each C4:FireEventByID id
+---   rig.requests each consumer request (see M.consumer)
+---   rig.results  each bind result
+--- opts.ready     what the consumer treats as ready (default: entity), as for M.consumer
+--- opts.unchecked passed to M.consumer
+--- opts.consumer  a consumer to bind instead of M.consumer's
+--- opts.bindArgs  extra arguments bind passes after the result callback
+--- opts.project   send states through the endpoint projection, as the Coordinator does
+--- opts.bind      false to bind later with rig.bind(target); rig.bind(nil) binds no entity
+function M.adapter(module, entity, opts)
+  opts = opts or {}
+  local codec = require("ha.codec")
+  local rig = { entity = entity, notes = {}, events = {}, requests = {}, results = {} }
+  function C4:SendToProxy(binding, command, params, direction)
+    rig.notes[#rig.notes + 1] = { binding = binding, command = command, params = params, direction = direction }
+  end
+  function C4:FireEventByID(id)
+    rig.events[#rig.events + 1] = id
+  end
+  rig.consumer = opts.consumer or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked })
+  rig.owner = require(module).new()
+  rig.owner:start()
+  -- Binds the rig's entity, `target`, or no entity when passed an explicit nil.
+  function rig.bind(...)
+    local target = select("#", ...) == 0 and entity or ...
+    rig.owner:bind(rig.consumer, target, function(status)
+      rig.results[#rig.results + 1] = status
+    end, unpack(opts.bindArgs or {}))
+  end
+  if opts.bind ~= false then
+    rig.bind()
+  end
+  -- Sends the adapter a state message for its entity, or for `target`.
+  function rig.send(kind, state, attributes, target, updated)
+    local id = target or entity
+    local message = codec.object({
+      entity_id = id,
+      state = state,
+      attributes = codec.object(attributes or {}),
+      last_updated = updated,
+    })
+    if opts.project then
+      message = require("ha.endpoint-state").project(message, id:match("^[^.]+"))
+    end
+    rig.owner:message(kind, message)
+  end
+  -- The params of the newest note with `command`, sent after note number `since`.
+  function rig.lastNote(command, since)
+    for index = #rig.notes, (since or 0) + 1, -1 do
+      if rig.notes[index].command == command then
+        return rig.notes[index].params
+      end
+    end
+  end
+  function rig.lastRequest()
+    local request = rig.requests[#rig.requests]
+    return request and request.rpc
+  end
+  return rig
 end
 
 --- Runs `fn` while a saved suite update is pending and returns its result.

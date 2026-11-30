@@ -84,38 +84,32 @@ local function report()
   }
 end
 
-package.loaded["ha.migration-assessment"] = {
-  deviceLabel = assess.deviceLabel,
-  programReference = assess.programReference,
-  switchMigrationModeIssue = assess.switchMigrationModeIssue,
-  switchSelectionIssue = assess.switchSelectionIssue,
-  destination = assess.destination,
-  connectionPeer = function(id)
-    return id == relay and "Fireplace timer in Patio" or "Keypad in Hall",
-      not (id == relay and unsafeRelay or id == keypad and legacyPeer)
-  end,
-  programmingSnapshot = function()
-    return {}
-  end,
-  sources = function()
-    return retired and {} or { { id = source } }
-  end,
-  assess = report,
-  deviceProgramming = function()
-    return {
-      readable = true,
-      incoming = {
-        { device = 95, event = 5100, commands = { TurnOn = destinationOn, ["Turn On"] = destinationNamedOn } },
-        { device = 95, event = 5101, commands = { ["Turn Off"] = destinationOff } },
-      },
-    }
-  end,
-}
-package.loaded["ha.installed-suite"] = {
-  upgradeRevision = function(id)
-    return id == coordinator and revision or nil
-  end,
-}
+-- The wizard's project reads are stubbed by patching the loaded modules, as
+-- in test_ha_additional_migration.lua, so every reader sees the same stubs.
+function assess.connectionPeer(id)
+  return id == relay and "Fireplace timer in Patio" or "Keypad in Hall",
+    not (id == relay and unsafeRelay or id == keypad and legacyPeer)
+end
+function assess.programmingSnapshot()
+  return {}
+end
+function assess.sources()
+  return retired and {} or { { id = source } }
+end
+assess.assess = report
+function assess.deviceProgramming()
+  return {
+    readable = true,
+    incoming = {
+      { device = 95, event = 5100, commands = { TurnOn = destinationOn, ["Turn On"] = destinationNamedOn } },
+      { device = 95, event = 5101, commands = { ["Turn Off"] = destinationOff } },
+    },
+  }
+end
+local installed = require("ha.installed-suite")
+function installed.upgradeRevision(id)
+  return id == coordinator and revision or nil
+end
 local function projectDevice(id)
   if id == replacement and replacementPresent then
     return {
@@ -130,24 +124,23 @@ local function projectDevice(id)
     }
   end
 end
-package.loaded["ha.commissioning-project"] = {
-  device = projectDevice,
-  inventory = function()
-    local rows = { projectDevice(replacement) }
-    if duplicatePrepared then
-      local extra = projectDevice(replacement)
-      extra.id = replacement + 2
-      rows[2] = extra
-    end
-    if legacyOwner then
-      rows[#rows + 1] = legacyOwner
-    end
-    if extraPeer then
-      rows[#rows + 1] = extraPeer
-    end
-    return rows
-  end,
-}
+local project = require("ha.commissioning-project")
+project.device = projectDevice
+function project.inventory()
+  local rows = { projectDevice(replacement) }
+  if duplicatePrepared then
+    local extra = projectDevice(replacement)
+    extra.id = replacement + 2
+    rows[2] = extra
+  end
+  if legacyOwner then
+    rows[#rows + 1] = legacyOwner
+  end
+  if extraPeer then
+    rows[#rows + 1] = extraPeer
+  end
+  return rows
+end
 local realContract = require("ha.contract")
 realContract.provider = function(id)
   return id == replacement and newLink or nil
@@ -1762,7 +1755,6 @@ end
 upgrade = wizard()
 review = upgrade:review({ source })
 T.truthy("readiness schedules a verification tick", upgrade:start(review.token, true).running and timer)
-local installed = require("ha.installed-suite")
 local revisionRead = installed.upgradeRevision
 installed.upgradeRevision = function()
   error("test readback fault")

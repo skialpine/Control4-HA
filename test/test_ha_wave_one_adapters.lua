@@ -2,46 +2,26 @@ local T = require("testlib")
 local fixtures = require("ha_fixtures")
 local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
-local deferred = require("deferred")
 local values = require("lib.values")
 local metrics = require("ha.performance").shared
 
-local adapter, entity, notices, events, requests, results
-local consumer = fixtures.consumer(function()
-  return requests
-end, function()
-  return entity
-end, { unchecked = true })
-function C4:SendToProxy(binding, command, params, direction)
-  notices[#notices + 1] = { binding = binding, command = command, params = params, direction = direction }
-end
-function C4:FireEventByID(event)
-  events[#events + 1] = event
-end
-
+-- `entity` follows a reselection, so readiness and reports track it.
+local rig, entity
 local function begin(module, target)
-  if adapter then
-    adapter:destroy()
+  if rig then
+    rig.owner:destroy()
   end
-  notices, events, requests, results = {}, {}, {}, {}
-  consumer.refreshes = 0
-  entity, adapter = target, require(module).new()
-  adapter:start()
-  adapter:bind(consumer, entity, function(result)
-    results[#results + 1] = result
-  end)
+  entity = target
+  rig = fixtures.adapter(module, target, {
+    unchecked = true,
+    ready = function()
+      return entity
+    end,
+  })
 end
 
 local function report(kind, state, attributes, target, updated)
-  adapter:message(
-    kind,
-    codec.object({
-      entity_id = target or entity,
-      state = state,
-      attributes = codec.object(attributes or {}),
-      last_updated = updated,
-    })
-  )
+  rig.send(kind, state, attributes, target or entity, updated)
 end
 
 local function value(name)
@@ -51,28 +31,28 @@ end
 
 T.section("Binary contact initializes without replay and keeps loss separate from a closed contact")
 begin("ha.binary-sensor-adapter", "binary_sensor.entry")
-T.eq("no contact feedback before a snapshot", #notices, 0)
+T.eq("no contact feedback before a snapshot", #rig.notes, 0)
 T.eq("Signal Active exists before the first report, for an Alarm Panel zone", value("Signal Active"), false)
 report("snapshot", "on", { device_class = "door" }, "binary_sensor.alternate")
-T.eq("a foreign contact cannot publish", #notices, 0)
+T.eq("a foreign contact cannot publish", #rig.notes, 0)
 report("snapshot", "off", { device_class = "door" })
-T.eq("the existing contact polarity initializes closed", notices[1], {
+T.eq("the existing contact polarity initializes closed", rig.notes[1], {
   binding = 1,
   command = "STATE_CLOSED",
   params = {},
   direction = "NOTIFY",
 })
 T.eq("a door reports a closed signal", value("State"), "Closed")
-T.eq("startup leaves programming events untouched", events, {})
+T.eq("startup leaves programming events untouched", rig.events, {})
 report("state", "on", { device_class = "door" })
-T.eq("transition command reaches the linked contact", notices[2].command, "OPENED")
-T.eq("one transition event", events, { 1000 })
+T.eq("transition command reaches the linked contact", rig.notes[2].command, "OPENED")
+T.eq("one transition event", rig.events, { 1000 })
 T.eq("active condition tests confirmed state", TestCondition("IS_ACTIVE"), true)
 report("state", "on", { device_class = "occupancy" })
 T.eq("an occupancy state is described by class", value("State"), "Occupied")
-T.eq("class update repeats neither contact nor event", { #notices, #events }, { 2, 1 })
+T.eq("class update repeats neither contact nor event", { #rig.notes, #rig.events }, { 2, 1 })
 report("state", "unavailable")
-T.eq("loss emits its own event without closing the contact", { #notices, events }, { 2, { 1000, 1002 } })
+T.eq("loss emits its own event without closing the contact", { #rig.notes, rig.events }, { 2, { 1000, 1002 } })
 T.eq(
   "loss satisfies neither signal condition",
   { TestCondition("IS_ACTIVE"), TestCondition("IS_INACTIVE") },
@@ -81,11 +61,11 @@ T.eq(
 report("snapshot", "off", { device_class = "occupancy" })
 T.eq(
   "reconnect sends state without replaying an edge",
-  { notices[3].command, #events, value("State") },
+  { rig.notes[3].command, #rig.events, value("State") },
   { "STATE_CLOSED", 2, "Unoccupied" }
 )
 OnBindingChanged(1, "CONTACT_SENSOR", true)
-T.eq("a linked contact can receive current feedback on bind", notices[4].command, "STATE_CLOSED")
+T.eq("a linked contact can receive current feedback on bind", rig.notes[4].command, "STATE_CLOSED")
 
 T.section("Generic sensor infers its native connection and retains explicitly saved unit fallback")
 Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Reading"] = "Automatic", "None", ""
@@ -103,8 +83,8 @@ T.eq(
   { value("Numeric Reading"), value("Reading"), value("Reading Unit") },
   { 0, "0 °C", "°C" }
 )
-T.eq("native sensor initialization", { notices[1].binding, notices[1].command }, { 500, "VALUE_INITIALIZED" })
-T.eq("native temperature units", { notices[2].params.CELSIUS, notices[2].params.FAHRENHEIT }, { 0, 32 })
+T.eq("native sensor initialization", { rig.notes[1].binding, rig.notes[1].command }, { 500, "VALUE_INITIALIZED" })
+T.eq("native temperature units", { rig.notes[2].params.CELSIUS, rig.notes[2].params.FAHRENHEIT }, { 0, 32 })
 T.eq(
   "legacy numeric and text variables remain typed",
   { value("SENSOR_STATE"), value("SENSOR_STATE_INT"), value("SENSOR_STATE_FLOAT") },
@@ -116,45 +96,45 @@ T.eq(
   os.date("%Y-%m-%d %H:%M:%S", seconds)
 )
 ReceivedFromProxy(500, "GET_SENSOR_VALUE")
-T.eq("native readback resends the measured value", { notices[4].binding, notices[4].params.CELSIUS }, { 500, 0 })
+T.eq("native readback resends the measured value", { rig.notes[4].binding, rig.notes[4].params.CELSIUS }, { 500, 0 })
 report("state", "unknown")
 T.eq(
   "unknown keeps last numeric value and clears availability",
   { value("Numeric Reading"), value("Available"), value("Reading"), value("Reading Is Numeric") },
   { 0, false, "Unavailable", false }
 )
-T.eq("temperature consumer sees an unavailable reading", notices[5].command, "VALUE_UNAVAILABLE")
+T.eq("temperature consumer sees an unavailable reading", rig.notes[5].command, "VALUE_UNAVAILABLE")
 T.eq(
   "legacy text goes unknown while the previous numeric reading is retained",
   { value("SENSOR_STATE"), value("SENSOR_STATE_INT"), value("SENSOR_STATE_FLOAT") },
   { "unknown", 0, 0 }
 )
-T.eq("native unknown is a distinct event", events, { 1002 })
+T.eq("native unknown is a distinct event", rig.events, { 1002 })
 report("snapshot", "68", { device_class = "temperature" })
-T.eq("no guessed temperature unit", { #notices, value("Reading") }, { 5, "68" })
+T.eq("no guessed temperature unit", { #rig.notes, value("Reading") }, { 5, "68" })
 T.eq(
   "unit fallback is offered for a confirmed temperature without units",
-  adapter.definition.offersProperty(adapter, "Unit Fallback"),
+  rig.owner.definition.offersProperty(rig.owner, "Unit Fallback"),
   true
 )
 Properties["Unit Fallback"] = "Fahrenheit"
 OnPropertyChanged("Unit Fallback")
 T.eq(
   "setting fallback reprojects latest confirmed reading",
-  { value("Reading"), notices[7].params.CELSIUS },
+  { value("Reading"), rig.notes[7].params.CELSIUS },
   { "68 °F", 20 }
 )
 report("state", "20", { device_class = "temperature", unit_of_measurement = "°C" })
-T.eq("reported unit wins over configured fallback", { value("Reading"), notices[8].params.CELSIUS }, { "20 °C", 20 })
-T.eq("a reported unit hides the fallback", adapter.definition.offersProperty(adapter, "Unit Fallback"), false)
-T.eq("changed value or unit signals programming", events, { 1002, 1000 })
+T.eq("reported unit wins over configured fallback", { value("Reading"), rig.notes[8].params.CELSIUS }, { "20 °C", 20 })
+T.eq("a reported unit hides the fallback", rig.owner.definition.offersProperty(rig.owner, "Unit Fallback"), false)
+T.eq("changed value or unit signals programming", rig.events, { 1002, 1000 })
 report("state", "42", { device_class = "humidity", unit_of_measurement = "%" })
 T.eq(
   "role change retires the old native reading",
-  { notices[9].binding, notices[9].command },
+  { rig.notes[9].binding, rig.notes[9].command },
   { 500, "VALUE_UNAVAILABLE" }
 )
-T.eq("humidity publication has percentage value", { notices[11].binding, notices[11].params.VALUE }, { 600, 42 })
+T.eq("humidity publication has percentage value", { rig.notes[11].binding, rig.notes[11].params.VALUE }, { 600, 42 })
 T.eq(
   "the legacy reading variables follow every reading",
   { value("Sensor Value"), value("Sensor String") },
@@ -173,42 +153,42 @@ do
   report("state", "unavailable")
   T.eq("an unavailable sensor no longer shows its last reading in Value", shown.Value, "unavailable")
   report("state", "Comfortable")
-  adapter:lost(entity)
+  rig.owner:lost(entity)
   T.eq("a lost connection clears Value too", shown.Value, "unavailable")
   report("state", "unknown")
   T.eq("an unknown sensor shows unknown in Value", shown.Value, "unknown")
   report("state", "Comfortable")
   C4.UpdateProperty = savedUpdate
 end
-T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), consumer.refreshes }, { true, 1 })
+T.eq("legacy Refresh Sensor requests only selected feedback", { EC.REFRESH(), rig.consumer.refreshes }, { true, 1 })
 clock.run(31000)
-T.eq("a fresh sensor does not poll", consumer.refreshes, 1)
-adapter:unbind()
-T.eq("refresh without an endpoint is inert", { EC.REFRESH(), consumer.refreshes }, { false, 1 })
+T.eq("a fresh sensor does not poll", rig.consumer.refreshes, 1)
+rig.owner:unbind()
+T.eq("refresh without an endpoint is inert", { EC.REFRESH(), rig.consumer.refreshes }, { false, 1 })
 
 T.section("Every Generic Sensor can poll on request")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
 clock.run(29999)
-T.eq("polling waits a full interval", consumer.refreshes, 0)
+T.eq("polling waits a full interval", rig.consumer.refreshes, 0)
 clock.run(1)
-T.eq("polling refreshes the selected sensor", consumer.refreshes, 1)
-T.truthy("the setting is offered", adapter.definition.offersProperty(adapter, "Poll Timer"))
+T.eq("polling refreshes the selected sensor", rig.consumer.refreshes, 1)
+T.truthy("the setting is offered", rig.owner.definition.offersProperty(rig.owner, "Poll Timer"))
 Properties["Poll Timer"] = "Off"
 OnPropertyChanged("Poll Timer")
 clock.run(30000)
-T.eq("turning polling off cancels the recurring refresh", consumer.refreshes, 1)
+T.eq("turning polling off cancels the recurring refresh", rig.consumer.refreshes, 1)
 Properties["Poll Timer"] = "On"
 OnPropertyChanged("Poll Timer")
 clock.run(30000)
-T.eq("a sensor that started without polling can turn it on", consumer.refreshes, 2)
+T.eq("a sensor that started without polling can turn it on", rig.consumer.refreshes, 2)
 Properties["Poll Timer"] = "Off"
 OnPropertyChanged("Poll Timer")
 Properties["Poll Timer"] = "On"
 begin("ha.sensor-adapter", "sensor.indoor")
-adapter:destroy()
+rig.owner:destroy()
 clock.run(30000)
-T.eq("retiring the driver disposes of the poll timer", consumer.refreshes, 0)
+T.eq("retiring the driver disposes of the poll timer", rig.consumer.refreshes, 0)
 
 T.section("Fan power and nine discrete speeds use native commands and confirmed feedback")
 begin("ha.fan-adapter", "fan.workshop")
@@ -217,7 +197,7 @@ T.eq("fan has no control authority before the snapshot", ReceivedFromProxy(5001,
 report("snapshot", "on", { supported_features = 48 })
 T.eq(
   "one speed presents native power without a percentage",
-  { notices[4].params.SPEED, value("Speed Reported") },
+  { rig.notes[4].params.SPEED, value("Speed Reported") },
   { 1, false }
 )
 T.check(
@@ -228,16 +208,16 @@ ReceivedFromProxy(200, "DO_CLICK")
 ReceivedFromProxy(201, "BUTTON_ACTION", { ACTION = "2" })
 ReceivedFromProxy(202, "DO_RELEASE")
 ReceivedFromProxy(202, "DO_CLICK")
-T.eq("binary keypad routes one request per click", #requests, 3)
+T.eq("binary keypad routes one request per click", #rig.requests, 3)
 T.eq(
   "buttons map to the supported power actions",
-  { requests[1].arguments.action, requests[2].arguments.action, requests[3].arguments.action },
+  { rig.requests[1].arguments.action, rig.requests[2].arguments.action, rig.requests[3].arguments.action },
   { "turn_on", "turn_off", "toggle" }
 )
-requests[3].promise:resolve({})
-requests[2].promise:reject({ kind = "timeout" })
-T.eq("an older completion cannot replace the latest request result", results, { "accepted" })
-results = {}
+rig.requests[3].promise:resolve({})
+rig.requests[2].promise:reject({ kind = "timeout" })
+T.eq("an older completion cannot replace the latest request result", rig.results, { "accepted" })
+rig.results = {}
 local attributes = { supported_features = 49, percentage_step = 100 / 9, percentage = 22 }
 report("state", "on", attributes)
 T.check(
@@ -246,53 +226,53 @@ T.check(
 )
 T.eq(
   "native feedback maps percentage to reported level",
-  { notices[#notices].params.SPEED, value("Speed Percent") },
+  { rig.notes[#rig.notes].params.SPEED, value("Speed Percent") },
   { 2, 22 }
 )
-local noteCount = #notices
+local noteCount = #rig.notes
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "8" })
-T.eq("native speed uses the HA percentage step boundary", requests[4].arguments.parameters.percentage, 88)
-T.eq("exact target", requests[4].target, entity)
-requests[4].promise:resolve({})
+T.eq("native speed uses the HA percentage step boundary", rig.requests[4].arguments.parameters.percentage, 88)
+T.eq("exact target", rig.requests[4].target, entity)
+rig.requests[4].promise:resolve({})
 T.eq(
   "acceptance has no immediate effect on feedback",
-  { #notices, value("Speed Percent"), results },
+  { #rig.notes, value("Speed Percent"), rig.results },
   { noteCount, 22, { "accepted" } }
 )
 attributes.percentage = 66
 report("state", "on", attributes)
 T.eq(
   "device reports a different speed from the command",
-  { notices[#notices].params.SPEED, value("Speed Percent") },
+  { rig.notes[#rig.notes].params.SPEED, value("Speed Percent") },
   { 6, 66 }
 )
 ReceivedFromProxy(5001, "CYCLE_SPEED_DOWN")
-T.eq("cycle uses last confirmed speed", requests[5].arguments.parameters.percentage, 55)
+T.eq("cycle uses last confirmed speed", rig.requests[5].arguments.parameters.percentage, 55)
 T.eq("optional direction is unavailable", ReceivedFromProxy(5001, "SET_DIRECTION"), nil)
 T.eq("out-of-range speed is rejected locally", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "10" }), false)
 -- Many fans report no percentage in a preset mode such as auto.
-noteCount = #notices
+noteCount = #rig.notes
 report("state", "on", { supported_features = 49, percentage_step = 100 / 9 })
-T.eq("a fan on with no percentage keeps showing its last speed", #notices, noteCount)
+T.eq("a fan on with no percentage keeps showing its last speed", #rig.notes, noteCount)
 report("state", "off", { supported_features = 49, percentage_step = 100 / 9 })
-T.eq("off shows speed zero", notices[#notices].params.SPEED, 0)
+T.eq("off shows speed zero", rig.notes[#rig.notes].params.SPEED, 0)
 report("state", "on", { supported_features = 49, percentage_step = 100 / 9 })
-T.eq("turned on with no percentage, it shows the preset speed, not off", notices[#notices].params.SPEED, 9)
+T.eq("turned on with no percentage, it shows the preset speed, not off", rig.notes[#rig.notes].params.SPEED, 9)
 T.check(
   "and reports that speed when asked",
   ReceivedFromProxy(5001, "GET_STATE"):find("<current_speed>9</current_speed>", 1, true)
 )
 T.truthy("Cycle Down starts from the shown speed", ReceivedFromProxy(5001, "CYCLE_SPEED_DOWN"))
-T.eq("so it asks for one speed lower", requests[#requests].arguments.parameters.percentage, 88)
+T.eq("so it asks for one speed lower", rig.requests[#rig.requests].arguments.parameters.percentage, 88)
 report("state", "unavailable")
-requests[5].promise:resolve({})
-T.eq("late acceptance cannot survive endpoint loss", results, { "accepted" })
-T.eq("loss does not report an off speed", { value("Available"), notices[#notices].params.STATE }, { false, false })
+rig.requests[5].promise:resolve({})
+T.eq("late acceptance cannot survive endpoint loss", rig.results, { "accepted" })
+T.eq("loss does not report an off speed", { value("Available"), rig.notes[#rig.notes].params.STATE }, { false, false })
 T.eq("dispatch and feedback timing are distinct", {
   metrics:report().operations["fan.dispatch"].count,
   metrics:report().operations["fan.feedback"].count,
 }, { 6, 7 })
-adapter:destroy()
+rig.owner:destroy()
 T.eq("destroy removes native handler", RFP[5001], nil)
 
 T.section("Fan Programming options require relevant confirmed device capabilities")
@@ -330,15 +310,15 @@ chooseOption("Oscillation on")
 chooseOption("Preset · breeze")
 T.eq(
   "exact HA oscillation request",
-  { requests[1].target, requests[1].arguments.action, requests[1].arguments.parameters },
+  { rig.requests[1].target, rig.requests[1].arguments.action, rig.requests[1].arguments.parameters },
   { entity, "oscillate", { oscillating = true } }
 )
 T.eq(
   "exact HA preset request",
-  { requests[2].target, requests[2].arguments.action, requests[2].arguments.parameters },
+  { rig.requests[2].target, rig.requests[2].arguments.action, rig.requests[2].arguments.parameters },
   { entity, "set_preset_mode", { preset_mode = "breeze" } }
 )
-requests[2].promise:resolve({})
+rig.requests[2].promise:resolve({})
 T.eq("acceptance leaves the confirmed preset alone", value("Fan preset"), "sleep")
 reported.oscillating, reported.preset_mode = true, "breeze"
 report("state", "on", reported)
@@ -354,19 +334,19 @@ T.eq(
   { value("Oscillation state"), value("Fan preset") },
   { "Unavailable", "" }
 )
-adapter:destroy()
+rig.owner:destroy()
 
 T.section("Binary Sensor preserves contact polarity and both transitions through loss and reselection")
 begin("ha.binary-sensor-adapter", "binary_sensor.window")
 report("snapshot", "on", { device_class = "window" })
-T.eq("initial active feedback is state only", { notices[1].command, value("State"), #events }, {
+T.eq("initial active feedback is state only", { rig.notes[1].command, value("State"), #rig.events }, {
   "STATE_OPENED",
   "Open",
   0,
 })
 report("state", "off", { device_class = "window" })
 report("state", "off", { device_class = "window" })
-T.eq("duplicate inactive feedback cannot repeat an edge", { #notices, notices[2].command, events }, {
+T.eq("duplicate inactive feedback cannot repeat an edge", { #rig.notes, rig.notes[2].command, rig.events }, {
   2,
   "CLOSED",
   { 1001 },
@@ -375,35 +355,39 @@ T.eq("closed contact is confirmed and inactive", { TestCondition("IS_AVAILABLE")
   true,
   true,
 })
-adapter:message("readiness", { entity_id = entity, transport = true, subscription = false })
-adapter:message("failure", { entity_id = entity })
-T.eq("loss is reported once without changing the contact", { TestCondition("IS_AVAILABLE"), #notices, events }, {
+rig.owner:message("readiness", { entity_id = entity, transport = true, subscription = false })
+rig.owner:message("failure", { entity_id = entity })
+T.eq("loss is reported once without changing the contact", { TestCondition("IS_AVAILABLE"), #rig.notes, rig.events }, {
   false,
   2,
   { 1001, 1002 },
 })
 report("snapshot", "on", { device_class = "window" })
-T.eq("reconnection initializes even if the contact moved offline", { notices[3].command, #events }, {
+T.eq("reconnection initializes even if the contact moved offline", { rig.notes[3].command, #rig.events }, {
   "STATE_OPENED",
   2,
 })
 local retiredContact = entity
 entity = "binary_sensor.leak"
-adapter:bind(consumer, entity)
+rig.bind(entity)
 report("state", "off", { device_class = "window" }, retiredContact)
-T.eq("feedback from the previous selection cannot publish", { value("Available"), #notices, #events }, { false, 3, 2 })
+T.eq(
+  "feedback from the previous selection cannot publish",
+  { value("Available"), #rig.notes, #rig.events },
+  { false, 3, 2 }
+)
 report("snapshot", "off", { device_class = "moisture" })
-T.eq("new selection initializes its class and contact", { value("State"), notices[4].command }, {
+T.eq("new selection initializes its class and contact", { value("State"), rig.notes[4].command }, {
   "Dry",
   "STATE_CLOSED",
 })
 report("state", "on", { device_class = "moisture" })
-T.eq("the selected contact publishes the active edge once", { value("State"), notices[5].command, events }, {
+T.eq("the selected contact publishes the active edge once", { value("State"), rig.notes[5].command, rig.events }, {
   "Wet",
   "OPENED",
   { 1001, 1002, 1000 },
 })
-adapter:destroy()
+rig.owner:destroy()
 T.falsy("teardown removes the contact binding callback", OBC[1])
 
 T.section("Generic Sensor overrides, native humidity readback and malformed measurements")
@@ -412,9 +396,9 @@ begin("ha.sensor-adapter", "sensor.reading")
 report("snapshot", "0", {})
 T.eq("explicit humidity makes an untyped zero routable", {
   value("Reading"),
-  notices[2].binding,
-  notices[2].params.SCALE,
-  notices[2].params.VALUE,
+  rig.notes[2].binding,
+  rig.notes[2].params.SCALE,
+  rig.notes[2].params.VALUE,
 }, {
   "0 %",
   600,
@@ -422,47 +406,51 @@ T.eq("explicit humidity makes an untyped zero routable", {
   0,
 })
 ReceivedFromProxy(500, "GET_SENSOR_VALUE")
-T.eq("an incompatible temperature readback produces no feedback", #notices, 2)
+T.eq("an incompatible temperature readback produces no feedback", #rig.notes, 2)
 ReceivedFromProxy(600, "GET_SENSOR_VALUE")
-T.eq("the humidity consumer can request the current reading", { notices[3].command, notices[4].params.VALUE }, {
+T.eq("the humidity consumer can request the current reading", { rig.notes[3].command, rig.notes[4].params.VALUE }, {
   "VALUE_INITIALIZED",
   0,
 })
 OnBindingChanged(600, "HUMIDITY", true)
-T.eq("a new humidity binding receives the current value", { notices[5].binding, notices[6].params.VALUE }, { 600, 0 })
+T.eq(
+  "a new humidity binding receives the current value",
+  { rig.notes[5].binding, rig.notes[6].params.VALUE },
+  { 600, 0 }
+)
 report("state", "101", { unit_of_measurement = "%" })
 T.eq("out-of-range humidity retires the native reading but preserves the typed state", {
-  notices[7].command,
+  rig.notes[7].command,
   value("Numeric Reading"),
   TestCondition("HAS_NUMERIC_READING"),
 }, { "VALUE_UNAVAILABLE", 101, true })
 report("state", "90", { unit_of_measurement = "ppm" })
-T.eq("an incompatible unit remains a generic reading", { #notices, value("Reading") }, { 7, "90 ppm" })
+T.eq("an incompatible unit remains a generic reading", { #rig.notes, value("Reading") }, { 7, "90 ppm" })
 Properties["Sensor Type"] = "Generic"
 OnPropertyChanged("Sensor Type")
 report("state", "50", { device_class = "humidity", unit_of_measurement = "%" })
-T.eq("an explicit Generic choice suppresses inferred humidity", { #notices, value("Reading") }, { 7, "50 %" })
+T.eq("an explicit Generic choice suppresses inferred humidity", { #rig.notes, value("Reading") }, { 7, "50 %" })
 Properties["Sensor Type"] = "Temperature"
 OnPropertyChanged("Sensor Type")
 report("state", "273.15", { unit_of_measurement = "K" })
 T.eq("Kelvin conversion preserves the source scale while publishing native temperature", {
-  notices[9].binding,
-  notices[9].params.CELSIUS,
-  notices[9].params.FAHRENHEIT,
-  notices[9].params.SCALE,
-  notices[9].params.VALUE,
+  rig.notes[9].binding,
+  rig.notes[9].params.CELSIUS,
+  rig.notes[9].params.FAHRENHEIT,
+  rig.notes[9].params.SCALE,
+  rig.notes[9].params.VALUE,
 }, { 500, 0, 32, "KELVIN", 273.15 })
 report("state", "1e999", { unit_of_measurement = "K" })
 T.eq("a non-finite measurement cannot become native feedback", {
-  notices[10].command,
+  rig.notes[10].command,
   value("Numeric Reading"),
   TestCondition("IS_AVAILABLE"),
   TestCondition("HAS_NUMERIC_READING"),
 }, { "VALUE_UNAVAILABLE", 273.15, false, false })
 report("state", "broken\nreading")
-T.eq("a malformed report cannot repeat a loss event", { #notices, events[#events] }, { 10, 1002 })
+T.eq("a malformed report cannot repeat a loss event", { #rig.notes, rig.events[#rig.events] }, { 10, 1002 })
 report("snapshot", "18", { unit_of_measurement = "°C" })
-T.eq("a fresh reading recovers the selected sensor", { notices[11].command, notices[12].params.CELSIUS }, {
+T.eq("a fresh reading recovers the selected sensor", { rig.notes[11].command, rig.notes[12].params.CELSIUS }, {
   "VALUE_INITIALIZED",
   18,
 })
@@ -483,34 +471,32 @@ T.eq(
 T.eq("fractional and excessive speed are refused without dispatch", {
   ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "42.5" }),
   ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 101 }),
-  #requests,
+  #rig.requests,
 }, { false, false, 0 })
 T.truthy("a valid native percentage is accepted for dispatch", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 37 }))
-T.eq("the native percentage passes through as an exact HA service parameter", requests[1].arguments.parameters, {
+T.eq("the native percentage passes through as an exact HA service parameter", rig.requests[1].arguments.parameters, {
   percentage = 37,
 })
-requests[1].promise:reject({ kind = "rejected" })
-T.eq("a rejected command leaves confirmed feedback intact", { results, value("Speed Percent") }, {
+rig.requests[1].promise:reject({ kind = "rejected" })
+T.eq("a rejected command leaves confirmed feedback intact", { rig.results, value("Speed Percent") }, {
   { "rejected" },
   42,
 })
 ExecuteCommand("Toggle")
-requests[2].promise:reject({ kind = "timeout" })
-T.eq("Programming toggle reports timeout without moving speed", { requests[2].arguments.action, results }, {
+rig.requests[2].promise:reject({ kind = "timeout" })
+T.eq("Programming toggle reports timeout without moving speed", { rig.requests[2].arguments.action, rig.results }, {
   "toggle",
   { "rejected", "timeout" },
 })
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 0 })
-T.eq("speed zero maps to off", requests[3].arguments.action, "turn_off")
+T.eq("speed zero maps to off", rig.requests[3].arguments.action, "turn_off")
 local retiredFan = entity
 entity = "fan.replacement"
-adapter:bind(consumer, entity, function(result)
-  results[#results + 1] = result
-end)
-requests[3].promise:resolve({})
+rig.bind(entity)
+rig.requests[3].promise:resolve({})
 report("state", "on", speedFeature, retiredFan)
 T.eq("changing the selection invalidates pending results and feedback", {
-  results,
+  rig.results,
   value("Available"),
   ExecuteCommand("Turn On"),
 }, { { "rejected", "timeout" }, false, false })
@@ -518,16 +504,16 @@ report("snapshot", "off", { supported_features = 48 })
 T.truthy("power-only fan is ready for the first command", TestCondition("IS_AVAILABLE"))
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 1 })
 T.eq("one native position controls only power on the replacement target", {
-  requests[4].target,
-  requests[4].arguments.action,
-  requests[4].arguments.parameters,
+  rig.requests[4].target,
+  rig.requests[4].arguments.action,
+  rig.requests[4].arguments.parameters,
 }, { entity, "turn_on", {} })
-requests[4].promise:resolve({})
+rig.requests[4].promise:resolve({})
 T.eq("fresh acceptance stays separate from the replacement's confirmed off state", {
-  results[#results],
+  rig.results[#rig.results],
   value("State"),
 }, { "accepted", "Off" })
-adapter:destroy()
+rig.owner:destroy()
 T.section("A BP Fan variant keeps its speed count and full-speed buttons after an in-place update")
 local persist = require("lib.persist")
 local packageFile = "HA.Fan.3-speed.c4z"
@@ -556,25 +542,29 @@ T.check(
   "the native setup keeps the variant's three speeds",
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>3</speeds_count>", 1, true)
 )
-T.eq("feedback maps to the variant's speed", notices[#notices].params.SPEED, 2)
+T.eq("feedback maps to the variant's speed", rig.notes[#rig.notes].params.SPEED, 2)
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "1" })
 T.eq(
   "saved speed 1 sets the same percentage the BP driver did",
-  requests[#requests].arguments.parameters.percentage,
+  rig.requests[#rig.requests].arguments.parameters.percentage,
   33
 )
 ReceivedFromProxy(200, "DO_CLICK")
 T.eq("the Top link turns the fan on at full speed", {
-  requests[#requests].arguments.action,
-  requests[#requests].arguments.parameters.percentage,
+  rig.requests[#rig.requests].arguments.action,
+  rig.requests[#rig.requests].arguments.parameters.percentage,
 }, { "set_percentage", 100 })
 ReceivedFromProxy(5001, "TOGGLE")
-T.eq("Toggle turns a running fan off", requests[#requests].arguments.action, "turn_off")
+T.eq("Toggle turns a running fan off", rig.requests[#rig.requests].arguments.action, "turn_off")
 report("state", "off", { supported_features = 49, percentage_step = 100 / 6, percentage = 0 })
 ReceivedFromProxy(202, "DO_CLICK")
-T.eq("the Toggle link starts a stopped fan at full speed", requests[#requests].arguments.parameters.percentage, 100)
+T.eq(
+  "the Toggle link starts a stopped fan at full speed",
+  rig.requests[#rig.requests].arguments.parameters.percentage,
+  100
+)
 ReceivedFromProxy(5001, "ON")
-T.eq("the proxy On still lets Home Assistant resume", requests[#requests].arguments.action, "turn_on")
+T.eq("the proxy On still lets Home Assistant resume", rig.requests[#rig.requests].arguments.action, "turn_on")
 
 T.section("Changing Speeds republishes the native speed count without a new report")
 report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 66 })
@@ -584,30 +574,30 @@ T.check(
   "Automatic returns to the count Home Assistant reports",
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
 )
-T.eq("the current speed is recounted", notices[#notices].params.SPEED, 4)
+T.eq("the current speed is recounted", rig.notes[#rig.notes].params.SPEED, 4)
 do
   local refreshed = 0
-  adapter.propertiesChanged = function()
+  rig.owner.propertiesChanged = function()
     refreshed = refreshed + 1
   end
   T.falsy(
     "Speed thresholds is not offered while Speeds is Automatic",
-    adapter.definition.offersProperty(adapter, "Speed thresholds")
+    rig.owner.definition.offersProperty(rig.owner, "Speed thresholds")
   )
   Properties["Speeds"] = "6"
   OnPropertyChanged("Speeds")
   T.truthy(
     "a fixed speed count offers Speed thresholds",
-    adapter.definition.offersProperty(adapter, "Speed thresholds")
+    rig.owner.definition.offersProperty(rig.owner, "Speed thresholds")
   )
   T.truthy("and changing Speeds refreshes which settings show", refreshed > 0)
-  T.eq("Speed thresholds is a managed setting", adapter.definition.managedProperties, { "Speed thresholds" })
+  T.eq("Speed thresholds is a managed setting", rig.owner.definition.managedProperties, { "Speed thresholds" })
   Properties["Speeds"] = "Automatic"
   OnPropertyChanged("Speeds")
-  adapter.propertiesChanged = nil
+  rig.owner.propertiesChanged = nil
 end
 report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 40 })
-T.eq("a percentage maps to the speed whose boundary covers it", notices[#notices].params.SPEED, 3)
+T.eq("a percentage maps to the speed whose boundary covers it", rig.notes[#rig.notes].params.SPEED, 3)
 
 T.section("Only a BP predecessor is seeded")
 freshFan("HA.Fan.c4z", "fan.porch")
@@ -625,19 +615,23 @@ freshFan("HA.Fan.c4z", "")
 local continuous = { supported_features = 49, percentage_step = 1, percentage = 47 }
 report("snapshot", "on", continuous)
 ReceivedFromProxy(203, "DO_CLICK")
-T.eq("Cycle Up raises it one percent", requests[#requests].arguments.parameters.percentage, 48)
+T.eq("Cycle Up raises it one percent", rig.requests[#rig.requests].arguments.parameters.percentage, 48)
 ReceivedFromProxy(204, "DO_CLICK")
-T.eq("Cycle Down lowers it one percent", requests[#requests].arguments.parameters.percentage, 46)
+T.eq("Cycle Down lowers it one percent", rig.requests[#rig.requests].arguments.parameters.percentage, 46)
 ReceivedFromProxy(205, "DO_CLICK")
-T.eq("the Cycle Button steps a running fan up instead of turning it off", requests[#requests].arguments.parameters, {
-  percentage = 48,
-})
+T.eq(
+  "the Cycle Button steps a running fan up instead of turning it off",
+  rig.requests[#rig.requests].arguments.parameters,
+  {
+    percentage = 48,
+  }
+)
 T.truthy("a preset percentage can be designated", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "65" }))
 T.falsy("a preset above 100 is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "101" }))
 report("state", "off", { supported_features = 49, percentage_step = 1, percentage = 0 })
 Properties["Power on speed"] = "Preset speed"
 ReceivedFromProxy(5001, "ON")
-T.eq("Preset speed starts at the preset percentage", requests[#requests].arguments.parameters.percentage, 65)
+T.eq("Preset speed starts at the preset percentage", rig.requests[#rig.requests].arguments.parameters.percentage, 65)
 Properties["Power on speed"] = "Previous speed"
 persist:delete("HA.Fan.PresetSpeed")
 
@@ -647,41 +641,41 @@ Properties["Speeds"], Properties["Speed thresholds"] = "6", "15,30,45,60,75"
 local legacy =
   { supported_features = 59, percentage = 40, oscillating = false, preset_modes = codec.array({ "breeze", "sleep" }) }
 report("snapshot", "on", legacy)
-T.eq("a reported percentage maps through the thresholds", notices[#notices].params.SPEED, 3)
+T.eq("a reported percentage maps through the thresholds", rig.notes[#rig.notes].params.SPEED, 3)
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2" })
-T.eq("a speed below the top one sets its threshold", requests[#requests].arguments.parameters.percentage, 30)
+T.eq("a speed below the top one sets its threshold", rig.requests[#rig.requests].arguments.parameters.percentage, 30)
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "6" })
-T.eq("the top speed sets full speed", requests[#requests].arguments.parameters.percentage, 100)
+T.eq("the top speed sets full speed", rig.requests[#rig.requests].arguments.parameters.percentage, 100)
 Properties["Speed thresholds"] = "15,30,30,60,75"
 T.eq(
   "thresholds that do not rise fall back to even steps",
   (function()
     ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "3" })
-    return requests[#requests].arguments.parameters.percentage
+    return rig.requests[#rig.requests].arguments.parameters.percentage
   end)(),
   50
 )
 Properties["Speed thresholds"] = "10,20,30,35,50"
 OnPropertyChanged("Speed thresholds")
-T.eq("changed thresholds apply to the reported speed at once", notices[#notices].params.SPEED, 5)
+T.eq("changed thresholds apply to the reported speed at once", rig.notes[#rig.notes].params.SPEED, 5)
 Properties["Speed thresholds"] = "15,30,45,60,75"
 OnPropertyChanged("Speed thresholds")
 ReceivedFromProxy(203, "DO_CLICK")
-T.eq("the Cycle Up link raises the speed by one", requests[#requests].arguments.parameters.percentage, 60)
+T.eq("the Cycle Up link raises the speed by one", rig.requests[#rig.requests].arguments.parameters.percentage, 60)
 ReceivedFromProxy(204, "DO_CLICK")
-T.eq("the Cycle Down link lowers it by one", requests[#requests].arguments.parameters.percentage, 30)
+T.eq("the Cycle Down link lowers it by one", rig.requests[#rig.requests].arguments.parameters.percentage, 30)
 report("state", "off", legacy)
 ReceivedFromProxy(205, "DO_CLICK")
-T.eq("the Cycle link turns a stopped fan on", requests[#requests].arguments.action, "turn_on")
+T.eq("the Cycle link turns a stopped fan on", rig.requests[#rig.requests].arguments.action, "turn_on")
 report("state", "on", legacy)
 ReceivedFromProxy(205, "DO_CLICK")
-T.eq("the next press steps up one speed", requests[#requests].arguments.parameters.percentage, 60)
+T.eq("the next press steps up one speed", rig.requests[#rig.requests].arguments.parameters.percentage, 60)
 report("state", "on", { supported_features = 59, percentage = 100, oscillating = false })
 ReceivedFromProxy(205, "DO_CLICK")
-T.eq("a press at the top speed turns the fan off", requests[#requests].arguments.action, "turn_off")
+T.eq("a press at the top speed turns the fan off", rig.requests[#rig.requests].arguments.action, "turn_off")
 report("state", "on", legacy)
 T.truthy("the fan control can designate a preset", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "4" }))
-T.eq("the preset is reported to the proxy", { notices[#notices].command, notices[#notices].params.SPEED }, {
+T.eq("the preset is reported to the proxy", { rig.notes[#rig.notes].command, rig.notes[#rig.notes].params.SPEED }, {
   "PRESET_SPEED",
   4,
 })
@@ -692,24 +686,24 @@ T.check(
 T.falsy("a preset above the speed count is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "7" }))
 report("state", "off", legacy)
 ReceivedFromProxy(5001, "ON")
-T.eq("Previous speed lets Home Assistant resume", requests[#requests].arguments.action, "turn_on")
+T.eq("Previous speed lets Home Assistant resume", rig.requests[#rig.requests].arguments.action, "turn_on")
 Properties["Power on speed"] = "Preset speed"
 ReceivedFromProxy(5001, "ON")
-T.eq("Preset speed starts at the preset", requests[#requests].arguments.parameters.percentage, 60)
+T.eq("Preset speed starts at the preset", rig.requests[#rig.requests].arguments.parameters.percentage, 60)
 ExecuteCommand("Toggle", {})
-T.eq("Toggle from off also starts at the preset", requests[#requests].arguments.parameters.percentage, 60)
+T.eq("Toggle from off also starts at the preset", rig.requests[#rig.requests].arguments.parameters.percentage, 60)
 report("state", "on", legacy)
 ExecuteCommand("Oscillate", { Oscillation = "True" })
 T.eq("Oscillate uses the legacy command and value", {
-  requests[#requests].arguments.action,
-  requests[#requests].arguments.parameters.oscillating,
+  rig.requests[#rig.requests].arguments.action,
+  rig.requests[#rig.requests].arguments.parameters.oscillating,
 }, { "oscillate", true })
 T.eq("Set Preset lists the device presets", GetCommandParamList("Set Preset", "Preset"), { "breeze", "sleep" })
 ExecuteCommand("Set Preset", { Preset = "sleep" })
-T.eq("Set Preset sends the chosen preset", requests[#requests].arguments.parameters.preset_mode, "sleep")
+T.eq("Set Preset sends the chosen preset", rig.requests[#rig.requests].arguments.parameters.preset_mode, "sleep")
 T.falsy("an unknown preset sends nothing", ExecuteCommand("Set Preset", { Preset = "turbo" }))
 Properties["Power on speed"], Properties["Speed thresholds"] = nil, nil
-adapter:destroy()
+rig.owner:destroy()
 C4.GetDriverFileName, C4.UpdateProperty = driverFileName, updateProperty
 Properties["Speeds"], Properties["Toggle and button speed"], Properties["Entity ID"] = nil, nil, nil
 

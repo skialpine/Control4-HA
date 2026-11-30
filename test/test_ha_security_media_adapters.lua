@@ -1,32 +1,28 @@
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
-local deferred = require("deferred")
 local operations = require("ha.operations")
-local projection = require("ha.endpoint-state")
 local values = require("lib.values")
 require("drivers-common-public.global.handlers")
 
-local notes, requests, results, events = {}, {}, {}, {}
-function C4:SendToProxy(binding, command, params)
-  notes[#notes + 1] = { binding = binding, command = command, params = params }
-end
-function C4:FireEventByID(id)
-  events[#events + 1] = id
+local rig
+
+-- Starts, binds and records an adapter whose states pass through the endpoint
+-- projection, as the Coordinator sends them.
+local function adapter(module, entity, opts)
+  opts = opts or {}
+  opts.project = true
+  rig = fixtures.adapter(module, entity, opts)
+  return rig.owner
 end
 
 local function notification(command)
-  for i = #notes, 1, -1 do
-    if notes[i].command == command then
-      return notes[i].params
-    end
-  end
-  return {}
+  return rig.lastNote(command) or {}
 end
 
 local function navigatorEvent(name)
-  for i = #notes, 1, -1 do
-    local note = notes[i]
+  for i = #rig.notes, 1, -1 do
+    local note = rig.notes[i]
     if note.command == "SEND_EVENT" and note.params.NAME == name then
       return note.params
     end
@@ -34,64 +30,40 @@ local function navigatorEvent(name)
   return {}
 end
 
-local function bind(owner, target)
-  local consumer = fixtures.consumer(requests, target)
-  owner:bind(consumer, target, function(status)
-    results[#results + 1] = status
-  end)
-end
-
-local function state(owner, kind, entity, label, attributes)
-  local domain = entity:match("^[^.]+")
-  owner:message(
-    kind,
-    projection.project(
-      codec.object({
-        entity_id = entity,
-        state = label,
-        attributes = codec.object(attributes or {}),
-      }),
-      domain
-    )
-  )
-end
-
 T.section("Native Lock uses only the selected endpoint and reports confirmed feedback")
-local lock = require("ha.lock-adapter").new()
-lock:start()
-bind(lock, "lock.fixture")
+local lock = adapter("ha.lock-adapter", "lock.fixture")
 T.eq("no lock request before feedback", ReceivedFromProxy(5001, "LOCK"), false)
-state(lock, "snapshot", "lock.foreign", "locked")
+rig.send("snapshot", "locked", nil, "lock.foreign")
 T.eq("foreign lock does not update native state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
-state(lock, "snapshot", "lock.fixture", "unlocked", { lock_battery = 0 })
+rig.send("snapshot", "unlocked", { lock_battery = 0 })
 T.eq("unlocked", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
 T.eq("zero battery is a reported critical state", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "critical")
 T.eq("native toggle transitions from confirmed unlocked", ReceivedFromProxy(5001, "TOGGLE"), true)
 T.eq(
   "exact target and service",
-  { requests[1].rpc.target.entity_id, requests[1].rpc.service },
+  { rig.requests[1].rpc.target.entity_id, rig.requests[1].rpc.service },
   { "lock.fixture", "lock" }
 )
-requests[1].promise:resolve({})
+rig.requests[1].promise:resolve({})
 T.eq("acceptance does not publish locked state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
-state(lock, "state", "lock.fixture", "locking")
+rig.send("state", "locking")
 T.eq(
   "transition maps to native unknown and explicit label",
   notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
   "Locking"
 )
-state(lock, "state", "lock.fixture", "jammed")
+rig.send("state", "jammed")
 T.eq("jam is a native fault", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "fault")
 T.eq("jam condition true", TestCondition("IS_JAMMED"), true)
-state(lock, "state", "lock.fixture", "jammed")
-T.eq("one jam event for one transition", events, { 1000 })
-state(lock, "state", "lock.fixture", "unavailable")
+rig.send("state", "jammed")
+T.eq("one jam event for one transition", rig.events, { 1000 })
+rig.send("state", "unavailable")
 T.eq("unavailable clears jam confirmation", TestCondition("IS_JAMMED"), false)
 T.eq("no inferred access action from stale state", ReceivedFromProxy(5001, "UNLOCK"), false)
-state(lock, "snapshot", "lock.fixture", "locked", { code_format = "^[0-9]{4}$" })
+rig.send("snapshot", "locked", { code_format = "^[0-9]{4}$" })
 T.eq("native unlock delegates default code to Home Assistant", ReceivedFromProxy(5001, "UNLOCK"), true)
-T.eq("no code copied to the driver", requests[2].rpc.service_data, {})
-requests[2].promise:reject({ kind = "invalid_code" })
+T.eq("no code copied to the driver", rig.requests[2].rpc.service_data, {})
+rig.requests[2].promise:reject({ kind = "invalid_code" })
 T.eq(
   "lock advises where to verify code settings",
   values:getValue("Last Command Result").value,
@@ -100,10 +72,10 @@ T.eq(
 Properties["Lock Code"] = "4821"
 T.eq("a saved Lock Code accompanies the request", ReceivedFromProxy(5001, "UNLOCK"), true)
 T.eq("the code is sent only to this lock", {
-  requests[#requests].rpc.service_data,
-  requests[#requests].rpc.target,
+  rig.requests[#rig.requests].rpc.service_data,
+  rig.requests[#rig.requests].rpc.target,
 }, { { code = "4821" }, { entity_id = "lock.fixture" } })
-requests[#requests].promise:reject({ kind = "invalid_code" })
+rig.requests[#rig.requests].promise:reject({ kind = "invalid_code" })
 T.eq(
   "a rejected saved code points to Properties without echoing it",
   values:getValue("Last Command Result").value,
@@ -111,59 +83,56 @@ T.eq(
 )
 T.truthy("changing the Lock Code is not traced", OPC.suppressDebug["Lock Code"])
 Properties["Lock Code"] = nil
-table.remove(requests)
-table.remove(results)
-state(lock, "state", "lock.fixture", "opening", { lock_battery = 50 })
+table.remove(rig.requests)
+table.remove(rig.results)
+rig.send("state", "opening", { lock_battery = 50 })
 T.eq("opening remains unknown to the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
 T.eq("50 percent is a battery warning", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "warning")
-state(lock, "state", "lock.fixture", "open", { lock_battery = 51 })
+rig.send("state", "open", { lock_battery = 51 })
 T.eq("open maps to a native unlocked Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
 T.eq("51 percent is a normal battery", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 T.eq("explicit Lock accepts the open endpoint", ReceivedFromProxy(5001, "LOCK"), true)
-T.eq("explicit Lock has one selected target", requests[3].rpc.target, { entity_id = "lock.fixture" })
-state(lock, "state", "lock.fixture", "locked", { lock_battery = -1 })
+T.eq("explicit Lock has one selected target", rig.requests[3].rpc.target, { entity_id = "lock.fixture" })
+rig.send("state", "locked", { lock_battery = -1 })
 T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
-requests[3].promise:reject({ kind = "timeout" })
-T.eq("connection loss retires pending lock outcomes", results, { "accepted", "invalid_code" })
+rig.requests[3].promise:reject({ kind = "timeout" })
+T.eq("connection loss retires pending lock outcomes", rig.results, { "accepted", "invalid_code" })
 T.eq("connection loss marks the lock unavailable", values:getValue("Available").value, false)
 T.eq("lock commands pause until fresh feedback", ReceivedFromProxy(5001, "LOCK"), false)
-state(lock, "snapshot", "lock.fixture", "jammed")
+rig.send("snapshot", "jammed")
 local jams = 0
-for _, event in ipairs(events) do
+for _, event in ipairs(rig.events) do
   jams = jams + (event == 1000 and 1 or 0)
 end
 T.eq("recovering into an existing jam does not fire another jam event", jams, 1)
-T.eq("each loss of the lock fired the unavailable event", events[#events], 1002)
+T.eq("each loss of the lock fired the unavailable event", rig.events[#rig.events], 1002)
 lock:destroy()
 T.eq("destroy removes native lock control", ReceivedFromProxy(5001, "LOCK"), nil)
 
 T.section("The legacy lock's relay, Set Lock State and battery level are on every Lock")
-notes, requests, results = {}, {}, {}
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
 Properties["Lock state"], Properties["Battery level"] = "", ""
-lock = require("ha.lock-adapter").new()
-lock:start()
-bind(lock, "lock.fixture")
+lock = adapter("ha.lock-adapter", "lock.fixture")
 local function relayNotes()
   local seen = {}
-  for _, note in ipairs(notes) do
+  for _, note in ipairs(rig.notes) do
     if note.binding == 10 then
       seen[#seen + 1] = note.command
     end
   end
   return seen
 end
-state(lock, "snapshot", "lock.fixture", "unlocked", { battery_level = 64 })
+rig.send("snapshot", "unlocked", { battery_level = 64 })
 T.eq("the relay output starts with the unlocked state", relayNotes(), { "STATE_OPENED" })
 OnBindingChanged(10, "RELAY", true, 25, 1)
 T.eq("a newly connected relay is told the current state", relayNotes(), { "STATE_OPENED", "STATE_OPENED" })
-state(lock, "state", "lock.fixture", "locked", { battery_level = 64 })
-state(lock, "state", "lock.fixture", "jammed", { battery_level = 64 })
-state(lock, "state", "lock.fixture", "unlocked", { battery_level = 64 })
+rig.send("state", "locked", { battery_level = 64 })
+rig.send("state", "jammed", { battery_level = 64 })
+rig.send("state", "unlocked", { battery_level = 64 })
 T.eq(
   "locking and unlocking close and open the relay; a jam leaves it",
   relayNotes(),
@@ -174,38 +143,35 @@ T.eq("the battery level is a Programming variable and a property", {
   Properties["Battery level"],
   Properties["Lock state"],
 }, { 64, "64%", "Unlocked" })
-state(lock, "state", "lock.fixture", "unlocked", {})
+rig.send("state", "unlocked", {})
 T.eq("a lock that stops reporting its battery shows it unknown", Properties["Battery level"], "Unknown")
 T.eq("and Programming no longer sees the old reading", values:getValue("Battery Level").value, -1)
-state(lock, "state", "lock.fixture", "unlocked", { battery_level = 64 })
+rig.send("state", "unlocked", { battery_level = 64 })
 T.truthy("a closed relay locks", ReceivedFromProxy(10, "CLOSE"))
-T.eq("the relay sends Lock", requests[#requests].rpc.service, "lock")
+T.eq("the relay sends Lock", rig.requests[#rig.requests].rpc.service, "lock")
 T.truthy("an opened relay unlocks", ReceivedFromProxy(10, "OPEN"))
-T.eq("the relay sends Unlock", requests[#requests].rpc.service, "unlock")
+T.eq("the relay sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
 T.truthy("a relay pulse toggles from unlocked", ReceivedFromProxy(10, "PULSE"))
-T.eq("the pulse locks the unlocked lock", requests[#requests].rpc.service, "lock")
+T.eq("the pulse locks the unlocked lock", rig.requests[#rig.requests].rpc.service, "lock")
 T.truthy("Set Lock State Unlock is a Programming command", ExecuteCommand("Set Lock State", { State = "Unlock" }))
-T.eq("it sends Unlock", requests[#requests].rpc.service, "unlock")
-state(lock, "state", "lock.fixture", "locked", { battery_level = 64 })
+T.eq("it sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
+rig.send("state", "locked", { battery_level = 64 })
 T.truthy("Set Lock State Toggle flips a locked lock", ExecuteCommand("Set Lock State", { State = "Toggle" }))
-T.eq("the toggle unlocks", requests[#requests].rpc.service, "unlock")
+T.eq("the toggle unlocks", rig.requests[#rig.requests].rpc.service, "unlock")
 T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Open" }))
 lock:destroy()
 T.eq("destroy removes the relay handler", RFP[10], nil)
 Properties["Lock state"], Properties["Battery level"] = nil, nil
 
 T.section("A superseded security reply cannot replace the current result")
-notes, requests, results = {}, {}, {}
-lock = require("ha.lock-adapter").new()
-lock:start()
-bind(lock, "lock.fixture")
-state(lock, "snapshot", "lock.fixture", "unlocked", { code_format = "^[0-9]{4}$" })
+lock = adapter("ha.lock-adapter", "lock.fixture")
+rig.send("snapshot", "unlocked", { code_format = "^[0-9]{4}$" })
 values:update("Last Command Result", "", "STRING")
 T.truthy("an older lock command can be followed by unlock", ReceivedFromProxy(5001, "LOCK"))
 T.truthy("unlock sends immediately on a known target", ReceivedFromProxy(5001, "UNLOCK"))
-requests[2].promise:resolve({})
-requests[1].promise:reject({ kind = "rejected" })
-T.eq("newer acceptance remains current", results, { "accepted" })
+rig.requests[2].promise:resolve({})
+rig.requests[1].promise:reject({ kind = "rejected" })
+T.eq("newer acceptance remains current", rig.results, { "accepted" })
 T.falsy(
   "an older rejection does not show a default-code warning",
   tostring(values:getValue("Last Command Result").value):find("default code", 1, true)
@@ -213,12 +179,15 @@ T.falsy(
 lock:destroy()
 
 T.section("Alarm guards credentials, exact target, and stale outcomes")
-notes, requests, results = {}, {}, {}
-local alarm = require("ha.alarm-adapter").new()
-alarm:start()
-bind(alarm, "alarm_control_panel.fixture")
+-- Only the panel currently bound is ready, as when the rebind made a new consumer.
+local alarmTarget = "alarm_control_panel.fixture"
+local alarm = adapter("ha.alarm-adapter", alarmTarget, {
+  ready = function()
+    return alarmTarget
+  end,
+})
 local policy = { supported_features = 3, code_format = "number", code_arm_required = true }
-state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed", policy)
+rig.send("snapshot", "disarmed", policy)
 T.eq("initial snapshot is state initialization", notification("PARTITION_STATE_INIT").STATE, "DISARMED_READY")
 T.eq("supported modes reported", values:getValue("Supported arm modes").value, "Home, Away")
 T.eq("native code prompt", notification("CODE_REQUIRED").CODE_REQUIRED_TO_ARM, true)
@@ -231,7 +200,7 @@ T.eq("no request for invalid partition", ReceivedFromProxy(5001, "PARTITION_ARM"
 T.eq("required code unavailable", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Home" }), false)
 T.eq("native missing-code prompt", notification("ARM_FAILED").ACTION, "keypad")
 T.eq("malformed code", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Home", UserCode = "bad-input" }), false)
-T.eq("only explicit valid action may send", #requests, 0)
+T.eq("only explicit valid action may send", #rig.requests, 0)
 DEBUGPRINT = true
 local captured, captureError, logs = T.capture(function()
   T.eq(
@@ -258,8 +227,8 @@ DEBUGPRINT = false
 T.check("debug capture completed", captured, captureError)
 T.eq("synthetic code is absent from debug logs", logs:find("07913", 1, true), nil)
 T.eq("the wrongly routed synthetic code is absent from debug logs", logs:find("913079", 1, true), nil)
-T.eq("only the valid partition command dispatches", #requests, 1)
-local arm = requests[1]
+T.eq("only the valid partition command dispatches", #rig.requests, 1)
+local arm = rig.requests[1]
 T.eq("code stays unchanged in service data", arm.rpc.service_data, { code = "07913" })
 T.eq(
   "target and mode match",
@@ -276,34 +245,32 @@ T.eq(
 )
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
 values:update("Last Command Result", "", "STRING")
-requests[#requests].promise:reject({ kind = "rejected" })
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
 T.eq("another refusal reports back without asking for the code", notification("ARM_FAILED").ACTION, nil)
 T.falsy(
   "and does not blame the code",
   tostring(values:getValue("Last Command Result").value):find("alarm code", 1, true)
 )
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away", UserCode = "07913" })
-local stale = requests[#requests]
-bind(alarm, "alarm_control_panel.replacement")
+local stale = rig.requests[#rig.requests]
+alarmTarget = "alarm_control_panel.replacement"
+rig.bind(alarmTarget)
 stale.promise:reject({ kind = "timeout" })
-T.eq("stale rejection is ignored", results, { "invalid_code", "rejected" })
-state(alarm, "snapshot", "alarm_control_panel.replacement", "armed_away", policy)
-state(alarm, "state", "alarm_control_panel.replacement", "triggered", policy)
+T.eq("stale rejection is ignored", rig.results, { "invalid_code", "rejected" })
+rig.send("snapshot", "armed_away", policy, "alarm_control_panel.replacement")
+rig.send("state", "triggered", policy, "alarm_control_panel.replacement")
 T.eq("triggered state is native", notification("PARTITION_STATE").STATE, "ALARM")
 T.eq("disarm cannot send without required code", ReceivedFromProxy(5002, "PARTITION_DISARM"), false)
 T.eq("disarm after prompt", ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "07913" }), true)
-T.eq("disarm targets replacement", requests[#requests].rpc.target.entity_id, "alarm_control_panel.replacement")
-requests[3].promise:resolve({})
+T.eq("disarm targets replacement", rig.requests[#rig.requests].rpc.target.entity_id, "alarm_control_panel.replacement")
+rig.requests[3].promise:resolve({})
 T.eq("disarm acceptance does not clear triggered state", notification("PARTITION_STATE").STATE, "ALARM")
-state(alarm, "state", "alarm_control_panel.replacement", "disarmed", policy)
+rig.send("state", "disarmed", policy, "alarm_control_panel.replacement")
 T.eq("confirmed disarm clears triggered state", notification("PARTITION_STATE").STATE, "DISARMED_READY")
 alarm:destroy()
 
 T.section("Alarm modes and connection recovery follow native partition feedback")
-notes, requests, results = {}, {}, {}
-alarm = require("ha.alarm-adapter").new()
-alarm:start()
-bind(alarm, "alarm_control_panel.fixture")
+alarm = adapter("ha.alarm-adapter", "alarm_control_panel.fixture")
 T.eq("the panel initializes its native partition", notification("PARTITION_ENABLED").ENABLED, "true")
 T.eq("offline partition cannot arm", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Home" }), false)
 local modes = {
@@ -316,48 +283,51 @@ local modes = {
 for i, mode in ipairs(modes) do
   local label, action, bit = unpack(mode)
   local policyForMode = { supported_features = bit }
-  state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed", policyForMode)
+  rig.send("snapshot", "disarmed", policyForMode)
   T.eq(label .. " is the only available mode", values:getValue("Supported arm modes").value, label)
   T.eq(label .. " without a code", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = label }), true)
   T.eq(
     label .. " sends the exact mode without credentials",
-    { requests[i].rpc.service, requests[i].rpc.service_data },
+    { rig.requests[i].rpc.service, rig.requests[i].rpc.service_data },
     {
       "alarm_arm_" .. action,
       {},
     }
   )
-  requests[i].promise:resolve({})
+  rig.requests[i].promise:resolve({})
   T.eq(label .. " acceptance leaves confirmed state disarmed", values:getValue("State").value, "Disarmed")
-  state(alarm, "state", "alarm_control_panel.fixture", "armed_" .. action, policyForMode)
+  rig.send("state", "armed_" .. action, policyForMode)
   T.eq(label .. " reaches the named native arm state", notification("PARTITION_STATE").TYPE, label)
 end
-state(alarm, "state", "alarm_control_panel.fixture", "arming")
+rig.send("state", "arming")
 T.eq("arming reports exit delay", notification("PARTITION_STATE").STATE, "EXIT_DELAY")
-state(alarm, "state", "alarm_control_panel.fixture", "pending")
+rig.send("state", "pending")
 T.eq("pending reports entry delay", notification("PARTITION_STATE").STATE, "ENTRY_DELAY")
-state(alarm, "state", "alarm_control_panel.fixture", "disarming")
+rig.send("state", "disarming")
 T.eq("disarm transition keeps native armed state", notification("PARTITION_STATE").STATE, "ARMED")
-state(alarm, "state", "alarm_control_panel.fixture", "armed_away", { code_format = "text" })
+rig.send("state", "armed_away", { code_format = "text" })
 T.eq("text-based panels advertise a required disarm code", notification("PARTITION_STATE").CODE_REQUIRED_TO_CLEAR, true)
 T.eq(
   "native prompt preserves a text code",
   ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "Fixture Code" }),
   true
 )
-T.eq("only the current disarm submits its text code", requests[#requests].rpc.service_data, { code = "Fixture Code" })
-requests[#requests].promise:reject({ kind = "timeout" })
+T.eq(
+  "only the current disarm submits its text code",
+  rig.requests[#rig.requests].rpc.service_data,
+  { code = "Fixture Code" }
+)
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
 T.eq("active timeout leaves the alarm armed", values:getValue("State").value, "Armed away")
 alarm:message("readiness", { entity_id = "alarm_control_panel.fixture", transport = false })
 T.eq("loss marks the native partition offline", notification("PARTITION_STATE_INIT").STATE, "OFFLINE")
 T.eq("offline panel cannot disarm", ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "Fixture Code" }), false)
-state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed")
+rig.send("snapshot", "disarmed")
 T.eq("restored snapshot initializes the native partition", notification("PARTITION_STATE_INIT").STATE, "DISARMED_READY")
-T.eq("restored snapshot does not replay the last action", #requests, 6)
+T.eq("restored snapshot does not replay the last action", #rig.requests, 6)
 alarm:destroy()
 
 T.section("The legacy alarm's delays, mode choices, saved code and zones are on every Alarm Panel")
-notes, requests, results = {}, {}, {}
 local parseList, deviceVariables = ParseDeviceIdPropertyList, C4.GetDeviceVariables
 local zoneSignals, zoneAvailable = { [33] = "0" }, { [33] = "1" }
 function ParseDeviceIdPropertyList(name, callback)
@@ -378,8 +348,7 @@ function C4:GetDeviceVariables(device)
 end
 Properties["Exit delay (seconds)"], Properties["Entry delay (seconds)"] = "45", "30"
 Properties["Offer arm night"], Properties["Require code to arm"], Properties["Alarm Code"] = "Off", "Off", "2468"
-alarm = require("ha.alarm-adapter").new()
-alarm:start()
+alarm = adapter("ha.alarm-adapter", "alarm_control_panel.fixture", { bind = false })
 T.eq("a selected binary sensor becomes a panel zone", {
   notification("PANEL_ZONE_INFO").ID,
   notification("PANEL_ZONE_INFO").NAME,
@@ -402,19 +371,19 @@ T.eq("a sensor that stops reporting reads open, not its last reading", notificat
 zoneAvailable[33] = "1"
 OnWatchedVariableChanged(33, 1002, "1")
 T.eq("it reads closed again once it reports", notification("ZONE_STATE").ZONE_OPEN, false)
-bind(alarm, "alarm_control_panel.fixture")
+rig.bind()
 local legacyPolicy = { supported_features = 7, code_format = "number", code_arm_required = true }
-state(alarm, "snapshot", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
+rig.send("snapshot", "disarmed", legacyPolicy)
 T.eq("a mode the installer turned off is not offered", values:getValue("Supported arm modes").value, "Home, Away")
 T.eq("the code-to-arm choice overrides Home Assistant", notification("CODE_REQUIRED").CODE_REQUIRED_TO_ARM, false)
-local notesBefore, requestsBefore = #notes, #requests
+local notesBefore, requestsBefore = #rig.notes, #rig.requests
 T.falsy("a mode turned off cannot be armed", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Night" }))
 local told = false
-for i = notesBefore + 1, #notes do
-  told = told or notes[i].command == "ARM_FAILED"
+for i = notesBefore + 1, #rig.notes do
+  told = told or rig.notes[i].command == "ARM_FAILED"
 end
 T.truthy("the keypad is told arming failed", told)
-T.eq("nothing reaches Home Assistant", #requests, requestsBefore)
+T.eq("nothing reaches Home Assistant", #rig.requests, requestsBefore)
 T.eq("the result names the setting", Variables["Last Command Result"], "Arm night is turned off in Offer arm night.")
 ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Vacation" })
 T.eq(
@@ -426,23 +395,23 @@ T.truthy(
   "arming without a keypad code uses the saved code",
   ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Away" })
 )
-T.eq("the saved code accompanies the request", requests[#requests].rpc.service_data, { code = "2468" })
-events = {}
-state(alarm, "state", "alarm_control_panel.fixture", "arming", legacyPolicy)
+T.eq("the saved code accompanies the request", rig.requests[#rig.requests].rpc.service_data, { code = "2468" })
+rig.events = {}
+rig.send("state", "arming", legacyPolicy)
 T.eq("the exit countdown uses the installer's delay", {
   notification("PARTITION_STATE").DELAY_TIME_TOTAL,
   notification("PARTITION_STATE").DELAY_TIME_REMAINING,
 }, { 45, 45 })
-state(alarm, "state", "alarm_control_panel.fixture", "armed_away", legacyPolicy)
-state(alarm, "state", "alarm_control_panel.fixture", "pending", legacyPolicy)
+rig.send("state", "armed_away", legacyPolicy)
+rig.send("state", "pending", legacyPolicy)
 T.eq("the entry countdown uses the installer's delay", notification("PARTITION_STATE").DELAY_TIME_TOTAL, 30)
-state(alarm, "state", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
-local before = #requests
+rig.send("state", "disarmed", legacyPolicy)
+local before = #rig.requests
 T.truthy("an emergency button is accepted", ReceivedFromProxy(5002, "EXECUTE_EMERGENCY", { EmergencyType = "Police" }))
-T.eq("an emergency never triggers the alarm in Home Assistant", #requests, before)
-state(alarm, "state", "alarm_control_panel.fixture", "disarmed", legacyPolicy)
-state(alarm, "state", "alarm_control_panel.fixture", "unavailable", legacyPolicy)
-T.eq("delay start and end events and the unavailable event fire in order", events, { 1010, 1011, 1012, 1013, 1002 })
+T.eq("an emergency never triggers the alarm in Home Assistant", #rig.requests, before)
+rig.send("state", "disarmed", legacyPolicy)
+rig.send("state", "unavailable", legacyPolicy)
+T.eq("delay start and end events and the unavailable event fire in order", rig.events, { 1010, 1011, 1012, 1013, 1002 })
 T.truthy("the saved code is not traced", OPC.suppressDebug["Alarm Code"])
 alarm:destroy()
 T.eq("destroying the panel removes the zone list handler", OPC.Alarm_zones, nil)
@@ -459,11 +428,8 @@ for _, name in ipairs({
 end
 
 T.section("Media dashboard, playback payloads and exact source selection")
-notes, requests, results = {}, {}, {}
-local media = require("ha.media-player-adapter").new()
-media:start()
-bind(media, "media_player.fixture")
-state(media, "snapshot", "media_player.fixture", "playing", {
+local media = adapter("ha.media-player-adapter", "media_player.fixture")
+rig.send("snapshot", "playing", {
   supported_features = 1 + 4 + 8 + 2048 + 4096 + 32768 + 262144,
   volume_level = 0,
   is_volume_muted = false,
@@ -486,40 +452,37 @@ T.eq("Now Playing retains supported text and omits media URLs", notification("UP
 })
 T.eq("volume readback preserves zero", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), 0)
 ReceivedFromProxy(5001, "GetDashboard")
-T.eq("dashboard shows only Pause and Stop", notes[#notes - 1].params.EVTARGS, "<Items>Pause Stop</Items>")
+T.eq("dashboard shows only Pause and Stop", rig.notes[#rig.notes - 1].params.EVTARGS, "<Items>Pause Stop</Items>")
 T.eq("discrete volume accepts bounded level", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = 40 }), true)
-T.eq("normalized volume", requests[1].rpc.service_data, { volume_level = 0.4 })
+T.eq("normalized volume", rig.requests[1].rpc.service_data, { volume_level = 0.4 })
 T.eq("invalid level rejected", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = -1 }), false)
 T.eq("unsupported skip rejected", ReceivedFromProxy(5001, "SKIP_FWD"), false)
 T.eq("valid source forwarded", ExecuteCommand("Select Source", { Source = "Radio" }), true)
-T.eq("exact source parameter", requests[2].rpc.service_data, { source = "Radio" })
+T.eq("exact source parameter", rig.requests[2].rpc.service_data, { source = "Radio" })
 T.eq("unlisted source rejected", ExecuteCommand("Select Source", { Source = "Line Out" }), false)
 T.eq("unsafe source rejected", ExecuteCommand("Select Source", { Source = "/secret" }), false)
 T.eq("mute uses reported unmuted state", ReceivedFromProxy(5001, "MUTE"), true)
-T.eq("mute payload", requests[3].rpc.service_data, { is_volume_muted = true })
+T.eq("mute payload", rig.requests[3].rpc.service_data, { is_volume_muted = true })
 T.eq("shuffle uses reported false", ReceivedFromProxy(5001, "ToggleShuffle"), true)
-T.eq("shuffle payload", requests[4].rpc.service_data, { shuffle = true })
+T.eq("shuffle payload", rig.requests[4].rpc.service_data, { shuffle = true })
 T.eq("repeat one supported", ReceivedFromProxy(5001, "ToggleRepeatOne"), true)
-T.eq("repeat payload", requests[5].rpc.service_data, { ["repeat"] = "one" })
-state(media, "state", "media_player.fixture", "idle", { media_title = "Stale title" })
+T.eq("repeat payload", rig.requests[5].rpc.service_data, { ["repeat"] = "one" })
+rig.send("state", "idle", { media_title = "Stale title" })
 T.eq("idle clears stale Now Playing", notification("UPDATE_MEDIA_INFO").TITLE, "")
 T.eq("capability loss drops source choices", ExecuteCommand("Select Source", { Source = "Radio" }), false)
 media:destroy()
 
 T.section("Media transport, room audio and Navigator readback use fresh state")
-notes, requests, results = {}, {}, {}
-media = require("ha.media-player-adapter").new()
-media:start()
-bind(media, "media_player.fixture")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
 local powered = 128 + 256
-state(media, "snapshot", "media_player.fixture", "standby", { supported_features = powered })
+rig.send("snapshot", "standby", { supported_features = powered })
 ReceivedFromProxy(5001, "DEVICE_SELECTED")
-T.eq("selecting a standby player asks Home Assistant to turn on", requests[1].rpc.service, "turn_on")
-requests[1].promise:resolve({})
+T.eq("selecting a standby player asks Home Assistant to turn on", rig.requests[1].rpc.service, "turn_on")
+rig.requests[1].promise:resolve({})
 T.eq("accepted power does not promote standby to on", values:getValue("State").value, "Standby")
 T.eq("deselection uses power off if stop is unavailable", ReceivedFromProxy(5001, "DEVICE_DESELECTED"), true)
-T.eq("deselection requests power off", requests[2].rpc.service, "turn_off")
-requests[2].promise:resolve({})
+T.eq("deselection requests power off", rig.requests[2].rpc.service, "turn_off")
+rig.requests[2].promise:resolve({})
 do
   local rooms, woken = require("ha.media-rooms"), 0
   local savedCommanded = rooms.commanded
@@ -529,7 +492,7 @@ do
   ReceivedFromProxy(5001, "ON")
   rooms.commanded = savedCommanded
   T.eq("the proxy's ON is a Control4 wake, so Auto Power Rooms stay as they are", woken, 1)
-  table.remove(requests).promise:resolve({})
+  table.remove(rig.requests).promise:resolve({})
 end
 local active = {
   supported_features = powered + 1 + 4 + 8 + 16 + 32 + 1024 + 2048 + 4096 + 16384 + 32768 + 262144,
@@ -545,7 +508,7 @@ local active = {
   source = "Radio",
   source_list = codec.array({ "Radio", "Line In" }),
 }
-state(media, "state", "media_player.fixture", "playing", active)
+rig.send("state", "playing", active)
 T.eq("the current app supplies title if no track is reported", notification("UPDATE_MEDIA_INFO").TITLE, "Fixture App")
 T.eq("the current album has safe source text", values:getValue("MEDIA_ALBUM").value, "Fixture Album")
 T.eq("the current source appears in Programming", values:getValue("Media source").value, "Radio")
@@ -557,9 +520,9 @@ T.eq("room output exposes the reported volume", ReceivedFromProxy(7000, "GET_VOL
 T.eq("room output reports support for discrete volume", ReceivedFromProxy(7000, "GET_HAS_DISCRETE_VOLUME"), true)
 T.eq("confirmed mute uses the room output", notification("MUTE_CHANGED"), { MUTE = true, OUTPUT = 7000 })
 local function capability(name)
-  for i = #notes, 1, -1 do
-    if notes[i].command == "CAPABILITIES_CHANGED" and notes[i].params.NAME == name then
-      return notes[i].params.VALUE
+  for i = #rig.notes, 1, -1 do
+    if rig.notes[i].command == "CAPABILITIES_CHANGED" and rig.notes[i].params.NAME == name then
+      return rig.notes[i].params.VALUE
     end
   end
 end
@@ -568,7 +531,7 @@ for key, value in pairs(active) do
   silent[key] = value
 end
 silent.volume_level, silent.is_volume_muted = nil, nil
-state(media, "state", "media_player.fixture", "playing", silent)
+rig.send("state", "playing", silent)
 T.eq("a player that stops reporting volume and mute withdraws the slider and mute toggle", {
   capability("has_discrete_volume_control"),
   capability("has_toggle_mute_control"),
@@ -578,7 +541,7 @@ T.eq("volume steps and discrete mute stay available", {
   capability("has_up_down_volume_control"),
   capability("has_discrete_mute_control"),
 }, { true, true })
-state(media, "state", "media_player.fixture", "playing", active)
+rig.send("state", "playing", active)
 T.eq("they return with the next reported values", {
   capability("has_discrete_volume_control"),
   capability("has_toggle_mute_control"),
@@ -604,13 +567,13 @@ T.truthy(
   "progress clamps to the track duration",
   navigatorEvent("ProgressChanged").EVTARGS:find("1:15 / -0:00", 1, true)
 )
-state(media, "state", "media_player.fixture", "paused", active)
+rig.send("state", "paused", active)
 T.eq(
   "paused mode shows Play without Pause",
   navigatorEvent("DashboardChanged").EVTARGS,
   "<Items>SkipRev Play Stop SkipFwd</Items>"
 )
-state(media, "state", "media_player.fixture", "buffering", active)
+rig.send("state", "buffering", active)
 T.eq("buffering mode shows its reported state", values:getValue("State").value, "Buffering")
 local commands = {
   { 5001, "PLAY", "media_play" },
@@ -631,7 +594,7 @@ local commands = {
 for i, row in ipairs(commands) do
   local binding, native, action, parameters = unpack(row)
   T.eq(native .. " dispatches once", ReceivedFromProxy(binding, native), true)
-  local request = requests[i + 2]
+  local request = rig.requests[i + 2]
   T.eq(native .. " sends one service and targets the selected player", {
     request.rpc.service,
     request.rpc.target.entity_id,
@@ -644,16 +607,16 @@ T.eq("service acceptance does not replace buffering feedback", values:getValue("
 T.eq("service acceptance does not replace confirmed mute", notification("MUTE_CHANGED").MUTE, true)
 T.eq("source preview exact-match rejects different case", ExecuteCommand("Select Source", { Source = "radio" }), false)
 T.eq("foreign player state cannot change Now Playing", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
-state(media, "state", "media_player.foreign", "playing", { app_name = "Foreign App" })
+rig.send("state", "playing", { app_name = "Foreign App" }, "media_player.foreign")
 T.eq("the local player still owns the current track", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
 media:message("readiness", { entity_id = "media_player.fixture", transport = false })
 T.eq("loss clears Now Playing", notification("UPDATE_MEDIA_INFO").STATE, "offline")
 T.eq("loss removes room volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), nil)
 T.eq("loss blocks Play", ReceivedFromProxy(5001, "PLAY"), false)
 T.eq("loss clears active source", values:getValue("Media source").value, "")
-state(media, "snapshot", "media_player.fixture", "on", { supported_features = 16384 })
+rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)
-T.eq("warm player recovery does not add a command by itself", #requests, #commands + 3)
+T.eq("warm player recovery does not add a command by itself", #rig.requests, #commands + 3)
 media:destroy()
 T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_ON"), nil)
 

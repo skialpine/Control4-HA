@@ -23,29 +23,24 @@ for _, id in ipairs({ 5, 81, 82, 83, 86, 87, 88, 91, 92, 93, 5001 }) do
   bindings[id] = { bindingclasses = { { class = class } }, provider = id ~= 5 }
 end
 
-function C4:GetDevices(filter)
-  if filter.DeviceIds == "80" or filter.C4iNames and filter.C4iNames:find(filename, 1, true) then
-    return { [80] = room }
-  end
-  if filter.DeviceIds == "81" then
-    return { [81] = { protocol = { [80] = true }, driverFileName = "light_v2.c4i" } }
-  end
-  return {}
-end
-
-function C4:GetDeviceData(_, field)
-  return metadata[field]
-end
-
+-- Gateway 45 shares the Light's properties table, as the gateway origin tests read its Port and SSL.
+require("ha_fixtures").project({
+  [80] = { row = room, metadata = metadata, properties = properties },
+  [45] = {
+    row = { driverFileName = require("ha.legacy-identity").file("gateway") },
+    metadata = {},
+    properties = properties,
+  },
+})
+-- The tests below change full binding rows, which the project's
+-- { class, provider } bindings cannot express.
 function GetDeviceBindings(id)
   return id == 80 and bindings or {}
 end
 
-function GetDeviceProperties()
-  return properties
-end
-
 T.section("Legacy HA sources require their declared protocol and proxy")
+local listed = C4:GetDevices({ DeviceIds = "80,81" })
+T.truthy("a comma-separated lookup lists the Light and its proxy", listed[80] and listed[81])
 T.eq("existing migration discovery remains scoped", #assessment.sources("light"), 0)
 T.eq("the explicit review can discover the Light", #assessment.sources("light", true), 1)
 local function inspect()

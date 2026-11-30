@@ -11,10 +11,7 @@ local persist = require("lib.persist")
 require("drivers-common-public.global.handlers")
 
 local clock = F.virtualClock()
-local notes, requests, ready
-function C4:SendToProxy(binding, command, params)
-  notes[#notes + 1] = { binding, command, params }
-end
+local rig, ready
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
@@ -54,32 +51,28 @@ end
 
 local function thermostat(properties, keepPersisted)
   reset(properties, keepPersisted)
-  notes, requests = {}, {}
   ready = { ["climate.hall"] = true }
-  local owner = require("ha.climate-adapter").new()
-  local consumer = fixtures.consumer(requests, function()
-    return ready
-  end)
-  owner:start()
+  rig = fixtures.adapter("ha.climate-adapter", "climate.hall", {
+    ready = function()
+      return ready
+    end,
+    bind = false,
+  })
+  local owner = rig.owner
   owner.reselect = function()
     owner.reselected = (owner.reselected or 0) + 1
   end
-  owner:bind(consumer, "climate.hall", function() end)
+  rig.bind()
+  -- Each thermostat's report reaches that thermostat, even after another is made.
+  local send = rig.send
   local function report(kind, entity, state, attributes)
-    owner:message(
-      kind,
-      codec.object({ entity_id = entity, state = state, attributes = codec.object(attributes or {}) })
-    )
+    send(kind, state, attributes, entity)
   end
   return owner, report
 end
 
 local function lastNote(command)
-  for index = #notes, 1, -1 do
-    if notes[index][2] == command then
-      return notes[index][3]
-    end
-  end
+  return rig.lastNote(command)
 end
 
 -- The XML of the last notification of a kind, as text, so a missing one fails
@@ -89,7 +82,7 @@ local function noteXml(command)
 end
 
 local function lastRequest()
-  return requests[#requests] and requests[#requests].rpc
+  return rig.lastRequest()
 end
 
 local function climate(overrides)
@@ -185,7 +178,7 @@ report("snapshot", "button.hall_clear", "unknown")
 T.eq("Hold modes are offered", lastNote("ALLOWED_HOLD_MODES_CHANGED"), { MODES = "Off,Permanent,2 Hours,4 Hours" })
 T.truthy("A two-hour hold is accepted", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" }))
 T.eq("The native hold mode follows", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
-T.eq("A timed hold presses nothing yet", #requests, 0)
+T.eq("A timed hold presses nothing yet", #rig.requests, 0)
 clock.run(3600000)
 owner:destroy()
 -- Reload halfway through the hold.
@@ -195,7 +188,7 @@ T.eq("The reloaded driver resumes the timed hold", lastNote("HOLD_MODE_CHANGED")
 report("snapshot", "climate.hall", "heat", climate())
 report("snapshot", "button.hall_clear", "2026-11-27T10:00:00+00:00")
 clock.run(3599000)
-T.eq("The hold has not expired early", #requests, 0)
+T.eq("The hold has not expired early", #rig.requests, 0)
 clock.run(2000)
 T.eq("Expiry presses the selected clear-hold button", {
   lastRequest().domain,
@@ -203,21 +196,21 @@ T.eq("Expiry presses the selected clear-hold button", {
   lastRequest().target.entity_id,
 }, { "button", "press", "button.hall_clear" })
 T.eq("Expiry returns the hold to Off", lastNote("HOLD_MODE_CHANGED"), { MODE = "Off" })
-local presses = #requests
+local presses = #rig.requests
 T.truthy("A manual setpoint is sent", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
 T.eq(
   "Without scheduling a manual change becomes a permanent hold",
   lastNote("HOLD_MODE_CHANGED"),
   { MODE = "Permanent" }
 )
-T.eq("The manual change does not press clear hold", #requests, presses + 1)
+T.eq("The manual change does not press clear hold", #rig.requests, presses + 1)
 owner:destroy()
 
 T.section("A missing clear-hold button leaves holds working and retries")
 owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" })
 report("snapshot", "climate.hall", "heat", climate())
 T.truthy("Off is still accepted", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" }))
-T.eq("No press is sent to an unavailable button", #requests, 0)
+T.eq("No press is sent to an unavailable button", #rig.requests, 0)
 T.truthy("The installer sees why", Properties["Comfort Status"]:find("clear%-hold button is unavailable") ~= nil)
 T.truthy("Thermostat control still works", ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Cool" }))
 ready["button.hall_clear"] = true
@@ -358,17 +351,17 @@ T.falsy(
   "A scheduled event during a hold is skipped",
   ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" })
 )
-T.eq("Nothing is sent during the hold", #requests, 0)
+T.eq("Nothing is sent during the hold", #rig.requests, 0)
 ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
 T.truthy(
   "The schedule applies once the hold is off",
   ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" })
 )
-T.eq("Mode and converted bounds go in one request", { requests[1].rpc.service, requests[1].rpc.service_data }, {
+T.eq("Mode and converted bounds go in one request", { rig.requests[1].rpc.service, rig.requests[1].rpc.service_data }, {
   "set_temperature",
   { hvac_mode = "heat_cool", target_temp_low = 20, target_temp_high = 25 },
 })
-T.eq("The preset's fan mode follows", { requests[2].rpc.service, requests[2].rpc.service_data }, {
+T.eq("The preset's fan mode follows", { rig.requests[2].rpc.service, rig.requests[2].rpc.service_data }, {
   "set_fan_mode",
   { fan_mode = "high" },
 })
@@ -392,7 +385,7 @@ owner, report = thermostat({ ["Scheduling Enabled"] = "True" })
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("Without swing support Programming offers no swing modes", GetCommandParamList("Set Swing Mode", "Mode"), {})
 T.falsy("Without swing support a swing request is refused", ExecuteCommand("Set Swing Mode", { Mode = "on" }))
-T.eq("Without swing support nothing is sent", #requests, 0)
+T.eq("Without swing support nothing is sent", #rig.requests, 0)
 T.excludes("Without swing support Navigator has no swing list", noteXml("EXTRAS_SETUP_CHANGED"), "swingMode")
 T.excludes("Without swing support schedule presets have no swing field", noteXml("PRESET_FIELDS_CHANGED"), "swing")
 T.eq("Without swing support the swing variable is empty", Variables["Swing mode"], "")
@@ -406,7 +399,7 @@ T.eq("Swing modes reported without feature 32 offer nothing", GetCommandParamLis
 T.falsy("Swing modes without feature 32 cannot be set", ExecuteCommand("Set Swing Mode", { Mode = "off" }))
 T.excludes("Swing modes without feature 32 add no Navigator list", noteXml("EXTRAS_SETUP_CHANGED"), "swingMode")
 T.eq("Swing modes without feature 32 leave the variable empty", Variables["Swing mode"], "")
-T.eq("Swing modes without feature 32 send nothing", #requests, 0)
+T.eq("Swing modes without feature 32 send nothing", #rig.requests, 0)
 report(
   "state",
   "climate.hall",
@@ -428,9 +421,9 @@ T.eq("The swing mode goes to the thermostat", { lastRequest().service, lastReque
   "set_swing_mode",
   { swing_mode = "both" },
 })
-local swingRequests = #requests
+local swingRequests = #rig.requests
 T.falsy("An unreported swing mode is refused", ExecuteCommand("Set Swing Mode", { Mode = "horizontal" }))
-T.eq("A refused swing mode sends nothing", #requests, swingRequests)
+T.eq("A refused swing mode sends nothing", #rig.requests, swingRequests)
 T.contains("Navigator offers the swing list", noteXml("EXTRAS_SETUP_CHANGED"), 'command="SELECT_HA_SWING_MODE"')
 T.contains("Navigator shows the current swing mode", noteXml("EXTRAS_STATE_CHANGED"), 'id="swingMode" value="vertical"')
 T.truthy("Navigator can choose a swing mode", ReceivedFromProxy(5001, "SELECT_HA_SWING_MODE", { value = "off" }))
@@ -478,9 +471,9 @@ T.eq("Punctuated names are offered and a comma is refused", GetCommandParamList(
 })
 T.truthy("A punctuated preset can be selected", ExecuteCommand("Set Comfort Setting", { Mode = "Eco+" }))
 T.eq("The exact name reaches the thermostat", lastRequest().service_data, { preset_mode = "Eco+" })
-local optionRequests = #requests
+local optionRequests = #rig.requests
 T.falsy("A name with a comma cannot be selected", ExecuteCommand("Set Comfort Setting", { Mode = "a,b" }))
-T.eq("A refused name sends nothing", #requests, optionRequests)
+T.eq("A refused name sends nothing", #rig.requests, optionRequests)
 T.falsy(
   "A name over 64 characters cannot be selected",
   ExecuteCommand("Set Comfort Setting", { Mode = string.rep("x", 65) })
@@ -489,7 +482,7 @@ T.falsy(
   "A name with a control character cannot be selected",
   ExecuteCommand("Set Comfort Setting", { Mode = "tab\there" })
 )
-T.eq("Dropped names send nothing", #requests, optionRequests)
+T.eq("Dropped names send nothing", #rig.requests, optionRequests)
 local optionExtras = noteXml("EXTRAS_SETUP_CHANGED")
 T.contains("Navigator receives an escaped ampersand", optionExtras, 'value="Eco &amp; Comfort"')
 T.contains("Navigator receives escaped quotes and brackets", optionExtras, 'value="Say &quot;hi&quot; &lt;now&gt;"')
@@ -525,9 +518,9 @@ T.eq("Losing the sensor falls back to the thermostat", lastNote("TEMPERATURE_CHA
 owner:destroy()
 owner, report = thermostat(nil, true)
 local asked = {}
-for _, note in ipairs(notes) do
-  if note[2] == "GET_SENSOR_VALUE" then
-    asked[#asked + 1] = note[1]
+for _, note in ipairs(rig.notes) do
+  if note.command == "GET_SENSOR_VALUE" then
+    asked[#asked + 1] = note.binding
   end
 end
 T.eq("A reload asks the saved remote sensor for its reading", asked, { 1 })
@@ -569,14 +562,14 @@ T.eq("A Fahrenheit command reaches a Fahrenheit thermostat exactly", lastRequest
   target_temp_low = 70,
   target_temp_high = 76,
 })
-requests[#requests].promise:resolve({})
+rig.requests[#rig.requests].promise:resolve({})
 report("state", "climate.hall", "heat_cool", fahrenheitClimate({ target_temp_low = 70 }))
 T.truthy("A Celsius command is accepted", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
 T.eq("A Celsius command is converted and stepped for a Fahrenheit thermostat", lastRequest().service_data, {
   target_temp_low = 70,
   target_temp_high = 77,
 })
-requests[#requests].promise:resolve({})
+rig.requests[#rig.requests].promise:resolve({})
 owner:destroy()
 ShimResetTemperatureScale()
 
@@ -588,9 +581,9 @@ owner, report = thermostat()
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("The scale chosen on the proxy outranks the project", lastNote("SCALE_CHANGED"), { SCALE = "F" })
 T.eq("A Celsius reading stays in Celsius", lastNote("TEMPERATURE_CHANGED"), { TEMPERATURE = "21", SCALE = "C" })
-local scaleNotes = #notes
+local scaleNotes = #rig.notes
 OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
-T.eq("An unchanged proxy scale sends nothing", #notes, scaleNotes)
+T.eq("An unchanged proxy scale sends nothing", #rig.notes, scaleNotes)
 ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "CELSIUS" } } } })
 OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
 T.eq("The driver follows a scale chosen in Navigator", lastNote("SCALE_CHANGED"), { SCALE = "C" })
@@ -619,9 +612,9 @@ T.truthy("Presets are available on the native thermostat", caps.CAN_PRESET)
 Variables.FORCED_STATE = "Heating"
 OnVariableChanged("FORCED_STATE")
 T.eq("Programming can force the displayed HVAC state", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
-local before = #notes
+local before = #rig.notes
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
-T.eq("Identical feedback publishes nothing", #notes, before)
+T.eq("Identical feedback publishes nothing", #rig.notes, before)
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "heating" }))
 T.eq("A reported action reaches the thermostat", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
