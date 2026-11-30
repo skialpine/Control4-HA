@@ -12,6 +12,14 @@ transition support. Releasing a hold on that light sends an estimated
 replacement level. The device may finish an already accepted transition if it
 cannot interrupt it.
 
+To drive white temperature or hue from a keypad button, connect it to one of the
+White Temperature or Hue links in **Connections**. A tap on **Cooler** or
+**Warmer** goes to the light's coolest or warmest white, and **Toggle** goes to
+the end farther from the current white. Holding one of them moves the white
+until you release it. A tap on **Hue Up** or **Hue Toggle** moves the color a
+sixth of the way round the color wheel, and **Hue Down** moves it back. Holding
+one keeps moving the color. These links don't light the button's LED.
+
 If the selected light offers effects, choose **Effect** in Navigator to apply
 one. The displayed effect follows Home Assistant.
 

@@ -12,6 +12,7 @@ local ids = require("ha.identities")
 local commandSender = require("ha.load-command")
 local metrics = require("ha.performance").shared
 local Connected = require("ha.connected-light")
+local ColorLinks = require("ha.light-color-links")
 local Buttons = require("lib.light.buttons")
 local Picks = require("lib.light.picks")
 local Effects = require("ha.light-effects")
@@ -156,6 +157,18 @@ function Adapter.new()
     extras = true,
     loadGroups = true,
   })
+  self.colorLinks = ColorLinks.new(self.light, function(intent)
+    self:_colorLinkCommand(intent)
+  end)
+  self.colorHandlers = {}
+  for _, id in pairs(ids.lightColorLinks) do
+    self.colorHandlers[id] = function(binding, command)
+      if not self.destroyed then
+        self.colorLinks:take(binding, command)
+      end
+    end
+    RFP[id] = self.colorHandlers[id]
+  end
   return self
 end
 
@@ -328,6 +341,12 @@ end
 
 function Adapter:destroy()
   self.destroyed = true
+  self.colorLinks:destroy()
+  for id, handler in pairs(self.colorHandlers) do
+    if RFP[id] == handler then
+      RFP[id] = nil
+    end
+  end
   self.connected:destroy()
   self.consumer, self.entity, self.onResult, self.reported = nil, nil, nil, nil
   self.light:destroy()
@@ -640,6 +659,23 @@ function Adapter:delegateScene(intent)
     self.light.scenes:reset()
   end
   return true
+end
+
+-- A White temperature or Hue link's intent: a linked Control4 light takes it
+-- as the proxy command it is, as scenes and groups do.
+function Adapter:_colorLinkCommand(intent)
+  if not self.connected.enabled then
+    self.light:command(intent)
+  elseif not self.connected:state().ready then
+    return
+  elseif intent.kind == "stopColor" then
+    self.connected:command("SET_COLOR_STOP", {})
+  else
+    self.connected:command(
+      "SET_COLOR_TARGET",
+      sceneColorParams({ color = intent.color, sceneColorRate = intent.rateMs })
+    )
+  end
 end
 
 function Adapter:isButtonEcho(command)

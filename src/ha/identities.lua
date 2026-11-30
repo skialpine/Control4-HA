@@ -20,6 +20,8 @@ local identities = {
   relay = 2,
   targetLinks = { app = 310, top = 203, bottom = 204, toggle = 205 },
   lightLinks = { top = 200, bottom = 201, toggle = 202 },
+  -- The legacy HA Light's White temperature and Hue links, under their own IDs.
+  lightColorLinks = { whiteOff = 82, hueOff = 83, whiteOn = 87, hueOn = 88, whiteToggle = 92, hueToggle = 93 },
   links = { top = 300, toggle = 301, bottom = 302 },
   events = { stateOn = 1000, stateOff = 1001, unavailable = 1002 },
   lightUnavailableEvent = 1099,

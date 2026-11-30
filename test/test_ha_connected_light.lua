@@ -193,6 +193,9 @@ T.eq("explicit color does not publish optimistic feedback", proxy.color.x, 0.32)
 proxy:send("PUSH_SCENE", { SCENE_ID = "1" })
 proxy:send("ACTIVATE_SCENE", { SCENE_ID = "1" })
 T.eq("local scene path never commands the connected target", #requests, 5)
+proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
+T.eq("a Hue link's step goes to the linked light", { last().id, last().command }, { light, "SET_COLOR_TARGET" })
+requests[#requests] = nil -- The checks below count requests from before the link.
 
 T.section("Named On modes and their automatic color follow-up leave the target in control")
 proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 42, BRIGHTNESS_PRESET_LEVEL = 80 })
