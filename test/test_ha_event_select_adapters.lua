@@ -100,6 +100,40 @@ select.send("state", "Gone", { options = codec.array({ "Comfort" }) })
 T.eq("a selection outside the options reads as unavailable", value("State"), "Unavailable")
 select.owner:destroy()
 
+T.section("A migrating legacy Event or Select declares its events before any report")
+for _, case in ipairs({
+  { "ha.event-adapter", "HA.Event", "event.paddle", "KeyPressed1x, KeyReleased", "select.speed" },
+  { "ha.select-adapter", "HA.Select", "select.speed", "light_speed, ludicrous_speed", "event.paddle" },
+}) do
+  local module, namespace, entity, names, other = unpack(case)
+  local adapter = require(module).new()
+  local settings = { ["Programming events"] = names }
+  T.falsy(namespace .. ": not yet declared", adapter.verifyMigrationSettings(entity, settings))
+  local applied
+  adapter.stageMigrationSettings(entity, settings, function(result)
+    applied = result
+  end)
+  local first, second = names:match("^(.-), (.+)$")
+  T.truthy(namespace .. ": each name has a Programming event", eventId(namespace, first) and eventId(namespace, second))
+  T.truthy(namespace .. ": the staged events verify", applied)
+  T.eq(namespace .. ": it reports their IDs by name", {
+    adapter.programmingEvents()[first],
+    adapter.programmingEvents()[second],
+  }, { eventId(namespace, first), eventId(namespace, second) })
+  T.falsy(namespace .. ": another family's entity is refused", adapter.verifyMigrationSettings(other, settings))
+  for _, bad in ipairs({ "", "a,b", "a, , b", "line\nbreak", string.rep("x", 161) }) do
+    applied = nil
+    adapter.stageMigrationSettings(entity, { ["Programming events"] = bad }, function(result)
+      applied = result
+    end)
+    T.falsy(namespace .. ": a malformed list is refused: " .. bad:sub(1, 12), applied)
+  end
+  T.falsy(
+    namespace .. ": an undeclared property is refused",
+    adapter.verifyMigrationSettings(entity, { ["Entity ID"] = entity })
+  )
+end
+
 T.section("The Event index leaves out the Gesture Bridge's entities")
 local catalog = require("ha.native-catalog")
 local scope = "{% for item in states.event %}{% set entry = config_entry_id(item.entity_id) %}"

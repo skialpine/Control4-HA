@@ -44,6 +44,13 @@ local function addEvent(kind)
   events:getOrAddEvent(NAMESPACE, kind, kind, "When NAME reports a " .. kind .. " event")
 end
 
+-- A migrating legacy Event's types arrive before the entity is selected.
+definition.migrationSettings = {
+  domain = "event",
+  properties = {},
+  events = { namespace = NAMESPACE, add = addEvent },
+}
+
 function definition.install(adapter)
   -- Programming can use these before the first report.
   for _, name in ipairs({ "Last Event Type", "Last Event Time" }) do

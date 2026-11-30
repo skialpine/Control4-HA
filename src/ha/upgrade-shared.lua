@@ -146,6 +146,22 @@ local function ownershipMessage(peer, originalConnected)
     .. (originalConnected and " The original stays connected." or "")
 end
 
+-- How to move one event's script to its equivalent on the replacement. An
+-- action in it that uses the original must use the replacement instead.
+local function copyScriptStep(moveTo, replacement, original)
+  return "Copy this event’s script to "
+    .. (moveTo and ("the " .. moveTo .. " event") or "the matching event")
+    .. " on "
+    .. replacement
+    .. ". Change any action in it that uses "
+    .. original
+    .. " to use "
+    .. replacement
+    .. " and keep everything else unchanged, then remove the actions from this event on "
+    .. original
+    .. "."
+end
+
 -- In the migration result, a review row's programming steps name the exact
 -- drivers to edit in Composer.
 local function resultStep(row, entry)
@@ -158,6 +174,8 @@ local function resultStep(row, entry)
       .. " event on "
       .. replacement
       .. ". Keep the same timer, then remove the action from the old driver."
+  elseif entry.target then
+    return copyScriptStep(entry.moveTo, replacement, original)
   elseif entry.action and row.family then
     return "Under Commands, choose Device Specific Command → "
       .. entry.action
@@ -284,6 +302,7 @@ local function replacementDevice(record)
 end
 
 M.blankStage = blankStage
+M.copyScriptStep = copyScriptStep
 M.hasProgrammingWork = hasProgrammingWork
 M.loadRetryMessages = loadRetryMessages
 M.migrationCheck = migrationCheck

@@ -49,6 +49,13 @@ local function addEvent(option)
   events:getOrAddEvent(NAMESPACE, option, option, "When NAME selects " .. option)
 end
 
+-- A migrating legacy Select's options arrive before the entity is selected.
+definition.migrationSettings = {
+  domain = "select",
+  properties = {},
+  events = { namespace = NAMESPACE, add = addEvent },
+}
+
 function definition.install(adapter)
   -- Programming can use these before the first report.
   for _, name in ipairs({ "Selected Option", "Options" }) do

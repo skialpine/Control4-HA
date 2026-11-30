@@ -1,4 +1,6 @@
 local Upgrade = require("ha.switch-upgrade")
+local assess = require("ha.migration-assessment")
+local deferred = require("deferred")
 local setupPage = require("ha.setup-page")
 local page = require("lib.ui.page")
 local project = require("ha.commissioning-project")
@@ -8,6 +10,33 @@ local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 local M = {}
+
+-- The device lists a migration reads: the lights and switches list, plus the
+-- list of each other family with a legacy driver in the project.
+local function catalogs(owner)
+  if not owner.catalog then
+    return {}
+  end
+  local list, seen = { owner.catalog }, { [owner.catalog] = true }
+  local ok, sources = pcall(assess.sources, nil, true)
+  for _, source in ipairs(ok and sources or {}) do
+    local catalog = source.origin == ORIGIN.legacy and owner:catalogFor(source.family)
+    if catalog and not seen[catalog] then
+      seen[catalog] = true
+      list[#list + 1] = catalog
+    end
+  end
+  return list
+end
+
+local function verified(list)
+  for _, catalog in ipairs(list) do
+    if not catalog:hasVerifiedSnapshot() then
+      return false
+    end
+  end
+  return true
+end
 
 function M.install(current)
   local register = setupPage.commands(current)
@@ -121,6 +150,8 @@ function M.install(current)
         return
       end
     end
+    -- Status and availability reads never refresh a device list.
+    local lists = not read and catalogs(owner) or {}
     local refresh = scan and params.refresh == true
     local resume = params.action == "resume"
     local migration = params.action == "start" and wizard.preview or resume and wizard.batch
@@ -130,15 +161,17 @@ function M.install(current)
         and record.phase ~= PHASE.upgraded
         and record.phase ~= PHASE.recovery
       then
-        refresh = not resume or not owner.catalog:hasVerifiedSnapshot()
+        refresh = not resume or not verified(lists)
         break
       end
     end
-    if
-      owner.online
-      and (refresh or (scopeRequired and params.action ~= "start") and not owner.catalog:hasVerifiedSnapshot())
-    then
-      owner.catalog:refresh(refresh):next(prepare, function(problem)
+    if owner.online and (refresh or (scopeRequired and params.action ~= "start") and not verified(lists)) then
+      local reads = {}
+      for _, catalog in ipairs(lists) do
+        reads[#reads + 1] = catalog:refresh(refresh)
+      end
+      deferred.all(reads):next(prepare, function(failures)
+        local _, problem = next(failures)
         if scan and (not owner.online or type(problem) == "table" and problem.kind == "disconnected") then
           done({ waiting = "home_assistant" })
         else

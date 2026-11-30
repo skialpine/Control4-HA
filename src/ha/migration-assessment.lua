@@ -55,10 +55,38 @@ function M.deviceLocation(id, fallbackName, fallbackRoom)
 end
 
 local lightEvents = { [5100] = "Turned On", [5101] = "Turned Off" }
+-- The roles of the devices a migration moves, as members of one driver.
+local DRIVER, PROXY = "driver", "proxy"
 
-local function eventName(device, reference)
+-- The names a legacy Event or Select published for its events, by event ID:
+-- event n carries the name in variable `prefix .. n`. nil when unreadable.
+function M.legacyEventNames(id, prefix)
+  local got, variables = pcall(C4.GetDeviceVariables, C4, id)
+  if not got or type(variables) ~= "table" then
+    return nil
+  end
+  local names = {}
+  for _, item in pairs(variables) do
+    local event = type(item) == "table"
+      and type(item.name) == "string"
+      and numeric(item.name:match("^" .. prefix .. "(%d+)$"))
+    if event then
+      names[event] = contract.eventName(item.value)
+      if not names[event] then
+        return nil
+      end
+    end
+  end
+  return names
+end
+
+local function eventName(device, reference, original)
   if device and device.driverFileName == "light_v2.c4i" and lightEvents[reference.event] then
     return lightEvents[reference.event]
+  end
+  local profile = legacyProfile.forSource(original)
+  if profile and profile.eventVariable and reference.device == original.id then
+    return (M.legacyEventNames(original.id, profile.eventVariable) or {})[reference.event]
   end
   local got, xml = pcall(C4.GetDeviceData, C4, reference.device, "events")
   if not got or type(xml) ~= "string" or #xml > 65536 then
@@ -71,26 +99,50 @@ local function eventName(device, reference)
     return
   end
   for _, event in pairs(events.id and { events } or events) do
-    if type(event) == "table" and tonumber(event.id) == reference.event and type(event.name) == "string" then
-      if #event.name <= 160 and event.name:match("%S") and not event.name:find("%c") then
-        return event.name
-      end
+    if type(event) == "table" and tonumber(event.id) == reference.event then
+      return contract.eventName(event.name)
     end
   end
 end
 
+-- The replacement Event or Select's event IDs by name, as it reports them, or
+-- nil when it cannot answer.
+function M.replacementEvents(id)
+  local got, body = pcall(SendUIRequest, id, "HA_PROGRAMMING_EVENTS", {})
+  local payload = got
+    and type(body) == "string"
+    and #body <= 65536
+    and body:match("^<events>([A-Za-z0-9+/]+=*)</events>$")
+  local events = payload and codec.storedObject(C4:Base64Decode(payload))
+  if type(events) ~= "table" then
+    return nil
+  end
+  for name, event in pairs(events) do
+    if not contract.eventName(name) or not numeric(event) then
+      return nil
+    end
+  end
+  return events
+end
+
+-- Where a saved program is, and for the original's own events where it
+-- belongs on the replacement (target, see legacyProfile.replacementEvent) and
+-- the name of that event when it is known (moveTo).
 function M.programReference(reference, original)
   local location, device = M.deviceLocation(reference.device, original and original.name, original and original.room)
   local available, timer = pcall(GetAgentId, "control4_agent_timer.c4i")
   if available and reference.device == timer then
     location = "Timer Agent"
   end
-  local profile = legacyProfile.forSource(original)
+  local name = eventName(device, reference, original)
+  local target = original and legacyProfile.replacementEvent(original, reference, name)
+  local moveTo = target and (target.name or target.onProxy and name) or nil
   return {
     location = location,
-    event = eventName(device, reference),
+    event = name,
     eventId = reference.event,
-    replacementEventId = profile and original.id == reference.device and profile.events[reference.event] or nil,
+    target = target,
+    moveTo = moveTo,
   }
 end
 
@@ -240,20 +292,89 @@ end
 
 local powerCommands = { ["Turn On"] = true, ["Turn Off"] = true, TurnOn = true, TurnOff = true }
 
--- Only single, unconditional power commands with empty arguments have a verified mapping.
-local function powerCommand(node, depth, nativePower)
+-- Family commands whose replacement takes the same name and arguments.
+local argumentCommands = { select = { ["Set Option"] = true } }
+
+-- The command's fixed arguments as one string, or nil when any argument is
+-- not a plain value, such as a variable.
+local function fixedArguments(params)
+  local list = Select(params, "param")
+  if type(list) ~= "table" then
+    return nil
+  end
+  local parts = {}
+  for _, param in ipairs(list.name and { list } or list) do
+    local value = type(param) == "table" and param.value
+    local fixed = type(value) == "table" and value.static
+    if type(param.name) ~= "string" or type(fixed) ~= "string" then
+      return nil
+    end
+    for key in pairs(value) do
+      if key ~= "static" and key ~= "_attr" then
+        return nil
+      end
+    end
+    parts[#parts + 1] = param.name .. "=" .. fixed
+  end
+  table.sort(parts)
+  return codec.encode(parts)
+end
+
+-- Only single, unconditional actions have a verified mapping: power commands
+-- with empty arguments, and the family's commands that carry their arguments
+-- over unchanged, named with them.
+local function mappedCommand(node, depth, nativePower, withArguments)
   local xml = type(node.cmdcond) == "table" and node.cmdcond.xml
   if depth ~= 1 or node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
     return
   end
   local ok, parsed = pcall(ParseXml, xml)
   local command = ok and Select(parsed, "devicecommand")
-  if
-    type(command) == "table"
-    and (command.params == nil or type(command.params) == "table" and not next(command.params))
-  then
+  if type(command) ~= "table" then
+    return
+  end
+  if command.params == nil or type(command.params) == "table" and not next(command.params) then
     return powerCommands[command.command] and command.command or nativePower and nativePower[command.command]
   end
+  local arguments = withArguments and withArguments[command.command] and fixedArguments(command.params)
+  return arguments and command.command .. " " .. arguments or nil
+end
+
+-- A fingerprint of an event's whole script that survives copying it to another
+-- driver in Composer. Item IDs, creators and display text are left out, and an
+-- action on one of `members` counts by its role, the driver or its proxy, so
+-- the same action on the replacement's driver or proxy matches.
+local function scriptFingerprint(code, members)
+  local remaining = 25000
+  local function text(value)
+    value = tostring(value == nil and "" or value)
+    return #value .. ":" .. value
+  end
+  local function normal(node)
+    remaining = remaining - 1
+    if remaining < 0 or type(node) ~= "table" then
+      error("unsupported program structure")
+    end
+    local target = numeric(node.device)
+    local slots = {}
+    for slot in pairs(node.subitems or {}) do
+      slots[#slots + 1] = slot
+    end
+    table.sort(slots, function(a, b)
+      return tonumber(a) < tonumber(b)
+    end)
+    local parts = {
+      text(node.type),
+      text(target and members[target] or node.device),
+      text(type(node.cmdcond) == "table" and node.cmdcond.xml),
+      text(node.enabled ~= false),
+    }
+    for _, slot in ipairs(slots) do
+      parts[#parts + 1] = normal(node.subitems[slot])
+    end
+    return "(" .. table.concat(parts, "|") .. ")"
+  end
+  return C4:Hash("SHA256", normal(code))
 end
 
 -- The published GetAllCodeItems schema separates structural targets from private cmdcond XML.
@@ -292,7 +413,7 @@ local function timerScript(code, agent)
   end
 end
 
-local function programming(members, programs, nativePower, ignoreEmpty, lightProxy)
+local function programming(members, programs, nativePower, ignoreEmpty, lightProxy, withArguments)
   local summary = { readable = false, attached = {}, incoming = {}, opaque = false }
   if type(programs) ~= "table" or type(programs.event_mgr) ~= "table" then
     return summary
@@ -306,7 +427,8 @@ local function programming(members, programs, nativePower, ignoreEmpty, lightPro
     local target = numeric(node.device)
     if target and members[target] then
       location.actionCount = location.actionCount + 1
-      local command = active and powerCommand(node, depth, nativePower and nativePower[target])
+      local command = active
+        and mappedCommand(node, depth, nativePower and nativePower[target], withArguments and withArguments[target])
       if command then
         location.commands[command] = (location.commands[command] or 0) + 1
         if ignoreEmpty and type(position) == "number" and position >= 1 and position == math.floor(position) then
@@ -337,6 +459,9 @@ local function programming(members, programs, nativePower, ignoreEmpty, lightPro
     local triggerCode = type(event.codeitem.cmdcond) == "table" and event.codeitem.cmdcond.xml
     local owned = members[id]
       and (not ignoreEmpty or triggerCode and triggerCode ~= "" or next(event.codeitem.subitems or {}))
+    if owned then
+      location.script = scriptFingerprint(event.codeitem, members)
+    end
     if owned and id == lightProxy and lightEvents[trigger] then
       location.timerScript = timerScript(event.codeitem, GetAgentId("control4_agent_timer.c4i"))
     end
@@ -363,11 +488,11 @@ function M.programmingSnapshot()
   return ok and programs or false
 end
 
-local function readProgramming(members, snapshot, nativePower, ignoreEmpty, lightProxy)
+local function readProgramming(members, snapshot, nativePower, ignoreEmpty, lightProxy, withArguments)
   if snapshot == nil then
     snapshot = M.programmingSnapshot()
   end
-  local safe, programs = pcall(programming, members, snapshot, nativePower, ignoreEmpty, lightProxy)
+  local safe, programs = pcall(programming, members, snapshot, nativePower, ignoreEmpty, lightProxy, withArguments)
   return safe and programs or { readable = false, attached = {}, incoming = {} }
 end
 
@@ -376,7 +501,7 @@ function M.deviceProgramming(id, family)
   if not row or next(row.protocol or {}) then
     return { readable = false, attached = {}, incoming = {} }
   end
-  local members, nativePower = { [id] = true }, {}
+  local members, nativePower = { [id] = DRIVER }, {}
   if family == "switch" then
     nativePower[id] = { Toggle = "Toggle" }
   end
@@ -385,7 +510,7 @@ function M.deviceProgramming(id, family)
     if not proxy then
       return { readable = false, attached = {}, incoming = {} }
     end
-    members[proxy] = true
+    members[proxy] = PROXY
     if family == "light" then
       nativePower[proxy] = { ON = "TurnOn", OFF = "TurnOff" }
     elseif family == "switch" then
@@ -400,7 +525,8 @@ function M.deviceProgramming(id, family)
       and not next(row.proxies, first)
       and numeric(first)
     or nil
-  return readProgramming(members, nil, family and nativePower, family ~= nil, lightProxy)
+  local withArguments = argumentCommands[family] and { [id] = argumentCommands[family] }
+  return readProgramming(members, nil, family and nativePower, family ~= nil, lightProxy, withArguments)
 end
 
 function M.assess(requested, options)
@@ -421,14 +547,14 @@ function M.assess(requested, options)
   if not report then
     return nil
   end
-  local members = { [id] = true }
+  local members = { [id] = DRIVER }
   report.proxies, report.edges = {}, {}
   for key, proxy in pairs(row.proxies or {}) do
     local proxyId = numeric(key)
     if not proxyId then
       return nil
     end
-    members[proxyId] = true
+    members[proxyId] = PROXY
     report.proxies[#report.proxies + 1] = { id = proxyId, file = proxy.driverFileName }
   end
   table.sort(report.proxies, function(a, b)
@@ -473,8 +599,12 @@ function M.assess(requested, options)
   local ok, props = pcall(GetDeviceProperties, id)
   if profile then
     report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
-    report.settings, report.settingsMapped, report.settingsOriginal =
-      legacyProfile.familySettings(ok and props, profile, report.entity)
+    report.settings, report.settingsMapped, report.settingsOriginal = legacyProfile.familySettings(
+      ok and props,
+      profile,
+      report.entity,
+      profile.eventVariable and M.legacyEventNames(id, profile.eventVariable) or nil
+    )
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
       local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
@@ -483,7 +613,8 @@ function M.assess(requested, options)
         options and options.programming,
         nativePower,
         true,
-        profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil
+        profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil,
+        argumentCommands[profile.family] and { [id] = argumentCommands[profile.family] }
       )
       if not (options and options.skipLighting) then
         report.lighting = lighting.checkpoint(

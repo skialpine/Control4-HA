@@ -1,5 +1,6 @@
 -- Shared feedback and handler lifecycle for native Home Assistant endpoints.
 local contract = require("ha.contract")
+local events = require("lib.events")
 local loadCommand = require("ha.load-command")
 local metrics = require("ha.performance").shared
 local values = require("lib.values")
@@ -28,8 +29,25 @@ end
 -- { choice = true } or a validating function } }) accepts a migrating driver's
 -- reviewed settings. Only
 -- declared properties with declared choices are written, and only to the
--- endpoint being selected.
+-- endpoint being selected. A family that names its events after what Home
+-- Assistant reports also declares events = { namespace, add } and accepts
+-- PROGRAMMING_EVENTS: the original's event names, which it adds before its
+-- entity is selected so Programming can move to them. It reports its event IDs
+-- by name through programmingEvents.
+local PROGRAMMING_EVENTS = contract.programmingEvents
+local eventNames = contract.decodeEventNames
+
 local function settingsHooks(owner, declared)
+  local function eventIds()
+    local ids = {}
+    for name, event in pairs(declared.events and events:getEvents()[declared.events.namespace] or {}) do
+      ids[name] = Select(event, "eventId")
+    end
+    return ids
+  end
+  if declared.events then
+    owner.programmingEvents = eventIds
+  end
   local function valid(entity, settings)
     if contract.entityDomain(entity) ~= declared.domain or type(settings) ~= "table" then
       return false
@@ -38,6 +56,9 @@ local function settingsHooks(owner, declared)
     for name, value in pairs(settings) do
       local choices = declared.properties[name]
       local allowed = type(choices) == "function" and choices(value) or type(choices) == "table" and choices[value]
+      if name == PROGRAMMING_EVENTS then
+        allowed = declared.events and eventNames(value)
+      end
       if not allowed then
         return false
       end
@@ -50,7 +71,14 @@ local function settingsHooks(owner, declared)
       return false
     end
     for name, value in pairs(settings) do
-      if Properties[name] ~= value then
+      if name == PROGRAMMING_EVENTS then
+        local declaredIds = eventIds()
+        for _, event in ipairs(eventNames(value)) do
+          if not declaredIds[event] then
+            return false
+          end
+        end
+      elseif Properties[name] ~= value then
         return false
       end
     end
@@ -61,7 +89,13 @@ local function settingsHooks(owner, declared)
       return done(false)
     end
     for name, value in pairs(settings) do
-      UpdateProperty(name, value)
+      if name == PROGRAMMING_EVENTS then
+        for _, event in ipairs(eventNames(value)) do
+          declared.events.add(event)
+        end
+      else
+        UpdateProperty(name, value)
+      end
     end
     return done(owner.verifyMigrationSettings(entity, settings))
   end

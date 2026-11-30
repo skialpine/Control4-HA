@@ -1043,6 +1043,22 @@ do
     T.contains("the installer can find the related driver", outcome.message, "Another switch in Kitchen")
   end
 
+  -- A legacy Event driver's event is its own target, not a bridge's.
+  controller = buttonCutoverCase()
+  extraPeer = {
+    id = 90,
+    name = "Paddle",
+    room = "Kitchen",
+    legacy = true,
+    legacy_provider = coordinator,
+    family = "event",
+    selected = "event.other_gestures",
+  }
+  plan = controller:review({ source })
+  outcome = controller:start(plan.token, true).rows[1]
+  outcome = controller:approveTarget(plan.token, source, outcome.targetToConfirm.key, true).rows[1]
+  T.eq("a legacy Event peer does not stand in for an unknown bridge load", outcome.state, "upgraded")
+
   controller = buttonCutoverCase()
   extraPeer = { id = 90, provider = 77, selected = entity, registry = ("c"):rep(32) }
   plan = controller:review({ source })
@@ -1814,5 +1830,24 @@ T.eq(
   "a row with no replacement keeps the assessment's steps",
   steps({ state = "review", name = "Den", details = stepDetails() })[1],
   "Change the TurnOn action."
+)
+T.eq(
+  "a legacy event's script moves to the named event on the replacement",
+  steps({
+    state = "review",
+    family = "event",
+    name = "Paddle",
+    room = "Hall",
+    replacement = "Paddle (new driver)",
+    oldDriver = "Paddle (old driver 70)",
+    details = {
+      { event = "KeyPressed1x", target = { name = "KeyPressed1x" }, moveTo = "KeyPressed1x", instruction = "Copy it." },
+      { event = "Event 1", target = { event = 1000 }, instruction = "Copy it." },
+    },
+  }),
+  {
+    "Copy this event’s script to the KeyPressed1x event on Paddle (new driver) in Hall. Change any action in it that uses Paddle (old driver 70) in Hall to use Paddle (new driver) in Hall and keep everything else unchanged, then remove the actions from this event on Paddle (old driver 70) in Hall.",
+    "Copy this event’s script to the matching event on Paddle (new driver) in Hall. Change any action in it that uses Paddle (old driver 70) in Hall to use Paddle (new driver) in Hall and keep everything else unchanged, then remove the actions from this event on Paddle (old driver 70) in Hall.",
+  }
 )
 T.finish()

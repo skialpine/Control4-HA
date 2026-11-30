@@ -83,21 +83,28 @@ local function approvedActions(reference)
   return total == reference.actionCount and codec.encode(names) or nil
 end
 
+local function targetKey(target)
+  return target.name and "name:" .. target.name or (target.onProxy and "proxy:" or "driver:") .. target.event
+end
+
+-- Why the saved programming cannot move with this migration, or nil. Each of
+-- the original's events with programming needs its own equivalent event.
 local function programmingBlock(programs, source)
   if not programs.readable or programs.truncated then
     return "Quick Setup could not read all saved programming. Refresh the list to check again."
   end
-  local timers = {}
+  local targets = {}
   for _, reference in ipairs(programs.attached) do
-    if not reference.timerScript or timers[reference.event] then
-      local item = assess.programReference(reference, source)
+    local item = assess.programReference(reference, source)
+    local key = item.target and targetKey(item.target)
+    if not key or targets[key] then
       return "Quick Setup cannot verify how to move the programming on "
         .. item.location
         .. " → "
         .. (item.event or "Event " .. item.eventId)
         .. ". The original stays in place."
     end
-    timers[reference.event] = true
+    targets[key] = true
   end
   for _, reference in ipairs(programs.incoming) do
     if not approvedActions(reference) then
@@ -145,6 +152,37 @@ local function additionalPlan(source)
   return plan
 end
 
+-- The script each of the replacement's events must hold, by device and event,
+-- or nil when an equivalent event is missing or shared.
+local function movedScripts(source, destination)
+  local proxy = tonumber((C4:GetProxyDevicesById(destination)))
+  local names, expected = nil, {}
+  for _, reference in ipairs(source.programs.attached) do
+    local target = assess.programReference(reference, source).target
+    local device = target and (target.onProxy and proxy or destination)
+    local event = target and target.event
+    if target and target.name then
+      if not names then
+        names = assess.replacementEvents(destination)
+        if not names then
+          traceLegacy("check rejected: the replacement did not report its events")
+          return nil
+        end
+      end
+      event = names[target.name]
+    end
+    local key = device and event and device .. ":" .. event
+    if not key or expected[key] then
+      return nil
+    end
+    expected[key] = reference.script
+  end
+  return expected
+end
+
+-- Whether every saved program moved unchanged: the original has none left, each
+-- of its event scripts is on the equivalent replacement event, and each action
+-- from elsewhere targets the replacement in the same position.
 local function additionalProgramming(source, original, destination)
   local expected = source.programs
   if (original and hasProgrammingWork(original.programs)) or programmingBlock(expected, source) then
@@ -159,9 +197,13 @@ local function additionalProgramming(source, original, destination)
   then
     return false
   end
-  for i, reference in ipairs(expected.attached) do
-    local found = current.attached[i]
-    if found.event ~= reference.event or found.timerScript ~= reference.timerScript then
+  local scripts = #expected.attached > 0 and movedScripts(source, destination) or {}
+  if not scripts then
+    return false
+  end
+  for _, found in ipairs(current.attached) do
+    local script = scripts[found.device .. ":" .. found.event]
+    if not script or found.script ~= script then
       return false
     end
   end
@@ -255,7 +297,7 @@ end
 -- load, or blocked with what the installer needs to check.
 function Upgrade:additionalRecord(scan, source)
   local gateway = legacyProfile.gateway(source)
-  local catalog = self.hub.catalog
+  local catalog = self.hub:catalogFor(source.family)
   local load, target, targetRegistry
   if source.entity and catalog then
     load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
@@ -541,7 +583,7 @@ function Upgrade:additionalEndpoint(record, addresses, evidence, target, targetR
   then
     return nil, "connection"
   end
-  local catalog = self.hub.catalog
+  local catalog = self.hub:catalogFor(record.source.family)
   if not catalog then
     return nil, "device"
   end
@@ -1106,13 +1148,41 @@ function Upgrade:verifyAdditionalRegistry(plan, operation)
   local record = plan.record
   local endpoint, source = record.endpoint, record.source
   return timeEvidence(operation, function()
-    return self.hub.catalog:verifyEndpointRegistry(
+    return self.hub:catalogFor(source.family):verifyEndpointRegistry(
       additionalLoad(record),
       endpoint.registry,
       endpoint.unregistered,
       endpoint.entity and source.entity,
       endpoint.source_registry
     )
+  end)
+end
+
+-- A replacement Event or Select adds the original's event names before the
+-- programming review, so Composer offers them to move the programming to. The
+-- original stays connected throughout.
+function Upgrade:declareProgrammingEvents(plan, staged, evidence)
+  local record, device = plan.record, plan.device
+  local source = record.source
+  self:showProgress("Adding the original driver’s events to the new driver…")
+  if staged.provider == 0 then
+    self:bindReplacement(device, source.room_id, staged.input)
+  end
+  return self.hub.transfer:stageSettings(device, source.family, additionalLoad(record), record.settings):next(function()
+    if self.closed then
+      return
+    end
+    record.eventsDeclared = device
+    self:save()
+    return self:applyAdditional(record, device, evidence)
+  end, function()
+    traceLegacy("check rejected: replacement events readback")
+    if not self.closed then
+      record.phase, record.message =
+        PHASE.review,
+        "Quick Setup could not add the original driver’s events to the new driver. The original stays connected. Retry driver setup."
+      self:save()
+    end
   end)
 end
 
@@ -1131,10 +1201,14 @@ function Upgrade:applyAdditional(record, device, evidence)
   local original, new = assess.assess(source.id, { skipLighting = true }), project.device(device)
   local proxy, extraProxy = C4:GetProxyDevicesById(device)
   plan.proxy = tonumber(proxy)
-  if
-    not self:additionalPreflight(plan, evidence, original, new, extraProxy)
-    or not self:additionalDependencies(plan, original)
-  then
+  if not self:additionalPreflight(plan, evidence, original, new, extraProxy) then
+    return
+  end
+  local profile = legacyProfile.forSource(source)
+  if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
+    return self:declareProgrammingEvents(plan, new, evidence)
+  end
+  if not self:additionalDependencies(plan, original) then
     return
   end
   plan.previousSceneAttempt = not not record.sceneAttempted
