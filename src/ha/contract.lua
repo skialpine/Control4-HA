@@ -375,4 +375,38 @@ function M.catalogPage(value)
     )
 end
 
+-- A migrating legacy Event or Select's event names, staged on the replacement
+-- as one setting: the names joined with ", ", none containing a comma.
+M.programmingEvents = "Programming events"
+local EVENT_LIST_LIMIT = 1500
+
+-- The staged value for `names`, or nil when a name or the list cannot be carried.
+function M.encodeEventNames(names)
+  local list = {}
+  for _, name in pairs(names) do
+    if type(name) ~= "string" or not name:match("%S") or #name > 160 or name:find("[%c,]") then
+      return nil
+    end
+    list[#list + 1] = name
+  end
+  table.sort(list)
+  local value = table.concat(list, ", ")
+  return #value <= EVENT_LIST_LIMIT and value or nil
+end
+
+-- The names in a staged value, or nil when it is malformed.
+function M.decodeEventNames(value)
+  if type(value) ~= "string" or value == "" or #value > EVENT_LIST_LIMIT then
+    return nil
+  end
+  local names = {}
+  for name in (value .. ", "):gmatch("(.-), ") do
+    if not name:match("%S") or #name > 160 or name:find("[%c,]") then
+      return nil
+    end
+    names[#names + 1] = name
+  end
+  return names
+end
+
 return M

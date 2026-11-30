@@ -540,6 +540,10 @@ local function worklist(programs, original, manualOnly)
     if reference.timerScript then
       item.moveTimer = true
       item.instruction = "Move the Timer Agent action to the same event on the replacement, using the same timer."
+    elseif item.target then
+      item.instruction = "Copy this event’s script unchanged to "
+        .. (item.moveTo and ("the " .. item.moveTo .. " event") or "the matching event")
+        .. " on the new driver. Then remove the actions from this event on the old driver."
     else
       item.instruction = "Recreate this event’s programming on the new driver and verify it in Composer."
         .. " Then remove the actions from this event on the old driver."
@@ -2101,10 +2105,11 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
       if not peer.selected then
         return false, peer
       elseif peer.legacy then
-        local event = peer.selected:match("^event%.")
-        local ownsLoad = peer.legacy_mode ~= "buttons" and peer.legacy_mode ~= "connected"
         -- The old bridge exposes its event, but its saved linked load is
         -- private to the driver and need not match current event metadata.
+        -- A legacy Event driver's event is the whole of what it controls.
+        local event = peer.family ~= "event" and peer.selected:match("^event%.")
+        local ownsLoad = peer.legacy_mode ~= "buttons" and peer.legacy_mode ~= "connected"
         if buttons and peer.selected == buttons.gesture_entity_id then
           return false, peer
         elseif load and ownsLoad then

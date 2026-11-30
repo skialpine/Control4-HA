@@ -93,6 +93,23 @@ If a driver update interrupts migration, return to **Quick Setup** and choose
 connections before restoring them. Follow the instructions shown after it checks
 the saved migration against the updated drivers.
 
+### Move programming from other older drivers
+
+Older drivers of other types, such as events, selects, humidifiers, sensors,
+fans and blinds, are listed in the same section. When one has programming on its
+own events, Quick Setup adds the replacement first. For an event or select, the
+replacement already offers an event for each event type or option the old driver
+had, with the same name. Quick Setup lists each event to move and the event on
+the new driver that takes it.
+
+In **Programming**, copy each listed event's script to that event on the new
+driver without changing it, then remove the actions from the event on the old
+driver. Change actions in other programs that target the old driver so they
+target the new driver, in the same position. Return to Quick Setup and choose
+**Check Composer changes**. Quick Setup moves control only when every script is
+on its matching event unchanged and nothing is left on the old driver. Until
+then the old driver stays connected.
+
 ### Migrate a switch with button events
 
 1. Save a project backup. In **Quick Setup → Migrate switch drivers**, review

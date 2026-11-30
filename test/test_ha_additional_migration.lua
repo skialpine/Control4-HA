@@ -178,6 +178,11 @@ local function fixture(family, options)
     end,
     hub = {
       online = true,
+      -- Each family reads its own device list; the fixture serves one.
+      catalogFor = function(hub, deviceFamily)
+        f.catalogFamily = deviceFamily
+        return hub.catalog
+      end,
       catalog = {
         hasVerifiedSnapshot = function()
           return true
@@ -306,8 +311,8 @@ for _, change in ipairs({ "none", "wrong timer", "wrong event", "duplicate on or
       readable = true,
       incoming = {},
       attached = {
-        { device = device, event = 5100, timerScript = "start" },
-        { device = device, event = event, timerScript = proof },
+        { device = device, event = 5100, timerScript = "start", script = "start" },
+        { device = device, event = event, timerScript = proof, script = proof },
       },
     }
   end
@@ -551,6 +556,74 @@ T.eq("the legacy gateway is released only after the replacement is bound", f.cal
   "verify names",
 })
 T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+
+T.section("A legacy Event's programming moves to the replacement's event of the same name")
+do
+  local legacyNames, replacementEvents = assess.legacyEventNames, assess.replacementEvents
+  local function legacyEvent(change)
+    local scenario = fixture("event", { entity = "event.paddle", proxies = {} })
+    local value = "KeyPressed1x, KeyReleased"
+    scenario.original.settings = { ["Programming events"] = value }
+    scenario.record.settings = scenario.original.settings
+    scenario.original.programs =
+      { readable = true, incoming = {}, attached = { { device = 51, event = 10, script = "press" } } }
+    scenario.originalPrograms = scenario.original.programs
+    assess.legacyEventNames = function(id)
+      return id == 51 and { [10] = "KeyPressed1x", [11] = "KeyReleased" } or nil
+    end
+    assess.replacementEvents = function(id)
+      T.eq("the replacement is asked for its own events", id, 61)
+      return scenario.declared and { KeyPressed1x = 20, KeyReleased = 21 } or {}
+    end
+    local stage = scenario.wizard.hub.transfer.stageSettings
+    scenario.wizard.hub.transfer.stageSettings = function(...)
+      scenario.declared = change ~= "events not declared"
+      return stage(...)
+    end
+    return scenario
+  end
+  for _, change in ipairs({ "none", "edited script", "wrong event", "left on original", "events not declared" }) do
+    f = legacyEvent(change)
+    f.wizard:applyAdditional(f.record, 61)
+    T.eq(change .. ": the replacement declares the original's events before review", f.calls, {
+      "bind replacement",
+      "stage settings",
+    })
+    T.eq(change .. ": programming waits for the installer", { f.record.phase, f.link }, { "review", gateway })
+    T.contains(change .. ": the review asks to move the listed actions", f.record.message, "move the listed actions")
+    f.originalPrograms = change == "left on original" and f.original.programs or emptyPrograms
+    f.programs = {
+      readable = true,
+      incoming = {},
+      attached = {
+        {
+          device = 61,
+          event = change == "wrong event" and 21 or 20,
+          script = change == "edited script" and "changed" or "press",
+        },
+      },
+    }
+    f.wizard:applyAdditional(f.record, 61)
+    T.eq(
+      change .. ": only the unchanged script on the same-named event releases the original",
+      f.link,
+      change == "none" and 0 or gateway
+    )
+  end
+  T.eq("the events are declared once for the staged replacement", f.record.eventsDeclared, 61)
+  assess.legacyEventNames, assess.replacementEvents = legacyNames, replacementEvents
+end
+
+T.section("A legacy Humidifier moves its unavailable event, and thermostat events stay with the original")
+f = fixture("humidifier", { entity = "humidifier.hygrostat", proxies = { { id = 52 } } })
+f.original.programs = { readable = true, incoming = {}, attached = { { device = 51, event = 1, script = "lost" } } }
+f.programs = { readable = true, incoming = {}, attached = { { device = 61, event = 1000, script = "lost" } } }
+f.wizard:applyAdditional(f.record, 61)
+T.eq("the moved unavailable event passes", { f.record.phase, f.link }, { "naming", 0 })
+f = fixture("humidifier", { entity = "humidifier.hygrostat", proxies = { { id = 52 } } })
+f.original.programs = { readable = true, incoming = {}, attached = { { device = 52, event = 5, script = "temp" } } }
+f.wizard:applyAdditional(f.record, 61)
+T.eq("a thermostat event has no verified equivalent", { f.record.phase, f.link, #f.calls }, { "recovery", gateway, 0 })
 
 T.section("Immediate naming reuses read-only cutover checks")
 do

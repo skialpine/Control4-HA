@@ -2,6 +2,7 @@
 -- Each profile is the family adapter for the shared migration engine: identity,
 -- gateway link, proxies, connection roles, event map, selection domains and the
 -- native commands with a verified Programming mapping.
+local codec = require("ha.codec")
 local ids = require("ha.identities")
 local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
@@ -205,6 +206,65 @@ profiles["HA.Garage.Door.c4z"] = {
   domains = { cover = true },
 }
 
+-- The legacy Event and Select add one event per event type or option, in the
+-- order Home Assistant lists them: event n is the name in variable
+-- `eventVariable .. n`. The suite drivers name their events the same way, so
+-- the replacement declares those names before review and Programming moves to
+-- the event of the same name.
+local function namedEvents(label)
+  return function(_, _, names)
+    if type(names) ~= "table" then
+      return nil, false
+    end
+    if not next(names) then
+      return nil, true
+    end
+    local value = contract.encodeEventNames(names)
+    if not value then
+      return nil, false
+    end
+    return { [contract.programmingEvents] = value }, true, { [label] = value }
+  end
+end
+for kind, names in pairs({
+  event = { "Event types", "STATUS_EVENT_ATTRIBUTES_EVENT_TYPES_" },
+  select = { "Options", "STATUS_SELECT_ATTRIBUTES_OPTIONS_" },
+}) do
+  profiles[identity.file(kind)] = {
+    family = kind,
+    model = "Home Assistant " .. kind:sub(1, 1):upper() .. kind:sub(2),
+    manufacturer = "Home Assistant",
+    version = "20261008",
+    proxies = {},
+    gateway = legacyGateway,
+    bindings = { [5] = input },
+    events = {},
+    eventVariable = names[2],
+    domains = { [kind] = true },
+    settings = namedEvents(names[1]),
+  }
+end
+
+-- The legacy Humidifier shows humidity on a thermostat's temperature, so only
+-- its own unavailable event has an equivalent; thermostat events do not.
+profiles[identity.file("humidifier")] = {
+  family = "humidifier",
+  model = "Home Assistant Humidifier",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = { "thermostatV2.c4i" },
+  gateway = legacyGateway,
+  bindings = { [5] = input, [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true } },
+  events = { [1] = 1000 },
+  domains = { humidifier = true },
+}
+
+-- These replacements use the original's proxy type, which reports the same
+-- events for the same states.
+for _, kind in ipairs({ "light", "blind", "fan_2_speed", "fan_3_speed", "fan_4_speed", "fan_5_speed", "fan_6_speed" }) do
+  profiles[identity.file(kind)].proxyEvents = true
+end
+
 local M = {}
 
 function M.contains(filename)
@@ -213,6 +273,28 @@ end
 
 function M.forSource(source)
   return source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+end
+
+-- Where Programming on one of the original's events belongs on the
+-- replacement: { event = id } on the driver, { event = id, onProxy = true } on
+-- its proxy, or { name = name } for the driver's event of that name. nil when
+-- the event has no verified equivalent. `name` is the original event's name.
+function M.replacementEvent(source, reference, name)
+  local profile = M.forSource(source)
+  if not profile then
+    return nil
+  end
+  if reference.device == source.id then
+    local mapped = profile.events[reference.event]
+    if mapped then
+      return { event = mapped }
+    end
+    return profile.eventVariable and type(name) == "string" and { name = name } or nil
+  end
+  local proxy = source.proxies and source.proxies[1]
+  if profile.proxyEvents and proxy and reference.device == proxy.id then
+    return { event = reference.event, onProxy = true }
+  end
 end
 
 -- The old gateway link is a separate connection from the suite Coordinator.
@@ -379,15 +461,19 @@ local lightTypes = {
 
 -- Returns the suite settings to stage, or nil when the defaults apply; false
 -- when a saved setting has no verified equivalent; and the original values.
--- entity is the Home Assistant entity the replacement will control.
-function M.familySettings(properties, profile, entity)
+-- entity is the Home Assistant entity the replacement will control; events
+-- maps the original's event IDs to the names it published, or is nil when
+-- they could not be read.
+function M.familySettings(properties, profile, entity, events)
   if not (profile and profile.settings) then
     return nil, true
   end
   if type(properties) ~= "table" then
     return nil, false
   end
-  return profile.settings(properties, entity)
+  local settings, mapped, original = profile.settings(properties, entity, events)
+  -- The replacement receives the settings as a JSON object.
+  return settings and codec.object(settings), mapped, original
 end
 
 function M.lightSettings(properties)

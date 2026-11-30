@@ -436,6 +436,9 @@ do
       return request
     end,
   }
+  online.catalogFor = function()
+    return online.catalog
+  end
   online.switchUpgrade = {
     scanReadiness = function()
       return 2026112325
@@ -492,6 +495,31 @@ do
   online.verified = true
   request:resolve({})
   T.truthy("reconnection allows resume without an unrelated browse", reply.resumed)
+
+  -- A legacy Event reads the Event list, which is separate from lights and switches.
+  local sources = assessment.sources
+  assessment.sources = function()
+    return { { origin = "Legacy HA", family = "event" } }
+  end
+  local events = { verified = false }
+  events.hasVerifiedSnapshot = function()
+    return events.verified
+  end
+  events.refresh = function()
+    events.request = deferred.new()
+    return events.request
+  end
+  online.catalogFor = function(_, family)
+    return family == "event" and events or online.catalog
+  end
+  online.switchUpgrade.preview, online.switchUpgrade.batch, online.scanned = nil, nil, 0
+  send({ action = "scan", refresh = true })
+  request:resolve({})
+  T.eq("the scan also waits for the Event list", { reply, online.scanned }, { nil, 0 })
+  events.verified = true
+  events.request:resolve({})
+  T.eq("both lists let the scan run", { reply.rows[1].state, online.scanned }, { "ready", 1 })
+  assessment.sources = sources
 end
 
 T.section("A legacy light's saved capabilities map through the shared settings hook")

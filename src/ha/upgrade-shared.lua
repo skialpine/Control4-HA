@@ -158,6 +158,14 @@ local function resultStep(row, entry)
       .. " event on "
       .. replacement
       .. ". Keep the same timer, then remove the action from the old driver."
+  elseif entry.moveTo then
+    return "Copy this event’s script unchanged to the "
+      .. entry.moveTo
+      .. " event on "
+      .. replacement
+      .. ", then remove the actions from this event on "
+      .. original
+      .. "."
   elseif entry.action and row.family then
     return "Under Commands, choose Device Specific Command → "
       .. entry.action
