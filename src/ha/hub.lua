@@ -636,16 +636,16 @@ function Hub:_switchService(rpc, reply, consumer, requestId)
   self:_advanceSwitch(entity, lane)
 end
 
+-- A request must carry a request_id newer than the consumer's last one.
+local function freshRequest(consumer, message)
+  return integer(message.request_id) and message.request_id > (consumer.lastRequest or 0)
+end
+
 -- A Media Player asks for the HA Media Apps and Media App packages it is about
 -- to add. Only the Coordinator carries them, so it installs them here.
 function Hub:_installApps(consumer, message)
   local files = mediaAppPackages.files(type(message.arguments) == "table" and message.arguments.files)
-  if
-    not integer(message.request_id)
-    or message.request_id <= (consumer.lastRequest or 0)
-    or not consumer.entities[message.entity_id]
-    or not files
-  then
+  if not freshRequest(consumer, message) or not consumer.entities[message.entity_id] or not files then
     return false
   end
   consumer.lastRequest = message.request_id
@@ -672,36 +672,248 @@ function Hub:_installApps(consumer, message)
   return true
 end
 
+-- Watch a resolve, verify_target or read_load request until it finishes or times out.
+function Hub:_watchedRequest(consumer, message, reply)
+  local resolving, reading = message.operation == "resolve", message.operation == "read_load"
+  local key, epoch = message.operation .. "." .. consumer.device .. "." .. message.request_id, self.epoch
+  consumer.requests[key] = true
+  local timing = not reading and metrics:start(resolving and "selection.commit" or "selection.verify")
+  if timing then
+    self.pendingTimings = self.pendingTimings or {}
+    self.pendingTimings[key] = timing
+  end
+  local function active()
+    return not self.destroyed
+      and self.online
+      and self.epoch == epoch
+      and consumer.requests[key]
+      and self.consumers[consumer.device] == consumer
+      and self:_owns(consumer.device)
+  end
+  local function finish(status, resolved, loadState)
+    if not consumer.requests[key] then
+      return
+    end
+    consumer.requests[key] = nil
+    if self.pendingTimings then
+      self.pendingTimings[key] = nil
+    end
+    pcall(CancelTimer, self.prefix .. key)
+    local success = status == "resolved" or status == "verified" or status == "load_state"
+    metrics:finish(timing, success and "ok" or status == "timeout" and "timeout" or "failed")
+    reply(status, nil, nil, resolved, loadState)
+  end
+  SetTimer(self.prefix .. key, resolving and 40000 or 12000, function()
+    finish("timeout")
+  end)
+  if resolving then
+    Selection.resolve(self:catalogFor(message.arguments.family), function(...)
+      return self:_request(...)
+    end, message.arguments, active):next(function(resolved)
+      finish("resolved", resolved)
+    end, function(failure)
+      finish(failure.kind)
+    end)
+  elseif not reading then
+    self:_verifyTarget(message, active, finish)
+  elseif contract.endpointDomain(message.entity_id) == "climate" then
+    self.connection:climateScale():next(function()
+      if active() then
+        self:_readLoad(message.entity_id, active, finish)
+      end
+    end)
+  else
+    self:_readLoad(message.entity_id, active, finish)
+  end
+end
+
+function Hub:_verifyTarget(message, active, finish)
+  local args, entity = message.arguments, message.entity_id
+  if args.registry_id or args.event_control then
+    local entityIds = args.event_control and operations.eventRegistryTargets(entity, args)
+      or operations.registryTargets(entity, args)
+    self:_request({ type = "config/entity_registry/get_entries", entity_ids = entityIds }, function(ok, response)
+      if active() then
+        if args.event_control then
+          local receipt = ok and operations.eventRegistryReceipt(response, entity, args)
+          finish(receipt and "verified" or "unavailable", receipt or nil)
+        else
+          finish(ok and operations.registryMatches(response, entity, args) and "verified" or "unavailable")
+        end
+      end
+    end)
+    return
+  end
+  self.connection:readState(entity):next(function(state)
+    if active() then
+      local ready, reason = operations.targetAvailable(entity, state, args)
+      finish(ready and "verified" or reason or "unavailable")
+    end
+  end, function(failure)
+    if active() then
+      finish(failure.kind)
+    end
+  end)
+end
+
+-- Read one catalog page, with display names from the names sensor when one is set.
+function Hub:_browseCatalog(consumer, message, reply)
+  local args = message.arguments
+  local key = "catalog." .. message.request_id
+  local catalog = self:catalogFor(args.family)
+  consumer.requests[key] = true
+  local function page(rev)
+    if not consumer.requests[key] then
+      return
+    end
+    local values, failure = catalog:read(rev, args.cursor, args.family)
+    if not values then
+      consumer.requests[key] = nil
+      reply(failure)
+      return
+    end
+    local function finish(names, unavailable)
+      if not consumer.requests[key] then
+        return
+      end
+      consumer.requests[key] = nil
+      if not catalog:hasVerifiedSnapshot(rev) then
+        reply("revision_changed")
+        return
+      end
+      if names then
+        catalogNames.apply(values, names)
+      end
+      if unavailable then
+        values.names_unavailable = true
+      end
+      if values.next_cursor == codec.null then
+        consumer.catalogNames = nil
+      end
+      reply("catalog", nil, values)
+    end
+    local sensor = args.names_sensor
+    if not sensor or sensor == "" or (sensor == catalogNames.default and values.source == "companion") then
+      return finish()
+    end
+    local previous = consumer.catalogNames
+    if args.cursor and previous and previous.sensor == sensor and previous.rev == rev then
+      return finish(previous.names, previous.unavailable)
+    end
+    local function remember(names, unavailable)
+      if not consumer.requests[key] then
+        return
+      end
+      consumer.catalogNames = { sensor = sensor, rev = rev, names = names, unavailable = unavailable }
+      finish(names, unavailable)
+    end
+    self.connection:readCatalogNames(sensor):next(function(names)
+      remember(names)
+    end, function(err)
+      remember(nil, sensor ~= catalogNames.default or err.kind ~= "not_found")
+    end)
+  end
+  if args.cursor then
+    page(args.revision)
+  else
+    catalog:refresh(args.refresh):next(function(metadata)
+      page(metadata.revision)
+    end, function(failure)
+      consumer.requests[key] = nil
+      reply(failure.kind)
+    end)
+  end
+end
+
+-- Send an HA service call built from the request.
+function Hub:_callService(consumer, message, reply, rpc)
+  if message.operation == "indicator" then
+    local entity, args = message.entity_id, message.arguments
+    local entry = self.entities[entity]
+    local meta = entry and entry.ready and indicators.metadata(entry.state, entity, args.device, args.control)
+    if
+      not meta
+      or meta.bridge_session_id ~= args.session
+      or not indicators.allowed(meta, args.id, args.field, args.value)
+    then
+      reply("indicator_unavailable")
+      return
+    end
+  end
+  if message.operation == "service" and rpc.domain == "switch" then
+    self:_switchService(rpc, reply, consumer, message.request_id)
+    return
+  end
+  local id
+  self:_request(rpc, function(ok, result)
+    consumer.requests[id] = nil
+    if self.consumers[consumer.device] ~= consumer then
+      return
+    end
+    if not ok then
+      reply(result.kind or "rejected")
+    elseif message.operation == "prepare" then
+      local prepared, invalid = operations.prepared(result, message.entity_id, message.arguments)
+      reply(prepared and "prepared" or invalid or "invalid_response", prepared)
+    else
+      -- HA acceptance is progress. Only pushed/read state can confirm a load.
+      reply("accepted")
+    end
+  end, function(request)
+    id = request
+    consumer.requests[id] = true
+  end, message.operation == "prepare" and 30000 or 10000, operations.timingName(rpc))
+end
+
+-- Each operation checks its arguments, then runs. Setup operations may name an
+-- entity the consumer does not own yet. Any other operation is an HA service
+-- call that operations.build makes from the request.
+local OPERATIONS = {
+  catalog = {
+    setup = true,
+    check = function(message)
+      return contract.catalogQuery(message.arguments)
+    end,
+    run = Hub._browseCatalog,
+  },
+  resolve = {
+    setup = true,
+    check = function(message)
+      return Selection.query(message.arguments)
+    end,
+    run = Hub._watchedRequest,
+  },
+  verify_target = {
+    setup = true,
+    check = function(message)
+      return operations.verifyTarget(message.entity_id, message.arguments)
+    end,
+    run = Hub._watchedRequest,
+  },
+  read_load = {
+    check = function(message)
+      return operations.readLoad(message.entity_id, message.arguments)
+    end,
+    run = Hub._watchedRequest,
+  },
+}
+local SERVICE_CALL = {
+  check = function(message)
+    return operations.build(message.operation, message.entity_id, message.arguments)
+  end,
+  run = Hub._callService,
+}
+
 function Hub:_operation(consumer, message)
   if message.operation == "install_apps" then
     return self:_installApps(consumer, message)
   end
-  local browsing = message.operation == "catalog"
-  local resolving = message.operation == "resolve"
-  local verifying = message.operation == "verify_target"
-  local reading = message.operation == "read_load"
-  local setup = browsing or resolving or verifying
-  if
-    not integer(message.request_id)
-    or message.request_id <= (consumer.lastRequest or 0)
-    or (not setup and not consumer.entities[message.entity_id])
-  then
+  local handler = OPERATIONS[message.operation] or SERVICE_CALL
+  if not freshRequest(consumer, message) or (not handler.setup and not consumer.entities[message.entity_id]) then
     return false
   end
-  local rpc = not setup and not reading and operations.build(message.operation, message.entity_id, message.arguments)
-  if browsing and not contract.catalogQuery(message.arguments) then
-    return false
-  end
-  if resolving and not Selection.query(message.arguments) then
-    return false
-  end
-  if verifying and not operations.verifyTarget(message.entity_id, message.arguments) then
-    return false
-  end
-  if reading and not operations.readLoad(message.entity_id, message.arguments) then
-    return false
-  end
-  if not setup and not reading and not rpc then
+  local checked = handler.check(message)
+  if not checked then
     return false
   end
   consumer.lastRequest = message.request_id
@@ -723,195 +935,11 @@ function Hub:_operation(consumer, message)
   end
   if active >= 32 then
     reply("busy")
-    return true
-  end
-  if not self.online then
+  elseif not self.online then
     reply("disconnected")
-    return true
+  else
+    handler.run(self, consumer, message, reply, checked)
   end
-  if resolving or verifying or reading then
-    local key, epoch = message.operation .. "." .. consumer.device .. "." .. message.request_id, self.epoch
-    consumer.requests[key] = true
-    local timing = not reading and metrics:start(resolving and "selection.commit" or "selection.verify")
-    if timing then
-      self.pendingTimings = self.pendingTimings or {}
-      self.pendingTimings[key] = timing
-    end
-    local function active()
-      return not self.destroyed
-        and self.online
-        and self.epoch == epoch
-        and consumer.requests[key]
-        and self.consumers[consumer.device] == consumer
-        and self:_owns(consumer.device)
-    end
-    local function finish(status, resolved, loadState)
-      if not consumer.requests[key] then
-        return
-      end
-      consumer.requests[key] = nil
-      if self.pendingTimings then
-        self.pendingTimings[key] = nil
-      end
-      pcall(CancelTimer, self.prefix .. key)
-      local success = status == "resolved" or status == "verified" or status == "load_state"
-      metrics:finish(timing, success and "ok" or status == "timeout" and "timeout" or "failed")
-      reply(status, nil, nil, resolved, loadState)
-    end
-    SetTimer(self.prefix .. key, resolving and 40000 or 12000, function()
-      finish("timeout")
-    end)
-    if resolving then
-      Selection.resolve(self:catalogFor(message.arguments.family), function(...)
-        return self:_request(...)
-      end, message.arguments, active):next(function(resolved)
-        finish("resolved", resolved)
-      end, function(failure)
-        finish(failure.kind)
-      end)
-    elseif reading then
-      if contract.endpointDomain(message.entity_id) == "climate" then
-        self.connection:climateScale():next(function()
-          if active() then
-            self:_readLoad(message.entity_id, active, finish)
-          end
-        end)
-      else
-        self:_readLoad(message.entity_id, active, finish)
-      end
-    elseif message.arguments.registry_id or message.arguments.event_control then
-      local args, entity = message.arguments, message.entity_id
-      local entityIds = args.event_control and operations.eventRegistryTargets(entity, args)
-        or operations.registryTargets(entity, args)
-      self:_request({ type = "config/entity_registry/get_entries", entity_ids = entityIds }, function(ok, response)
-        if active() then
-          if args.event_control then
-            local receipt = ok and operations.eventRegistryReceipt(response, entity, args)
-            finish(receipt and "verified" or "unavailable", receipt or nil)
-          else
-            finish(ok and operations.registryMatches(response, entity, args) and "verified" or "unavailable")
-          end
-        end
-      end)
-    else
-      self.connection:readState(message.entity_id):next(function(state)
-        if active() then
-          local ready, reason = operations.targetAvailable(message.entity_id, state, message.arguments)
-          finish(ready and "verified" or reason or "unavailable")
-        end
-      end, function(failure)
-        if active() then
-          finish(failure.kind)
-        end
-      end)
-    end
-    return true
-  end
-  if browsing then
-    local key = "catalog." .. message.request_id
-    local catalog = self:catalogFor(message.arguments.family)
-    consumer.requests[key] = true
-    local function page(rev)
-      if not consumer.requests[key] then
-        return
-      end
-      local args = message.arguments
-      local values, failure = catalog:read(rev, args.cursor, args.family)
-      if not values then
-        consumer.requests[key] = nil
-        reply(failure)
-        return
-      end
-      local function finish(names, unavailable)
-        if not consumer.requests[key] then
-          return
-        end
-        consumer.requests[key] = nil
-        local verified = catalog:hasVerifiedSnapshot(rev)
-        if not verified then
-          reply("revision_changed")
-          return
-        end
-        if names then
-          catalogNames.apply(values, names)
-        end
-        if unavailable then
-          values.names_unavailable = true
-        end
-        if values.next_cursor == codec.null then
-          consumer.catalogNames = nil
-        end
-        reply("catalog", nil, values)
-      end
-      local sensor = args.names_sensor
-      if not sensor or sensor == "" or (sensor == catalogNames.default and values.source == "companion") then
-        return finish()
-      end
-      local previous = consumer.catalogNames
-      if args.cursor and previous and previous.sensor == sensor and previous.rev == rev then
-        return finish(previous.names, previous.unavailable)
-      end
-      local function remember(names, unavailable)
-        if not consumer.requests[key] then
-          return
-        end
-        consumer.catalogNames = { sensor = sensor, rev = rev, names = names, unavailable = unavailable }
-        finish(names, unavailable)
-      end
-      self.connection:readCatalogNames(sensor):next(function(names)
-        remember(names)
-      end, function(err)
-        remember(nil, sensor ~= catalogNames.default or err.kind ~= "not_found")
-      end)
-    end
-    if message.arguments.cursor then
-      page(message.arguments.revision)
-    else
-      catalog:refresh(message.arguments.refresh):next(function(metadata)
-        page(metadata.revision)
-      end, function(failure)
-        consumer.requests[key] = nil
-        reply(failure.kind)
-      end)
-    end
-    return true
-  end
-  if message.operation == "indicator" then
-    local entity, args = message.entity_id, message.arguments
-    local entry = self.entities[entity]
-    local meta = entry and entry.ready and indicators.metadata(entry.state, entity, args.device, args.control)
-    if
-      not meta
-      or meta.bridge_session_id ~= args.session
-      or not indicators.allowed(meta, args.id, args.field, args.value)
-    then
-      reply("indicator_unavailable")
-      return true
-    end
-  end
-  if message.operation == "service" and rpc.domain == "switch" then
-    self:_switchService(rpc, reply, consumer, message.request_id)
-    return true
-  end
-  local id
-  self:_request(rpc, function(ok, result)
-    consumer.requests[id] = nil
-    if self.consumers[consumer.device] ~= consumer then
-      return
-    end
-    if not ok then
-      reply(result.kind or "rejected")
-    elseif message.operation == "prepare" then
-      local prepared, invalid = operations.prepared(result, message.entity_id, message.arguments)
-      reply(prepared and "prepared" or invalid or "invalid_response", prepared)
-    else
-      -- HA acceptance is progress. Only pushed/read state can confirm a load.
-      reply("accepted")
-    end
-  end, function(request)
-    id = request
-    consumer.requests[id] = true
-  end, message.operation == "prepare" and 30000 or 10000, operations.timingName(rpc))
   return true
 end
 

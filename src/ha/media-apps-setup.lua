@@ -226,16 +226,22 @@ local function adoptSwitcher(proxy)
   end
 end
 
--- Adds the chosen apps. slugs names catalog apps; ones already connected are
--- skipped. done receives a message or an error for the page.
-function M.add(adapter, slugs, done)
+local PLAYER_CHANGED = "The media player was changed while its apps were being added. Add the apps again."
+
+-- An add keeps its state in one run table: adapter, entity (the player the add
+-- started for), switcher (HA Media Apps, once there is one), wanted (the
+-- catalog apps to add), files (the drivers to install), added (a count),
+-- failed (app names) and done (the page's callback).
+
+-- Checks the chosen apps. Returns a run table, or nil and a reply for the page.
+local function planAdd(adapter, slugs)
   local state = adapter and adapter:confirmed()
   if running then
-    return done({ error = "Apps are already being added." })
+    return nil, { error = "Apps are already being added." }
   elseif not state then
-    return done({ error = "Connect the media player before adding apps." })
+    return nil, { error = "Connect the media player before adding apps." }
   elseif type(slugs) ~= "table" or #slugs == 0 or #slugs > #catalog.apps then
-    return done({ error = "Choose the apps to add." })
+    return nil, { error = "Choose the apps to add." }
   end
   local switcher = M.switcher()
   local present = M.connected(switcher)
@@ -246,7 +252,7 @@ function M.add(adapter, slugs, done)
   for _, slug in ipairs(slugs) do
     local app = catalog.bySlug[slug]
     if not app or seen[slug] then
-      return done({ error = "Choose the apps to add." })
+      return nil, { error = "Choose the apps to add." }
     end
     seen[slug] = true
     if not present[app.file] then
@@ -254,112 +260,147 @@ function M.add(adapter, slugs, done)
     end
   end
   if #wanted == 0 then
-    return done({ message = "The chosen apps are already added." })
+    return nil, { message = "The chosen apps are already added." }
   end
-  running = true
   -- The installer may choose another player while the apps are added.
-  local entity = adapter.entity
-  local changed = "The media player was changed while its apps were being added. Add the apps again."
-  local added, failed = 0, {}
-  local function finish(err)
-    running = false
-    if err then
-      done({ error = err })
-    elseif #failed > 0 then
-      done({
-        error = string.format("Added %d of %d apps. Not added: %s.", added, #wanted, table.concat(failed, ", ")),
-      })
-    else
-      local names = {}
-      for _, app in ipairs(wanted) do
-        names[#names + 1] = app.name
-      end
-      local last = table.remove(names)
-      done({
-        message = string.format(
-          "Added %s to %s. %s in its Watch menu.",
-          #names > 0 and table.concat(names, ", ") .. " and " .. last or last,
-          roomName() or "the room",
-          #names > 0 and "They appear" or "It appears"
-        ),
-      })
+  return {
+    adapter = adapter,
+    entity = adapter.entity,
+    switcher = switcher,
+    wanted = wanted,
+    files = files,
+    added = 0,
+    failed = {},
+  }
+end
+
+local function finishAdd(run, err)
+  running = false
+  local wanted, failed = run.wanted, run.failed
+  if err then
+    run.done({ error = err })
+  elseif #failed > 0 then
+    run.done({
+      error = string.format("Added %d of %d apps. Not added: %s.", run.added, #wanted, table.concat(failed, ", ")),
+    })
+  else
+    local names = {}
+    for _, app in ipairs(wanted) do
+      names[#names + 1] = app.name
     end
-    -- Navigators show the new apps after a refresh; a refresh that fails changes nothing.
-    pcall(RefreshNavs)
+    local last = table.remove(names)
+    run.done({
+      message = string.format(
+        "Added %s to %s. %s in its Watch menu.",
+        #names > 0 and table.concat(names, ", ") .. " and " .. last or last,
+        roomName() or "the room",
+        #names > 0 and "They appear" or "It appears"
+      ),
+    })
   end
-  local function nextApp(index)
-    local app = wanted[index]
-    if adapter.entity ~= entity then
-      return finish(changed)
-    elseif not app then
-      return finish()
-    end
-    if #select(2, M.connected(switcher)) == 0 then
-      for i = index, #wanted do
-        failed[#failed + 1] = wanted[i].name
-      end
-      return finish()
-    end
-    local function connect(proxy)
-      -- Read the free inputs now: an app that arrived late may have taken one.
-      local free = select(2, M.connected(switcher))
-      if proxy and free[1] and bindApp(proxy, switcher, free[1]) then
-        added = added + 1
-      else
-        log:warn("Media apps: %s was not added and connected", app.file)
-        failed[#failed + 1] = app.name
-      end
-    end
-    local idle = idleApp(app.file)
-    if idle then
-      connect(idle)
-      return nextApp(index + 1)
-    end
-    addDevice(app.file, app.name, function(proxy)
-      -- An app added for the previous player stays unbound for a later add to reuse.
-      if adapter.entity ~= entity then
-        return finish(changed)
-      end
-      connect(proxy)
-      companions:afterAdd():next(function()
-        nextApp(index + 1)
-      end)
-    end, adoptApp)
+  -- Navigators show the new apps after a refresh; a refresh that fails changes nothing.
+  pcall(RefreshNavs)
+end
+
+-- True, after ending the add, when the installer chose another player.
+local function playerChanged(run)
+  if run.adapter.entity ~= run.entity then
+    finishAdd(run, PLAYER_CHANGED)
+    return true
   end
+  return false
+end
+
+local function connectApp(run, app, proxy)
+  -- Read the free inputs now: an app that arrived late may have taken one.
+  local free = select(2, M.connected(run.switcher))
+  if proxy and free[1] and bindApp(proxy, run.switcher, free[1]) then
+    run.added = run.added + 1
+  else
+    log:warn("Media apps: %s was not added and connected", app.file)
+    run.failed[#run.failed + 1] = app.name
+  end
+end
+
+-- Adds the wanted apps from index on, one at a time.
+local function addApp(run, index)
+  local app = run.wanted[index]
+  if playerChanged(run) then
+    return
+  elseif not app then
+    return finishAdd(run)
+  end
+  if #select(2, M.connected(run.switcher)) == 0 then
+    for i = index, #run.wanted do
+      run.failed[#run.failed + 1] = run.wanted[i].name
+    end
+    return finishAdd(run)
+  end
+  local idle = idleApp(app.file)
+  if idle then
+    connectApp(run, app, idle)
+    return addApp(run, index + 1)
+  end
+  addDevice(app.file, app.name, function(proxy)
+    -- An app added for the previous player stays unbound for a later add to reuse.
+    if playerChanged(run) then
+      return
+    end
+    connectApp(run, app, proxy)
+    companions:afterAdd():next(function()
+      addApp(run, index + 1)
+    end)
+  end, adoptApp)
+end
+
+-- Adds HA Media Apps, or reuses an idle one, and wires it in before the apps.
+local function installSwitcher(run)
+  local function wire(proxy)
+    if playerChanged(run) then
+      return
+    end
+    local wired, problem = false, SWITCHER_FAILED
+    if proxy then
+      wired, problem = bindSwitcher(proxy)
+    end
+    if not wired then
+      return finishAdd(run, problem)
+    end
+    run.switcher = proxy
+    companions:afterAdd():next(function()
+      addApp(run, 1)
+    end)
+  end
+  local idle = idleSwitcher()
+  if idle then
+    return wire(idle)
+  end
+  local name = (C4:GetDeviceDisplayName(proxyOf(C4:GetDeviceID())) or "Media Player") .. " Apps"
+  addDevice(packages.switcher, name, wire, adoptSwitcher)
+end
+
+-- Adds the chosen apps. slugs names catalog apps; ones already connected are
+-- skipped. done receives a message or an error for the page.
+function M.add(adapter, slugs, done)
+  local run, reply = planAdd(adapter, slugs)
+  if not run then
+    return done(reply)
+  end
+  run.done = done
+  running = true
   done({ message = "Adding apps…", pending = true })
-  adapter.consumer:request("install_apps", entity, { files = files }):next(function()
-    if adapter.entity ~= entity then
-      return finish(changed)
-    elseif switcher then
-      return nextApp(1)
+  adapter.consumer:request("install_apps", run.entity, { files = run.files }):next(function()
+    if playerChanged(run) then
+      return
+    elseif run.switcher then
+      return addApp(run, 1)
     end
-    local function wire(proxy)
-      if adapter.entity ~= entity then
-        return finish(changed)
-      end
-      local wired, problem = false, SWITCHER_FAILED
-      if proxy then
-        wired, problem = bindSwitcher(proxy)
-      end
-      if not wired then
-        return finish(problem)
-      end
-      switcher = proxy
-      companions:afterAdd():next(function()
-        nextApp(1)
-      end)
-    end
-    local idle = idleSwitcher()
-    if idle then
-      return wire(idle)
-    end
-    local name = (C4:GetDeviceDisplayName(proxyOf(C4:GetDeviceID())) or "Media Player") .. " Apps"
-    addDevice(packages.switcher, name, wire, adoptSwitcher)
+    installSwitcher(run)
   end, function(err)
     if type(err) == "table" and err.kind == "busy" then
-      return finish("A driver update is being installed. Try adding apps again once it finishes.")
+      return finishAdd(run, "A driver update is being installed. Try adding apps again once it finishes.")
     end
-    finish("The Home Assistant Connection could not install the app drivers. Update the suite and try again.")
+    finishAdd(run, "The Home Assistant Connection could not install the app drivers. Update the suite and try again.")
   end)
 end
 
