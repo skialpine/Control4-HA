@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from package_identities import load  # noqa: E402
+from package_identities import LUA, load  # noqa: E402
 
 
 @unittest.skipUnless(shutil.which("luajit"), "luajit is not installed")
@@ -30,6 +30,15 @@ class PackageIdentityTest(unittest.TestCase):
             self.assertEqual(
                 (row["model"], row["proxies"]), (fan["model"], fan["proxies"])
             )
+
+    def test_two_packages_with_one_file_fail_by_name(self):
+        duplicate = LUA.replace(
+            "\nio.write(",
+            '\nadd(ids.packages.light.file, "Copy", nil, "suite")\nio.write(',
+        )
+        with self.assertRaises(SystemExit) as raised:
+            load(duplicate)
+        self.assertIn("two packages share the file HA.Light.c4z", str(raised.exception))
 
 
 if __name__ == "__main__":

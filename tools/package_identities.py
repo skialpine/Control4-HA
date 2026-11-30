@@ -22,6 +22,7 @@ local apps = require("ha.media-app-packages")
 local codec = require("ha.codec")
 local rows = {}
 local function add(file, model, proxies, kind)
+  assert(not rows[file], "two packages share the file " .. tostring(file))
   rows[file] = { model = model, proxies = proxies or {}, kind = kind }
 end
 add(ids.packages.coordinator.file, ids.packages.coordinator.model, nil, "suite")
@@ -40,11 +41,11 @@ io.write("@@IDENTITIES@@", codec.encode(rows))
 """
 
 
-def load():
+def load(lua=LUA):
     """Return {file: {"model", "proxies", "kind"}} for every suite package."""
     path = f"{ROOT}/src/?.lua;{ROOT}/vendor/?.lua;{ROOT}/test/?.lua;;"
     result = subprocess.run(
-        ["luajit", "-e", "require('c4_shim')", "-e", LUA],
+        ["luajit", "-e", "require('c4_shim')", "-e", lua],
         cwd=ROOT,
         env={**os.environ, "LUA_PATH": path},
         capture_output=True,

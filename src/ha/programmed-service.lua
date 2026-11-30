@@ -78,7 +78,7 @@ function M.request(params)
   local request = { type = "call_service", domain = domain, service = service, service_data = decoded }
   local entity = params["Entity ID"]
   if entity and entity ~= "" then
-    if type(entity) ~= "string" or (entity ~= "all" and not entity:match("^[a-z0-9_]+%.[a-z0-9_]+$")) then
+    if entity ~= "all" and not contract.entityDomain(entity) then
       return nil, "Check Entity ID in the saved action or leave it blank."
     end
     request.target = { entity_id = entity }
