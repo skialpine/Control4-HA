@@ -60,6 +60,14 @@ end
 local first = assert(await(scope:refresh()))
 local page = assert(scope:read(first.revision, nil, "fan"))
 T.truthy("fan page type checks", Contract.catalogPage(codec.object(page)))
+T.truthy(
+  "a catalog cursor may point one past the last row",
+  Contract.catalogQuery(codec.object({ revision = first.revision, cursor = Contract.CATALOG_MAX_ROWS + 1 }))
+)
+T.falsy(
+  "a catalog cursor beyond that is refused",
+  Contract.catalogQuery(codec.object({ revision = first.revision, cursor = Contract.CATALOG_MAX_ROWS + 2 }))
+)
 T.eq("fan scope contains only its family", page.entities[1].families, { "fan" })
 T.eq("ambient HA state changes do not start new catalog work", assert(await(scope:refresh())).revision, first.revision)
 T.eq("warm path projected only once", reads, 1)

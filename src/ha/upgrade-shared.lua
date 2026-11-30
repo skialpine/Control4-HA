@@ -1,6 +1,7 @@
 -- Helpers both migration flows use: the BP Switch upgrade in ha.switch-upgrade
 -- and the Legacy HA migration in ha.legacy-migration.
 local assess = require("ha.migration-assessment")
+local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
 local deferred = require("deferred")
 local families = require("ha.endpoint-families")
@@ -22,7 +23,7 @@ local function additionalIdentity(record, value)
   local target = additionalLoad(record)
   return value
     and value.stable
-    and value.mode == "Home Assistant device"
+    and value.mode == MODE.device
     and value.key == target
     and value.load == target
     and not value.buttons

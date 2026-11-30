@@ -13,63 +13,31 @@ import zipfile
 
 from media_apps import load as load_media_apps
 from media_apps import outputs as media_app_outputs
-from media_apps import packages as media_app_packages
 from media_apps import stale_icons as stale_media_app_icons
+from package_identities import load as load_identities
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NOTICES = {
     "www/NOTICE.txt": ROOT / "NOTICE",
     "www/License-xml2lua.txt": ROOT / "vendor/xml/LICENSE",
 }
-PACKAGE_MODELS = {
-    "HA.Coordinator.c4z": "HA Coordinator",
-    "HA.Light.c4z": "HA Light",
-    "Control4.HA.Switch.c4z": "Control4.HA.Switch",
-}
-ENDPOINT_PROXIES = {
-    "BinarySensor": {},
-    "Sensor": {},
-    "Fan": {"5001": "fan"},
-    "Blinds": {"5001": "blind"},
-    "GarageDoor": {"5001": "blind"},
-    "Thermostat": {"5001": "thermostatV2"},
-    "Lock": {"5001": "lock"},
-    "AlarmPanel": {"5001": "securitypanel", "5002": "security"},
-    "MediaPlayer": {"5001": "media_service"},
-}
-RETAINED_IDENTITIES = {
-    "BinarySensor": ("HA.Binary.Sensor.c4z", "HA Binary Sensor"),
-    "Sensor": ("HA.Generic.Sensor.c4z", "HA Generic Sensor"),
-    "Thermostat": ("HA.Thermostat.c4z", "HA Thermostat"),
-    "Fan": ("HA.Fan.c4z", "HA Fan"),
-    "Blinds": ("HA.Blinds.c4z", "HA Blinds"),
-    "Lock": ("HA.Lock.c4z", "HA Lock"),
-    "AlarmPanel": ("HA.Alarm.Panel.c4z", "HA Alarm Panel"),
-    "MediaPlayer": ("HA.Media.Player.c4z", "HA Media Player"),
-}
-# BP shipped one Fan package per speed count. Each is the suite Fan under the
-# original file name so its devices update in place.
-FAN_VARIANTS = (
-    "HA.Fan.3-speed.c4z",
-    "HA.Fan.4-speed.c4z",
-    "HA.Fan.5-speed.c4z",
-    "HA.Fan.6-speed.c4z",
-    "HA.Fan.9-speed.c4z",
-)
+# Every package's file, model, proxies and kind, from the Lua modules the
+# drivers use. Fan variants are BP's per-speed Fan files: each is the suite Fan
+# under its original name so installed devices update in place. Companions
+# are HA Media Apps and the Media Apps a Media Player's Device Setup adds.
+IDENTITIES = load_identities()
+PACKAGE_MODELS = {file: row["model"] for file, row in IDENTITIES.items()}
 ENDPOINT_MODELS = {
-    f"Control4.HA.{name}.c4z": f"Control4.HA.{name}"
-    for name in ENDPOINT_PROXIES
-    if name not in RETAINED_IDENTITIES
+    file: row["model"]
+    for file, row in IDENTITIES.items()
+    if row["kind"] in ("endpoint", "variant")
 }
-# These packages keep the original BP file and model so an installed original
-# updates in place with its connections, Programming and settings.
-ENDPOINT_MODELS.update(RETAINED_IDENTITIES.values())
-ENDPOINT_MODELS.update({variant: "HA Fan" for variant in FAN_VARIANTS})
-PACKAGE_MODELS.update(ENDPOINT_MODELS)
-# HA Media Apps and the Media Apps a Media Player's Device Setup adds. They
-# have no Home Assistant connection or Device Setup page of their own.
-COMPANION_MODELS = media_app_packages()
-PACKAGE_MODELS.update(COMPANION_MODELS)
+FAN_VARIANTS = tuple(
+    file for file, row in IDENTITIES.items() if row["kind"] == "variant"
+)
+COMPANION_MODELS = {
+    file: row["model"] for file, row in IDENTITIES.items() if row["kind"] == "companion"
+}
 # A certificate or key: a PEM header followed by its base64 body.
 PEM_BLOCK = re.compile(rb"-----BEGIN [A-Z ]+-----\s*[A-Za-z0-9+/=]{40}")
 FORBIDDEN_MODULES = (
@@ -261,7 +229,10 @@ def check(directory=ROOT / "dist/oss/c4z"):
     expected = set(PACKAGE_MODELS)
     actual = {p.name for p in directory.glob("*.c4z")}
     if expected != actual:
-        raise ValueError(f"Expected exactly {sorted(expected)}, found {sorted(actual)}")
+        raise ValueError(
+            f"Built packages differ from the suite inventory. "
+            f"Missing: {sorted(expected - actual) or 'none'}. Unexpected: {sorted(actual - expected) or 'none'}."
+        )
     for name in sorted(expected):
         with zipfile.ZipFile(directory / name) as package:
             names = package.namelist()

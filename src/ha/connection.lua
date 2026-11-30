@@ -497,7 +497,7 @@ end
 
 function Connection:readState(entity)
   local result = deferred.new()
-  if type(entity) ~= "string" or not entity:match("^[a-z][a-z0-9_]*%.[a-z0-9_]+$") then
+  if not contract.entityDomain(entity) then
     result:reject({ kind = "invalid_entity" })
     return result
   end
@@ -546,9 +546,7 @@ function Connection:readCatalog(family)
             or response.total % 1 ~= 0
             or response.total < offset
             or response.total > nativeCatalog.maxCandidates
-            or (response.total > nativeCatalog.indexSize and (type(response.revision) ~= "string" or #response.revision ~= 64 or not response.revision:match(
-              "^[a-f0-9]+$"
-            ) or (revision and revision ~= response.revision)))
+            or (response.total > nativeCatalog.indexSize and (not contract.sha256(response.revision) or (revision and revision ~= response.revision)))
             or (total and total ~= response.total)
             or #response.ids ~= math.min(nativeCatalog.indexSize, response.total - offset)
           then

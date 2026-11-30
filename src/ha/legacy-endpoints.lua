@@ -81,11 +81,8 @@ function M.inspect(id, file)
   if profile.separateGateway then
     provider = legacy.gatewayAt(id)
   else
-    local input = GetDeviceBindings(id, nil, false, nil, ids.legacyCoordinatorClass)[ids.lightCoordinatorBinding]
-    local peer = input and tonumber(C4:GetBoundProviderDevice(id, ids.lightCoordinatorBinding))
-    provider = peer == 0 and not input.isbound and 0
-      or (peer == C4:GetDeviceID() and tonumber(Select(input, "boundprovider", "bound", "deviceid")) == peer and peer)
-      or nil
+    local bound = contract.boundProvider(id, ids.lightCoordinatorBinding, ids.legacyCoordinatorClass)
+    provider = (bound == 0 or bound == C4:GetDeviceID()) and bound or nil
   end
   return {
     selected = provider == 0 and "" or contract.endpointDomain(entity) == scope.domain and entity or nil,

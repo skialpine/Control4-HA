@@ -8,37 +8,12 @@ import re
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_STORED, ZipFile
 
-from check_packages import (
-    COMPANION_MODELS,
-    ENDPOINT_PROXIES,
-    FAN_VARIANTS,
-    PACKAGE_MODELS,
-    RETAINED_IDENTITIES,
-)
+from check_packages import IDENTITIES, PACKAGE_MODELS
 from release_version import validate
 
 NAME = "ha-suite-release.json"
 DRIVER_BUNDLE = "control4-ha-drivers.zip"
-PROXIES = {
-    "HA.Coordinator.c4z": {},
-    "HA.Light.c4z": {"5001": "light_v2"},
-    "Control4.HA.Switch.c4z": {"5001": "uibutton"},
-}
-PROXIES.update(
-    {
-        f"Control4.HA.{name}.c4z": proxies
-        for name, proxies in ENDPOINT_PROXIES.items()
-        if name not in RETAINED_IDENTITIES
-    }
-)
-for name, (file, _) in RETAINED_IDENTITIES.items():
-    PROXIES[file] = ENDPOINT_PROXIES[name]
-for variant in FAN_VARIANTS:
-    PROXIES[variant] = ENDPOINT_PROXIES["Fan"]
-for file in COMPANION_MODELS:
-    PROXIES[file] = {
-        "5001": "avswitch" if file == "HA.Media.Apps.c4z" else "media_player"
-    }
+PROXIES = {file: row["proxies"] for file, row in IDENTITIES.items()}
 
 
 def manifest(directory, revision):

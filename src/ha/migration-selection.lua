@@ -1,5 +1,6 @@
 -- Exact selection readback for commissioning and migration.
 local codec = require("ha.codec")
+local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
 local gesture = require("ha.gesture-contract")
 local M = {}
@@ -51,7 +52,7 @@ function M.encode(owner, params)
   local status = Properties["Driver Status"]
   value.stable = not (owner.working or owner.pending or owner.error)
   value.buttons = not not owner:usesButtons()
-  if value.mode == "Buttons only" then
+  if value.mode == MODE.buttons then
     value.ready = value.stable and owner.inputReady == true and status == "Buttons connected"
   else
     value.ready = value.stable and status == "Device connected" and (not value.buttons or owner.inputReady == true)
@@ -83,7 +84,7 @@ function M.read(id, settings, verifySaved)
     and type(value.ready) == "boolean"
     and type(value.stable) == "boolean"
     and type(value.buttons) == "boolean"
-    and (value.mode == "Buttons only" or value.mode == "Home Assistant device" or value.mode == "Connected Control4 light")
+    and (value.mode == MODE.buttons or value.mode == MODE.device or value.mode == MODE.connected)
     and (value.load == nil or contract.endpointDomain(value.load))
     and (value.gesture == nil or contract.entity(value.gesture))
     and (not value.buttons or value.gesture ~= nil)

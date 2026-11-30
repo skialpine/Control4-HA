@@ -61,10 +61,14 @@ local function offered(driver, name)
   end
   if name == "Button behavior" then
     return setup
-      and (setup.override ~= "Automatic" or setup.linked or setup.config and setup.config.gesture_entity_id ~= nil)
+      and (
+        setup.override ~= setupPage.MODE.automatic
+        or setup.linked
+        or setup.config and setup.config.gesture_entity_id ~= nil
+      )
   end
   if name == "App Control Link" then
-    return setup and setup:hasAppLinkChoices() and setup:mode() == "Connected Control4 light"
+    return setup and setup:hasAppLinkChoices() and setup:mode() == setupPage.MODE.connected
   end
   if name == "Last Gesture" or name == "Gesture Count" or name == "Last Sequence" then
     return setup and setup:usesButtons()
@@ -124,7 +128,7 @@ local function addStatusRows(driver, result)
       value = peer and (C4:GetDeviceDisplayName(peer) or "Connected") or "Not connected",
       description = not peer and ("In Composer Connections, connect " .. driver.connectionName .. ".") or nil,
     }
-    if target and setup:mode() == "Home Assistant device" then
+    if target and setup:mode() == setupPage.MODE.device then
       local facts = setup.consumer.readiness:view(target.entity_id)
       result[#result + 1] = {
         name = "Device feedback",
@@ -226,16 +230,13 @@ local function publishLight(driver, state, mode)
   end
   local capabilities = table.concat(state.capabilities or {}, ", ")
   UpdateProperty("Device Setup", state.detail)
-  local description = mode == "Home Assistant device"
+  local description = mode == setupPage.MODE.device
       and setup.config
       and setup.config.prototype_mode == "bridge"
       and "Control the Home Assistant device and use its button presses in Control4."
     or state.detail
   UpdateProperty("Mode Description", description)
-  UpdateProperty(
-    "Connected Light",
-    mode == "Connected Control4 light" and state.target or "No connected Control4 light"
-  )
+  UpdateProperty("Connected Light", mode == setupPage.MODE.connected and state.target or "No connected Control4 light")
   local stateValue = Variables.State
   local ready = state.status == "Device connected" and (stateValue == "On" or stateValue == "Off")
   UpdateProperty("Status", ready and stateValue or state.status)
@@ -330,7 +331,7 @@ local function publish(driver, state)
   end
   local setup, adapter, family = driver.setup, driver.adapter, driver.family
   local mode = setup:mode()
-  local connected = mode == "Connected Control4 light" and adapter and adapter.targetState and adapter:targetState()
+  local connected = mode == setupPage.MODE.connected and adapter and adapter.targetState and adapter:targetState()
   local selected, target = setupPage.basicNames(setup.config, mode, setup.loadName, connected and connected.name)
   UpdateProperty("Selected Device", selected)
   SetPropertyVisible("Selected Device", true)

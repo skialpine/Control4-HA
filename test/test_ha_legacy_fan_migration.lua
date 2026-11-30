@@ -92,6 +92,16 @@ adapter.stageMigrationSettings("fan.porch", fan.settings, function(applied)
 end)
 T.truthy("staging succeeds", staged)
 T.truthy("the readback verifies the staged settings", adapter.verifyMigrationSettings("fan.porch", fan.settings))
+T.falsy("a malformed fan entity ID is refused", adapter.verifyMigrationSettings("fan.bad-id", fan.settings))
+local service = require("ha.programmed-service")
+T.truthy(
+  "a saved action may target all entities",
+  service.request({ Service = "light.turn_on", ["Entity ID"] = "all" })
+)
+T.falsy(
+  "a saved action refuses a malformed entity ID",
+  service.request({ Service = "light.turn_on", ["Entity ID"] = "9x.bad" })
+)
 local refused
 adapter.stageMigrationSettings("fan.porch", { ["Speed thresholds"] = "15;30" }, function(applied)
   refused = applied

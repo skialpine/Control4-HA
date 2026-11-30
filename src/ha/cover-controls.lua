@@ -1,4 +1,5 @@
 -- Standard Home Assistant covering features shared by the two native surfaces.
+local contract = require("ha.contract")
 local M = {}
 
 local features = {
@@ -25,7 +26,7 @@ local slats = {
 }
 
 function M.supports(entity)
-  return type(entity) == "string" and entity:match("^cover%.[a-z0-9_]+$") ~= nil
+  return contract.entityDomain(entity) == "cover"
 end
 
 function M.percent(value)

@@ -31,7 +31,7 @@ end
 -- endpoint being selected.
 local function settingsHooks(owner, declared)
   local function valid(entity, settings)
-    if type(entity) ~= "string" or entity:match("^([%w_]+)%.") ~= declared.domain or type(settings) ~= "table" then
+    if contract.entityDomain(entity) ~= declared.domain or type(settings) ~= "table" then
       return false
     end
     local count = 0

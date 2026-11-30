@@ -59,6 +59,11 @@ function M.timestamp(value)
   return string.format("%012.0f", utc + 86400) .. (fractions .. "000000000"):sub(1, 9)
 end
 
+-- The bridge contract versions this suite reads.
+function M.bridgeVersion(value)
+  return value == "1.0" or value == "1.1"
+end
+
 function M.identity(value)
   return type(value) == "string" and #value <= 128 and value:match("^[A-Za-z0-9_-]+$") ~= nil
 end
@@ -112,7 +117,7 @@ end
 function M.matchesSource(attrs, device, control)
   return device ~= nil
     and control ~= nil
-    and (attrs.bridge_contract_version == "1.0" or attrs.bridge_contract_version == "1.1")
+    and M.bridgeVersion(attrs.bridge_contract_version)
     and attrs.bridge_source_device_id == device
     and attrs.bridge_control_id == control
 end

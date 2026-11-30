@@ -3,9 +3,9 @@ local identities = {
   api = 1,
   packages = {
     coordinator = { file = "HA.Coordinator.c4z", model = "HA Coordinator" },
-    light = { file = "HA.Light.c4z", model = "HA Light" },
+    light = { file = "HA.Light.c4z", model = "HA Light", proxy = "light_v2" },
     interimLight = { file = "Control4.HA.Light.c4z", model = "Control4.HA.Light" },
-    switch = { file = "Control4.HA.Switch.c4z", model = "Control4.HA.Switch" },
+    switch = { file = "Control4.HA.Switch.c4z", model = "Control4.HA.Switch", proxy = "uibutton" },
   },
   legacyPrototypes = {
     ["HA.Light.c4z"] = { model = "HA Light", family = "light", version = "1" },

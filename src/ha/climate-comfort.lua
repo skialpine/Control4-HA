@@ -4,6 +4,7 @@
 -- depends on any of them.
 require("drivers-common-public.global.timer")
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 local persist = require("lib.persist")
 local log = require("lib.logging")
 
@@ -124,11 +125,9 @@ end
 
 local function helperEntity(name, domains)
   local value = Properties[name]
-  if type(value) ~= "string" or #value > 255 then
-    return nil
-  end
+  local found = contract.entityDomain(value)
   for _, domain in ipairs(domains) do
-    if value:match("^" .. domain .. "%.[a-z0-9_]+$") then
+    if found == domain then
       return value
     end
   end

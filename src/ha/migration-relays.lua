@@ -1,22 +1,16 @@
 -- Transfer only the exact provider connections recorded in a reviewed migration.
 local ids = require("ha.identities")
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 require("lib.bindings")
 local M = {}
 
 function M.provider(device, port, class)
-  local row = GetDeviceBindings(device, nil, false, nil, class or "RELAY")[port]
-  if not row or tonumber(row.deviceid) ~= device then
-    return nil
-  end
-  local peer = Select(row, "boundprovider", "bound")
-  local id = tonumber(C4:GetBoundProviderDevice(device, port))
-  if id == 0 and not peer and not row.isbound then
+  local id, binding = contract.boundProvider(device, port, class or "RELAY")
+  if id == 0 then
     return 0, 0
   end
-  if peer and tonumber(peer.deviceid) == id then
-    return id, tonumber(peer.bindingid)
-  end
+  return id, binding
 end
 
 local function connections(cp)

@@ -5,6 +5,16 @@ local choices = require("ha.choices")
 local contract = require("ha.contract")
 local M = {}
 
+-- The setup modes and Button behavior values Composer shows.
+M.MODE = {
+  automatic = "Automatic",
+  device = "Home Assistant device",
+  connected = "Connected Control4 light",
+  buttons = "Buttons only",
+  loadOnly = "Control linked device only",
+  loadAndPresses = "Control device and report presses",
+}
+
 function M.friendlyName(value)
   if type(value) ~= "string" or #value > 1024 then
     return nil
@@ -29,15 +39,15 @@ function M.basicNames(config, mode, loadName, connectedName)
     selected = M.friendlyName(config.name)
       or (ownLoad and M.friendlyName(loadName))
       or (config.manual and "Manually selected device" or "Home Assistant device")
-    if mode == "Home Assistant device" and config.controlled_load and not ownLoad then
+    if mode == M.MODE.device and config.controlled_load and not ownLoad then
       target = M.friendlyName(loadName) or M.friendlyName(config.controlled_load.name)
     end
   end
-  if mode == "Connected Control4 light" then
+  if mode == M.MODE.connected then
     target = M.friendlyName(connectedName)
   end
   -- A paddle and the separate light it controls can share a display name.
-  local separate = mode == "Connected Control4 light" or (config and config.controlled_load_origin == "explicit_link")
+  local separate = mode == M.MODE.connected or (config and config.controlled_load_origin == "explicit_link")
   return selected, target and (separate or selected:lower() ~= target:lower()) and target or nil
 end
 

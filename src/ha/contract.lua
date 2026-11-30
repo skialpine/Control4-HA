@@ -22,12 +22,15 @@ function M.registryId(value)
   return type(value) == "string" and #value == 32 and value:match("^[a-f0-9]+$") ~= nil
 end
 
+-- The domain of a well-formed entity ID, or nil.
 local function entityDomain(value)
   if type(value) ~= "string" or #value > 255 then
     return nil
   end
   return value:match("^([a-z][a-z0-9_]*)%.[a-z0-9_]+$")
 end
+
+M.entityDomain = entityDomain
 
 function M.entity(value)
   local domain = entityDomain(value)
@@ -197,6 +200,25 @@ local function outputPeers(binding, provider, device, outputs)
   return byDevice[device] or {}
 end
 
+-- The provider bound to one of a device's inputs, read from both the binding
+-- table and Director. Returns 0 when the input is verifiably empty, the
+-- provider and its output binding when both agree, and nil otherwise.
+function M.boundProvider(device, input, class)
+  local rows = GetDeviceBindings(device, nil, false, nil, class)
+  local row = type(rows) == "table" and rows[input]
+  if not row or tonumber(row.deviceid) ~= device then
+    return nil
+  end
+  local peer = Select(row, "boundprovider", "bound")
+  local bound = tonumber(C4:GetBoundProviderDevice(device, input))
+  if bound == 0 and not peer and not row.isbound then
+    return 0
+  end
+  if M.integer(bound) and tonumber(Select(peer, "deviceid")) == bound then
+    return bound, tonumber(Select(peer, "bindingid"))
+  end
+end
+
 -- Both ends must declare the suite class and agree on the exact peer and edge.
 -- The canonical upgraded pair may retain its reciprocal legacy-class edge.
 local function verifiedProvider(device, inputId, input, provider, outputs)
@@ -245,9 +267,14 @@ function M.provider(device, outputs)
   return M.integer(owner) and owner or nil
 end
 
-local function catalogRevision(value)
+-- A SHA-256 digest in lowercase hex: catalog revisions and release asset hashes.
+function M.sha256(value)
   return type(value) == "string" and #value == 64 and value:match("^[a-f0-9]+$") ~= nil
 end
+local catalogRevision = M.sha256
+
+-- The most rows a catalog may hold.
+M.CATALOG_MAX_ROWS = 5000
 function M.catalogSensor(value)
   return entityDomain(value) == "sensor"
 end
@@ -275,7 +302,7 @@ function M.catalogQuery(value)
   if value.revision ~= nil and not catalogRevision(value.revision) then
     return false
   end
-  if value.cursor ~= nil and (not M.integer(value.cursor) or value.cursor > 5001) then
+  if value.cursor ~= nil and (not M.integer(value.cursor) or value.cursor > M.CATALOG_MAX_ROWS + 1) then
     return false
   end
   return value.cursor == nil or (value.revision ~= nil and value.cursor > 1)
@@ -311,7 +338,7 @@ function M.catalogRow(value)
     local endpoint = value.entity_id:match("^device:" .. choice.device_id .. ":([a-f0-9]+)$")
     return (endpoint ~= nil and #endpoint == 32) or value.entity_id == "device:" .. choice.device_id .. ":none"
   end
-  return value.entity_id:match("^" .. value.domain .. "%.[a-z0-9_]+$") ~= nil
+  return entityDomain(value.entity_id) == value.domain
 end
 function M.catalogPage(value)
   if
@@ -320,7 +347,7 @@ function M.catalogPage(value)
     or not (value.source == "native" or value.source == "companion")
     or type(value.total) ~= "number"
     or value.total < 0
-    or value.total > 5000
+    or value.total > M.CATALOG_MAX_ROWS
     or value.total ~= math.floor(value.total)
     or not M.integer(value.cursor)
     or value.cursor > value.total + 1

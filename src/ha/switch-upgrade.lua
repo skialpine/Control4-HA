@@ -1,8 +1,10 @@
 -- One explicitly confirmed operation, shared by every switch in its review.
 local assess = require("ha.migration-assessment")
+local MODE = require("ha.setup-page").MODE
 local codec = require("ha.codec")
 local companions = require("lib.companions")
 local contract = require("ha.contract")
+local gesture = require("ha.gesture-contract")
 local deferred = require("deferred")
 local families = require("ha.endpoint-families")
 local ids = require("ha.identities")
@@ -333,21 +335,8 @@ local function connectionPeerIssue(record)
 end
 
 local function legacyLink(source)
-  local row = GetDeviceBindings(source, nil, false, nil, LEGACY_CLASS)[LEGACY_INPUT]
-  if not row or tonumber(row.deviceid) ~= source then
-    return nil
-  end
-  local peer = Select(row, "boundprovider", "bound")
-  local bound = tonumber(C4:GetBoundProviderDevice(source, LEGACY_INPUT))
-  if bound == 0 and not peer and not row.isbound then
-    return 0
-  end
-  if
-    bound
-    and bound > 0
-    and tonumber(Select(peer, "deviceid")) == bound
-    and tonumber(Select(peer, "bindingid")) == ids.coordinatorBinding
-  then
+  local bound, port = contract.boundProvider(source, LEGACY_INPUT, LEGACY_CLASS)
+  if bound == 0 or port == ids.coordinatorBinding then
     return bound
   end
 end
@@ -454,7 +443,7 @@ local function havePowerActions(record, destination)
 end
 
 local function buttonIdentity(record, config)
-  local mode = record.source.mode == "buttons" and "Buttons only" or "Home Assistant device"
+  local mode = record.source.mode == "buttons" and MODE.buttons or MODE.device
   return migrationSelection.identity(config, record.buttonBehavior, mode)
 end
 
@@ -1396,7 +1385,7 @@ end
 local function verifiedManualTarget(record, device)
   local actual = migrationSelection.read(device.id)
   local source = record.source
-  local expectedMode = source.mode == "buttons" and "Buttons only" or "Home Assistant device"
+  local expectedMode = source.mode == "buttons" and MODE.buttons or MODE.device
   if
     actual
     and actual.ready
@@ -1992,10 +1981,7 @@ function Upgrade:resolveButtonDevice(record)
       end
       local attrs = state.attributes
       local physical = attrs and attrs.bridge_source_device_id
-      if
-        not contract.registryId(physical)
-        or not (attrs.bridge_contract_version == "1.0" or attrs.bridge_contract_version == "1.1")
-      then
+      if not contract.registryId(physical) or not gesture.bridgeVersion(attrs.bridge_contract_version) then
         return
       end
       local liveLoad = attrs.bridge_load
@@ -2142,7 +2128,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
         if not verified then
           return false, peer
         end
-        if load and verified.mode == "Home Assistant device" and verified.load then
+        if load and verified.mode == MODE.device and verified.load then
           local comparable = loadRegistry and verified.registry
           if
             (comparable and loadRegistry == verified.registry)
@@ -2178,9 +2164,7 @@ function Upgrade:checkOwnership(record, device, load, buttons, ownerInventory, e
 end
 
 function Upgrade:manualOwnershipIssue(record, device, actual)
-  local load = actual.mode == "Home Assistant device"
-      and actual.load
-      and { entity_id = actual.load, registry_id = actual.registry }
+  local load = actual.mode == MODE.device and actual.load and { entity_id = actual.load, registry_id = actual.registry }
     or nil
   local buttons = actual.buttons
       and { gesture_entity_id = actual.gesture, device_id = actual.device, control_id = actual.control }
