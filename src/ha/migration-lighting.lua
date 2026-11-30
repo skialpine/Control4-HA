@@ -847,6 +847,301 @@ local function readbackTime()
   return ok and type(now) == "number" and now or nil
 end
 
+-- A scene move keeps its state in one run table:
+--   plans, agent, source, destination, old and new (the ids as strings),
+--   active, adopt, beforeRemoval and mayRemove (the caller's hooks),
+--   tracing and order (each plan's position, for trace lines),
+--   staged and added (plans staged, and plans whose replacement this run added),
+--   removalStarted (once true, a failure keeps the staged replacements).
+local function stopScene(plan, reason, settings)
+  error({ scene = plan.name, reason = reason, fields = settings and differingFields(plan.saved, settings) }, 0)
+end
+
+local function traceReadback(run, plan, read)
+  local elapsed = read.now and read.started and math.max(read.now - read.started, 0)
+  local duration = read.now and read.readAt and math.max(read.now - read.readAt, 0)
+  pcall(function()
+    local order, current, delay = run.order[plan], read.current, read.delay
+    local detail = current and readbackSummary(plan, current, run.old, run.new) or read.sceneStatus or "retired"
+    log:trace(
+      "Scene %d %s check %d (%s ms elapsed, %s ms read): %s%s",
+      order,
+      read.action,
+      read.count,
+      elapsed and tostring(elapsed) or "unknown",
+      duration and tostring(duration) or "unknown",
+      detail,
+      delay and (", next read in " .. delay .. " ms") or ""
+    )
+    if not delay then
+      local status = read.verified and "verified" or detail
+      log:trace("Scene %d %s readback: %s after %d checks", order, read.action, status, read.count)
+    end
+    local replacement = current and current[run.new]
+    if read.command == "EDIT_ELEMENT" and not read.verified and replacement and (read.count == 1 or not delay) then
+      log:trace(
+        "Scene %d edit fade readback: saved [%s], replacement [%s]",
+        order,
+        fadeReadback(plan.saved),
+        fadeReadback(replacement)
+      )
+    end
+  end)
+end
+
+local function sendScene(run, plan, command, args, expected)
+  local receipt = deferred.new()
+  local tracing = run.tracing
+  local started = tracing and readbackTime()
+  local action = command
+  if tracing and command == "DELETE_MEMBER" then
+    action = args.MEMBER_ID == run.source and "remove original member" or "discard staged replacement"
+  end
+  local function check(count)
+    local running = run.active()
+    local current, sceneStatus
+    local readAt = tracing and readbackTime()
+    if running then
+      current, sceneStatus = currentScene(run.agent, plan)
+    end
+    local now = tracing and readbackTime()
+    local verified = running and expected(current)
+    local delay
+    if running and not verified then
+      if count < READBACK_CHECKS then
+        delay = 125
+      elseif
+        command == "ADD_MEMBERS"
+        and count < READBACK_CHECKS + ADD_SETTLE_CHECKS
+        and sameMembers(plan.members, current, {}, plan.approvedMoves, true)
+      then
+        -- Director can accept an add before publishing the updated scene.
+        -- Re-read only while the original and all siblings still match.
+        delay = 1000
+      end
+    end
+    if tracing then
+      traceReadback(run, plan, {
+        action = action,
+        command = command,
+        count = count,
+        started = started,
+        readAt = readAt,
+        now = now,
+        current = current,
+        sceneStatus = sceneStatus,
+        verified = verified,
+        delay = delay,
+      })
+    end
+    if delay then
+      local scheduled, timer = pcall(C4.SetTimer, C4, delay, function()
+        check(count + 1)
+      end)
+      if not scheduled or not timer then
+        receipt:reject({ scene = plan.name, reason = "scene_readback_timer_unavailable" })
+      end
+    else
+      receipt:resolve(current or nil)
+    end
+  end
+  if run.active() then
+    args.SCENE_ID = plan.id
+    local sent, response = pcall(SendUIRequest, run.agent, command, args)
+    if tracing then
+      local reply = not sent and "error" or type(response) == "string" and (#response .. " bytes") or type(response)
+      pcall(
+        log.trace,
+        log,
+        "Scene %d %s request: %s (reply: %s)",
+        run.order[plan],
+        action,
+        sent and "dispatched" or "failed",
+        reply
+      )
+    end
+  end
+  check(1)
+  return receipt
+end
+
+local function stageScene(run, plan, current)
+  local new = run.new
+  if not addedOnly(plan, current, new) then
+    stopScene(plan, "scene_add_not_verified")
+  end
+  run.staged[#run.staged + 1] = plan
+  if sameSceneSettings(plan.saved, current[new]) then
+    if run.tracing then
+      pcall(log.trace, log, "Scene %d staged settings verified", run.order[plan])
+    end
+    return
+  end
+  local actual, expected = singleElement(current[new]), plan.element
+  if
+    not actual
+    or actual.level == expected.level
+      and actual.level_rate == expected.level_rate
+      and actual.color_rate == expected.color_rate
+  then
+    traceScene(
+      "staged settings rejected",
+      run.order[plan],
+      plan,
+      current,
+      new,
+      actual and "non-editable settings differ" or "replacement action unreadable"
+    )
+    stopScene(plan, "scene_settings_differ", current[new])
+  end
+  local args = CopyTable(expected, true)
+  args.MEMBER_ID, args.ELEMENT_ID = run.destination, 0
+  local function matches(snapshot)
+    return addedOnly(plan, snapshot, new) and sameSceneSettings(plan.saved, snapshot[new])
+  end
+  return sendScene(run, plan, "EDIT_ELEMENT", args, matches):next(function(snapshot)
+    if not matches(snapshot) then
+      stopScene(plan, "scene_edit_not_verified", snapshot and snapshot[new])
+    end
+  end)
+end
+
+-- Add the replacement to one scene beside the original, or adopt one already staged.
+local function transferScene(run, index, plan)
+  local old, new = run.old, run.new
+  local current, reason
+  if run.active() then
+    current, reason = currentScene(run.agent, plan)
+  end
+  if sameMembers(plan.members, current, { [old] = new }, plan.approvedMoves, true) then
+    traceScene("transfer preflight", index, plan, current, new, "replacement already verified")
+    return
+  end
+  if run.adopt and addedOnly(plan, current, new) and canReuseStagedSettings(plan.saved, current[new]) then
+    if run.tracing then
+      pcall(log.trace, log, "Scene %d reusing the staged replacement", run.order[plan])
+    end
+    return stageScene(run, plan, current)
+  end
+  if not sameMembers(plan.members, current, {}, plan.approvedMoves, true) then
+    traceScene(
+      "transfer preflight rejected",
+      index,
+      plan,
+      current,
+      new,
+      reason or (current and "original membership differs" or "operation retired")
+    )
+    stopScene(plan, "scene_members_changed")
+  end
+  return sendScene(
+    run,
+    plan,
+    "ADD_MEMBERS",
+    { members = ("<MEMBER_ID>%d</MEMBER_ID>"):format(run.destination) },
+    function(snapshot)
+      return addedOnly(plan, snapshot, new)
+    end
+  ):next(function(snapshot)
+    if addedOnly(plan, snapshot, new) then
+      run.added[#run.added + 1] = plan
+    end
+    return stageScene(run, plan, snapshot)
+  end)
+end
+
+local function removeOriginal(run, plan)
+  local new = run.new
+  local current, reason
+  if run.active() then
+    current, reason = currentScene(run.agent, plan)
+  end
+  if not addedOnly(plan, current, new) or not sameSceneSettings(plan.saved, current[new]) then
+    traceScene(
+      "pre-removal check rejected",
+      run.order[plan],
+      plan,
+      current,
+      new,
+      reason or (current and "staged membership or settings differ" or "operation retired")
+    )
+    stopScene(plan, "scene_stage_changed", current and current[new])
+  end
+  local function matches(snapshot)
+    return sameMembers(plan.members, snapshot, { [run.old] = new }, plan.approvedMoves, true)
+  end
+  if run.mayRemove and not run.mayRemove() then
+    stopScene(plan, "replacement_feedback_lost")
+  end
+  run.removalStarted = true
+  return sendScene(run, plan, "DELETE_MEMBER", { MEMBER_ID = run.source }, matches):next(function(snapshot)
+    if not matches(snapshot) then
+      stopScene(plan, "scene_removal_not_verified", snapshot and snapshot[new])
+    end
+  end)
+end
+
+-- Remove the originals only after every scene's replacement has been verified.
+local function removeOriginals(run)
+  local removal = deferred.new()
+  removal:resolve()
+  if #run.staged > 0 then
+    removal = removal:next(run.beforeRemoval)
+  end
+  for _, plan in ipairs(run.staged) do
+    removal = removal:next(function()
+      return removeOriginal(run, plan)
+    end)
+  end
+  return removal
+end
+
+local function discardAddition(run, plan)
+  if not run.active() then
+    return
+  end
+  local current, reason = currentScene(run.agent, plan)
+  if addedOnly(plan, current, run.new) then
+    return sendScene(run, plan, "DELETE_MEMBER", { MEMBER_ID = run.destination }, function(snapshot)
+      return sameMembers(plan.members, snapshot, {}, plan.approvedMoves, true)
+    end)
+  end
+  traceScene("cleanup skipped", run.order[plan], plan, current, run.new, reason or "staged addition no longer matches")
+end
+
+local function failMove(run, problem)
+  local failure = { moved = false, reason = "scene_operation_failed" }
+  if type(problem) == "table" and problem.reason then
+    failure.scene, failure.reason, failure.fields = problem.scene, problem.reason, problem.fields
+  end
+  -- A delayed original removal could still land, so leave its replacement in the scene.
+  if run.removalStarted then
+    pcall(log.trace, log, "Scene migration stopped during original removal. Staged members retained.")
+    return failure
+  end
+  local cleanup = deferred.new()
+  cleanup:resolve()
+  for _, plan in ipairs(run.added) do
+    cleanup = cleanup:next(function()
+      return discardAddition(run, plan)
+    end)
+  end
+  return cleanup:next(function()
+    if run.active() then
+      local intact, added, compatible = M.intactSceneStage(run.plans, run.destination)
+      failure.originalScenesVerified = intact and (not added or run.adopt and compatible)
+      failure.stagedAddition = failure.originalScenesVerified and added
+      pcall(
+        log.trace,
+        log,
+        "Scene migration cleanup: original scenes %s",
+        failure.originalScenesVerified and "verified" or "unverified"
+      )
+    end
+    return failure
+  end)
+end
+
 function M.moveDirectScenes(plans, source, destination, active, adopt, beforeRemoval, mayRemove)
   local agent = GetAgentId(AGENT)
   local chain = deferred.new()
@@ -856,283 +1151,45 @@ function M.moveDirectScenes(plans, source, destination, active, adopt, beforeRem
       return { moved = false, reason = "scene_agent_or_replacement_unavailable" }
     end)
   end
-  local tracing = traceEnabled()
-  local sceneOrder = {}
-  if tracing then
+  local run = {
+    plans = plans,
+    agent = agent,
+    source = source,
+    destination = destination,
+    old = tostring(source),
+    new = tostring(destination),
+    active = active,
+    adopt = adopt,
+    beforeRemoval = beforeRemoval,
+    mayRemove = mayRemove,
+    tracing = traceEnabled(),
+    order = {},
+    staged = {},
+    added = {},
+    removalStarted = false,
+  }
+  if run.tracing then
     for index, plan in ipairs(plans) do
-      sceneOrder[plan] = index
+      run.order[plan] = index
     end
     pcall(log.trace, log, "Scene migration started: %d scenes", #plans)
   end
-  local old, new = tostring(source), tostring(destination)
-  local function stop(plan, reason, settings)
-    error({ scene = plan.name, reason = reason, fields = settings and differingFields(plan.saved, settings) }, 0)
-  end
-  local function send(plan, command, args, expected)
-    local receipt = deferred.new()
-    local started = tracing and readbackTime()
-    local action = command
-    if tracing and command == "DELETE_MEMBER" then
-      action = args.MEMBER_ID == source and "remove original member" or "discard staged replacement"
-    end
-    local function check(count)
-      local running = active()
-      local current, sceneStatus
-      local readAt = tracing and readbackTime()
-      if running then
-        current, sceneStatus = currentScene(agent, plan)
-      end
-      local now = tracing and readbackTime()
-      local verified = running and expected(current)
-      local delay
-      if running and not verified then
-        if count < READBACK_CHECKS then
-          delay = 125
-        elseif
-          command == "ADD_MEMBERS"
-          and count < READBACK_CHECKS + ADD_SETTLE_CHECKS
-          and sameMembers(plan.members, current, {}, plan.approvedMoves, true)
-        then
-          -- Director can accept an add before publishing the updated scene.
-          -- Re-read only while the original and all siblings still match.
-          delay = 1000
-        end
-      end
-      if tracing then
-        local elapsed = now and started and math.max(now - started, 0)
-        local duration = now and readAt and math.max(now - readAt, 0)
-        pcall(function()
-          local detail = current and readbackSummary(plan, current, old, new) or sceneStatus or "retired"
-          log:trace(
-            "Scene %d %s check %d (%s ms elapsed, %s ms read): %s%s",
-            sceneOrder[plan],
-            action,
-            count,
-            elapsed and tostring(elapsed) or "unknown",
-            duration and tostring(duration) or "unknown",
-            detail,
-            delay and (", next read in " .. delay .. " ms") or ""
-          )
-          if not delay then
-            local status = verified and "verified" or detail
-            log:trace("Scene %d %s readback: %s after %d checks", sceneOrder[plan], action, status, count)
-          end
-          if command == "EDIT_ELEMENT" and not verified and current and current[new] and (count == 1 or not delay) then
-            log:trace(
-              "Scene %d edit fade readback: saved [%s], replacement [%s]",
-              sceneOrder[plan],
-              fadeReadback(plan.saved),
-              fadeReadback(current[new])
-            )
-          end
-        end)
-      end
-      if delay then
-        local scheduled, timer = pcall(C4.SetTimer, C4, delay, function()
-          check(count + 1)
-        end)
-        if not scheduled or not timer then
-          receipt:reject({ scene = plan.name, reason = "scene_readback_timer_unavailable" })
-        end
-      else
-        receipt:resolve(current or nil)
-      end
-    end
-    if active() then
-      args.SCENE_ID = plan.id
-      local sent, response = pcall(SendUIRequest, agent, command, args)
-      if tracing then
-        local reply = not sent and "error" or type(response) == "string" and (#response .. " bytes") or type(response)
-        pcall(
-          log.trace,
-          log,
-          "Scene %d %s request: %s (reply: %s)",
-          sceneOrder[plan],
-          action,
-          sent and "dispatched" or "failed",
-          reply
-        )
-      end
-    end
-    check(1)
-    return receipt
-  end
-  -- Keep every original member until all additions have been verified.
-  local staged = {}
-  local addedThisRun = {}
-  local removalStarted = false
-  local function stage(plan, current)
-    if not addedOnly(plan, current, new) then
-      stop(plan, "scene_add_not_verified")
-    end
-    staged[#staged + 1] = plan
-    if sameSceneSettings(plan.saved, current[new]) then
-      if tracing then
-        pcall(log.trace, log, "Scene %d staged settings verified", sceneOrder[plan])
-      end
-      return
-    end
-    local actual, expected = singleElement(current[new]), plan.element
-    if
-      not actual
-      or actual.level == expected.level
-        and actual.level_rate == expected.level_rate
-        and actual.color_rate == expected.color_rate
-    then
-      traceScene(
-        "staged settings rejected",
-        sceneOrder[plan],
-        plan,
-        current,
-        new,
-        actual and "non-editable settings differ" or "replacement action unreadable"
-      )
-      stop(plan, "scene_settings_differ", current[new])
-    end
-    local args = CopyTable(expected, true)
-    args.MEMBER_ID, args.ELEMENT_ID = destination, 0
-    local function matches(snapshot)
-      return addedOnly(plan, snapshot, new) and sameSceneSettings(plan.saved, snapshot[new])
-    end
-    return send(plan, "EDIT_ELEMENT", args, matches):next(function(snapshot)
-      if not matches(snapshot) then
-        stop(plan, "scene_edit_not_verified", snapshot and snapshot[new])
-      end
-    end)
-  end
   for index, plan in ipairs(plans) do
     chain = chain:next(function()
-      local current, reason
-      if active() then
-        current, reason = currentScene(agent, plan)
-      end
-      if sameMembers(plan.members, current, { [old] = new }, plan.approvedMoves, true) then
-        traceScene("transfer preflight", index, plan, current, new, "replacement already verified")
-        return
-      end
-      if adopt and addedOnly(plan, current, new) and canReuseStagedSettings(plan.saved, current[new]) then
-        if tracing then
-          pcall(log.trace, log, "Scene %d reusing the staged replacement", sceneOrder[plan])
-        end
-        return stage(plan, current)
-      end
-      if not sameMembers(plan.members, current, {}, plan.approvedMoves, true) then
-        traceScene(
-          "transfer preflight rejected",
-          index,
-          plan,
-          current,
-          new,
-          reason or (current and "original membership differs" or "operation retired")
-        )
-        stop(plan, "scene_members_changed")
-      end
-      return send(
-        plan,
-        "ADD_MEMBERS",
-        { members = ("<MEMBER_ID>%d</MEMBER_ID>"):format(destination) },
-        function(snapshot)
-          return addedOnly(plan, snapshot, new)
-        end
-      ):next(function(snapshot)
-        if addedOnly(plan, snapshot, new) then
-          addedThisRun[#addedThisRun + 1] = plan
-        end
-        return stage(plan, snapshot)
-      end)
+      return transferScene(run, index, plan)
     end)
   end
   return chain
     :next(function()
-      local removal = deferred.new()
-      removal:resolve()
-      if #staged > 0 then
-        removal = removal:next(beforeRemoval)
-      end
-      for _, plan in ipairs(staged) do
-        removal = removal:next(function()
-          local current, reason
-          if active() then
-            current, reason = currentScene(agent, plan)
-          end
-          if not addedOnly(plan, current, new) or not sameSceneSettings(plan.saved, current[new]) then
-            traceScene(
-              "pre-removal check rejected",
-              sceneOrder[plan],
-              plan,
-              current,
-              new,
-              reason or (current and "staged membership or settings differ" or "operation retired")
-            )
-            stop(plan, "scene_stage_changed", current and current[new])
-          end
-          local function matches(snapshot)
-            return sameMembers(plan.members, snapshot, { [old] = new }, plan.approvedMoves, true)
-          end
-          if mayRemove and not mayRemove() then
-            stop(plan, "replacement_feedback_lost")
-          end
-          removalStarted = true
-          return send(plan, "DELETE_MEMBER", { MEMBER_ID = source }, matches):next(function(snapshot)
-            if not matches(snapshot) then
-              stop(plan, "scene_removal_not_verified", snapshot and snapshot[new])
-            end
-          end)
-        end)
-      end
-      return removal
+      return removeOriginals(run)
     end)
     :next(function()
-      if tracing then
+      if run.tracing then
         pcall(log.trace, log, "Scene migration verified")
       end
       return { moved = true }
     end, function(problem)
-      local failure = { moved = false, reason = "scene_operation_failed" }
-      if type(problem) == "table" and problem.reason then
-        failure.scene, failure.reason, failure.fields = problem.scene, problem.reason, problem.fields
-      end
-      -- A delayed original removal could still land, so leave its replacement in the scene.
-      if removalStarted then
-        pcall(log.trace, log, "Scene migration stopped during original removal. Staged members retained.")
-        return failure
-      end
-      local cleanup = deferred.new()
-      cleanup:resolve()
-      for _, plan in ipairs(addedThisRun) do
-        cleanup = cleanup:next(function()
-          if active() then
-            local current, reason = currentScene(agent, plan)
-            if addedOnly(plan, current, new) then
-              return send(plan, "DELETE_MEMBER", { MEMBER_ID = destination }, function(snapshot)
-                return sameMembers(plan.members, snapshot, {}, plan.approvedMoves, true)
-              end)
-            end
-            traceScene(
-              "cleanup skipped",
-              sceneOrder[plan],
-              plan,
-              current,
-              new,
-              reason or "staged addition no longer matches"
-            )
-          end
-        end)
-      end
-      return cleanup:next(function()
-        if active() then
-          local intact, added, compatible = M.intactSceneStage(plans, destination)
-          failure.originalScenesVerified = intact and (not added or adopt and compatible)
-          failure.stagedAddition = failure.originalScenesVerified and added
-          pcall(
-            log.trace,
-            log,
-            "Scene migration cleanup: original scenes %s",
-            failure.originalScenesVerified and "verified" or "unverified"
-          )
-        end
-        return failure
-      end)
+      return failMove(run, problem)
     end)
 end
 
