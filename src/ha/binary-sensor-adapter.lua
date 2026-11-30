@@ -1,5 +1,6 @@
 -- Contact output and programming for a selected Home Assistant binary sensor.
 local Adapter = require("ha.endpoint-adapter")
+local contract = require("ha.contract")
 local values = require("lib.values")
 
 local contact = 1
@@ -21,7 +22,7 @@ local generic = { "Active", "Inactive" }
 local definition = { family = "binary_sensor" }
 
 function definition.supports(entity)
-  return type(entity) == "string" and entity:match("^binary_sensor%.[a-z0-9_]+$") ~= nil
+  return contract.entityDomain(entity) == "binary_sensor"
 end
 
 function definition.decode(raw, attributes)

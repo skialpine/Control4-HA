@@ -1,6 +1,7 @@
 -- Native fan control based on the capabilities and speed reported by Home Assistant.
 require("lib.utils")
 local bit = require("bit")
+local contract = require("ha.contract")
 local codec = require("ha.codec")
 local Adapter = require("ha.endpoint-adapter")
 local values = require("lib.values")
@@ -33,7 +34,7 @@ definition.migrationSettings = {
 }
 
 function definition.supports(entity)
-  return type(entity) == "string" and entity:match("^fan%.[a-z0-9_]+$") ~= nil
+  return contract.entityDomain(entity) == "fan"
 end
 
 local function percent(value)

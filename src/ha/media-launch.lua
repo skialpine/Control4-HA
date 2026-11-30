@@ -3,6 +3,7 @@
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
 local bit = require("bit")
+local contract = require("ha.contract")
 local catalog = require("ha.media-app-catalog")
 
 local M = {}
@@ -109,7 +110,7 @@ end
 
 function M.remoteEntity()
   local value = Properties["Remote Entity ID"]
-  if type(value) == "string" and #value <= 255 and value:match("^remote%.[a-z0-9_]+$") then
+  if contract.entityDomain(value) == "remote" then
     return value
   end
 end

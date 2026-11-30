@@ -11,14 +11,12 @@ local metrics = require("ha.performance").shared
 require("lib.utils")
 local Catalog = {}
 Catalog.__index = Catalog
-local MAX_ROWS, MAX_BYTES, MAX_PAGES, PAGE_BYTES = 5000, 4194304, 256, 16384
+local MAX_ROWS, MAX_BYTES, MAX_PAGES, PAGE_BYTES = contract.CATALOG_MAX_ROWS, 4194304, 256, 16384
 local NATIVE_BROWSE_MS = 30000
 local function integer(value, maximum)
   return type(value) == "number" and value >= 0 and value == math.floor(value) and value <= maximum
 end
-local function revision(value)
-  return type(value) == "string" and #value == 64 and value:match("^[a-f0-9]+$") ~= nil
-end
+local revision = contract.sha256
 
 local function copyFields(source, omitted)
   local copy = codec.object({})

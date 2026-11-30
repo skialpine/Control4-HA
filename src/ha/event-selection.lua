@@ -1,6 +1,7 @@
 -- Recover a prototype Light configured by its HA event entity alone. An
 -- explicit linked load and a physical source are independent facts.
 local codec = require("ha.codec")
+local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
 local gesture = require("ha.gesture-contract")
 local M = {}
@@ -63,7 +64,7 @@ local function source(config, data, useLoad)
   if
     data.state == "unavailable"
     or not codec.isObject(attrs)
-    or not (attrs.bridge_contract_version == "1.0" or attrs.bridge_contract_version == "1.1")
+    or not gesture.bridgeVersion(attrs.bridge_contract_version)
     or not gesture.identity(attrs.bridge_control_id)
     or not gesture.identity(attrs.bridge_session_id)
     or not gesture.anySourceReady(attrs)
@@ -140,7 +141,7 @@ function M.allow(owner, kind, data, save)
     end
     return true
   end
-  local useLoad = owner:mode() == "Home Assistant device"
+  local useLoad = owner:mode() == MODE.device
   local attrs, physical, link = source(config, data, useLoad)
   if not attrs then
     reject(owner)

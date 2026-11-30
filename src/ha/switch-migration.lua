@@ -1,5 +1,6 @@
 -- A requested migration uses the current replacement. No discovery, init or binding callback starts it.
 local assess = require("ha.migration-assessment")
+local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
 local codec = require("ha.codec")
 local installedSuite = require("ha.installed-suite")
@@ -102,10 +103,10 @@ local function lines(report, replacement)
     text[#text + 1] = "Programming: replace Turn On and Turn Off with the matching actions on the new switch."
     if report.mode then
       local names = {
-        direct = "Control linked device only",
-        bridge = "Control device and report presses",
-        buttons = "Buttons only",
-        connected = "Connected Control4 light",
+        direct = MODE.loadOnly,
+        bridge = MODE.loadAndPresses,
+        buttons = MODE.buttons,
+        connected = MODE.connected,
       }
       text[#text + 1] = "Saved button behavior: " .. names[report.mode] .. "."
     end
@@ -230,7 +231,7 @@ local function ready(owner, entity)
     return false
   end
   local facts = owner.consumer.readiness:view(entity)
-  return facts.evidence_ready and facts.available and owner:mode() == "Home Assistant device"
+  return facts.evidence_ready and facts.available and owner:mode() == MODE.device
 end
 
 local function checkOriginalProof(cp, current)

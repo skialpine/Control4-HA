@@ -2,6 +2,7 @@
 local updater = require("lib.github-updater")
 local http = require("lib.http")
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 local installedSuite = require("ha.installed-suite")
 local Installer = require("ha.release-install")
 local deferred = require("deferred")
@@ -15,9 +16,7 @@ local function revision(raw)
   return type(raw) == "string" and #raw == 10 and raw:match("^%d+$") and tonumber(raw) <= 2147483647 and tonumber(raw)
 end
 
-local function hash(value)
-  return type(value) == "string" and #value == 64 and value:match("^[a-f0-9]+$") ~= nil
-end
+local hash = contract.sha256
 
 local function newest(releases, preview)
   if not codec.isArray(releases) then

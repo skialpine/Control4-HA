@@ -2,6 +2,7 @@
 require("lib.utils")
 require("drivers-common-public.global.timer")
 local Adapter = require("ha.endpoint-adapter")
+local contract = require("ha.contract")
 local codec = require("ha.codec")
 local values = require("lib.values")
 
@@ -28,7 +29,7 @@ function definition.restoreVariables()
 end
 
 function definition.supports(entity)
-  return type(entity) == "string" and entity:match("^sensor%.[a-z0-9_]+$") ~= nil
+  return contract.entityDomain(entity) == "sensor"
 end
 
 local function plainText(value, limit)

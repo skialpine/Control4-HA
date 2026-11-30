@@ -497,7 +497,7 @@ end
 
 function Connection:readState(entity)
   local result = deferred.new()
-  if type(entity) ~= "string" or not entity:match("^[a-z][a-z0-9_]*%.[a-z0-9_]+$") then
+  if not contract.entityDomain(entity) then
     result:reject({ kind = "invalid_entity" })
     return result
   end

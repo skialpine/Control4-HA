@@ -62,7 +62,7 @@ function M.metadata(data, entity, device, control)
     attrs.bridge_source_device_id ~= device
     or attrs.bridge_control_id ~= control
     or not gesture.identity(attrs.bridge_session_id)
-    or (attrs.bridge_contract_version ~= "1.0" and attrs.bridge_contract_version ~= "1.1")
+    or not gesture.bridgeVersion(attrs.bridge_contract_version)
     or attrs.bridge_led_version ~= 1
     or attrs.bridge_led_command_version ~= 2
     or not codec.isArray(attrs.bridge_leds)

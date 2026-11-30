@@ -1,5 +1,6 @@
 -- ThermostatV2 presentation and standard Home Assistant climate actions.
 local endpoint = require("ha.endpoint-adapter")
+local contract = require("ha.contract")
 local codec = require("ha.codec")
 local comfort = require("ha.climate-comfort")
 local values = require("lib.values")
@@ -686,7 +687,7 @@ table.sort(managedProperties)
 local definition = {
   family = "climate",
   supports = function(entity)
-    return type(entity) == "string" and entity:match("^climate%.[a-z0-9_]+$") ~= nil
+    return contract.entityDomain(entity) == "climate"
   end,
   decode = decode,
   install = install,

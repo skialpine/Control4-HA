@@ -138,7 +138,7 @@ local function statePlan(previous, change)
         local auxiliary = ""
         if model == "HA Thermostat" and properties["Mode States Enabled"] == "True" then
           auxiliary = properties["Mode Selection Entity ID"]
-          if type(auxiliary) ~= "string" or #auxiliary > 255 or not auxiliary:match("^select%.[a-z0-9_]+$") then
+          if contract.entityDomain(auxiliary) ~= "select" then
             return {}
           end
           select(auxiliary, model)
@@ -168,7 +168,7 @@ function Legacy:linkedEntities()
     if device and not contract.consumerInput(device) then
       local ok, properties = pcall(GetDeviceProperties, device)
       local entity = ok and properties and properties["Entity ID"]
-      if type(entity) == "string" and #entity <= 255 and entity:match("^[a-z][a-z0-9_]*%.[a-z0-9_]+$") then
+      if contract.entityDomain(entity) then
         entities[entity] = true
       end
     end

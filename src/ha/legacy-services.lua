@@ -1,5 +1,6 @@
 -- Original BP service envelopes, as emitted by the eleven pinned consumers.
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 local operations = require("ha.operations")
 local M = {}
 local empty = {}
@@ -96,9 +97,7 @@ function M.family(file, model, manufacturer, version)
   end
 end
 
-local function domainOf(entity)
-  return type(entity) == "string" and #entity <= 255 and entity:match("^([a-z][a-z0-9_]*)%.[a-z0-9_]+$")
-end
+local domainOf = contract.entityDomain
 
 function M.selected(model, entity)
   local domain = domainOf(entity)

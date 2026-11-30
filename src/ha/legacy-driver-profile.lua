@@ -235,21 +235,10 @@ end
 -- the link cannot be proven. `link` defaults to the separate legacy gateway.
 function M.gatewayAt(id, link)
   link = type(link) == "table" and link or legacyGateway
-  local rows = GetDeviceBindings(id, nil, false, nil, link.class)
-  local row = type(rows) == "table" and rows[link.input]
-  if not row or tonumber(row.deviceid) ~= id then
-    return
-  end
-  local peer = Select(row, "boundprovider", "bound")
-  local bound = tonumber(C4:GetBoundProviderDevice(id, link.input))
-  if bound == 0 and not peer and not row.isbound then
+  local bound, port = contract.boundProvider(id, link.input, link.class)
+  if bound == 0 then
     return 0
-  end
-  if
-    not contract.integer(bound)
-    or tonumber(Select(peer, "deviceid")) ~= bound
-    or tonumber(Select(peer, "bindingid")) ~= link.port
-  then
+  elseif not bound or port ~= link.port then
     return
   end
   for _, file in ipairs(link.files) do

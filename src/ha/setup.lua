@@ -37,8 +37,9 @@ function Setup:hasSavedSelection()
   local saved = ok and codec.storedObject(raw)
   return not not (self.config and saved and codec.encode(saved) == codec.encode(self.config))
 end
-local AUTO, NATIVE, LOCAL, BUTTONS = "Automatic", "Home Assistant device", "Connected Control4 light", "Buttons only"
-local LOAD_ONLY, LOAD_BUTTONS = "Control linked device only", "Control device and report presses"
+local MODE = setupPage.MODE
+local AUTO, NATIVE, LOCAL, BUTTONS = MODE.automatic, MODE.device, MODE.connected, MODE.buttons
+local LOAD_ONLY, LOAD_BUTTONS = MODE.loadOnly, MODE.loadAndPresses
 Setup.explain = setupPage.explain
 
 local function retainedEndpoint(family)
@@ -827,7 +828,7 @@ end
 
 function Setup:connectedView(state)
   local target = self.adapter and self.adapter.targetState and self.adapter:targetState() or {}
-  state.target = setupPage.friendlyName(target.name) or "Connected Control4 light"
+  state.target = setupPage.friendlyName(target.name) or LOCAL
   state.title = self.config and setupPage.basicNames(self.config, LOCAL, self.loadName)
     or setupPage.friendlyName(target.name)
   state.capabilities = state.capabilities or {}
@@ -911,7 +912,7 @@ function Setup:deviceView()
     self:connectedView(state)
   elseif mode == BUTTONS then
     local facts = self.consumer.readiness:view(config.gesture_entity_id)
-    state.target = "Buttons only"
+    state.target = BUTTONS
     if not config.gesture_entity_id then
       state.status, state.detail =
         "No buttons found", "Choose a device with button support, or change Button behavior in Device Setup."

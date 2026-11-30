@@ -58,7 +58,7 @@ function M.hiddenMigrationLoad(row)
 end
 
 local function entity(value)
-  return type(value) == "string" and value:match("^[a-z][a-z0-9_]*%.[a-z0-9_]+$") ~= nil
+  return contract.entityDomain(value) ~= nil
 end
 local registryId = contract.registryId
 local function wrapperTarget(entry)

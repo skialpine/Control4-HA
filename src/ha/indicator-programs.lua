@@ -1,6 +1,7 @@
 -- Saved Composer programming keys and palette handling from the Light/Switch
 -- prototype. The selected consumer owns every hardware write.
 local indicators = require("ha.indicators")
+local MODE = require("ha.setup-page").MODE
 local codec = require("ha.codec")
 local ids = require("ha.identities")
 local metrics = require("ha.performance").shared
@@ -272,7 +273,7 @@ function M.policyChoices(owner)
   end
   -- The page can render on every gesture. Reuse the capability projection
   -- until a snapshot or metadata update replaces it.
-  local connected = owner.family == "light" and owner:mode() == "Connected Control4 light"
+  local connected = owner.family == "light" and owner:mode() == MODE.connected
   if owner.policyRows == owner.indicatorRows and owner.policyConnected == connected and owner.policyChoices then
     return owner.policyChoices
   end
