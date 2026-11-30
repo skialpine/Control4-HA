@@ -196,6 +196,15 @@ T.eq("local scene path never commands the connected target", #requests, 5)
 proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
 T.eq("a Hue link's step goes to the linked light", { last().id, last().command }, { light, "SET_COLOR_TARGET" })
 requests[#requests] = nil -- The checks below count requests from before the link.
+observe(light, 6661, (capabilities(true, true, false, true):gsub("8000", "0")))
+proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
+T.eq(
+  "a linked light that changes color only instantly gets the step at once",
+  { last().command, last().parameters.LIGHT_COLOR_TARGET_RATE },
+  { "SET_COLOR_TARGET", 0 }
+)
+requests[#requests] = nil
+observe(light, 6661, capabilities(true, true, false, true))
 
 T.section("Named On modes and their automatic color follow-up leave the target in control")
 proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 42, BRIGHTNESS_PRESET_LEVEL = 80 })
