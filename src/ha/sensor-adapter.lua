@@ -6,6 +6,8 @@ local contract = require("ha.contract")
 local codec = require("ha.codec")
 local endpointState = require("ha.endpoint-state")
 local values = require("lib.values")
+local persist = require("lib.persist")
+local redact = require("lib.redact")
 
 local temperature, humidity = 500, 600
 local types = { Temperature = "temperature", Humidity = "humidity" }
@@ -110,9 +112,13 @@ end
 
 -- The legacy sensor's STATUS_SENSOR_* variables, named and typed as it did:
 -- the state, entity, times and context, and each Home Assistant attribute,
--- with list items numbered. Links and query strings are left out.
+-- with list items numbered. Links, query strings and credential-named
+-- attributes are left out. Beyond 64 attributes, the first 64 by name are kept.
+-- A context ID the state no longer has reads empty. Their values reach storage
+-- at most once a minute: each report republishes them.
 local STATUS = "STATUS_SENSOR_"
 local LIMIT = 64
+local STATUS_STORE_MS = 60000
 
 local function status(name, value)
   if type(value) == "boolean" then
@@ -132,21 +138,26 @@ local function publishStatus(data)
   end
   if codec.isObject(data.context) then
     for _, field in ipairs({ "id", "user_id", "parent_id" }) do
-      status("CONTEXT_" .. field:upper(), data.context[field])
+      local value = data.context[field]
+      status("CONTEXT_" .. field:upper(), value == codec.null and "" or value)
     end
   end
-  local count = 0
-  for key, value in pairs(data.attributes) do
-    local name = type(key) == "string" and #key <= LIMIT and key:match("^[%w_]+$") and key:upper()
-    if name and count < LIMIT then
-      count = count + 1
-      if codec.isArray(value) then
-        for index = 1, math.min(#value, LIMIT) do
-          status("ATTRIBUTES_" .. name .. "_" .. index, value[index])
-        end
-      else
-        status("ATTRIBUTES_" .. name, value)
+  local names = {}
+  for key in pairs(data.attributes) do
+    if type(key) == "string" and #key <= LIMIT and key:match("^[%w_]+$") and not redact.isSensitiveKey(key) then
+      names[#names + 1] = key
+    end
+  end
+  table.sort(names)
+  for count = 1, math.min(#names, LIMIT) do
+    local key = names[count]
+    local name, value = key:upper(), data.attributes[key]
+    if codec.isArray(value) then
+      for index = 1, math.min(#value, LIMIT) do
+        status("ATTRIBUTES_" .. name .. "_" .. index, value[index])
       end
+    else
+      status("ATTRIBUTES_" .. name, value)
     end
   end
 end
@@ -156,7 +167,7 @@ end
 local missing
 
 function definition.observe(data)
-  publishStatus(data)
+  persist:defer(publishStatus, data)
   local timestamp = data.last_updated
   if type(timestamp) == "string" and #timestamp <= 64 then
     local ok, _, seconds = pcall(C4.ParseIso8601DateTime, C4, timestamp, true)
@@ -174,6 +185,7 @@ function definition.observe(data)
 end
 
 function definition.install(adapter)
+  values:setWriteBehind(STATUS_STORE_MS)
   local function refresh()
     return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
   end
