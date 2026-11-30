@@ -75,6 +75,442 @@ function Catalog:_metadata(family)
     family = family,
   }
 end
+-- A refresh's context, shared by the functions from here to Catalog:refresh:
+--   catalog     the Catalog being refreshed
+--   pending     the deferred returned to callers; its refresh_native field asks
+--               for a native reread even when the companion reports no change
+--   generation  the catalog generation the refresh started under
+--   active      isActive(run) as a closure, for the decorate hook
+--   rows        rows accepted so far (on an unchanged reply, the snapshot's)
+--   seen        entity IDs already in rows
+--   bytes       encoded size of rows
+--   expected, total, pages, eligibilityVersion, nativeRevision
+--               the companion's page 1 header, which later pages must match
+local function isActive(run)
+  return run.catalog.pending == run.pending and run.catalog.generation == run.generation
+end
+local function fail(run, kind)
+  if isActive(run) then
+    local self = run.catalog
+    self.verified = nil
+    self.pending = nil
+    metrics:finish(self.timing, kind == "timeout" and "timeout" or "failed")
+    run.pending:reject({ kind = kind, boundary = "catalog" })
+  end
+end
+local function append(run, values, limit)
+  if not codec.isArray(values) then
+    return false
+  end
+  for _, value in ipairs(values) do
+    if not contract.catalogRow(value) or run.seen[value.entity_id] then
+      return false
+    end
+    local size = #codec.encode(value)
+    if size > PAGE_BYTES - 512 then
+      return false
+    end
+    run.bytes = run.bytes + size
+    if #run.rows >= (limit or MAX_ROWS) or run.bytes > MAX_BYTES then
+      return false
+    end
+    run.seen[value.entity_id] = true
+    run.rows[#run.rows + 1] = value
+  end
+  return true
+end
+local function complete(run)
+  local self = run.catalog
+  self.verified, self.pending = run.generation, nil
+  self.snapshot.checkedAt = C4:GetTime()
+  metrics:finish(self.timing, "ok")
+  run.pending:resolve(self:_metadata())
+end
+local function readNative(run, callback)
+  local ok, work = pcall(run.catalog.native)
+  if not ok or type(work) ~= "table" or type(work.next) ~= "function" then
+    fail(run, "filtered_read_failed")
+    return
+  end
+  work:next(function(values)
+    if not isActive(run) then
+      return
+    end
+    if not codec.isArray(values) or #values > NativeCatalog.maxCandidates then
+      fail(run, "invalid_filtered_catalog")
+      return
+    end
+    local seen = {}
+    for _, row in ipairs(values) do
+      if not contract.catalogRow(row) or seen[row.entity_id] then
+        fail(run, "invalid_filtered_catalog")
+        return
+      end
+      seen[row.entity_id] = true
+    end
+    callback(values)
+  end, function(error)
+    fail(run, error.kind or "filtered_read_failed")
+  end)
+end
+local function decorate(run, values, callback, native)
+  local ok, work = pcall(run.catalog.decorate, values, run.active, native)
+  if not ok or type(work) ~= "table" or type(work.next) ~= "function" then
+    fail(run, "invalid_endpoint_metadata")
+    return
+  end
+  work:next(callback, function(failure)
+    fail(run, failure.kind or "filtered_registry_failed")
+  end)
+end
+local function requestPage(run, index, known, callback)
+  local sent = pcall(run.catalog.request, {
+    type = "call_service",
+    domain = "ha_gesture_bridge",
+    service = "get_devices",
+    service_data = { page = index, revision = known or nil },
+    return_response = true,
+  }, callback)
+  if not sent then
+    fail(run, "request_failed")
+  end
+end
+
+-- Records item as the choice for its gesture, or marks the gesture ambiguous
+-- (false) when two rows that are not one control claim it.
+local function addGestureChoice(choices, gesture, item)
+  local previous = choices[gesture]
+  if previous == nil then
+    choices[gesture] = item
+  elseif previous then
+    local canonical = Choices.endpointKeys(item)
+    local _, keys = Choices.endpointKeys(previous)
+    if not keys[canonical] then
+      choices[gesture] = false
+    elseif item.attributes.device_choice and not previous.attributes.device_choice then
+      choices[gesture] = item
+    end
+  end
+end
+
+-- Sorts values and indexes them by family. Fails the refresh and returns nil
+-- when the rows exceed the size or row limits.
+local function indexValues(run, values)
+  local indices = { all = {}, light = {}, switch = {}, quick_lighting = {}, quick_light = {}, quick_switch = {} }
+  for _, family in ipairs(families.order) do
+    indices[family], indices["quick_" .. family] = {}, {}
+  end
+  table.sort(values, function(a, b)
+    return a.entity_id < b.entity_id
+  end)
+  local bytes, revisionRows, gestureChoices, buttonChoices, byId = 0, {}, {}, {}, {}
+  for index, item in ipairs(values) do
+    byId[item.entity_id] = index
+    local encoded = codec.encode(item)
+    local size = #encoded
+    bytes = bytes + size
+    if size > PAGE_BYTES - 512 or bytes > MAX_BYTES then
+      fail(run, "invalid_endpoint_metadata")
+      return nil
+    end
+    local registry = run.catalog.family and Choices.standaloneRegistry(item)
+    revisionRows[index] = revisionRow(item, encoded) .. (registry and "|" .. registry or "")
+    for _, family in ipairs(item.families) do
+      indices[family][#indices[family] + 1] = index
+    end
+    if #item.families > 0 then
+      if #indices.all == MAX_ROWS then
+        fail(run, "invalid_endpoint_metadata")
+        return nil
+      end
+      indices.all[#indices.all + 1] = index
+      local gesture = Choices.gestureEntity(item)
+      if gesture then
+        -- A button-only companion row and a native load are two ways to
+        -- find one control, even when the companion hides its load.
+        addGestureChoice(item.domain == "event" and buttonChoices or gestureChoices, gesture, item)
+      end
+      local preferred = Choices.suggestedFamily(item)
+      if preferred == "light" or preferred == "switch" then
+        indices.quick_lighting[#indices.quick_lighting + 1] = index
+      end
+      local category = indices["quick_" .. preferred]
+      category[#category + 1] = index
+    end
+  end
+  return {
+    indices = indices,
+    revisionRows = revisionRows,
+    gestureChoices = gestureChoices,
+    buttonChoices = buttonChoices,
+    byId = byId,
+  }
+end
+
+-- A publication is what one publish call was given: source, upstreamRevision,
+-- pages, eligibilityVersion and nativeRevision.
+local function publishValues(run, publication, values, nativeValues)
+  if not isActive(run) then
+    return
+  end
+  local index = indexValues(run, values)
+  if not index then
+    return
+  end
+  local self = run.catalog
+  -- The companion's transfer revision includes load availability. Keep it
+  -- for coherent paging, and hash the local draft from structural data.
+  local prefix = (self.family or "")
+    .. ":"
+    .. publication.source
+    .. ":"
+    .. tostring(publication.eligibilityVersion or 0)
+  local fingerprint = C4:Hash("SHA256", prefix .. "[" .. table.concat(index.revisionRows, ",") .. "]")
+  if not self.snapshot or self.snapshot.revision ~= fingerprint then
+    self.snapshot = {
+      source = publication.source,
+      gestureChoices = index.gestureChoices,
+      buttonChoices = index.buttonChoices,
+      revision = fingerprint,
+      indices = index.indices,
+      byId = index.byId,
+      eligibilityVersion = publication.eligibilityVersion,
+    }
+  end
+  self.snapshot.rows, self.snapshot.upstreamRows, self.snapshot.pages =
+    values, publication.upstreamRevision and run.rows or nil, publication.pages
+  local hiddenLoads = {}
+  for _, item in ipairs(nativeValues or {}) do
+    if Choices.hiddenMigrationLoad(item) then
+      hiddenLoads[item.entity_id] = item
+    end
+  end
+  self.snapshot.hiddenLoads = hiddenLoads
+  self.snapshot.upstreamRevision = publication.upstreamRevision
+  self.snapshot.nativeRevision = publication.nativeRevision
+  complete(run)
+end
+-- The helper's proof must surround the native state and registry reads.
+local function confirmProof(run, publication, finish)
+  requestPage(run, 1, publication.upstreamRevision, function(ok, result)
+    if not isActive(run) then
+      return
+    end
+    if not ok then
+      return fail(run, result.kind or "rejected")
+    end
+    local proof = codec.isObject(result) and result.response
+    if
+      not codec.isObject(proof)
+      or proof.version ~= 1
+      or proof.eligibility_version ~= publication.eligibilityVersion
+      or proof.page ~= 1
+      or proof.revision ~= publication.upstreamRevision
+      or proof.native_revision ~= publication.nativeRevision
+      or proof.pages ~= publication.pages
+      or proof.total ~= #run.rows
+      or proof.unchanged ~= true
+      or proof.entities ~= nil
+    then
+      return fail(run, "revision_changed")
+    end
+    finish()
+  end)
+end
+local function supplement(run, publication, values)
+  readNative(run, function(nativeRows)
+    decorate(run, nativeRows, function(filtered)
+      if not isActive(run) then
+        return
+      end
+      local function finish()
+        publishValues(run, publication, Choices.merge(values, filtered), filtered)
+      end
+      if not publication.nativeRevision then
+        return finish()
+      end
+      confirmProof(run, publication, finish)
+    end, true)
+  end)
+end
+local function ready(run, publication, values)
+  if not isActive(run) then
+    return
+  end
+  if publication.source == "companion" and run.catalog.supplement then
+    supplement(run, publication, values)
+  else
+    publishValues(run, publication, values, publication.source == "native" and values or nil)
+  end
+end
+local function publish(run, source, upstreamRevision, pages, eligibilityVersion, nativeRevision)
+  if not isActive(run) then
+    return
+  end
+  local publication = {
+    source = source,
+    upstreamRevision = upstreamRevision,
+    pages = pages,
+    eligibilityVersion = eligibilityVersion,
+    nativeRevision = nativeRevision,
+  }
+  if eligibilityVersion == 1 then
+    local ok, values = pcall(Choices.apply, run.rows)
+    if ok and values then
+      ready(run, publication, values)
+    else
+      fail(run, "invalid_endpoint_metadata")
+    end
+    return
+  end
+  decorate(run, run.rows, function(values)
+    ready(run, publication, values)
+  end, source == "native")
+end
+local function readNativeCatalog(run)
+  readNative(run, function(values)
+    if not append(run, values, NativeCatalog.maxCandidates) then
+      fail(run, "invalid_filtered_catalog")
+      return
+    end
+    publish(run, "native")
+  end)
+end
+
+local function validPage(response, index)
+  return codec.isObject(response)
+    and response.version == 1
+    and revision(response.revision)
+    and response.page == index
+    and integer(response.total, MAX_ROWS)
+    and integer(response.pages, MAX_PAGES)
+    and type(response.unchanged) == "boolean"
+    and (response.eligibility_version == nil or contract.integer(response.eligibility_version))
+    and (response.native_revision == nil or revision(response.native_revision))
+end
+local requestCatalogPage
+-- The companion says its rows still match the snapshot's upstream revision.
+local function confirmUnchanged(run, response, index, known)
+  local self = run.catalog
+  if
+    index ~= 1
+    or not known
+    or response.revision ~= known
+    or response.entities ~= nil
+    or response.total ~= #(self.snapshot.upstreamRows or self.snapshot.rows)
+    or response.pages ~= self.snapshot.pages
+  then
+    fail(run, "invalid_revision_confirmation")
+    return
+  end
+  if response.eligibility_version ~= self.snapshot.eligibilityVersion then
+    -- A producer upgrade or downgrade may preserve its row hash. Do not
+    -- reuse descriptors accepted under a different eligibility contract.
+    self.verified = nil
+    requestCatalogPage(run, 1, true)
+    return
+  end
+  if
+    response.eligibility_version == 1
+    and (
+      not self.supplement
+      or (
+        self.verified == run.generation
+        and (
+          (response.native_revision ~= nil and response.native_revision == self.snapshot.nativeRevision)
+          or (
+            response.native_revision == nil
+            and self.snapshot.nativeRevision == nil
+            and not run.pending.refresh_native
+          )
+        )
+      )
+    )
+  then
+    complete(run)
+    return
+  end
+  run.rows = self.snapshot.upstreamRows or self.snapshot.rows
+  publish(run, "companion", known, self.snapshot.pages, response.eligibility_version, response.native_revision)
+end
+local function acceptPage(run, response, index)
+  local self = run.catalog
+  if index == 1 then
+    if
+      self.snapshot
+      and (
+        response.revision ~= self.snapshot.upstreamRevision
+        or response.eligibility_version ~= self.snapshot.eligibilityVersion
+      )
+    then
+      self.verified = nil
+    end
+    run.expected, run.total, run.pages, run.eligibilityVersion, run.nativeRevision =
+      response.revision, response.total, response.pages, response.eligibility_version, response.native_revision
+  end
+  local total, pages = run.total, run.pages
+  if
+    response.revision ~= run.expected
+    or response.total ~= total
+    or response.pages ~= pages
+    or response.eligibility_version ~= run.eligibilityVersion
+    or response.native_revision ~= run.nativeRevision
+    or (total == 0 and (pages ~= 0 or index ~= 1))
+    or (total > 0 and (pages < 1 or pages > total))
+    or not append(run, response.entities)
+    or #run.rows > total
+    or (total > 0 and #response.entities == 0)
+  then
+    fail(run, "invalid_catalog")
+    return
+  end
+  if index < pages then
+    requestCatalogPage(run, index + 1)
+  elseif #run.rows ~= total then
+    fail(run, "incomplete_catalog")
+  else
+    publish(run, "companion", run.expected, pages, run.eligibilityVersion, run.nativeRevision)
+  end
+end
+local function receivePage(run, index, known, ok, result)
+  if not isActive(run) then
+    return
+  end
+  if not ok then
+    if index == 1 and result.kind == "not_found" then
+      readNativeCatalog(run)
+    else
+      fail(run, result.kind or "rejected")
+    end
+    return
+  end
+  local response = codec.isObject(result) and result.response
+  if codec.isObject(response) and response.version ~= nil and response.version ~= 1 then
+    fail(run, "unsupported_catalog_version")
+    return
+  end
+  if not validPage(response, index) then
+    fail(run, "invalid_catalog")
+    return
+  end
+  if response.unchanged then
+    confirmUnchanged(run, response, index, known)
+  else
+    acceptPage(run, response, index)
+  end
+end
+function requestCatalogPage(run, index, full)
+  if not isActive(run) then
+    return
+  end
+  local snapshot = run.catalog.snapshot
+  local known = not full and index == 1 and snapshot and snapshot.source == "companion" and snapshot.upstreamRevision
+    or run.expected
+  requestPage(run, index, known, function(ok, result)
+    receivePage(run, index, known, ok, result)
+  end)
+end
+
 function Catalog:refresh(force)
   if self.pending then
     self.pending.refresh_native = self.pending.refresh_native or force == true
@@ -91,377 +527,15 @@ function Catalog:refresh(force)
   pending.refresh_native = force == true
   self.pending = pending
   self.timing = metrics:start(self.snapshot and "catalog.refresh" or "catalog.cold")
-  local generation, rows, seen, bytes = self.generation, codec.array({}), {}, 0
-  local function active()
-    return self.pending == pending and self.generation == generation
-  end
-  local function fail(kind)
-    if active() then
-      self.verified = nil
-      self.pending = nil
-      metrics:finish(self.timing, kind == "timeout" and "timeout" or "failed")
-      pending:reject({ kind = kind, boundary = "catalog" })
-    end
-  end
-  local function append(values, limit)
-    if not codec.isArray(values) then
-      return false
-    end
-    for _, value in ipairs(values) do
-      if not contract.catalogRow(value) or seen[value.entity_id] then
-        return false
-      end
-      local size = #codec.encode(value)
-      if size > PAGE_BYTES - 512 then
-        return false
-      end
-      bytes = bytes + size
-      if #rows >= (limit or MAX_ROWS) or bytes > MAX_BYTES then
-        return false
-      end
-      seen[value.entity_id] = true
-      rows[#rows + 1] = value
-    end
-    return true
-  end
-  local function complete()
-    self.verified, self.pending = generation, nil
-    self.snapshot.checkedAt = C4:GetTime()
-    metrics:finish(self.timing, "ok")
-    pending:resolve(self:_metadata())
-  end
-  local function readNative(callback)
-    local ok, work = pcall(self.native)
-    if not ok or type(work) ~= "table" or type(work.next) ~= "function" then
-      fail("filtered_read_failed")
-      return
-    end
-    work:next(function(values)
-      if not active() then
-        return
-      end
-      if not codec.isArray(values) or #values > NativeCatalog.maxCandidates then
-        fail("invalid_filtered_catalog")
-        return
-      end
-      local seen = {}
-      for _, row in ipairs(values) do
-        if not contract.catalogRow(row) or seen[row.entity_id] then
-          fail("invalid_filtered_catalog")
-          return
-        end
-        seen[row.entity_id] = true
-      end
-      callback(values)
-    end, function(error)
-      fail(error.kind or "filtered_read_failed")
-    end)
-  end
-  local function decorate(values, callback, native)
-    local ok, work = pcall(self.decorate, values, active, native)
-    if not ok or type(work) ~= "table" or type(work.next) ~= "function" then
-      fail("invalid_endpoint_metadata")
-      return
-    end
-    work:next(callback, function(failure)
-      fail(failure.kind or "filtered_registry_failed")
-    end)
-  end
-  local function requestPage(index, known, callback)
-    local sent = pcall(self.request, {
-      type = "call_service",
-      domain = "ha_gesture_bridge",
-      service = "get_devices",
-      service_data = { page = index, revision = known or nil },
-      return_response = true,
-    }, callback)
-    if not sent then
-      fail("request_failed")
-    end
-  end
-  local function publish(source, upstreamRevision, pages, eligibilityVersion, nativeRevision)
-    if not active() then
-      return
-    end
-    local function publishValues(values, nativeValues)
-      if not active() then
-        return
-      end
-      local indices = { all = {}, light = {}, switch = {}, quick_lighting = {}, quick_light = {}, quick_switch = {} }
-      for _, family in ipairs(families.order) do
-        indices[family], indices["quick_" .. family] = {}, {}
-      end
-      table.sort(values, function(a, b)
-        return a.entity_id < b.entity_id
-      end)
-      local bytes, revisionRows, gestureChoices, buttonChoices, byId = 0, {}, {}, {}, {}
-      for index, item in ipairs(values) do
-        byId[item.entity_id] = index
-        local encoded = codec.encode(item)
-        local size = #encoded
-        bytes = bytes + size
-        if size > PAGE_BYTES - 512 or bytes > MAX_BYTES then
-          fail("invalid_endpoint_metadata")
-          return
-        end
-        local registry = self.family and Choices.standaloneRegistry(item)
-        revisionRows[index] = revisionRow(item, encoded) .. (registry and "|" .. registry or "")
-        for _, family in ipairs(item.families) do
-          indices[family][#indices[family] + 1] = index
-        end
-        if #item.families > 0 then
-          if #indices.all == MAX_ROWS then
-            fail("invalid_endpoint_metadata")
-            return
-          end
-          indices.all[#indices.all + 1] = index
-          local gesture = Choices.gestureEntity(item)
-          if gesture then
-            -- A button-only companion row and a native load are two ways to
-            -- find one control, even when the companion hides its load.
-            local choices = item.domain == "event" and buttonChoices or gestureChoices
-            local previous = choices[gesture]
-            if previous == nil then
-              choices[gesture] = item
-            elseif previous then
-              local canonical = Choices.endpointKeys(item)
-              local _, keys = Choices.endpointKeys(previous)
-              if not keys[canonical] then
-                choices[gesture] = false
-              elseif item.attributes.device_choice and not previous.attributes.device_choice then
-                choices[gesture] = item
-              end
-            end
-          end
-          local preferred = Choices.suggestedFamily(item)
-          if preferred == "light" or preferred == "switch" then
-            indices.quick_lighting[#indices.quick_lighting + 1] = index
-          end
-          local category = indices["quick_" .. preferred]
-          category[#category + 1] = index
-        end
-      end
-      -- The companion's transfer revision includes load availability. Keep it
-      -- for coherent paging, and hash the local draft from structural data.
-      local prefix = (self.family or "") .. ":" .. source .. ":" .. tostring(eligibilityVersion or 0)
-      local fingerprint = C4:Hash("SHA256", prefix .. "[" .. table.concat(revisionRows, ",") .. "]")
-      if not self.snapshot or self.snapshot.revision ~= fingerprint then
-        self.snapshot = {
-          source = source,
-          gestureChoices = gestureChoices,
-          buttonChoices = buttonChoices,
-          revision = fingerprint,
-          indices = indices,
-          byId = byId,
-          eligibilityVersion = eligibilityVersion,
-        }
-      end
-      self.snapshot.rows, self.snapshot.upstreamRows, self.snapshot.pages =
-        values, upstreamRevision and rows or nil, pages
-      local hiddenLoads = {}
-      for _, item in ipairs(nativeValues or {}) do
-        if Choices.hiddenMigrationLoad(item) then
-          hiddenLoads[item.entity_id] = item
-        end
-      end
-      self.snapshot.hiddenLoads = hiddenLoads
-      self.snapshot.upstreamRevision = upstreamRevision
-      self.snapshot.nativeRevision = nativeRevision
-      complete()
-    end
-    local function ready(values)
-      if not active() then
-        return
-      end
-      if source == "companion" and self.supplement then
-        readNative(function(nativeRows)
-          decorate(nativeRows, function(filtered)
-            if not active() then
-              return
-            end
-            local function finish()
-              publishValues(Choices.merge(values, filtered), filtered)
-            end
-            if not nativeRevision then
-              return finish()
-            end
-            -- The helper's proof must surround the native state and registry reads.
-            requestPage(1, upstreamRevision, function(ok, result)
-              if not active() then
-                return
-              end
-              if not ok then
-                return fail(result.kind or "rejected")
-              end
-              local proof = codec.isObject(result) and result.response
-              if
-                not codec.isObject(proof)
-                or proof.version ~= 1
-                or proof.eligibility_version ~= eligibilityVersion
-                or proof.page ~= 1
-                or proof.revision ~= upstreamRevision
-                or proof.native_revision ~= nativeRevision
-                or proof.pages ~= pages
-                or proof.total ~= #rows
-                or proof.unchanged ~= true
-                or proof.entities ~= nil
-              then
-                return fail("revision_changed")
-              end
-              finish()
-            end)
-          end, true)
-        end)
-      else
-        publishValues(values, source == "native" and values or nil)
-      end
-    end
-    if eligibilityVersion == 1 then
-      local ok, values = pcall(Choices.apply, rows)
-      if ok and values then
-        ready(values)
-      else
-        fail("invalid_endpoint_metadata")
-      end
-      return
-    end
-    decorate(rows, ready, source == "native")
-  end
-  local function native()
-    readNative(function(values)
-      if not append(values, NativeCatalog.maxCandidates) then
-        fail("invalid_filtered_catalog")
-        return
-      end
-      publish("native")
-    end)
-  end
-  local expected, total, pages, eligibilityVersion, nativeRevision
-  local function page(index, full)
-    if not active() then
-      return
-    end
-    local known = not full
-        and index == 1
-        and self.snapshot
-        and self.snapshot.source == "companion"
-        and self.snapshot.upstreamRevision
-      or expected
-    requestPage(index, known, function(ok, result)
-      if not active() then
-        return
-      end
-      if not ok then
-        if index == 1 and result.kind == "not_found" then
-          native()
-        else
-          fail(result.kind or "rejected")
-        end
-        return
-      end
-      local response = codec.isObject(result) and result.response
-      if codec.isObject(response) and response.version ~= nil and response.version ~= 1 then
-        fail("unsupported_catalog_version")
-        return
-      end
-      if
-        not codec.isObject(response)
-        or response.version ~= 1
-        or not revision(response.revision)
-        or response.page ~= index
-        or not integer(response.total, MAX_ROWS)
-        or not integer(response.pages, MAX_PAGES)
-        or type(response.unchanged) ~= "boolean"
-        or (response.eligibility_version ~= nil and not contract.integer(response.eligibility_version))
-        or (response.native_revision ~= nil and not revision(response.native_revision))
-      then
-        fail("invalid_catalog")
-        return
-      end
-      if response.unchanged then
-        if
-          index ~= 1
-          or not known
-          or response.revision ~= known
-          or response.entities ~= nil
-          or response.total ~= #(self.snapshot.upstreamRows or self.snapshot.rows)
-          or response.pages ~= self.snapshot.pages
-        then
-          fail("invalid_revision_confirmation")
-          return
-        end
-        if response.eligibility_version ~= self.snapshot.eligibilityVersion then
-          -- A producer upgrade or downgrade may preserve its row hash. Do not
-          -- reuse descriptors accepted under a different eligibility contract.
-          self.verified = nil
-          page(1, true)
-          return
-        end
-        if
-          response.eligibility_version == 1
-          and (
-            not self.supplement
-            or (
-              self.verified == generation
-              and (
-                (response.native_revision ~= nil and response.native_revision == self.snapshot.nativeRevision)
-                or (
-                  response.native_revision == nil
-                  and self.snapshot.nativeRevision == nil
-                  and not pending.refresh_native
-                )
-              )
-            )
-          )
-        then
-          complete()
-          return
-        end
-        rows = self.snapshot.upstreamRows or self.snapshot.rows
-        publish("companion", known, self.snapshot.pages, response.eligibility_version, response.native_revision)
-        return
-      end
-      if index == 1 then
-        if
-          self.snapshot
-          and (
-            response.revision ~= self.snapshot.upstreamRevision
-            or response.eligibility_version ~= self.snapshot.eligibilityVersion
-          )
-        then
-          self.verified = nil
-        end
-        expected, total, pages, eligibilityVersion, nativeRevision =
-          response.revision, response.total, response.pages, response.eligibility_version, response.native_revision
-      end
-      if
-        response.revision ~= expected
-        or response.total ~= total
-        or response.pages ~= pages
-        or response.eligibility_version ~= eligibilityVersion
-        or response.native_revision ~= nativeRevision
-        or (total == 0 and (pages ~= 0 or index ~= 1))
-        or (total > 0 and (pages < 1 or pages > total))
-        or not append(response.entities)
-        or #rows > total
-        or (total > 0 and #response.entities == 0)
-      then
-        fail("invalid_catalog")
-        return
-      end
-      if index < pages then
-        page(index + 1)
-      elseif #rows ~= total then
-        fail("incomplete_catalog")
-      else
-        publish("companion", expected, pages, eligibilityVersion, nativeRevision)
-      end
-    end)
+  local run =
+    { catalog = self, pending = pending, generation = self.generation, rows = codec.array({}), seen = {}, bytes = 0 }
+  run.active = function()
+    return isActive(run)
   end
   if self.family then
-    native()
+    readNativeCatalog(run)
   else
-    page(1)
+    requestCatalogPage(run, 1)
   end
   return pending
 end
