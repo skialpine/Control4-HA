@@ -59,15 +59,16 @@ end
 
 -- Where a press or click on a link starts: the light's white or hue now, and
 -- which way the link moves it (+1 cooler or hue up, -1 warmer or hue down).
--- White Toggle moves away from the nearer end of the range.
+-- White Toggle moves away from the nearer end of the range. Without a reported
+-- color the value is nil, and so is Toggle's way: no color is guessed.
 function Links:_start(aspect, direction, range)
   local color = self.light.motion:now().color
   if aspect == "hue" then
-    return color and C4:ColorXYtoHSV(color.x, color.y) or 0, direction == "off" and -1 or 1
+    return color and C4:ColorXYtoHSV(color.x, color.y), direction == "off" and -1 or 1
   end
-  local kelvin = color and (color.kelvin or Color.kelvin(color.x, color.y)) or range.minK
+  local kelvin = color and (color.kelvin or Color.kelvin(color.x, color.y))
   if direction == "toggle" then
-    return kelvin, kelvin >= (range.minK + range.maxK) / 2 and -1 or 1
+    return kelvin, kelvin and (kelvin >= (range.minK + range.maxK) / 2 and -1 or 1)
   end
   return kelvin, direction == "off" and -1 or 1
 end
@@ -113,6 +114,10 @@ function Links:_take(command, aspect, direction, range)
   if command == "DO_PUSH" then
     self:_endHold()
     local value, sign = self:_start(aspect, direction, range)
+    if value == nil then
+      -- A tap that needs only its end still works at the click.
+      return
+    end
     local held = { value = value, sign = sign, range = range, ticked = false }
     self.held = held
     Timer.arm(TIMER, HOLD_MS, function()
@@ -134,7 +139,11 @@ function Links:_take(command, aspect, direction, range)
     if not held then
       value, sign = self:_start(aspect, direction, range)
     end
-    self:_tap(aspect, value, sign, range)
+    if sign and (value or aspect == "white") then
+      self:_tap(aspect, value, sign, range)
+    else
+      log:debug("%s link click dropped: the light hasn't reported its color", aspect)
+    end
   end
 end
 

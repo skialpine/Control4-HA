@@ -1360,6 +1360,25 @@ do
   T.eq("a hold whose release came while the light was offline stays ended", #f.calls, sent)
   f.done()
 
+  f = fixture("light.unreported")
+  f.state("on", {
+    brightness = 255,
+    supported_color_modes = codec.array({ "color_temp", "hs" }),
+    min_color_temp_kelvin = 2000,
+    max_color_temp_kelvin = 6500,
+  })
+  sent = #f.calls
+  for _, link in ipairs({ links.hueOn, links.whiteToggle }) do
+    f.proxy:link(link, "DO_PUSH")
+    f.proxy:link(link, "DO_CLICK")
+  end
+  f.proxy:link(links.whiteOff, "DO_PUSH")
+  f.clock.run(1100)
+  f.proxy:link(links.whiteOff, "DO_RELEASE")
+  T.eq("without a reported color, Hue, White Toggle and holds guess nothing", #f.calls, sent)
+  T.eq("but a White Cooler tap still goes to the coolest white", tap(f, links.whiteOn).color_temp_kelvin, 6500)
+  f.done()
+
   f = fixture("light.white")
   f.state("on", {
     brightness = 255,
