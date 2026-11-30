@@ -48,14 +48,15 @@ function definition.publish(control, _, kind, adapter)
     C4:FireEventByID(UNAVAILABLE)
   end
   thermostatProxy.connection(adapter, control ~= nil)
-  if not control then
-    adapter.published = {}
-    return
-  end
+  -- Without a state every command is refused, so the controls are withdrawn.
   local capabilities = humidityControl.capabilities(control)
-  capabilities.HAS_HUMIDITY = control.current ~= nil
+  capabilities.HAS_HUMIDITY = control ~= nil and control.current ~= nil
   capabilities.HAS_TEMPERATURE = false
   thermostatProxy.capabilities(adapter.published, capabilities)
+  if not control then
+    adapter.published = { capabilities = adapter.published.capabilities }
+    return
+  end
   humidityControl.publish(adapter.published, control, notify, control.current)
 end
 

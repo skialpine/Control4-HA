@@ -210,7 +210,9 @@ function Adapter:_helperMessage(kind, data)
   end
   self.helpers[entity] = current
   if self.definition.helper then
+    local span = metrics:start(self.definition.family .. ".helper_feedback")
     self.definition.helper(self, current, entity, previous)
+    metrics:finish(span, current and "ok" or "unavailable")
   end
 end
 

@@ -50,7 +50,7 @@
     <can_change_scale>false</can_change_scale>
     <can_preset>false</can_preset>
     <can_preset_schedule>false</can_preset_schedule>
-    <can_humidify>true</can_humidify>
+    <can_humidify>false</can_humidify>
     <can_dehumidify>false</can_dehumidify>
     <humidity_modes>Off,Humidify</humidity_modes>
     <humidity_states>Off,Idle,Humidifying,Dehumidifying</humidity_states>

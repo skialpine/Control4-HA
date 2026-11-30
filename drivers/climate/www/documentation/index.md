@@ -17,6 +17,13 @@ Composer **Programming**, **Set Comfort Setting** selects one of them. **Set
 Target Humidity** requests a supported humidity level. **Target humidity** shows
 the reported target percentage. A value of −1 means the target is unknown.
 
+If the thermostat runs a humidifier or dehumidifier that Home Assistant shows as
+its own entity, as an ecobee does, enter that entity's ID in **Humidifier Entity
+ID** on the driver's **Advanced Properties** tab in Composer. The thermostat
+then shows its humidity modes, target and state, and choosing a humidity mode
+turns it on or off. If the humidifier becomes unavailable, **Comfort Status**
+says so and thermostat control continues.
+
 If the thermostat reports swing modes, which aim its air flow, Navigator's
 extras list them and **Set Swing Mode** selects one in Programming. **Swing
 mode** shows the current one. A schedule preset can also set the swing mode.

@@ -4,7 +4,8 @@ Use Quick Setup on the Home Assistant Coordinator to add a humidifier or
 dehumidifier to a Control4 room. To choose a different entity later, open
 **Device Setup** on the driver. For a humidifier that a thermostat runs, such as
 an ecobee's, enter it in the HA Thermostat's **Humidifier Entity ID** instead,
-so its controls appear on that thermostat.
+on that driver's **Advanced Properties** tab in Composer, so its controls appear
+on that thermostat.
 
 The driver uses the Control4 thermostat controls for humidity only. The room's
 thermostat view shows the current humidity, the humidity mode and whether the

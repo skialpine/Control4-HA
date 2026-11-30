@@ -26,7 +26,7 @@ local entries = {
   media_player = { "Media players", "media_player", "MediaPlayer", "media_service" },
   event = { "Events", "event", "Event" },
   select = { "Selects", "select", "Select" },
-  humidifier = { "Humidifiers", "humidifier", "Humidifier", "thermostatV2" },
+  humidifier = { "Humidifiers and dehumidifiers", "humidifier", "Humidifier", "thermostatV2" },
 }
 M.domains = {}
 for _, family in ipairs(M.order) do
@@ -104,7 +104,7 @@ local nouns = {
   media_player = "media player",
   event = "event entity",
   select = "select entity",
-  humidifier = "humidifier",
+  humidifier = "humidifier or dehumidifier",
 }
 function M.noun(family)
   return nouns[familyOf(family)] or "device"

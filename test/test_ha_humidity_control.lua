@@ -226,6 +226,16 @@ do
     { CONNECTED = "false" },
     1000,
   })
+  local withdrawn = rig.lastNote("DYNAMIC_CAPABILITIES_CHANGED")
+  T.eq(
+    "and withdraws its humidity controls",
+    { withdrawn.CAN_DEHUMIDIFY, withdrawn.CAN_HUMIDIFY, withdrawn.HAS_HUMIDITY },
+    { false, false, false }
+  )
+  local file = assert(io.open("drivers/humidifier/driver.xml"))
+  local xml = file:read("*a")
+  file:close()
+  T.truthy("A new driver starts without humidity controls", xml:find("<can_humidify>false</can_humidify>", 1, true))
   rig.send("state", "on", dehumidifier.attributes)
   T.eq("Its return sends the controls again", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED", notes), { SETPOINT = 54 })
   rig.owner:destroy()

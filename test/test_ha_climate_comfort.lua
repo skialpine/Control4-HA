@@ -660,6 +660,9 @@ do
     available_modes = codec.array({ "auto", "manual" }),
     mode = "auto",
   }
+  local metrics = require("ha.performance").shared
+  metrics:reset()
+  metrics:setEnabled(true)
   owner, report = thermostat({ ["Humidifier Entity ID"] = "humidifier.hall" })
   ready["humidifier.hall"] = true
   T.eq("The humidifier joins the driver's scope", owner:auxiliaries(), { "humidifier.hall" })
@@ -689,6 +692,11 @@ do
     lastRequest().service_data,
     lastRequest().target.entity_id,
   }, { "humidifier", "set_humidity", { humidity = 50 }, "humidifier.hall" })
+  T.eq("Its commands and reports are timed", {
+    metrics:report().operations["climate.helper"].count,
+    metrics:report().operations["climate.helper_feedback"].count,
+  }, { 1, 1 })
+  metrics:setEnabled(false)
   local count = #rig.requests
   T.falsy("A target above the range is refused", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "70" }))
   T.eq("and nothing is sent", #rig.requests, count)
