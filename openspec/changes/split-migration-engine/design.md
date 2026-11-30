@@ -41,7 +41,8 @@ assertions, except where a test is moved or deduplicated.
 - **`Hub:_operation` dispatches through a table of operation handlers**, so
   each operation is reviewed on its own.
 - **One definition per fact, exported from the module that owns it:**
-  - mode labels from `setup.lua`;
+  - mode labels from `setup-page.lua` (`setup.lua` would create require
+    cycles: several modules that compare modes are ones it requires);
   - contract versions from `gesture-contract.lua`;
   - validators and catalog limits from `contract.lua`;
   - the bound-provider check from `contract.lua`.

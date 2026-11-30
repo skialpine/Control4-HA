@@ -17,9 +17,9 @@
 
 ## 3. One definition per fact
 
-- [ ] 3.1 Add `contract.boundProvider` and use it in `legacy-driver-profile.gatewayAt`, `switch-upgrade` `legacyLink`, `migration-relays.provider` and `legacy-endpoints`. Verify: the migration and Quick Setup detection tests pass.
-- [ ] 3.2 Export the setup mode labels, the gesture contract versions, the revision and entity validators, and the catalog limits from their owning modules, and remove the copies. Verify: `rg` finds each literal once.
-- [ ] 3.3 Have `tools/check_packages.py` and `tools/release_manifest.py` read the package identities from the Lua emitter, not their own tables. Verify: `make suite-verify` passes, and removing a family from the Lua side fails the check.
+- [x] 3.1 Add `contract.boundProvider` and use it in `legacy-driver-profile.gatewayAt`, `switch-upgrade` `legacyLink`, `migration-relays.provider` and `legacy-endpoints`. Verify: the migration and Quick Setup detection tests pass.
+- [x] 3.2 Export the setup mode labels, the gesture contract versions, the revision and entity validators, and the catalog limits from their owning modules, and remove the copies. Verify: `rg` finds each literal once.
+- [x] 3.3 Have `tools/check_packages.py` and `tools/release_manifest.py` read the package identities from the Lua emitter, not their own tables. Verify: `make suite-verify` passes, and removing a family from the Lua side fails the check.
 
 ## 4. Test infrastructure
 

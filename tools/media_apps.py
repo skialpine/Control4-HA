@@ -60,17 +60,6 @@ def model(app):
     return f"HA App {ident(app)}"
 
 
-# Every package this generates, as {file: model}, with HA Media Apps.
-SWITCHER = ("HA.Media.Apps.c4z", "HA Media Apps")
-
-
-def packages():
-    result = {SWITCHER[0]: SWITCHER[1]}
-    for app in load():
-        result[package(app) + ".c4z"] = model(app)
-    return result
-
-
 def lua_string(value):
     return json.dumps(value, ensure_ascii=False)
 
