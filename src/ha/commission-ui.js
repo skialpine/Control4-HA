@@ -63,7 +63,7 @@
     var labels = {
       light: "Light", switch: "Switch", binary_sensor: "Binary sensor", sensor: "Sensor", fan: "Fan",
       blinds: "Blinds", garage: "Garage door", climate: "Thermostat", lock: "Lock",
-      alarm_control_panel: "Alarm panel", media_player: "Media player",
+      alarm_control_panel: "Alarm panel", media_player: "Media player", event: "Event", select: "Select",
     };
     return Object.prototype.hasOwnProperty.call(labels, family) ? labels[family] : "";
   }

@@ -225,7 +225,8 @@ local function pickerRow(ctx, row)
   -- Metadata is projected to explicit family eligibility, not whole-device
   -- equality. A dimmer does not appear as a normal Switch choice.
   if eligible then
-    if families.domains[item.domain] then
+    -- A device choice is a Light or Switch device, even when its domain is event.
+    if families.domains[item.domain] and not choice then
       for _, family in ipairs(families.order) do
         if families.eligible(family, item.domain, item.attributes) then
           item.families[#item.families + 1] = family

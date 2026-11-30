@@ -1,7 +1,18 @@
 -- Native HA families use independent catalog scopes and existing suite wiring.
 local M = {}
-M.order =
-  { "binary_sensor", "sensor", "fan", "blinds", "garage", "climate", "lock", "alarm_control_panel", "media_player" }
+M.order = {
+  "binary_sensor",
+  "sensor",
+  "fan",
+  "blinds",
+  "garage",
+  "climate",
+  "lock",
+  "alarm_control_panel",
+  "media_player",
+  "event",
+  "select",
+}
 local entries = {
   binary_sensor = { "Binary sensors", "binary_sensor", "BinarySensor" },
   sensor = { "Sensors", "sensor", "Sensor" },
@@ -12,6 +23,8 @@ local entries = {
   lock = { "Locks", "lock", "Lock", "lock" },
   alarm_control_panel = { "Alarm panels", "alarm_control_panel", "AlarmPanel", "securitypanel", "security" },
   media_player = { "Media players", "media_player", "MediaPlayer", "media_service" },
+  event = { "Events", "event", "Event" },
+  select = { "Selects", "select", "Select" },
 }
 M.domains = {}
 for _, family in ipairs(M.order) do
@@ -87,6 +100,8 @@ local nouns = {
   lock = "lock",
   alarm_control_panel = "alarm panel",
   media_player = "media player",
+  event = "event entity",
+  select = "select entity",
 }
 function M.noun(family)
   return nouns[familyOf(family)] or "device"
@@ -95,6 +110,7 @@ end
 local verbs = {
   binary_sensor = "reports",
   sensor = "reports",
+  event = "reports",
 }
 function M.verb(family)
   return verbs[familyOf(family)] or "controls"
@@ -112,6 +128,8 @@ local tests = {
   lock = "Lock and unlock it, and check the state it shows.",
   alarm_control_panel = "Arm and disarm it, and check the state it shows.",
   media_player = "Play, pause and change the volume, and open an app if you use them.",
+  event = "Trigger the event in Home Assistant and check that the Programming event runs.",
+  select = "Choose an option, and check the option it shows.",
 }
 function M.test(family)
   return tests[familyOf(family)] or "Test the controls you use."
