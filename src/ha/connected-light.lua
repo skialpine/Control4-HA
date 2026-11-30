@@ -458,10 +458,12 @@ local function colorIntent(state, params)
     return nil
   end
   if rate ~= nil then
-    rate = number(rate, state.controls.colorRateMin, state.controls.colorRateMax)
+    -- A rate outside the target's range is fitted to it rather than dropping the command.
+    rate = number(rate, 0, math.huge)
     if not rate then
       return nil
     end
+    rate = math.max(state.controls.colorRateMin, math.min(rate, state.controls.colorRateMax))
     data.LIGHT_COLOR_TARGET_RATE, data.LIGHT_COLOR_TARGET_COLOR_RATE, data.RATE = rate, rate, rate
   end
   data.LIGHT_COLOR_TARGET_MODE = mode

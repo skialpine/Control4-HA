@@ -197,13 +197,19 @@ proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
 T.eq("a Hue link's step goes to the linked light", { last().id, last().command }, { light, "SET_COLOR_TARGET" })
 requests[#requests] = nil -- The checks below count requests from before the link.
 observe(light, 6661, (capabilities(true, true, false, true):gsub("8000", "0")))
-proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
+local before = #requests
+proxy:link(ids.lightColorLinks.hueOn, "DO_PUSH")
+clock.run(600)
+proxy:link(ids.lightColorLinks.hueOn, "DO_RELEASE")
+local step = requests[before + 1]
 T.eq(
-  "a linked light that changes color only instantly gets the step at once",
-  { last().command, last().parameters.LIGHT_COLOR_TARGET_RATE },
+  "a linked light that changes color only instantly gets each held step at once",
+  { step and step.command, step and step.parameters.LIGHT_COLOR_TARGET_RATE },
   { "SET_COLOR_TARGET", 0 }
 )
-requests[#requests] = nil
+for index = #requests, before + 1, -1 do
+  requests[index] = nil
+end
 observe(light, 6661, capabilities(true, true, false, true))
 
 T.section("Named On modes and their automatic color follow-up leave the target in control")

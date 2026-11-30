@@ -157,8 +157,10 @@ function Adapter.new()
     extras = true,
     loadGroups = true,
   })
-  self.colorLinks = ColorLinks.new(self.light, function(intent)
-    self:_colorLinkCommand(intent)
+  -- The library's own proxy handler: a link's color command takes the same
+  -- path as the Control4 app's.
+  self.colorLinks = ColorLinks.new(self.light, function(command, params)
+    RFP[ids.proxy](ids.proxy, command, params)
   end)
   self.colorHandlers = {}
   for _, id in pairs(ids.lightColorLinks) do
@@ -661,25 +663,6 @@ function Adapter:delegateScene(intent)
   return true
 end
 
--- A White temperature or Hue link's intent: a linked Control4 light takes it
--- as the proxy command it is, at a rate it accepts, as scenes and groups do.
-function Adapter:_colorLinkCommand(intent)
-  if not self.connected.enabled then
-    self.light:command(intent)
-    return
-  end
-  local state = self.connected:state()
-  if not state.ready then
-    return
-  elseif intent.kind == "stopColor" then
-    self.connected:command("SET_COLOR_STOP", {})
-  else
-    local controls = state.controls
-    local rate = math.max(controls.colorRateMin, math.min(intent.rateMs, controls.colorRateMax))
-    self.connected:command("SET_COLOR_TARGET", sceneColorParams({ color = intent.color, sceneColorRate = rate }))
-  end
-end
-
 function Adapter:isButtonEcho(command)
   return self.publishingButton and (command == "BUTTON_ACTION" or linkActions[command] ~= nil)
 end
@@ -703,8 +686,6 @@ function Adapter:delegateGroup(intent, groupId)
   if intent.color then
     local params = sceneColorParams(intent)
     params.LIGHT_COLOR_TARGET_RATE = intent.rateMs
-        and math.max(state.controls.colorRateMin, math.min(intent.rateMs, state.controls.colorRateMax))
-      or nil
     self.connected:command("SET_COLOR_TARGET", params)
   end
   if self.connected.target ~= target then

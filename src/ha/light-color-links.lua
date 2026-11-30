@@ -9,9 +9,12 @@
 -- * Held, either moves the same way in steps every half second until the
 --   release, so a light without transitions moves too.
 --
--- A link for an aspect the device doesn't have does nothing, and neither link
--- sends LED feedback. A release or click always ends a hold, and a hold ends
--- when the light goes offline.
+-- Each move is an ordinary SET_COLOR_TARGET or SET_COLOR_STOP on the Light's
+-- proxy path, as the Control4 app's color commands are, so load groups, a
+-- linked Control4 light and timing work the same. A link for an aspect the
+-- device doesn't have does nothing, and neither link sends LED feedback. A
+-- release or click always ends a hold, and a hold ends when the light goes
+-- offline.
 local Color = require("lib.light.color")
 local Timer = require("lib.light.timer")
 local ids = require("ha.identities")
@@ -31,27 +34,27 @@ for role, id in pairs(ids.lightColorLinks) do
   roles[id] = { aspect = aspect, direction = direction:lower() }
 end
 
-local function colorIntent(color, rateMs)
-  return { kind = "color", color = color, rateMs = rateMs, source = "proxy" }
+local function white(kelvin, rateMs)
+  return { LIGHT_COLOR_TARGET_COLOR_CORRELATED_TEMPERATURE = kelvin, LIGHT_COLOR_TARGET_RATE = rateMs }
 end
 
-local function white(kelvin)
-  local x, y = Color.kelvinToXY(kelvin)
-  return { x = x, y = y, mode = Color.CCT, kelvin = kelvin }
-end
-
-local function hued(hue)
+local function hued(hue, rateMs)
   local x, y = C4:ColorHSVtoXY(hue % 360, 100, 100)
-  return { x = x, y = y, mode = Color.FULL }
+  return {
+    LIGHT_COLOR_TARGET_X = x,
+    LIGHT_COLOR_TARGET_Y = y,
+    LIGHT_COLOR_TARGET_MODE = 0,
+    LIGHT_COLOR_TARGET_RATE = rateMs,
+  }
 end
 
 local Links = {}
 Links.__index = Links
 
--- light: the adapter's lib.light Light. send(intent): the adapter's route for
--- a color or stopColor intent, to Home Assistant or a linked Control4 light.
-function M.new(light, send)
-  return setmetatable({ light = light, send = send }, Links)
+-- light: the adapter's lib.light Light. toProxy(command, params): the Light's
+-- proxy command path.
+function M.new(light, toProxy)
+  return setmetatable({ light = light, toProxy = toProxy }, Links)
 end
 
 -- Where a press or click on a link starts: the light's white or hue now, and
@@ -76,13 +79,13 @@ function Links:_holdStep(held)
     local step = (held.range.maxK - held.range.minK) / WHITE_HOLD_STEPS
     local range = held.range
     held.value = math.max(range.minK, math.min(range.maxK, held.value + held.sign * step))
-    self.send(colorIntent(white(math.floor(held.value + 0.5)), HOLD_MS))
+    self.toProxy("SET_COLOR_TARGET", white(math.floor(held.value + 0.5), HOLD_MS))
     if held.value == range.minK or held.value == range.maxK then
       pcall(CancelTimer, TIMER)
     end
   else
     held.value = (held.value + held.sign * HUE_HOLD_STEP) % 360
-    self.send(colorIntent(hued(held.value), HOLD_MS))
+    self.toProxy("SET_COLOR_TARGET", hued(held.value, HOLD_MS))
   end
 end
 
@@ -100,9 +103,9 @@ end
 function Links:_tap(aspect, value, sign, range)
   local rate = self.light.settings:clickRate(sign > 0)
   if aspect == "hue" then
-    self.send(colorIntent(hued(value + sign * HUE_STEP), rate))
+    self.toProxy("SET_COLOR_TARGET", hued(value + sign * HUE_STEP, rate))
   else
-    self.send(colorIntent(white(sign > 0 and range.maxK or range.minK), rate))
+    self.toProxy("SET_COLOR_TARGET", white(sign > 0 and range.maxK or range.minK, rate))
   end
 end
 
@@ -125,7 +128,7 @@ function Links:_take(command, aspect, direction, range)
   end
   local held = self:_endHold()
   if held and held.ticked then
-    self.send({ kind = "stopColor", source = "proxy" })
+    self.toProxy("SET_COLOR_STOP", {})
   elseif command == "DO_CLICK" then
     local value, sign = held and held.value, held and held.sign
     if not held then
