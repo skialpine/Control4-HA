@@ -93,265 +93,336 @@ function M.matchesLightWrapper(entry, entity, registry)
   local target, invert = wrapperTarget(entry)
   return enabled(entry) == true and target ~= nil and invert == false and (target == entity or target == registry)
 end
+-- M.apply passes one context table to the helpers below:
+--   entries, native: M.apply's arguments (entries defaults to {});
+--   projected: true when entries was nil (the companion already filtered);
+--   result: the picker rows in input order; byEntity: entity_id -> row;
+--   byRegistry: registry ID -> entity_id from entries;
+--   wrappers, candidates: "family:base entity" -> preferred wrapper row, and
+--     every wrapper row proven to alias that base;
+--   nativeGestures: device_id -> bridge gesture entity for native loads;
+--   loadByDevice: device_id -> the one eligible load row, or false if several.
+
+-- Returns valid, eligible, dims for a companion device choice; valid is false
+-- when the metadata is malformed and the whole list must be rejected.
+local function choiceEligibility(ctx, item, choice, id, entry)
+  local projected, eligible = ctx.projected, false
+  if choice.kind ~= "switch" and choice.kind ~= "dimmer" and choice.kind ~= "remote" then
+    return false
+  end
+  if choice.source_load then
+    local load = choice.source_load
+    if
+      not codec.isObject(load)
+      or not entity(load.entity_id)
+      or not registryId(load.registry_id)
+      or load.domain ~= load.entity_id:match("^([^.]+)")
+      or (load.domain ~= "light" and load.domain ~= "switch")
+    then
+      return false
+    end
+    if
+      projected
+      and (item.entity_id ~= "device:" .. choice.device_id .. ":" .. load.registry_id or item.domain ~= load.domain)
+    then
+      return false
+    end
+    eligible = projected or (enabled(entry) and entry.id == load.registry_id)
+  elseif id then
+    if not entity(id) or not id:match("^event%.") then
+      return false
+    end
+    eligible = projected or (enabled(entry) and entry.platform == "ha_gesture_bridge")
+  else
+    eligible = choice.kind == "remote"
+  end
+  if
+    projected
+    and not choice.source_load
+    and (
+      choice.kind ~= "remote"
+      or item.domain ~= "event"
+      or item.entity_id ~= "device:" .. choice.device_id .. ":none"
+    )
+  then
+    return false
+  end
+  return true, eligible, choice.kind == "dimmer"
+end
+
+-- Returns valid, eligible, dims for a standalone entity row and records its
+-- registry evidence, hidden-migration state and native gesture.
+local function standaloneEligibility(ctx, row, item, id, entry)
+  local projected, native = ctx.projected, ctx.native
+  if projected and (item.is_group ~= true or item.domain == "event") then
+    return false
+  end
+  local eligible = (
+    projected
+    or enabled(entry)
+    or (native and entry == codec.null and contract.endpointDomain(item.entity_id))
+  )
+    and item.c4_exported ~= true
+    and item.device_disabled ~= true
+  local modes = item.attributes.supported_color_modes
+    or (codec.isObject(entry) and codec.isObject(entry.capabilities) and entry.capabilities.supported_color_modes)
+  local dims = lightCapabilities.fromModes(modes)
+  if
+    native
+    and not eligible
+    and enabled(entry, true)
+    and entry.entity_id == id
+    and registryId(entry.id)
+    and item.available == true
+    and item.c4_exported ~= true
+    and item.device_disabled ~= true
+    and contract.loadDomain(id)
+  then
+    hiddenMigrationByRow[item] = { light = true, switch = not dims }
+    eligible = true
+  end
+  if eligible and codec.isObject(entry) and entry.entity_id == id and registryId(entry.id) then
+    registryByRow[item] = entry.id
+    local gesture = row.bridge_gesture_entity_id
+    if
+      native
+      and registryId(entry.device_id)
+      and entry.device_id == item.device_id
+      and contract.entity(gesture)
+      and gesture:match("^event%.")
+    then
+      ctx.nativeGestures[item.device_id] = gesture
+    end
+  elseif eligible and entry == codec.null then
+    registryByRow[item] = false
+  end
+  return true, eligible, dims
+end
+
+-- Builds one picker row, or returns nil when the metadata is malformed.
+local function pickerRow(ctx, row)
+  -- CopyTable strips nested codec identities; keep immutable descriptor
+  -- containers and allocate only this record's derived picker fields.
+  local item = codec.object(CopyTable(row, true))
+  item.attributes = row.attributes
+  item.entity_aliases, item.families, item.source_entity_id = codec.array({}), codec.array({}), nil
+  item.bridge_gesture_entity_id, item.inferred_gesture_entity_id = nil, nil
+  local choice, id = item.attributes.device_choice, source(item)
+  local entry = id and ctx.entries[id]
+  local valid, eligible, dims
+  if choice then
+    valid, eligible, dims = choiceEligibility(ctx, item, choice, id, entry)
+    if not valid then
+      return nil
+    end
+    item.source_entity_id = id
+  else
+    valid, eligible, dims = standaloneEligibility(ctx, row, item, id, entry)
+    if not valid then
+      return nil
+    end
+  end
+  -- Metadata is projected to explicit family eligibility, not whole-device
+  -- equality. A dimmer does not appear as a normal Switch choice.
+  if eligible then
+    if families.domains[item.domain] then
+      for _, family in ipairs(families.order) do
+        if families.eligible(family, item.domain, item.attributes) then
+          item.families[#item.families + 1] = family
+        end
+      end
+    else
+      item.families[#item.families + 1] = "light"
+      if not dims then
+        item.families[#item.families + 1] = "switch"
+      end
+    end
+  end
+  return item
+end
+
+local function has(item, family)
+  for _, value in ipairs(item.families) do
+    if value == family then
+      return true
+    end
+  end
+  return false
+end
+local function remove(item, family)
+  for index = #item.families, 1, -1 do
+    if item.families[index] == family then
+      table.remove(item.families, index)
+    end
+  end
+end
+
+-- Records item as a wrapper candidate for base in each family both offer, and
+-- keeps the preferred wrapper per family: visible first, then lowest entity ID.
+local function addWrapperCandidate(ctx, item, base, baseEntry)
+  local hiddenBase = codec.isObject(baseEntry)
+    and baseEntry.disabled_by == codec.null
+    and baseEntry.hidden_by ~= codec.null
+    and baseEntry.entity_category == codec.null
+  for _, family in ipairs({ "light", "switch" }) do
+    if has(item, family) and (has(base, family) or hiddenBase) then
+      local key = family .. ":" .. base.entity_id
+      ctx.candidates[key] = ctx.candidates[key] or {}
+      ctx.candidates[key][#ctx.candidates[key] + 1] = item
+      local previous = ctx.wrappers[key]
+      local hidden, previousHidden = hiddenMigrationByRow[item] ~= nil, hiddenMigrationByRow[previous] ~= nil
+      if
+        not previous
+        or (previousHidden and not hidden)
+        or (hidden == previousHidden and item.entity_id < previous.entity_id)
+      then
+        ctx.wrappers[key] = item
+      end
+    end
+  end
+end
+
+-- A non-inverted switch-as-light registry link proves one alias. Names,
+-- source-device IDs and separately linked loads never prove equivalence.
+local function linkWrapper(ctx, item)
+  local entries = ctx.entries
+  local entry = entries[item.entity_id]
+  if item.domain == "light" and not item.is_group and codec.isObject(entry) and entry.platform == "switch_as_x" then
+    local target, invert = wrapperTarget(entry)
+    local base = target and ctx.byEntity[ctx.byRegistry[target] or target]
+    if base and (base.domain == "switch" or base.domain == "input_boolean") and not base.is_group then
+      local baseEntry = entries[base.entity_id]
+      if base.c4_exported == true or (codec.isObject(baseEntry) and baseEntry.platform == "control4") then
+        item.families = codec.array({})
+        hiddenMigrationByRow[item], registryByRow[item] = nil, nil
+      elseif invert == false and hiddenMigrationByRow[base] and item.available ~= true then
+        item.families = codec.array({})
+      elseif invert == false and hiddenMigrationByRow[item] and not hiddenMigrationByRow[base] then
+        for _, family in ipairs({ "light", "switch" }) do
+          if has(base, family) then
+            remove(item, family)
+          end
+        end
+      elseif invert == false and (not hiddenMigrationByRow[item] or hiddenMigrationByRow[base]) then
+        addWrapperCandidate(ctx, item, base, baseEntry)
+      end
+    elseif ctx.native then
+      -- A loaded Switch as X on supported HA publishes its target in the
+      -- entity registry. An unproven wrapper cannot establish eligibility.
+      item.families = codec.array({})
+      hiddenMigrationByRow[item], registryByRow[item] = nil, nil
+    end
+  end
+end
+
+-- Moves family from the base and duplicate wrappers to the preferred wrapper,
+-- which then carries their entity IDs as aliases.
+local function resolveWrapper(ctx, key, preferred)
+  local family, id = key:match("^([^:]+):(.+)$")
+  local base = ctx.byEntity[id]
+  local uniqueVisible = not hiddenMigrationByRow[preferred]
+  remove(base, family)
+  for _, duplicate in ipairs(ctx.candidates[key]) do
+    if duplicate ~= preferred then
+      uniqueVisible = uniqueVisible and hiddenMigrationByRow[duplicate] ~= nil
+      remove(duplicate, family)
+      preferred.entity_aliases[#preferred.entity_aliases + 1] = duplicate.entity_id
+    end
+  end
+  local hidden = hiddenMigrationByRow[base]
+  if hidden and uniqueVisible and preferred.available == true and registryByRow[preferred] then
+    hidden.wrappers = hidden.wrappers or {}
+    hidden.wrappers[family] = preferred
+  end
+  local seen = false
+  for _, alias in ipairs(preferred.entity_aliases) do
+    if alias == id then
+      seen = true
+    end
+  end
+  if not seen then
+    preferred.entity_aliases[#preferred.entity_aliases + 1] = id
+  end
+end
+
+-- Adds exact device-load aliases (native only), then sorts and dedupes aliases.
+local function finishAliases(ctx, item)
+  local byEntity, loadByDevice = ctx.byEntity, ctx.loadByDevice
+  if ctx.native then
+    -- A prepared device and a native choice can represent the same exact
+    -- registry load even when only the native choice is currently offered.
+    for index = 0, #item.entity_aliases do
+      local id = item.entity_aliases[index] or item.entity_id
+      local candidate = byEntity[id]
+      local registry = candidate and registryByRow[candidate]
+      local entry = ctx.entries[id]
+      if registryId(registry) and registryId(candidate.device_id) and entry.device_id == candidate.device_id then
+        item.entity_aliases[#item.entity_aliases + 1] = "device:" .. candidate.device_id .. ":" .. registry
+        if #item.families > 0 and item.is_group ~= true then
+          local existing = loadByDevice[candidate.device_id]
+          loadByDevice[candidate.device_id] = (existing == nil or existing == item) and item or false
+        end
+      end
+    end
+  end
+  table.sort(item.entity_aliases)
+  for index = #item.entity_aliases, 2, -1 do
+    if item.entity_aliases[index] == item.entity_aliases[index - 1] then
+      table.remove(item.entity_aliases, index)
+    end
+  end
+end
+
 -- A nil registry map means the supported companion projection already applied
 -- eligibility and alias policy. Family capability rules remain shared.
 function M.apply(rows, entries, native)
-  local projected = entries == nil
-  entries = entries or {}
-  local result, byEntity, byRegistry, wrappers, candidates = codec.array({}), {}, {}, {}, {}
-  local nativeGestures = {}
-  for id, entry in pairs(entries) do
+  local ctx = {
+    entries = entries or {},
+    native = native,
+    projected = entries == nil,
+    result = codec.array({}),
+    byEntity = {},
+    byRegistry = {},
+    wrappers = {},
+    candidates = {},
+    nativeGestures = {},
+    loadByDevice = {},
+  }
+  for id, entry in pairs(ctx.entries) do
     if codec.isObject(entry) and registryId(entry.id) then
-      byRegistry[entry.id] = id
+      ctx.byRegistry[entry.id] = id
     end
   end
   for _, row in ipairs(rows) do
-    -- CopyTable strips nested codec identities; keep immutable descriptor
-    -- containers and allocate only this record's derived picker fields.
-    local item = codec.object(CopyTable(row, true))
-    item.attributes = row.attributes
-    item.entity_aliases, item.families, item.source_entity_id = codec.array({}), codec.array({}), nil
-    item.bridge_gesture_entity_id, item.inferred_gesture_entity_id = nil, nil
-    local choice, id = item.attributes.device_choice, source(item)
-    local entry = id and entries[id]
-    local eligible, dims = false, false
-    if choice then
-      if choice.kind ~= "switch" and choice.kind ~= "dimmer" and choice.kind ~= "remote" then
-        return nil
-      end
-      if choice.source_load then
-        local load = choice.source_load
-        if
-          not codec.isObject(load)
-          or not entity(load.entity_id)
-          or not registryId(load.registry_id)
-          or load.domain ~= load.entity_id:match("^([^.]+)")
-          or (load.domain ~= "light" and load.domain ~= "switch")
-        then
-          return nil
-        end
-        if
-          projected
-          and (item.entity_id ~= "device:" .. choice.device_id .. ":" .. load.registry_id or item.domain ~= load.domain)
-        then
-          return nil
-        end
-        eligible = projected or (enabled(entry) and entry.id == load.registry_id)
-      elseif id then
-        if not entity(id) or not id:match("^event%.") then
-          return nil
-        end
-        eligible = projected or (enabled(entry) and entry.platform == "ha_gesture_bridge")
-      else
-        eligible = choice.kind == "remote"
-      end
-      if
-        projected
-        and not choice.source_load
-        and (
-          choice.kind ~= "remote"
-          or item.domain ~= "event"
-          or item.entity_id ~= "device:" .. choice.device_id .. ":none"
-        )
-      then
-        return nil
-      end
-      dims = choice.kind == "dimmer"
-      item.source_entity_id = id
-    else
-      if projected and (item.is_group ~= true or item.domain == "event") then
-        return nil
-      end
-      eligible = (
-        projected
-        or enabled(entry)
-        or (native and entry == codec.null and contract.endpointDomain(item.entity_id))
-      )
-        and item.c4_exported ~= true
-        and item.device_disabled ~= true
-      local modes = item.attributes.supported_color_modes
-        or (codec.isObject(entry) and codec.isObject(entry.capabilities) and entry.capabilities.supported_color_modes)
-      dims = lightCapabilities.fromModes(modes)
-      if
-        native
-        and not eligible
-        and enabled(entry, true)
-        and entry.entity_id == id
-        and registryId(entry.id)
-        and item.available == true
-        and item.c4_exported ~= true
-        and item.device_disabled ~= true
-        and contract.loadDomain(id)
-      then
-        hiddenMigrationByRow[item] = { light = true, switch = not dims }
-        eligible = true
-      end
-      if eligible and codec.isObject(entry) and entry.entity_id == id and registryId(entry.id) then
-        registryByRow[item] = entry.id
-        local gesture = row.bridge_gesture_entity_id
-        if
-          native
-          and registryId(entry.device_id)
-          and entry.device_id == item.device_id
-          and contract.entity(gesture)
-          and gesture:match("^event%.")
-        then
-          nativeGestures[item.device_id] = gesture
-        end
-      elseif eligible and entry == codec.null then
-        registryByRow[item] = false
-      end
+    local item = pickerRow(ctx, row)
+    if not item then
+      return nil
     end
-    -- Metadata is projected to explicit family eligibility, not whole-device
-    -- equality. A dimmer does not appear as a normal Switch choice.
-    if eligible then
-      if families.domains[item.domain] then
-        for _, family in ipairs(families.order) do
-          if families.eligible(family, item.domain, item.attributes) then
-            item.families[#item.families + 1] = family
-          end
-        end
-      else
-        item.families[#item.families + 1] = "light"
-        if not dims then
-          item.families[#item.families + 1] = "switch"
-        end
-      end
-    end
-    result[#result + 1] = item
-    byEntity[item.entity_id] = item
+    ctx.result[#ctx.result + 1] = item
+    ctx.byEntity[item.entity_id] = item
   end
-  if projected then
-    return result
+  if ctx.projected then
+    return ctx.result
   end
-  local function has(item, family)
-    for _, value in ipairs(item.families) do
-      if value == family then
-        return true
-      end
-    end
-    return false
+  for _, item in ipairs(ctx.result) do
+    linkWrapper(ctx, item)
   end
-  local function remove(item, family)
-    for index = #item.families, 1, -1 do
-      if item.families[index] == family then
-        table.remove(item.families, index)
-      end
-    end
+  for key, preferred in pairs(ctx.wrappers) do
+    resolveWrapper(ctx, key, preferred)
   end
-  -- A non-inverted switch-as-light registry link proves one alias. Names,
-  -- source-device IDs and separately linked loads never prove equivalence.
-  for _, item in ipairs(result) do
-    local entry = entries[item.entity_id]
-    if item.domain == "light" and not item.is_group and codec.isObject(entry) and entry.platform == "switch_as_x" then
-      local target, invert = wrapperTarget(entry)
-      local base = target and byEntity[byRegistry[target] or target]
-      if base and (base.domain == "switch" or base.domain == "input_boolean") and not base.is_group then
-        local baseEntry = entries[base.entity_id]
-        if base.c4_exported == true or (codec.isObject(baseEntry) and baseEntry.platform == "control4") then
-          item.families = codec.array({})
-          hiddenMigrationByRow[item], registryByRow[item] = nil, nil
-        elseif invert == false and hiddenMigrationByRow[base] and item.available ~= true then
-          item.families = codec.array({})
-        elseif invert == false and hiddenMigrationByRow[item] and not hiddenMigrationByRow[base] then
-          for _, family in ipairs({ "light", "switch" }) do
-            if has(base, family) then
-              remove(item, family)
-            end
-          end
-        elseif invert == false and (not hiddenMigrationByRow[item] or hiddenMigrationByRow[base]) then
-          local hiddenBase = codec.isObject(baseEntry)
-            and baseEntry.disabled_by == codec.null
-            and baseEntry.hidden_by ~= codec.null
-            and baseEntry.entity_category == codec.null
-          for _, family in ipairs({ "light", "switch" }) do
-            if has(item, family) and (has(base, family) or hiddenBase) then
-              local key = family .. ":" .. base.entity_id
-              candidates[key] = candidates[key] or {}
-              candidates[key][#candidates[key] + 1] = item
-              local previous = wrappers[key]
-              local hidden, previousHidden = hiddenMigrationByRow[item] ~= nil, hiddenMigrationByRow[previous] ~= nil
-              if
-                not previous
-                or (previousHidden and not hidden)
-                or (hidden == previousHidden and item.entity_id < previous.entity_id)
-              then
-                wrappers[key] = item
-              end
-            end
-          end
-        end
-      elseif native then
-        -- A loaded Switch as X on supported HA publishes its target in the
-        -- entity registry. An unproven wrapper cannot establish eligibility.
-        item.families = codec.array({})
-        hiddenMigrationByRow[item], registryByRow[item] = nil, nil
-      end
-    end
-  end
-  for key, preferred in pairs(wrappers) do
-    local family, id = key:match("^([^:]+):(.+)$")
-    local base = byEntity[id]
-    local uniqueVisible = not hiddenMigrationByRow[preferred]
-    remove(base, family)
-    for _, duplicate in ipairs(candidates[key]) do
-      if duplicate ~= preferred then
-        uniqueVisible = uniqueVisible and hiddenMigrationByRow[duplicate] ~= nil
-        remove(duplicate, family)
-        preferred.entity_aliases[#preferred.entity_aliases + 1] = duplicate.entity_id
-      end
-    end
-    local hidden = hiddenMigrationByRow[base]
-    if hidden and uniqueVisible and preferred.available == true and registryByRow[preferred] then
-      hidden.wrappers = hidden.wrappers or {}
-      hidden.wrappers[family] = preferred
-    end
-    local seen = false
-    for _, alias in ipairs(preferred.entity_aliases) do
-      if alias == id then
-        seen = true
-      end
-    end
-    if not seen then
-      preferred.entity_aliases[#preferred.entity_aliases + 1] = id
-    end
-  end
-  local loadByDevice = {}
-  for _, item in ipairs(result) do
-    if native then
-      -- A prepared device and a native choice can represent the same exact
-      -- registry load even when only the native choice is currently offered.
-      for index = 0, #item.entity_aliases do
-        local id = item.entity_aliases[index] or item.entity_id
-        local candidate = byEntity[id]
-        local registry = candidate and registryByRow[candidate]
-        local entry = entries[id]
-        if registryId(registry) and registryId(candidate.device_id) and entry.device_id == candidate.device_id then
-          item.entity_aliases[#item.entity_aliases + 1] = "device:" .. candidate.device_id .. ":" .. registry
-          if #item.families > 0 and item.is_group ~= true then
-            local existing = loadByDevice[candidate.device_id]
-            loadByDevice[candidate.device_id] = (existing == nil or existing == item) and item or false
-          end
-        end
-      end
-    end
-    table.sort(item.entity_aliases)
-    for index = #item.entity_aliases, 2, -1 do
-      if item.entity_aliases[index] == item.entity_aliases[index - 1] then
-        table.remove(item.entity_aliases, index)
-      end
-    end
+  for _, item in ipairs(ctx.result) do
+    finishAliases(ctx, item)
   end
   -- A button event accounts for a device in the installer list only when the
   -- registered source has one eligible load after resolving exact aliases.
-  for device, gesture in pairs(nativeGestures) do
-    local item = loadByDevice[device]
+  for device, gesture in pairs(ctx.nativeGestures) do
+    local item = ctx.loadByDevice[device]
     if item then
       local existing = item.inferred_gesture_entity_id
       item.inferred_gesture_entity_id = (existing == nil or existing == gesture) and gesture or false
     end
   end
-  return result
+  return ctx.result
 end
 
 -- The companion supplies the richer physical choice. Native discovery fills
