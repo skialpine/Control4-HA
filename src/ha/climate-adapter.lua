@@ -3,8 +3,10 @@ local endpoint = require("ha.endpoint-adapter")
 local contract = require("ha.contract")
 local codec = require("ha.codec")
 local comfort = require("ha.climate-comfort")
+local humidityControl = require("ha.humidity-control")
+local thermostatProxy = require("ha.thermostat-proxy")
 local values = require("lib.values")
-local proxy = 5001
+local proxy = thermostatProxy.binding
 
 local modes = {
   off = "Off",
@@ -129,6 +131,7 @@ local function decode(state, attrs)
     targetHumidity = supported(4) and number(attrs.humidity or attrs.target_humidity, 0, 100) or nil,
     minimumHumidity = number(attrs.min_humidity, 0, 100) or 0,
     maximumHumidity = number(attrs.max_humidity, 0, 100) or 100,
+    humidityStep = number(attrs.target_humidity_step, 1, 50),
     canSetHumidity = supported(4),
     canSingle = supported(1),
     canRange = supported(2),
@@ -268,10 +271,38 @@ local function setpoint(adapter, role, parameters)
   return sent
 end
 
-local function humidity(adapter, raw)
-  local state = adapter:confirmed()
-  local value = state and number(raw, state.minimumHumidity, state.maximumHumidity)
-  return value ~= nil and state.canSetHumidity and adapter:command("set_humidity", { humidity = value })
+-- The humidity controls and the entity that owns them: a linked Home Assistant
+-- humidifier, such as an ecobee's, or else the thermostat's own target humidity.
+-- A linked humidifier that is unavailable offers none.
+local function humidity(adapter, state)
+  local linked, entity = adapter:helper("humidifier")
+  if entity then
+    return humidityControl.fromHumidifier(linked),
+      function(action, parameters, onResult)
+        -- Report the humidifier's outcome as the thermostat's own commands do.
+        return adapter:helperCommand("humidifier", action, parameters, function(result)
+          if adapter.onResult then
+            adapter.onResult(result)
+          end
+          if onResult then
+            onResult(result)
+          end
+        end)
+      end
+  end
+  return humidityControl.fromClimate(state),
+    function(action, parameters, onResult)
+      return adapter:command(action, parameters, onResult)
+    end
+end
+
+local function setTargetHumidity(adapter, raw)
+  local control, send = humidity(adapter, adapter:confirmed())
+  local value, reason = humidityControl.target(control, raw)
+  if not value then
+    return humidityControl.refuse(reason)
+  end
+  return send("set_humidity", { humidity = value })
 end
 
 local function precision(name)
@@ -313,9 +344,7 @@ end
 
 local core = { convert = convert, modeLabels = modes, resolution = resolution, presetTemperature = presetTemperature }
 
-local function notify(command, parameters)
-  C4:SendToProxy(proxy, command, parameters, "NOTIFY")
-end
+local notify = thermostatProxy.notify
 
 -- The proxy owns the display scale in its SCALE variable (1100). An untouched
 -- proxy holds the bare letter "F"; a chosen scale is the whole word and outlives
@@ -357,28 +386,19 @@ local function effectiveTemperature(adapter, state)
   return comfort.remoteTemperature(adapter, state.unit, core) or state.temperature
 end
 
-local function signature(params)
-  local names = {}
-  for name in pairs(params) do
-    names[#names + 1] = name
-  end
-  table.sort(names)
-  for index, name in ipairs(names) do
-    names[index] = name .. "=" .. tostring(params[name])
-  end
-  return table.concat(names, ";")
-end
-
-local function capabilities(adapter, state)
+local function capabilities(adapter, state, control)
   local range = usesRange(state)
   local hasTarget = state.unit and (range or state.single ~= nil) or false
-  local params = {
+  local params = humidityControl.capabilities(control)
+  for name, value in pairs({
     HAS_SINGLE_SETPOINT = hasTarget and not range,
-    HAS_HUMIDITY = state.humidity ~= nil,
+    HAS_HUMIDITY = state.humidity ~= nil or (control ~= nil and control.current ~= nil),
     HAS_TEMPERATURE = state.unit ~= nil and effectiveTemperature(adapter, state) ~= nil,
     CAN_PRESET = true,
     CAN_PRESET_SCHEDULE = Properties["Scheduling Enabled"] == "True",
-  }
+  }) do
+    params[name] = value
+  end
   local display = precision("Display Precision")
   if display then
     params.TEMPERATURE_RESOLUTION_C = display
@@ -398,13 +418,8 @@ local function capabilities(adapter, state)
   return params
 end
 
-local function publishCapabilities(adapter, state)
-  local params = capabilities(adapter, state)
-  local key = signature(params)
-  if adapter.published.capabilities ~= key then
-    adapter.published.capabilities = key
-    notify("DYNAMIC_CAPABILITIES_CHANGED", params)
-  end
+local function publishCapabilities(adapter, state, control)
+  thermostatProxy.capabilities(adapter.published, capabilities(adapter, state, control))
 end
 
 -- Outputs that also change with installer options, helpers and the remote sensor.
@@ -415,7 +430,10 @@ local function publishOptions(adapter, state)
     UpdateProperty("Comfort Status", comfort.status(adapter))
   end
   if state then
-    publishCapabilities(adapter, state)
+    local control = humidity(adapter, state)
+    publishCapabilities(adapter, state, control)
+    humidityControl.publish(published, control, notify, state.humidity or (control and control.current))
+    values:update("Target humidity", control and control.target or -1, "NUMBER")
     local temperature = effectiveTemperature(adapter, state)
     local current = state.unit and reading(temperature)
     local key = current and current .. state.unit
@@ -514,6 +532,12 @@ local proxyCommands = {
     return true
   end,
 }
+for _, command in ipairs(humidityControl.commands) do
+  proxyCommands[command] = function(adapter, parameters)
+    local control, send = humidity(adapter, adapter:confirmed())
+    return humidityControl.run(control, command, parameters, send)
+  end
+end
 for command, field in pairs(comfort.extrasCommands) do
   proxyCommands[command] = function(adapter, parameters)
     return comfort.selectOption(adapter, field, parameters.value)
@@ -554,7 +578,7 @@ local function install(adapter)
     return state and state.swings.list or {}
   end)
   adapter:handle(EC, "Set_Target_Humidity", function(parameters)
-    return humidity(adapter, parameters.Percent)
+    return setTargetHumidity(adapter, parameters.Percent)
   end)
   values:setCallback("FORCED_STATE", function(value)
     -- BP Thermostat let Programming override the displayed HVAC state.
@@ -581,11 +605,7 @@ local function publish(state, previous, kind, adapter)
   then
     adapter.rangeIntent = nil
   end
-  -- The proxy answers every CONNECTION with SET_PRESETS and SET_EVENTS.
-  if adapter.connected ~= (state ~= nil) then
-    adapter.connected = state ~= nil
-    notify("CONNECTION", { CONNECTED = tostring(adapter.connected) })
-  end
+  thermostatProxy.connection(adapter, state ~= nil)
   if not state then
     adapter.published = {}
     values:update("Current HVAC action", "Unavailable", "STRING")
@@ -599,8 +619,9 @@ local function publish(state, previous, kind, adapter)
   local range = usesRange(state)
   local priorRange = usesRange(previous) or false
   local changedScale = state.unit ~= prior.unit
+  local control = humidity(adapter, state)
   announceScale(adapter)
-  publishCapabilities(adapter, state)
+  publishCapabilities(adapter, state, control)
   if not prior.hvac or state.hvac.csv ~= prior.hvac.csv then
     notify("ALLOWED_HVAC_MODES_CHANGED", { MODES = state.hvac.csv })
   end
@@ -622,9 +643,6 @@ local function publish(state, previous, kind, adapter)
     adapter.published.fan = fan
     notify("FAN_MODE_CHANGED", { MODE = fan })
   end
-  if state.humidity ~= nil and state.humidity ~= prior.humidity then
-    notify("HUMIDITY_CHANGED", { HUMIDITY = state.humidity })
-  end
   if state.unit then
     if range then
       if changedScale or not priorRange or state.low ~= prior.low then
@@ -639,7 +657,7 @@ local function publish(state, previous, kind, adapter)
   end
   values:update("Current HVAC action", state.action or "Unknown", "STRING")
   values:update("Comfort Setting", comfort.current(state, "presets", "preset"), "STRING")
-  values:update("Target humidity", state.targetHumidity or -1, "NUMBER")
+  values:update("Target humidity", control and control.target or -1, "NUMBER")
   -- Added after the predecessor variables so updated devices keep their order.
   values:update("Swing mode", comfort.current(state, "swings", "swing"), "STRING")
   publishOptions(adapter, state)
@@ -663,6 +681,7 @@ local stateFields = {
   "targetHumidity",
   "minimumHumidity",
   "maximumHumidity",
+  "humidityStep",
   "canSetHumidity",
   "canSingle",
   "canRange",

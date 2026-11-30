@@ -47,6 +47,12 @@ local enabled = {
     set_swing_mode = { swing_mode = label },
     set_humidity = { humidity = bounded(0, 100) },
   },
+  humidifier = {
+    turn_on = noParameters,
+    turn_off = noParameters,
+    set_humidity = { humidity = percentage },
+    set_mode = { mode = label },
+  },
   lock = { lock = credential, unlock = credential },
   alarm_control_panel = {
     alarm_arm_home = credential,

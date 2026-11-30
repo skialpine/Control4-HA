@@ -12,6 +12,7 @@ M.order = {
   "media_player",
   "event",
   "select",
+  "humidifier",
 }
 local entries = {
   binary_sensor = { "Binary sensors", "binary_sensor", "BinarySensor" },
@@ -25,6 +26,7 @@ local entries = {
   media_player = { "Media players", "media_player", "MediaPlayer", "media_service" },
   event = { "Events", "event", "Event" },
   select = { "Selects", "select", "Select" },
+  humidifier = { "Humidifiers and dehumidifiers", "humidifier", "Humidifier", "thermostatV2" },
 }
 M.domains = {}
 for _, family in ipairs(M.order) do
@@ -102,6 +104,7 @@ local nouns = {
   media_player = "media player",
   event = "event entity",
   select = "select entity",
+  humidifier = "humidifier or dehumidifier",
 }
 function M.noun(family)
   return nouns[familyOf(family)] or "device"
@@ -130,6 +133,7 @@ local tests = {
   media_player = "Play, pause and change the volume, and open an app if you use them.",
   event = "Trigger the event in Home Assistant and check that the Programming event runs.",
   select = "Choose an option, and check the option it shows.",
+  humidifier = "Turn it on and off, change its target humidity, and check the humidity it shows.",
 }
 function M.test(family)
   return tests[familyOf(family)] or "Test the controls you use."

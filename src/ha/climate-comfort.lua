@@ -142,6 +142,7 @@ function M.auxiliaries()
   if enabled("Hold Modes Enabled") then
     roles.clearHold = helperEntity("Clear Hold Entity ID", { "button", "input_button" })
   end
+  roles.humidifier = helperEntity("Humidifier Entity ID", { "humidifier" })
   return roles
 end
 
@@ -196,6 +197,12 @@ function M.status(adapter)
     elseif not clear then
       notes[#notes + 1] = "The clear-hold button is unavailable. Holds still apply to Control4 schedules."
     end
+  end
+  local humidifier, entity = adapter:helper("humidifier")
+  if (Properties["Humidifier Entity ID"] or "") ~= "" and not entity then
+    notes[#notes + 1] = "Enter a Home Assistant humidifier's entity ID, such as humidifier.ecobee."
+  elseif entity and not humidifier then
+    notes[#notes + 1] = "The humidifier is unavailable. Thermostat control still works."
   end
   return table.concat(notes, " ")
 end
@@ -592,7 +599,12 @@ function M.install(adapter, refresh)
       refresh(true)
     end)
   end
-  for _, name in ipairs({ "Mode_States_Enabled", "Mode_Selection_Entity_ID", "Clear_Hold_Entity_ID" }) do
+  for _, name in ipairs({
+    "Mode_States_Enabled",
+    "Mode_Selection_Entity_ID",
+    "Clear_Hold_Entity_ID",
+    "Humidifier_Entity_ID",
+  }) do
     adapter:handle(OPC, name, function()
       adapter:helpersChanged()
       refresh(true)

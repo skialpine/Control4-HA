@@ -89,6 +89,13 @@
         <description>Optional. The Home Assistant button that clears the thermostat's hold, for example button.hallway_clear_hold.</description>
       </property>
       <property>
+        <name>Humidifier Entity ID</name>
+        <type>STRING</type>
+        <default />
+        <attributes>1</attributes>
+        <description>Optional. The Home Assistant humidifier or dehumidifier this thermostat runs, for example humidifier.hallway. Control4 then shows its humidity modes and target on the thermostat.</description>
+      </property>
+      <property>
         <name>Mode States Enabled</name>
         <type>LIST</type>
         <default>False</default>
@@ -190,6 +197,9 @@
     <current_temperature_resolution_c>0.5</current_temperature_resolution_c>
     <current_temperature_resolution_f>1</current_temperature_resolution_f>
     <has_humidity>false</has_humidity>
+    <can_humidify>false</can_humidify>
+    <can_dehumidify>false</can_dehumidify>
+    <humidity_states>Off,Idle,Humidifying,Dehumidifying</humidity_states>
     <has_remote_sensor>true</has_remote_sensor>
     <has_extras>true</has_extras>
     <has_single_setpoint>false</has_single_setpoint>

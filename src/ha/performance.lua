@@ -126,6 +126,8 @@ end
 for _, family in ipairs(families.order) do
   OPERATIONS[family .. ".feedback"] = true
   OPERATIONS[family .. ".dispatch"] = true
+  OPERATIONS[family .. ".helper"] = true
+  OPERATIONS[family .. ".helper_feedback"] = true
 end
 require("ha.endpoint-services").registerTimings(OPERATIONS)
 local OUTCOMES = {
