@@ -4,6 +4,7 @@ local deferred = require("deferred")
 local operations = require("ha.operations")
 
 local M = {}
+local shimGetDevices = C4.GetDevices
 
 --- A Consumer stand-in for an adapter under test.
 --- `ready` names the entities with confirmed evidence: one entity ID, a set of
@@ -58,27 +59,18 @@ end
 --- proxies), metadata answers C4:GetDeviceData, properties GetDeviceProperties,
 --- and bindings maps each binding ID to { class, provider }. Each proxy listed
 --- in a row answers C4:GetDevices with its driver.
+--- The rows go into the shim's device registry, so C4:GetDevices answers
+--- them as Director does, including comma-separated DeviceIds and C4iNames.
 function M.project(drivers)
-  local proxies = {}
+  local devices = {}
   for id, driver in pairs(drivers) do
+    devices[id] = driver.row
     for proxy, row in pairs(driver.row.proxies or {}) do
-      proxies[tostring(proxy)] = { protocol = { [id] = true }, driverFileName = row.driverFileName }
+      devices[tonumber(proxy)] = { protocol = { [id] = true }, driverFileName = row.driverFileName }
     end
   end
-  function C4:GetDevices(filter)
-    local found = {}
-    for id, driver in pairs(drivers) do
-      local row = driver.row
-      if filter.DeviceIds == tostring(id) or filter.C4iNames and filter.C4iNames:find(row.driverFileName, 1, true) then
-        found[id] = row
-      end
-    end
-    local proxy = proxies[filter.DeviceIds or ""]
-    if proxy then
-      found[tonumber(filter.DeviceIds)] = proxy
-    end
-    return found
-  end
+  ShimSetDevices(devices)
+  C4.GetDevices = shimGetDevices
   function C4:GetDeviceData(id, field)
     local driver = drivers[id]
     return driver and driver.metadata[field] or nil
