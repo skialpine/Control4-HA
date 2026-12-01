@@ -1178,8 +1178,8 @@ function Upgrade:destination(record)
       end
     end
   end
-  return companions
-    :addSelected({
+  return project
+    .addNamed({
       file = ids.packages[record.source.family].file,
       room = record.source.room_id,
       name = record.name,

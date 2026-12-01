@@ -9,6 +9,8 @@ local selection = require("ha.migration-selection")
 local prototype = require("ha.prototype-selection")
 local deferred = require("deferred")
 require("lib.utils")
+local companions = require("lib.companions")
+
 local M = {}
 local light, interimLight, switch = ids.packages.light, ids.packages.interimLight, ids.packages.switch
 local packages = { [light.file] = "light", [interimLight.file] = "interimLight", [switch.file] = "switch" }
@@ -326,6 +328,27 @@ function M.decide(item, devices, receipt, coordinator)
     return "review", nil, "project_identity_unreadable"
   end
   return "add"
+end
+
+-- Adds one suite driver with the name given. Director can leave a driver with
+-- no proxy of its own, such as Garage Door, under its package name instead, so
+-- the add renames it.
+function M.addNamed(need, late)
+  -- A plain deferred, like the add's own, so a rejection nobody waits for any
+  -- more stays as quiet as before.
+  local result = deferred.new()
+  companions:addSelected(need, late):next(function(added)
+    -- The caller's name check reports a rename that did not take.
+    pcall(function()
+      if added and need.name and C4:GetDeviceData(added.id, "name") ~= need.name then
+        RenameDevice(added.id, need.name)
+      end
+    end)
+    result:resolve(added)
+  end, function(problem)
+    result:reject(problem)
+  end)
+  return result
 end
 
 return M
