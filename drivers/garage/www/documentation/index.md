@@ -35,11 +35,11 @@ closes the door, opening it opens the door, and a toggle or pulse acts like
 Connect a keypad button to **Close Button Link**, **Open Button Link** or
 **Toggle Button Link**. In Programming, **Open**, **Close**, **Stop**,
 **Toggle** and **Set Position** control the door. **Toggle** closes an open or
-opening door and opens a closed or closing one. **Stop** and **Set Position** work only when the
-door reports that it supports them. Events report when the door opens, closes,
-starts opening or closing, or becomes unavailable, and the conditions **Door is
-open**, **Door is closed** and **Door is available** follow the same state.
-**Door status** in Properties shows it too.
+opening door and opens a closed or closing one. **Stop** and **Set Position**
+work only when the door reports that it supports them. Events report when the
+door opens, closes, starts opening or closing, or becomes unavailable, and the
+conditions **Door is open**, **Door is closed** and **Door is available** follow
+the same state. **Door status** in Properties shows it too.
 
 If Home Assistant shows the opener's light as its own device, add it with Quick
 Setup as a Light in the same room. Add a remote lockout the same way, for
