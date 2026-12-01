@@ -86,7 +86,14 @@ local function eventName(device, reference, original)
   end
   local profile = legacyProfile.forSource(original)
   if profile and profile.eventVariable and reference.device == original.id then
-    return (M.legacyEventNames(original.id, profile.eventVariable) or {})[reference.event]
+    -- The original clears its names once its gateway is released, so later
+    -- checks use the ones saved when the migration was assessed.
+    local live = M.legacyEventNames(original.id, profile.eventVariable)
+    local name = live and live[reference.event]
+    if not name and type(original.eventNames) == "table" then
+      name = original.eventNames[tostring(reference.event)]
+    end
+    return name
   end
   local got, xml = pcall(C4.GetDeviceData, C4, reference.device, "events")
   if not got or type(xml) ~= "string" or #xml > 65536 then
@@ -613,12 +620,17 @@ function M.assess(requested, options)
         report.family, profile = family, variant
       end
     end
-    report.settings, report.settingsMapped, report.settingsOriginal = legacyProfile.familySettings(
-      ok and props,
-      profile,
-      report.entity,
-      profile.eventVariable and M.legacyEventNames(id, profile.eventVariable) or nil
-    )
+    local eventNames = profile.eventVariable and M.legacyEventNames(id, profile.eventVariable) or nil
+    if eventNames then
+      -- Saved with the migration, which stores the source as JSON.
+      local saved = {}
+      for event, name in pairs(eventNames) do
+        saved[tostring(event)] = name
+      end
+      report.eventNames = codec.object(saved)
+    end
+    report.settings, report.settingsMapped, report.settingsOriginal =
+      legacyProfile.familySettings(ok and props, profile, report.entity, eventNames)
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
       local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
