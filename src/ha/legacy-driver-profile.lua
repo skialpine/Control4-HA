@@ -378,6 +378,17 @@ function M.forSource(source)
   return profile and profile.variants and profile.variants[source.family] or profile
 end
 
+-- Every family a legacy driver can move to: its own, and one per variant, such
+-- as Garage Door for a legacy Blind on a garage door.
+function M.families(source)
+  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local result = { source and source.family }
+  for family in pairs(profile and profile.variants or {}) do
+    result[#result + 1] = family
+  end
+  return result
+end
+
 -- Where Programming on one of the original's events belongs on the
 -- replacement: { event = id } on the driver, { event = id, onProxy = true } on
 -- its proxy, or { name = name } for the driver's event of that name. nil when

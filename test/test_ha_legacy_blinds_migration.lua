@@ -105,6 +105,7 @@ T.eq(
   legacyProfile.replacementEvent(source, { device = 90, event = 1 }),
   { event = 1004 }
 )
+T.eq("a legacy Blind can move to Blinds or Garage Door", legacyProfile.families(blind), { "blinds", "garage" })
 assessment.setFamilyCheck(nil)
 properties["Entity ID"] = "cover.study"
 T.eq("without a garage door it stays a Blind", assessment.assess(91, { skipPrograms = true }).family, "blinds")

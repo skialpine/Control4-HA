@@ -1,5 +1,6 @@
 local Upgrade = require("ha.switch-upgrade")
 local assess = require("ha.migration-assessment")
+local legacyProfile = require("ha.legacy-driver-profile")
 local deferred = require("deferred")
 local setupPage = require("ha.setup-page")
 local page = require("lib.ui.page")
@@ -20,10 +21,13 @@ local function catalogs(owner)
   local list, seen = { owner.catalog }, { [owner.catalog] = true }
   local ok, sources = pcall(assess.sources, nil, true)
   for _, source in ipairs(ok and sources or {}) do
-    local catalog = source.origin == ORIGIN.legacy and owner:catalogFor(source.family)
-    if catalog and not seen[catalog] then
-      seen[catalog] = true
-      list[#list + 1] = catalog
+    -- Each family the driver can move to, so the scan can tell which one fits.
+    for _, family in ipairs(source.origin == ORIGIN.legacy and legacyProfile.families(source) or {}) do
+      local catalog = owner:catalogFor(family)
+      if catalog and not seen[catalog] then
+        seen[catalog] = true
+        list[#list + 1] = catalog
+      end
     end
   end
   return list
