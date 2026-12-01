@@ -2443,4 +2443,40 @@ elseif arg[1] == "--benchmark-readiness" then
   print(codec.encode(metrics:report()))
 end
 
+T.section("A replacement deleted before anything moved to it is added again")
+do
+  local f = fixture()
+  f.record.phase = "attention"
+  f.wizard.batch.token = f.wizard.batch.token or "batch"
+  local devices, data = C4.GetDevices, C4.GetDeviceData
+  function C4:GetDevices(filter)
+    if filter and filter.DeviceIds == "61" then
+      return {}
+    end
+    return devices(self, filter)
+  end
+  function C4:GetDeviceData(id, key)
+    if tonumber(id) == 61 then
+      return nil
+    end
+    return data(self, id, key)
+  end
+  f.wizard:destination(f.record)
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq("the deleted replacement is forgotten", f.record.destination, nil)
+  T.truthy("a new add is attempted", (f.record.addAttempt or 0) >= 1 or f.record.phase ~= "attention")
+
+  local kept = fixture()
+  kept.record.phase, kept.record.relayStarted = "attention", true
+  function C4:GetDevices()
+    return {}
+  end
+  function C4:GetDeviceData()
+    return nil
+  end
+  kept.wizard:destination(kept.record)
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq("one with connections already moved is kept for recovery", kept.record.destination, 61)
+end
+
 T.finish()

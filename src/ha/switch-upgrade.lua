@@ -1118,6 +1118,19 @@ end
 
 function Upgrade:destination(record)
   local id = record.destination
+  -- A replacement deleted in Composer before anything moved to it is added
+  -- again, so a bad add can be recovered by deleting it and retrying.
+  if
+    id
+    and not record.relayStarted
+    and (record.phase == PHASE.attention or record.phase == PHASE.prepared or record.phase == PHASE.pending)
+    and not next(C4:GetDevices({ DeviceIds = tostring(id) }) or {})
+    and (C4:GetDeviceData(id, "name") or "") == ""
+  then
+    flowOf(record).trace("replacement %s is no longer in the project; adding another", id)
+    record.destination, record.addReceipt, id = nil, nil, nil
+    self:save()
+  end
   if id then
     local ready = deferred.new()
     ready:resolve(id)
