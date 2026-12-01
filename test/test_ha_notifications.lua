@@ -72,6 +72,46 @@ T.eq("a project without the agents sends nothing", #take(), 0)
 devices(true)
 Properties[notifications.EMAIL] = "owner@example.com"
 
+T.section("A notification names the device by its proxy, which the homeowner sees")
+ShimSetDevices({
+  [ME] = { deviceName = "HA Binary Sensor", protocol = true, proxies = { [900] = {} } },
+  [900] = { deviceName = "Basement Floor", protocol = { [ME] = true } },
+  [PUSH] = { driverFileName = "control4_agent_notification.c4i" },
+  [EMAIL] = { driverFileName = "control4_agent_emailnotification.c4i" },
+})
+T.eq("the proxy's name, not the driver's", notifications.deviceName(), "Basement Floor")
+devices(true)
+
+T.section("Notification status says whether the chosen notifications can be delivered")
+local shown
+local updateProperty = C4.UpdateProperty
+function C4:UpdateProperty(name, value, ...)
+  if name == notifications.STATUS then
+    shown = value
+  end
+  return updateProperty(self, name, value, ...)
+end
+Properties[notifications.STATUS] = ""
+Properties["Notify when active"] = "Off"
+notifications.install()
+T.eq("nothing chosen", shown, "Off")
+Properties["Notify when active"] = "Push"
+OPC.Notify_when_active("Push")
+T.eq("a push with its agent is ready", shown, "Ready")
+Properties[notifications.EMAIL] = ""
+Properties["Notify when active"] = "Push and email"
+OPC.Notify_when_active("Push and email")
+T.eq("email without an address asks for one", shown, "Enter a valid Notification email to send email notifications")
+Properties[notifications.EMAIL] = "owner@example.com"
+OPC.Notification_email("owner@example.com")
+T.eq("entering the address makes it ready", shown, "Ready")
+devices(false)
+T.eq("a project without the agents says so", notifications.status(), "This project has no Email Notification agent")
+devices(true)
+C4.UpdateProperty = updateProperty
+Properties["Notify when active"] = nil
+Properties[notifications.STATUS] = nil
+
 T.section("A Binary Sensor notifies on the changes the installer chose")
 local rig = fixtures.adapter("ha.binary-sensor-adapter", "binary_sensor.basement_floor", { unchecked = true })
 Properties["Notify when active"] = "Push"

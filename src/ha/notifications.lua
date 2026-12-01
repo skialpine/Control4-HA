@@ -11,6 +11,7 @@ local PUSH_AGENT = "control4_agent_notification.c4i"
 local EMAIL_AGENT = "control4_agent_emailnotification.c4i"
 
 M.EMAIL = "Notification email"
+M.STATUS = "Notification status"
 local PUSH, EMAIL = { Push = true, ["Push and email"] = true }, { Email = true, ["Push and email"] = true }
 
 local function agent(file)
@@ -32,7 +33,9 @@ end
 function M.deviceName()
   local me = C4:GetDeviceID()
   local ok, proxies = pcall(C4.GetProxyDevicesById, C4, me)
-  local proxy = ok and tonumber(type(proxies) == "string" and proxies:match("^%d+"))
+  -- Director answers a driver's proxy IDs as numbers, the first being the
+  -- device the homeowner sees.
+  local proxy = ok and tonumber(proxies)
   local named, name = pcall(C4.GetDeviceDisplayName, C4, proxy or me)
   return named and type(name) == "string" and name ~= "" and name or "Home Assistant device"
 end
@@ -82,6 +85,45 @@ function M.notify(setting, subject, message)
   if choice and choice ~= "Off" then
     M.send(choice, subject, message)
   end
+end
+
+-- What the driver's Notify settings can send now, shown in Notification status
+-- so a setting that cannot be delivered is visible in Properties.
+function M.status()
+  local push, email, on = false, false, false
+  for name, choice in pairs(Properties) do
+    if type(name) == "string" and name:match("^Notify when ") then
+      push, email = push or PUSH[choice] == true, email or EMAIL[choice] == true
+      on = on or (choice ~= nil and choice ~= "Off")
+    end
+  end
+  if email and not address(Properties[M.EMAIL]) then
+    return "Enter a valid Notification email to send email notifications"
+  elseif email and not agent(EMAIL_AGENT) then
+    return "This project has no Email Notification agent"
+  elseif push and not agent(PUSH_AGENT) then
+    return "This project has no Push Notification agent"
+  end
+  return on and "Ready" or "Off"
+end
+
+function M.refresh()
+  if Properties[M.STATUS] ~= nil then
+    UpdateProperty(M.STATUS, M.status())
+  end
+end
+
+-- Keeps Notification status current as the address and Notify settings change.
+function M.install()
+  if Properties[M.EMAIL] == nil then
+    return
+  end
+  for name in pairs(Properties) do
+    if type(name) == "string" and (name == M.EMAIL or name:match("^Notify when ")) then
+      OPC[name:gsub("%W+", "_")] = M.refresh
+    end
+  end
+  M.refresh()
 end
 
 -- The "Notify when unavailable" notification, for when Home Assistant reports

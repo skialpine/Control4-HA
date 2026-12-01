@@ -152,9 +152,10 @@ Set **Notify when disconnected** and **Notify when reconnected** in Properties
 to be told when the connection to Home Assistant is lost and when it comes back.
 The first connection after the driver starts is not announced. Each choice is
 **Off**, **Push**, **Email** or **Push and email**. Email goes to **Notification
-email**. Notifications go through the project's Push Notification and Email
-Notification agents, need no Programming, and need a 4Sight or Connect
-subscription to be delivered.
+email**. **Notification status** shows whether the chosen notifications can be
+delivered, or what to fix. Notifications go through the project's Push
+Notification and Email Notification agents, need no Programming, and need a
+4Sight or Connect subscription to be delivered.
 
 ## Run a Home Assistant action from Programming
 

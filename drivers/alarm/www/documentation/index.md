@@ -33,9 +33,10 @@ To be told about the alarm without Programming, set **Notify when armed**,
 **Notify when disarmed**, **Notify when the alarm goes off** or **Notify when
 unavailable** in Properties. Armed notifies once the exit delay ends. Each
 choice is **Off**, **Push**, **Email** or **Push and email**. Email goes to
-**Notification email**. Notifications go through the project's Push Notification
-and Email Notification agents, need no Programming, and need a 4Sight or Connect
-subscription to be delivered.
+**Notification email**. **Notification status** shows whether the chosen
+notifications can be delivered, or what to fix. Notifications go through the
+project's Push Notification and Email Notification agents, need no Programming,
+and need a 4Sight or Connect subscription to be delivered.
 
 ## Updating a BP Alarm Panel
 
