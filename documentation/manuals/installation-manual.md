@@ -45,6 +45,8 @@ updated in place looks the same.
 
 <!-- #chapter documentation/device-setup.md -->
 
+<!-- #chapter documentation/notifications.md -->
+
 <!-- #chapter documentation/connected-control4-lighting.md -->
 
 <!-- #chapter drivers/light/www/documentation/index.md -->
