@@ -152,7 +152,7 @@ persist:delete("Values")
 persist:delete("HA.DeviceSelection")
 model, file, target = "HA Generic Sensor", "HA.Generic.Sensor.c4z", "sensor.lab_temperature"
 Properties["Entity ID"], Properties["Manual entity ID"] = target, ""
-Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] = "Temperature", "Celsius", "On"
+Properties["Sensor Type"], Properties["Unit Fallback"] = "Temperature", "Celsius"
 local oldVariables = {
   { "SENSOR_STATE", "STRING", "12.5" },
   { "SENSOR_STATE_INT", "INT", "13" },
@@ -192,8 +192,8 @@ T.eq("old variable IDs, types, access and values are retained", readVariables(),
 T.eq("exact saved sensor subscribes", chosen[#chosen].entities, { target })
 T.eq(
   "saved overrides remain readable",
-  { Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] },
-  { "Temperature", "Celsius", "On" }
+  { Properties["Sensor Type"], Properties["Unit Fallback"] },
+  { "Temperature", "Celsius" }
 )
 OnDriverDestroyed()
 ShimRestartDirector()

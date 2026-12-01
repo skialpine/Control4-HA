@@ -17,7 +17,7 @@ package XML; each family's tests cover them. Regenerate with
 | [Light](#light) | 41 | 13 | 22 | 6 | 0 |
 | [Switch](#switch) | 32 | 5 | 22 | 5 | 0 |
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
-| [Sensor](#sensor) | 29 | 11 | 13 | 5 | 0 |
+| [Sensor](#sensor) | 29 | 10 | 13 | 6 | 0 |
 | [Blinds](#blinds) | 36 | 7 | 24 | 5 | 0 |
 | [Garage Door](#garage-door) | 10 | 3 | 7 | 0 | 0 |
 | [Thermostat](#thermostat) | 49 | 17 | 25 | 6 | 1 |
@@ -228,7 +228,7 @@ package XML; each family's tests cover them. Regenerate with
 | property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Last Updated | BP | Same | Last Updated |
-| property | Poll Timer | BP | Same | Poll Timer |
+| property | Poll Timer | BP | Not carried | Home Assistant sends every change to the Coordinator, so the sensor needs no polling. |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
 | property | Sensor Type | Both | Same | Sensor Type |
 | property | Unit Fallback | BP | Same | Unit Fallback |

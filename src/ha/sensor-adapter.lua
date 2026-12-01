@@ -14,7 +14,6 @@ local types = { Temperature = "temperature", Humidity = "humidity" }
 local fallbackUnits = { Celsius = "°C", Fahrenheit = "°F" }
 local temperatureScales = { ["°C"] = "CELSIUS", ["°F"] = "FAHRENHEIT", K = "KELVIN" }
 local definition = { family = "sensor" }
-local pollTimer = "HA.GenericSensor.LegacyPoll"
 local legacyVariables = {
   { "SENSOR_STATE", "STRING" },
   { "SENSOR_STATE_INT", "INT" },
@@ -104,9 +103,6 @@ end
 definition.managedProperties = { "Sensor Type", "Unit Fallback" }
 function definition.offersProperty(adapter, name)
   local state = adapter.state
-  if name == "Poll Timer" then
-    return true
-  end
   return state ~= nil and (name == "Sensor Type" or name == "Unit Fallback" and state.canUseFallback)
 end
 
@@ -189,15 +185,6 @@ function definition.install(adapter)
   local function refresh()
     return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
   end
-  -- Every Generic Sensor can refresh its state every 30 seconds, as BP offered.
-  local function pollChanged()
-    if Properties["Poll Timer"] == "On" then
-      SetTimer(pollTimer, 30000, refresh, true)
-    else
-      CancelTimer(pollTimer)
-    end
-  end
-  pollChanged()
   local function settingChanged()
     local state = adapter:confirmed()
     if state then
@@ -216,7 +203,6 @@ function definition.install(adapter)
   end
   adapter:handle(OPC, "Sensor_Type", settingChanged)
   adapter:handle(OPC, "Unit_Fallback", settingChanged)
-  adapter:handle(OPC, "Poll_Timer", pollChanged)
   adapter:handle(EC, "REFRESH", refresh)
   adapter:handle(TC, "IS_AVAILABLE", function()
     return adapter:confirmed() ~= nil
@@ -243,10 +229,6 @@ function definition.install(adapter)
       end
     end)
   end
-end
-
-function definition.destroy()
-  CancelTimer(pollTimer)
 end
 
 function definition.publish(state, previous, kind)

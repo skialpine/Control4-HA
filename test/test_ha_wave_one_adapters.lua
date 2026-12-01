@@ -69,7 +69,7 @@ T.eq("a linked contact can receive current feedback on bind", rig.notes[4].comma
 
 T.section("Generic sensor infers its native connection and retains explicitly saved unit fallback")
 Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Reading"] = "Automatic", "None", ""
-Properties["Value"], Properties["Last Updated"], Properties["Poll Timer"] = "", "", "Off"
+Properties["Value"], Properties["Last Updated"] = "", ""
 local seconds, stamp = 1730000000, "2024-10-27T03:33:20.000+00:00"
 function C4:ParseIso8601DateTime(raw, strict)
   if raw == stamp and strict then
@@ -165,30 +165,6 @@ clock.run(31000)
 T.eq("a fresh sensor does not poll", rig.consumer.refreshes, 1)
 rig.owner:unbind()
 T.eq("refresh without an endpoint is inert", { EC.REFRESH(), rig.consumer.refreshes }, { false, 1 })
-
-T.section("Every Generic Sensor can poll on request")
-Properties["Poll Timer"] = "On"
-begin("ha.sensor-adapter", "sensor.indoor")
-clock.run(29999)
-T.eq("polling waits a full interval", rig.consumer.refreshes, 0)
-clock.run(1)
-T.eq("polling refreshes the selected sensor", rig.consumer.refreshes, 1)
-T.truthy("the setting is offered", rig.owner.definition.offersProperty(rig.owner, "Poll Timer"))
-Properties["Poll Timer"] = "Off"
-OnPropertyChanged("Poll Timer")
-clock.run(30000)
-T.eq("turning polling off cancels the recurring refresh", rig.consumer.refreshes, 1)
-Properties["Poll Timer"] = "On"
-OnPropertyChanged("Poll Timer")
-clock.run(30000)
-T.eq("a sensor that started without polling can turn it on", rig.consumer.refreshes, 2)
-Properties["Poll Timer"] = "Off"
-OnPropertyChanged("Poll Timer")
-Properties["Poll Timer"] = "On"
-begin("ha.sensor-adapter", "sensor.indoor")
-rig.owner:destroy()
-clock.run(30000)
-T.eq("retiring the driver disposes of the poll timer", rig.consumer.refreshes, 0)
 
 T.section("Every Generic Sensor offers the legacy sensor's STATUS_SENSOR_* variables")
 begin("ha.sensor-adapter", "sensor.head_temp")
@@ -486,7 +462,7 @@ rig.owner:destroy()
 T.falsy("teardown removes the contact binding callback", OBC[1])
 
 T.section("Generic Sensor overrides, native humidity readback and malformed measurements")
-Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] = "Humidity", "None", "Off"
+Properties["Sensor Type"], Properties["Unit Fallback"] = "Humidity", "None"
 begin("ha.sensor-adapter", "sensor.reading")
 report("snapshot", "0", {})
 T.eq("explicit humidity makes an untyped zero routable", {

@@ -33,10 +33,10 @@ with more than 64 attributes offers the first 64 by name. Programming that used
 these variables on a legacy sensor must be pointed at the new driver's
 variables.
 
-The sensor follows Home Assistant's live updates. Turn on **Poll Timer** under
-**Troubleshooting** to also refresh it every 30 seconds. A BP Generic Sensor
-that had Poll Timer on keeps it on after an in-place update. Verify the selected
-sensor and connected inputs after an in-place update.
+The sensor follows Home Assistant's live updates, which carry every change, so
+it needs no polling: a BP Generic Sensor's **Poll Timer** goes away in an
+in-place update. Verify the selected sensor and connected inputs after an
+in-place update.
 
 Programming can also read **Sensor Value** (the numeric reading) and **Sensor
 String** (the reading as text). Quick Setup can replace a legacy sensor driver;

@@ -133,7 +133,10 @@
         "Generic-Sensor.xml"
       ],
       "equivalents": {
-        "property:Unit of Measurement": "property:Reading"
+        "property:Unit of Measurement": "property:Reading",
+        "property:Poll Timer": {
+          "not carried": "Home Assistant sends every change to the Coordinator, so the sensor needs no polling."
+        }
       }
     },
     {
