@@ -609,6 +609,20 @@ T.eq("Display precision reaches the proxy, with 0.2 in Fahrenheit", {
   caps.TEMPERATURE_RESOLUTION_F,
 }, { 0.1, 0.2 })
 T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, 0.5)
+owner:destroy()
+for _, case in ipairs({ { "0.5", 0.5, 1 }, { "1.0", 0.5, 1 } }) do
+  owner, report = thermostat({ ["Display Precision"] = case[1] })
+  report("snapshot", "climate.hall", "heat", climate())
+  caps = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
+  T.eq(
+    "Display precision " .. case[1] .. " never sends a whole Celsius degree, which shows 0 after a reload",
+    { caps.TEMPERATURE_RESOLUTION_C, caps.TEMPERATURE_RESOLUTION_F },
+    { case[2], case[3] }
+  )
+  owner:destroy()
+end
+owner, report = thermostat({ ["Display Precision"] = "0.1", ["Setpoint Precision"] = "0.5" })
+report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
 T.truthy("Presets are available on the native thermostat", caps.CAN_PRESET)
 Variables.FORCED_STATE = "Heating"
 OnVariableChanged("FORCED_STATE")

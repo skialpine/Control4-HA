@@ -401,9 +401,12 @@ local function capabilities(adapter, state, control)
   end
   local display = precision("Display Precision")
   if display then
-    params.TEMPERATURE_RESOLUTION_C = display
-    -- Fahrenheit has no finer display step than 0.2 on the native thermostat.
-    params.TEMPERATURE_RESOLUTION_F = display == 0.1 and 0.2 or display
+    -- As the ESPHome thermostat this driver follows sends them. The native
+    -- thermostat shows 0 degrees after a driver reload when the Celsius step is
+    -- 1 or more, so whole degrees go as 0.5; Fahrenheit steps of 2 or more
+    -- truncate instead of rounding, so they go as 1.
+    params.TEMPERATURE_RESOLUTION_C = display >= 1 and 0.5 or display
+    params.TEMPERATURE_RESOLUTION_F = display <= 0.1 and 0.2 or 1
   end
   if hasTarget and state.minimum and state.maximum then
     for _, role in ipairs(range and { "HEAT", "COOL" } or { "SINGLE" }) do
