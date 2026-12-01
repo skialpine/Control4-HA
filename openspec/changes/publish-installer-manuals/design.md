@@ -45,13 +45,17 @@ See proposal.md for motivation.
   working device; the Installation Manual is the reference, with one chapter
   per driver family.
 - **Sources in `documentation/manuals/`** (`quick-start.md` and
-  `installation-manual.md`). GitHub renders them, so they are also readable in
-  the browser at any tag.
-- **Reuse, don't copy.** The Installation Manual pulls shared text through
-  the existing `#embed` mechanism: `device-setup.md`, the connection
-  documentation, and each family's driver documentation where it already says
-  what the manual needs. The manual adds what the Composer docs lack, such as
-  migration walk-throughs and troubleshooting.
+  `installation-manual.md`). On GitHub a source shows only the manual's own
+  text, so the README points to the PDFs each release carries.
+- **Reuse, don't copy.** A manual inserts a whole shared guide or driver guide
+  as a chapter with `<!-- #chapter path -->`, resolved by `tools/manuals.py`
+  rather than the preprocessor's `#embed`, which neither nests nor rewrites
+  links. The tool applies the open-source build's conditions, links text that
+  another chapter of the same manual embeds instead of repeating it, and points
+  relative links at their chapter or at the repository. A section of a larger
+  document that a manual needs moves into its own shared file, as the update
+  guide did. The manual adds what the Composer docs lack, such as migration and
+  troubleshooting.
 - **PDF is the release format.** Installers print and pass them around. Build
   with the existing `md2html` and `html2pdf` path, from a `make manuals`
   target in `Makefile.local`, always regenerating. Don't use the template's

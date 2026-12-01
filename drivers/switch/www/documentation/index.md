@@ -15,7 +15,7 @@ choose **Home Assistant Light** instead.
 
 ## Legacy button programming
 
-The relay and Button Links accept legacy `BUTTON_ACTION` click packets. Button
-IDs 0 and 1 turn the load on or off, respectively. An empty button ID or another
-nonnegative button number toggles the load. The driver ignores presses, releases
-and packets with missing or invalid fields.
+Keypad buttons programmed for the original switch keep working: the relay and
+Button Links accept their clicks. A click on button 0 turns the load on, button
+1 turns it off, and any other button toggles it. Presses and releases are
+ignored.

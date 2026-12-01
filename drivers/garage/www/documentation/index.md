@@ -42,5 +42,5 @@ A BP Garage Door has no garage door proxy, so a new driver takes its place. Open
 driver are listed at the top. The migration keeps the selected door and its
 room, moves the relay and the open and closed contacts to this driver's
 connections, keeps the keypad button links, and guides you through any
-Programming that uses the original, as **Migrate older switch drivers** in the
-Home Assistant Connection documentation describes.
+Programming that uses the original, as **Migrate older drivers** in the Home
+Assistant Connection documentation describes.

@@ -125,6 +125,10 @@ def rewrite_links(text: str, origin: str, inside: set[str]) -> str:
 
     def target(match: re.Match[str]) -> str:
         image, label, href = match.groups()
+        own = f"{REPOSITORY}/blob/main/"
+        if href.startswith(own) and href[len(own) :].split("#", 1)[0] in inside:
+            # A link to the repository copy of a chapter goes to the chapter.
+            return f"[{label}](#{chapter_anchor(href[len(own):].split('#', 1)[0])})"
         if SCHEME.match(href) or href.startswith("#"):
             return match.group(0)
         path, _, fragment = href.partition("#")

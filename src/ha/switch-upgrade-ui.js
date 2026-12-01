@@ -595,7 +595,7 @@ var SwitchUpgradePage = (function () {
     phase = "list";
     el("backup-label").hidden = true;
     var count = selection.size;
-    display(cached.some(function (row) { return row.family; }) ? "Migrate older drivers" : "Migrate switch drivers",
+    display("Migrate older drivers",
       "These older Control4 drivers need replacements to work with the current suite. The new drivers keep the original names and rooms.",
       cached, true, focus);
     button(back, results.length > 0, "Back to migration results");
@@ -852,7 +852,7 @@ var SwitchUpgradePage = (function () {
     button(back, false);
     button(refresh, true, "Refresh status");
     button(cleanup, !s.programming && data.canReviewRemoval,
-      s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Review old drivers for removal");
+      s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Check old drivers");
     button(next, (data.needsNames || (s.stageDone && !noOtherDrivers) || s.canResume),
       data.needsNames ? "Finish naming drivers" : s.stageDone ? "Review more drivers"
         : s.programming || s.lighting ? "Check Composer changes" : s.connections ? "Check connections"

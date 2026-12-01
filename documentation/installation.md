@@ -3,8 +3,8 @@
 The Home Assistant Connection links Control4 to your Home Assistant server. Its
 **Quick Setup** adds a Control4 driver for each Home Assistant device you
 choose, such as a light, switch, sensor, thermostat, fan, blind, lock, alarm
-panel or media player, and places it in a room. Your Control4 installer adds the
-drivers and chooses the rooms in Composer Pro.
+panel or media player, and places it in a room. You add the drivers and choose
+the rooms in Composer Pro.
 
 ## Before you start
 
@@ -74,24 +74,15 @@ for the matching companion release. After restarting Home Assistant, look for
 
 ## Existing Control4 drivers
 
-Save a backup and keep the original packages. Update supported **HA
-Coordinator** and **HA Light** instances in place using their existing
-filenames. Check that each keeps its saved selection, connections and
-programming. For an original or prototype **HA Switch**, open **Home Assistant
-Connection → Quick Setup → Migrate switch drivers** after importing the matching
-Switch package. Review the Home Assistant device, relay and any button links
-before selecting **Start migration**. Read the return instructions and select
-**Continue migration**. Quick Setup transfers verified connections and
-identifies work that needs attention. If Composer selects a temporary
-replacement, go back to the Coordinator’s **Quick Setup** to continue. Quick
-Setup automatically transfers a verified selection. If it asks you to confirm a
-proposed load, compare its name and entity ID in Home Assistant with the load
-the original switch controls, then choose **Confirm load and transfer** if they
-match. If you’re unsure, choose **Get manual setup steps**. Keep the original
-driver and project backup until the replacement passes its control and
-programming checks. Use the backup to restore the project if Quick Setup says
-**Restore the project backup**. After restoring, return to Quick Setup and
-select **Refresh status**. [Compatibility](compatibility.md)
+Save a project backup and keep the original driver files first. Most BP Home
+Assistant drivers update in place: import the matching package from the same
+release, and each keeps its room, connections, Programming and selected device.
+A BP Switch, a BP Garage Door and the drivers of the older Home Assistant driver
+suite move with a guided migration instead. Open **Quick Setup** on Home
+Assistant Connection, where **Migrate older drivers** lists them, and follow its
+steps. Keep the backup until every moved driver passes its control and
+Programming checks.
+[Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers)
 
 Use the Coordinator’s **Check for driver updates** action to install a newer
 verified suite release from the selected channel. **Automatic Updates** controls
@@ -99,13 +90,13 @@ scheduled checks and installations. [Update the drivers](updates.md)
 
 ## Find where setup stopped
 
-| What you see                                                  | What to check                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The device fails in Home Assistant                            | Test the selected entity and any separate linked load in Home Assistant. For a paddle, verify its input under HA Gesture Bridge before retrying Device Setup.                                                                                                                                           |
-| The Coordinator is disconnected                               | In **Home Assistant Connection → Properties**, check Driver Status, HA URL and the saved account. For HTTPS, verify the trust chain and the final reachable origin. [Connection](connection.md)                                                                                                         |
-| The Coordinator connects but the picker or preparation fails  | Check **Driver Status** and **Next step** on the selected Light or Switch. Correct the named error and retry the failed step. The current choice stays in place while a replacement is checked. [Device Setup](device-setup.md#when-setup-needs-attention)                                              |
-| A physical paddle or the app operates the wrong light         | Read **Selected Device** and **Controls** on the Light. Compare the app target with the separate paddle links in Composer **Connections**. [Connected lighting](connected-control4-lighting.md)                                                                                                         |
-| An old Switch migration stops or a replacement fails its test | Read the affected row in the Coordinator's **Quick Setup**. Keep the original and use the saved project backup if the prior settings, links or programming cannot be restored and verified. [Coordinator documentation](../drivers/coordinator/www/documentation/index.md#migrate-older-switch-drivers) |
+| What you see                                                 | What to check                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The device fails in Home Assistant                           | Test the selected entity and any separate linked load in Home Assistant. For a paddle, verify its input under HA Gesture Bridge before retrying Device Setup.                                                                                                                                                                |
+| The Coordinator is disconnected                              | In **Home Assistant Connection → Properties**, read **Driver Status** and check **HA Host**, **HA Port**, **HA Protocol** and **HA Token**. For HTTPS with your own certificate authority, check **CA Certificate**. [Connection details](../drivers/coordinator/www/documentation/index.md#connection-details)              |
+| The Coordinator connects but the picker or preparation fails | Check **Driver Status** and **Next step** on the selected Light or Switch. Correct the named error and retry the failed step. The current choice stays in place while a replacement is checked. [Device Setup](device-setup.md#when-setup-needs-attention)                                                                   |
+| A physical paddle or the app operates the wrong light        | Read **Selected Device** and **Controls** on the Light. Compare the app target with the separate paddle links in Composer **Connections**. [Connected lighting](connected-control4-lighting.md)                                                                                                                              |
+| A migration stops or a replacement fails its test            | Read the affected row under **Migrate older drivers** in the Coordinator's **Quick Setup**. Keep the original and use the saved project backup if the prior settings, links or Programming cannot be restored and verified. [Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers) |
 
 For a support report, note the Coordinator and affected driver revisions, the HA
 and optional companion versions, the step that failed, and the exact short

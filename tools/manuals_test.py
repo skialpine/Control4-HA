@@ -119,6 +119,15 @@ class AssemblyTest(InFakeRepository):
         self.assertIn("Public text.", text)
         self.assertNotIn("Store text.", text)
 
+    def test_a_repository_link_to_a_chapter_goes_to_the_chapter(self):
+        self.write(
+            "# Manual\n\n<!-- #chapter documentation/shared.md -->\n\n"
+            f"[Guide]({manuals.REPOSITORY}/blob/main/documentation/shared.md)\n"
+        )
+        self.assertIn(
+            "[Guide](#chapter-documentation-shared-md)", manuals.assemble(self.manual)
+        )
+
     def test_a_link_outside_the_manual_points_at_the_repository(self):
         self.write("# Manual\n\n[Guide](../shared.md#shared)\n")
         self.assertIn(

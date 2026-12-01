@@ -58,11 +58,9 @@ thermostat's remote sensor to show its reading instead of the thermostat's own.
 If that sensor stops reporting, the thermostat's reading returns.
 
 **Display Precision** sets how finely the current temperature is shown. A choice
-of 1.0 shows Celsius in half degrees and Fahrenheit in whole degrees, since the
-native thermostat shows 0° after an update when given whole degrees Celsius.
-**Setpoint Precision** sets the smallest setpoint change Control4 offers. If the
-thermostat accepts only coarser steps, Control4 uses the thermostat's step
-instead.
+of 1.0 shows Celsius in half degrees and Fahrenheit in whole degrees. **Setpoint
+Precision** sets the smallest setpoint change Control4 offers. If the thermostat
+accepts only coarser steps, Control4 uses the thermostat's step instead.
 
 The **FORCED_STATE** variable lets Programming override the HVAC state shown on
 the thermostat until Home Assistant reports a different one.

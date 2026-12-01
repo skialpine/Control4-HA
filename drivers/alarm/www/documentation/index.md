@@ -9,8 +9,8 @@ Control4 displays the state reported by Home Assistant, including arming, armed,
 disarmed, entry delay, and triggered.
 
 Use **Quick Setup** on the Home Assistant Connection to add the driver in a
-room. The installer verifies room selection and the code prompt using a test
-panel before configuring a live alarm.
+room. Check the room's security controls and the code prompt before relying on
+the alarm.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
 Under **Properties**, **Alarm zones** selects Home Assistant Binary Sensor
