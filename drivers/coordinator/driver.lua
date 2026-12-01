@@ -11,6 +11,7 @@ local metrics = require("ha.performance").shared
 local Commissioning = require("ha.commissioning")
 local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
+local notifications = require("ha.notifications")
 local connection
 local hub
 local legacy
@@ -690,7 +691,7 @@ function OnDriverLateInit()
     legacy = Legacy.new(hub)
     hub.legacy = legacy
     local currentHub, updateHub = hub, connection.onState
-    local reportedOnline = false
+    local reportedOnline, everOnline = false, false
     connection.onState = function(state, detail)
       local status = connectionStatus[state] or detail
       if state == "retrying" then
@@ -733,6 +734,24 @@ function OnDriverLateInit()
         if not pcall(C4.FireEventByID, C4, event) then
           log:warn("Could not publish Home Assistant connection event %d", event)
         end
+        -- The first connection after start is not a reconnection.
+        if everOnline then
+          local name = notifications.deviceName()
+          if reportedOnline then
+            notifications.notify(
+              "Notify when reconnected",
+              "Home Assistant reconnected",
+              name .. " is connected to Home Assistant again."
+            )
+          else
+            notifications.notify(
+              "Notify when disconnected",
+              "Home Assistant disconnected",
+              name .. " lost its connection to Home Assistant."
+            )
+          end
+        end
+        everOnline = everOnline or reportedOnline
       end
     end
     hub.commissioning = Commissioning.new(

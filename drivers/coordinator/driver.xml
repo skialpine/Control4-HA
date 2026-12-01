@@ -204,6 +204,31 @@
           <item>On</item>
         </items>
       </property>
+      <!-- #embed ../../src/ha/notification-properties.xml -->
+      <property>
+        <name>Notify when disconnected</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the connection to Home Assistant is lost.</description>
+      </property>
+      <property>
+        <name>Notify when reconnected</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the connection to Home Assistant comes back.</description>
+      </property>
     </properties>
     <tabs>
       <tab name="Quick Setup" file="html/index.html" />

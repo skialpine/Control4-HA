@@ -226,6 +226,18 @@ function C4:FireEventByID(event)
   assert(declared[event])
   fired[#fired + 1] = event
 end
+-- The Coordinator also pushes its own connection changes once it has connected.
+ShimSetDevices({ [8] = { driverFileName = "control4_agent_notification.c4i", deviceName = "Push" } })
+Properties["Notify when disconnected"], Properties["Notify when reconnected"] = "Push", "Push"
+local pushed = {}
+local sendToDevice = C4.SendToDevice
+function C4:SendToDevice(device, command, params, ...)
+  if device == 8 and command == "SEND_NOTIFICATION" then
+    pushed[#pushed + 1] = params.SUBJECT
+    return
+  end
+  return sendToDevice(self, device, command, params, ...)
+end
 
 local WebSocket = require("drivers-common-public.module.websocket")
 local function openSocket(delay)
@@ -278,6 +290,10 @@ T.eq("retry handshake failure cannot disconnect an offline load again", fired, {
 socket = openSocket(5000)
 authenticate(socket)
 T.eq("fresh authentication after retry reconnects", fired, { 1, 2, 1 })
+T.eq("the first connection is not announced; a loss and a return are", pushed, {
+  "Home Assistant disconnected",
+  "Home Assistant reconnected",
+})
 OnPropertyChanged("HA Token")
 clock.run(250)
 T.eq("changing connection settings retires the live session once", fired, { 1, 2, 1, 2 })
@@ -292,6 +308,10 @@ socket = openSocket(1)
 T.eq("driver teardown and reload create no transition", fired, { 1, 2, 1, 2, 1 })
 authenticate(socket)
 T.eq("reloaded driver reports its own first authentication", fired, { 1, 2, 1, 2, 1, 1 })
+T.eq("a reloaded driver's first connection is not announced either", #pushed, 4)
+C4.SendToDevice = sendToDevice
+ShimResetDevices()
+Properties["Notify when disconnected"], Properties["Notify when reconnected"] = nil, nil
 
 T.section("an in-place upgrade carries the original connection into the shared form")
 OnDriverDestroyed()

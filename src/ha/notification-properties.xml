@@ -1,0 +1,6 @@
+      <property>
+        <name>Notification email</name>
+        <type>STRING</type>
+        <default />
+        <description>Where emailed notifications go. Push and email need a 4Sight or Connect subscription.</description>
+      </property>
