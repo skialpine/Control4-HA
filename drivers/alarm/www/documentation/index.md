@@ -20,9 +20,10 @@ while the alarm arms and before it sounds, since Home Assistant does not report
 them. The **Offer arm** settings turn off arm modes you do not want used; they
 cannot add a mode Home Assistant does not support. Control4's keypad always
 lists every arm mode; choosing one that is off or unsupported fails, and the
-keypad says arming failed. **Require code to arm** can follow Home Assistant or
-always or never ask for a code, and an optional **Alarm Code** is sent when the
-keypad sends none.
+keypad says arming failed. **Last Command Result** says why a request failed,
+such as a mode that is off, a missing or rejected code, or a lost connection.
+**Require code to arm** can follow Home Assistant or always or never ask for a
+code, and an optional **Alarm Code** is sent when the keypad sends none.
 
 In Programming, **Exit delay started**, **Exit delay ended**, **Entry delay
 started** and **Entry delay ended** follow the alarm's delays, and **Device
