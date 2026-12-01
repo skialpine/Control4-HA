@@ -253,6 +253,21 @@ function Hub:programmedService(params, done)
   end
 end
 
+-- Home Assistant's services, one line each, for the installer to find what a
+-- Call Service command takes. done(lines) or done(nil, problem).
+function Hub:services(done)
+  if self.destroyed or not self.online then
+    return done(nil, "Connect to Home Assistant, then print its services again.")
+  end
+  self:_request({ type = "get_services" }, function(ok, result)
+    if ok and type(result) == "table" then
+      done(programmedService.describe(result))
+    else
+      done(nil, "Home Assistant did not list its services. Try again once it is connected.")
+    end
+  end, nil, nil, "services.list")
+end
+
 -- BP service packets have no request ID or response callback. Use the same
 -- sequencer and bounded acceptance measurement as the saved Composer action.
 function Hub:legacyService(request)

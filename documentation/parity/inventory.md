@@ -13,14 +13,14 @@ package XML; each family's tests cover them. Regenerate with
 
 | Family | Items | Same | Equivalent | Not carried | Open gap |
 | --- | --- | --- | --- | --- | --- |
-| [Coordinator](#coordinator) | 53 | 16 | 29 | 6 | 2 |
+| [Coordinator](#coordinator) | 53 | 16 | 31 | 6 | 0 |
 | [Light](#light) | 41 | 13 | 22 | 6 | 0 |
 | [Switch](#switch) | 32 | 5 | 22 | 5 | 0 |
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
 | [Sensor](#sensor) | 29 | 10 | 13 | 6 | 0 |
 | [Blinds](#blinds) | 36 | 7 | 24 | 5 | 0 |
 | [Garage Door](#garage-door) | 10 | 3 | 7 | 0 | 0 |
-| [Thermostat](#thermostat) | 49 | 17 | 25 | 6 | 1 |
+| [Thermostat](#thermostat) | 49 | 17 | 26 | 6 | 0 |
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
@@ -82,8 +82,8 @@ package XML; each family's tests cover them. Regenerate with
 | action | Display Diagnostics | Legacy | Equivalent | Print connection diagnostics to Lua |
 | action | Display Extended Diagnostics | Legacy | Equivalent | Print connection diagnostics to Lua |
 | action | Display Related Diagnostics | Legacy | Equivalent | Print connection diagnostics to Lua |
-| action | Display Services | Legacy | Open gap | Browsing Home Assistant's services and their parameters. |
-| action | Execute Service Command | Legacy | Open gap | Running a service from the driver to test it; Call Service runs one from Programming. |
+| action | Display Services | Legacy | Equivalent | Print Home Assistant services to Lua |
+| action | Execute Service Command | Legacy | Equivalent | Run a Home Assistant service |
 | action | Print Entity Table | BP | Equivalent | Print linked Home Assistant IDs to Lua |
 | action | Submit Diagnostics | Legacy | Not carried | Uploads diagnostics to the predecessor vendor. |
 | action | Wipe Data | Legacy | Not carried | The Coordinator keeps no saved device list to clear; Quick Setup reads Home Assistant each time. |
@@ -302,7 +302,7 @@ package XML; each family's tests cover them. Regenerate with
 | --- | --- | --- | --- | --- |
 | connection | 1 Temperature (TEMPERATURE_VALUE) | BP | Same | 1 Temperature (TEMPERATURE_VALUE) |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy | Equivalent | The Home Assistant connection to the Coordinator |
-| connection | 500 Temperature In (TEMPERATURE_VALUE) | Legacy | Open gap | An external temperature input; the suite takes the current temperature from Home Assistant. |
+| connection | 500 Temperature In (TEMPERATURE_VALUE) | Legacy | Equivalent | 1 Temperature (TEMPERATURE_VALUE) |
 | connection | 5001 Thermostat (THERMOSTAT) | Both | Same | 5001 Thermostat (THERMOSTAT) |
 | connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Both | Same | 7000 Room Temperature Control (TEMPERATURE, TEMPERATURE_CONTROL) |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |

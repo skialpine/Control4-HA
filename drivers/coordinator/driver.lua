@@ -600,6 +600,35 @@ EC.Call_Service = function(params)
     end
   end
 end
+EC.PrintServices = function()
+  if ready and hub then
+    hub:services(function(lines, problem)
+      if not lines then
+        print(problem)
+        return
+      end
+      print("Home Assistant services: " .. #lines)
+      for _, line in ipairs(lines) do
+        print(line)
+      end
+    end)
+  end
+end
+-- Runs a service from the Actions tab, as Call Service would, so the installer
+-- can try it before writing Programming. Data can hold private values, so the
+-- parameters are not logged.
+EC.suppressDebug.RunService = true
+EC.RunService = function(params)
+  if ready and hub then
+    local service = tostring(params.Service or "")
+    local function report(ok, problem)
+      print(ok and ("Home Assistant ran " .. service .. ".") or problem)
+    end
+    if not pcall(hub.programmedService, hub, params, report) then
+      report(false, "Check Service, Entity ID and Data.")
+    end
+  end
+end
 EC.WS_CONNECT = function()
   if ready then
     CancelTimer(APPLY_TIMER)

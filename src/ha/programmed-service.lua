@@ -86,4 +86,45 @@ function M.request(params)
   return request
 end
 
+-- The fields a service takes, sections flattened, required ones marked.
+local function fields(spec, names)
+  for name, field in pairs(type(spec) == "table" and spec or {}) do
+    if type(field) == "table" and type(field.fields) == "table" then
+      fields(field.fields, names)
+    elseif type(name) == "string" then
+      names[#names + 1] = name .. (type(field) == "table" and field.required == true and " (required)" or "")
+    end
+  end
+  return names
+end
+
+local function sorted(map)
+  local keys = {}
+  for key in pairs(type(map) == "table" and map or {}) do
+    if type(key) == "string" then
+      keys[#keys + 1] = key
+    end
+  end
+  table.sort(keys)
+  return keys
+end
+
+-- One line per service in Home Assistant's get_services answer, in the terms
+-- a Call Service command takes: domain.service, [Entity ID] when it acts on
+-- entities, and the fields its Data can carry.
+function M.describe(services)
+  local lines = {}
+  for _, domain in ipairs(sorted(services)) do
+    for _, service in ipairs(sorted(services[domain])) do
+      local spec = services[domain][service]
+      spec = type(spec) == "table" and spec or {}
+      local names = fields(spec.fields, {})
+      table.sort(names)
+      local line = domain .. "." .. service .. (spec.target ~= nil and " [Entity ID]" or "")
+      lines[#lines + 1] = #names > 0 and line .. ": " .. table.concat(names, ", ") or line
+    end
+  end
+  return lines
+end
+
 return M

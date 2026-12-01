@@ -16,12 +16,8 @@
         "event:Gateway Offline": "event:Home Assistant Disconnected",
         "event:Gateway Online": "event:Home Assistant Connected",
         "command:Execute Service Command": "command:Call Service",
-        "action:Execute Service Command": {
-          "open": "Running a service from the driver to test it; Call Service runs one from Programming."
-        },
-        "action:Display Services": {
-          "open": "Browsing Home Assistant's services and their parameters."
-        },
+        "action:Execute Service Command": "action:Run a Home Assistant service",
+        "action:Display Services": "action:Print Home Assistant services to Lua",
         "property:Automatic Notifications (Connect Required)": "Each Notify when setting has its own Off",
         "property:Connection Status": "property:Driver Status",
         "property:Debug Print": "property:Log Mode",
@@ -192,9 +188,7 @@
         "Thermostat.xml"
       ],
       "equivalents": {
-        "connection:500 TEMPERATURE_VALUE": {
-          "open": "An external temperature input; the suite takes the current temperature from Home Assistant."
-        },
+        "connection:500 TEMPERATURE_VALUE": "connection:1 TEMPERATURE_VALUE",
         "property:Available Fan Modes": "The Thermostat proxy shows them",
         "property:Available HVAC Modes": "The Thermostat proxy shows them",
         "property:Current *": "The Thermostat proxy shows it",

@@ -263,6 +263,16 @@
       <action><name>Check for driver updates</name><command>CheckDriverUpdates</command></action>
       <action><name>Print connection diagnostics to Lua</name><command>PrintDiagnostics</command></action>
       <action><name>Print linked Home Assistant IDs to Lua</name><command>PRINT_ENTITY_TABLE</command></action>
+      <action><name>Print Home Assistant services to Lua</name><command>PrintServices</command></action>
+      <action>
+        <name>Run a Home Assistant service</name>
+        <command>RunService</command>
+        <params>
+          <param><name>Service</name><type>STRING</type></param>
+          <param><name>Entity ID</name><type>STRING</type></param>
+          <param><name>Data</name><type>STRING</type></param>
+        </params>
+      </action>
       <action><name>Connect to Home Assistant</name><command>WS_CONNECT</command></action>
       <action><name>Disconnect from Home Assistant</name><command>WS_DISCONNECT</command></action>
       <action>

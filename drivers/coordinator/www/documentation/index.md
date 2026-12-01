@@ -170,6 +170,14 @@ same rule applies to **${VAR2}** and **${VAR3}**. Put quotes around a
 placeholder for text, for example `{"message":"${VAR1}"}`. If the action fails,
 **Last action** in Properties explains what to check.
 
+To find an action, open **Actions** and choose **Print Home Assistant services
+to Lua**. The **Lua** tab lists every action Home Assistant offers, one per
+line: its Service name, **[Entity ID]** when it acts on a device, and the fields
+its Data can carry, with the required ones marked. To try one before writing
+Programming, choose **Run a Home Assistant service** and enter Service, Entity
+ID and Data as you would for Call Service. It runs at once, so it operates the
+device; the **Lua** tab says whether Home Assistant ran it or what to check.
+
 ## Connection details
 
 Open **Properties** to see connection, logging and timing settings. For HTTPS
