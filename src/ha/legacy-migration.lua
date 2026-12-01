@@ -187,36 +187,46 @@ end
 -- from elsewhere targets the replacement in the same position.
 local function additionalProgramming(source, original, destination)
   local expected = source.programs
-  if (original and hasProgrammingWork(original.programs)) or programmingBlock(expected, source) then
+  -- Each failure says which comparison failed, without the scripts themselves.
+  local function differs(what, ...)
+    traceLegacy("programming differs: " .. what, ...)
     return false
   end
+  if original and hasProgrammingWork(original.programs) then
+    return differs("the original still has programming")
+  elseif programmingBlock(expected, source) then
+    return differs("the saved programming cannot move")
+  end
   local current = assess.deviceProgramming(destination, source.family)
-  if
-    not current.readable
-    or current.truncated
-    or #current.attached ~= #expected.attached
-    or #current.incoming ~= #expected.incoming
-  then
-    return false
+  if not current.readable or current.truncated then
+    return differs("the replacement's programming could not be read")
+  elseif #current.attached ~= #expected.attached or #current.incoming ~= #expected.incoming then
+    return differs(
+      "%d event scripts and %d actions found, %d and %d saved",
+      #current.attached,
+      #current.incoming,
+      #expected.attached,
+      #expected.incoming
+    )
   end
   local scripts = #expected.attached > 0 and movedScripts(source, destination) or {}
   if not scripts then
-    return false
+    return differs("the replacement's events do not match the original's")
   end
   for _, found in ipairs(current.attached) do
     local script = scripts[found.device .. ":" .. found.event]
-    if not script or found.script ~= script then
-      return false
+    if not script then
+      return differs("event %s has a script with no saved equivalent", found.event)
+    elseif found.script ~= script then
+      return differs("event %s script changed (%d bytes, %d saved)", found.event, #found.script, #script)
     end
   end
   for i, reference in ipairs(expected.incoming) do
     local found = current.incoming[i]
-    if
-      found.device ~= reference.device
-      or found.event ~= reference.event
-      or approvedActions(found) ~= approvedActions(reference)
-    then
-      return false
+    if found.device ~= reference.device or found.event ~= reference.event then
+      return differs("action %d comes from a different event", i)
+    elseif approvedActions(found) ~= approvedActions(reference) then
+      return differs("action %d commands changed", i)
     end
   end
   return true
