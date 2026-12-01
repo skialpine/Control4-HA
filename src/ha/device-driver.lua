@@ -5,6 +5,9 @@ local codec = require("ha.codec")
 local contract = require("ha.contract")
 local ids = require("ha.identities")
 local events = require("lib.events")
+local persist = require("lib.persist")
+local values = require("lib.values")
+local VALUES_WRITE_BEHIND_MS = 60000
 local page = require("lib.ui.page")
 local setupPage = require("ha.setup-page")
 local properties = require("lib.ui.tab-properties")
@@ -549,6 +552,8 @@ local function installLifecycle(driver)
     showManaged(driver)
   end
   function OnDriverDestroyed()
+    -- Variable values still waiting under write-behind reach storage first.
+    persist:flush()
     foundation.destroy()
     retireOwner(driver)
     if driver.adapter then
@@ -562,6 +567,9 @@ local function installLifecycle(driver)
       driver.adapter = driver.makeAdapter()
     end
     foundation.init(driver.family, nil, driver.endpoint and driver.adapter.definition.restoreVariables or nil)
+    -- Home Assistant resends every value it reports, so variable values reach
+    -- storage at most once a minute instead of on every report.
+    values:setWriteBehind(VALUES_WRITE_BEHIND_MS)
   end
   function OnDriverLateInit()
     retireOwner(driver)

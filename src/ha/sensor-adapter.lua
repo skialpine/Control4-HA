@@ -110,11 +110,9 @@ end
 -- the state, entity, times and context, and each Home Assistant attribute,
 -- with list items numbered. Links, query strings and credential-named
 -- attributes are left out. Beyond 64 attributes, the first 64 by name are kept.
--- A context ID the state no longer has reads empty. Their values reach storage
--- at most once a minute: each report republishes them.
+-- A context ID the state no longer has reads empty.
 local STATUS = "STATUS_SENSOR_"
 local LIMIT = 64
-local STATUS_STORE_MS = 60000
 
 local function status(name, value)
   if type(value) == "boolean" then
@@ -181,7 +179,6 @@ function definition.observe(data)
 end
 
 function definition.install(adapter)
-  values:setWriteBehind(STATUS_STORE_MS)
   local function refresh()
     return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
   end

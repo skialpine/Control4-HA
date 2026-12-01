@@ -223,6 +223,8 @@ T.eq("a link that can carry a token and a credential-named attribute are left ou
 }, { nil, nil })
 T.eq("a null context field reads empty", value("STATUS_SENSOR_CONTEXT_USER_ID"), "")
 
+-- The shared driver lifecycle turns write-behind on for every family; this rig skips it.
+values:setWriteBehind(60000)
 local writes, persistSet = 0, PersistSetValue
 PersistSetValue = function(...)
   writes = writes + 1

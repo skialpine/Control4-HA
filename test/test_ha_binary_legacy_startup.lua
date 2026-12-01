@@ -253,5 +253,19 @@ T.eq("power is sent to the restored exact target", { lastMessage.operation, last
   "service",
   target,
 })
+local stored, persistSet = {}, PersistSetValue
+PersistSetValue = function(key, ...)
+  stored[#stored + 1] = key
+  return persistSet(key, ...)
+end
+deliver(
+  lastMessage,
+  "state",
+  { entity_id = target, state = "on", attributes = codec.object({ supported_features = 48 }) }
+)
+T.eq("the Fan shows the new state", Variables["State"], "On")
+T.eq("its variable values wait for one deferred write, as every family's do", stored, {})
 OnDriverDestroyed()
+T.truthy("stopping the driver writes them", table.concat(stored, " "):find("Values", 1, true))
+PersistSetValue = persistSet
 T.finish()

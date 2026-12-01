@@ -3,6 +3,7 @@ local contract = require("ha.contract")
 local events = require("lib.events")
 local loadCommand = require("ha.load-command")
 local metrics = require("ha.performance").shared
+local persist = require("lib.persist")
 local values = require("lib.values")
 
 local Adapter = {}
@@ -122,13 +123,17 @@ function Adapter:start()
   self:publish(nil, nil, "initial")
 end
 
+-- Inside persist:defer, so the variable values one report changes reach
+-- storage together under the write-behind the driver lifecycle turns on.
 function Adapter:publish(state, previous, kind)
-  local span = metrics:start(self.definition.family .. ".feedback")
-  values:update("Available", state ~= nil, "BOOL")
-  values:update("State", state and state.label or "Unavailable", "STRING")
-  self.definition.publish(state, previous, kind, self)
-  self:refreshProperties()
-  metrics:finish(span, state and "ok" or "unavailable")
+  persist:defer(function()
+    local span = metrics:start(self.definition.family .. ".feedback")
+    values:update("Available", state ~= nil, "BOOL")
+    values:update("State", state and state.label or "Unavailable", "STRING")
+    self.definition.publish(state, previous, kind, self)
+    self:refreshProperties()
+    metrics:finish(span, state and "ok" or "unavailable")
+  end)
 end
 
 -- Shows or hides the family's managed settings after a report or a setting change.
