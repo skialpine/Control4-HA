@@ -1,16 +1,19 @@
 # Home Assistant for Control4
 
-The Coordinator connects Home Assistant to the Light and Switch drivers. The
-current packages are development builds for the isolated lab. Setup, power,
-brightness and supported color controls are undergoing qualification. See the
-[installation guide](installation.md), [device setup guide](device-setup.md) and
-[selected-device commissioning guide](commissioning-contract.md).
+The Home Assistant Connection links Home Assistant to Control4. Its Quick Setup
+adds a Control4 driver for each Home Assistant device you choose: lights,
+switches, sensors, thermostats, humidifiers, fans, blinds, garage doors, locks,
+alarm panels, media players with their streaming apps, events and selects. The
+optional HA Gesture Bridge adds button presses and indicators for supported wall
+controls.
 
-The suite uses Finite Labs' pinned template. See
-[source provenance](provenance.md) for BP / bphillips09 credit, vendor notices
-and public distribution gates. Source:
-<https://github.com/skialpine/Control4-HA>.
+GitHub prereleases are development builds for testing. Install
+`HA.Coordinator.c4z` from a release; it carries every other driver. Keep a
+Control4 project backup before updating.
 
-Other device families remain a roadmap following initial Light/Switch feedback.
-See the [release readiness checklist](release-readiness.md) for the evidence
-required for feedback and general availability.
+- [Download releases](https://github.com/skialpine/Control4-HA/releases). Each
+  release attaches two manuals as PDFs: the **Quick Start**, from a fresh
+  install to a first working device, and the **Installation Manual**, covering
+  every driver, moving from older drivers, updates and troubleshooting.
+- [Release readiness](documentation/release-readiness.md)
+- [Source provenance](documentation/provenance.md)

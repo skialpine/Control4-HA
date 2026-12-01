@@ -1007,8 +1007,8 @@
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "a4f182ace960a650291820928a1e0d5430a76939f319a7b103052ce104bc1e6d",
-          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion."
+          "sha256": "a878ec4a0c6906d940b36cd530798679cc700b5053ab7f548727e87dc4c2efe2",
+          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion, and attach both installer manual PDFs, verified by digest, with notes linking them."
         },
         {
           "path": ".github/workflows/build.yml",

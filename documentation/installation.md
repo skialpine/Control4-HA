@@ -1,23 +1,21 @@
 # Install Home Assistant for Control4
 
-The Home Assistant Connection links Control4 to your Home Assistant server. Use
-**Home Assistant Light** for dimmers, color lights and on/off lighting. Use
-**Home Assistant Switch** for on/off equipment such as a relay. Your Control4
-installer adds the drivers and chooses the rooms in Composer Pro.
+The Home Assistant Connection links Control4 to your Home Assistant server. Its
+**Quick Setup** adds a Control4 driver for each Home Assistant device you
+choose, such as a light, switch, sensor, thermostat, fan, blind, lock, alarm
+panel or media player, and places it in a room. Your Control4 installer adds the
+drivers and chooses the rooms in Composer Pro.
 
 ## Before you start
 
-- Use driver files from the same build revision. The development packages
-  require Control4 OS 3.3.0 or later. Native testing used a Control4 controller
-  on 3.4.3.
-- The development tests run Home Assistant 2026.11.1 and 2026.11.2 in Docker
-  with a simulated Director connection. Ordinary lights and switches work
-  through Home Assistant directly. HA Gesture Bridge 0.1.3 is the optional
-  companion tested with these versions. It adds compatible wall switches,
-  dimmers, remotes, button presses and indicators.
-- These are development qualification versions. Ask your installer for the
-  matching package set and check its release notes before changing an existing
-  project. [Current qualification](first-demo-packages.md)
+- Use driver files from one release. The drivers require Control4 OS 3.3.0 or
+  later.
+- Use a current Home Assistant release. Ordinary lights and switches need
+  nothing else in Home Assistant. The optional HA Gesture Bridge integration
+  adds compatible wall switches, dimmers, remotes, button presses and
+  indicators.
+- Current releases are prereleases for testing. Read the release notes before
+  changing an existing project.
 
 ## In Home Assistant
 
@@ -30,18 +28,15 @@ installer adds the drivers and chooses the rooms in Composer Pro.
    Composer when the installer is ready. The current driver uses administrator
    permissions to receive device state changes and prepare companion devices.
    [Home Assistant token help](https://www.home-assistant.io/docs/authentication/)
-1. To add the optional companion for the pilot, open **Settings → Marketplace →
-   Add from link**, then enter `https://github.com/skialpine/HA-Gesture-Bridge`.
+1. To add the optional HA Gesture Bridge, open **Settings → Marketplace → Add
+   from link**, then enter `https://github.com/skialpine/HA-Gesture-Bridge`.
    Install **HA Gesture Bridge**, restart Home Assistant, and add it under
-   **Settings → Devices & services → Integrations → Add integration**. The
-   repository link is the pilot distribution path. The companion is a custom
-   integration loaded by Home Assistant. The Apps store on Home Assistant OS
-   distributes separate applications.
+   **Settings → Devices & services → Integrations → Add integration**.
    [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/)
 
-If Marketplace cannot install the pilot repository, use the manual installation
-steps for the matching companion release. After restarting Home Assistant, look
-for **HA Gesture Bridge** under **Add integration**.
+If Marketplace cannot install the repository, use the manual installation steps
+for the matching companion release. After restarting Home Assistant, look for
+**HA Gesture Bridge** under **Add integration**.
 [Companion manual installation](https://github.com/skialpine/HA-Gesture-Bridge#install)
 
 ## In Composer Pro
@@ -100,8 +95,7 @@ select **Refresh status**. [Compatibility](compatibility.md)
 
 Use the Coordinator’s **Check for driver updates** action to install a newer
 verified suite release from the selected channel. **Automatic Updates** controls
-scheduled checks and installations.
-[Driver releases](build.md#check-for-a-driver-release)
+scheduled checks and installations. [Update the drivers](updates.md)
 
 ## Find where setup stopped
 

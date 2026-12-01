@@ -35,6 +35,12 @@ If the opener exposes its light separately in Home Assistant, add it as a Light
 in the same room. If it exposes remote lockout separately, choose its device
 type in Quick Setup and name the control **Lock remotes**.
 
-BP Garage Door replacements require a binding review. The relay uses a different
-connection number in this driver. Record the existing relay, contacts, keypad
-links, and Programming references before changing them.
+## Updating a BP Garage Door
+
+A BP Garage Door has no garage door proxy, so a new driver takes its place. Open
+**Quick Setup** on Home Assistant Connection: older drivers that need a new
+driver are listed at the top. The migration keeps the selected door and its
+room, moves the relay and the open and closed contacts to this driver's
+connections, keeps the keypad button links, and guides you through any
+Programming that uses the original, as **Migrate older switch drivers** in the
+Home Assistant Connection documentation describes.

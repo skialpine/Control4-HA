@@ -96,11 +96,11 @@ the saved migration against the updated drivers.
 ### Move programming from other older drivers
 
 Older drivers of other types, such as events, selects, humidifiers, sensors,
-fans and blinds, are listed in the same section. When one has programming on its
-own events, Quick Setup adds the replacement first. For an event or select, the
-replacement already offers an event for each event type or option the old driver
-had, with the same name. Quick Setup lists each event to move and the event on
-the new driver that takes it.
+fans, blinds and garage doors, are listed in the same section. When one has
+programming on its own events, Quick Setup adds the replacement first. For an
+event or select, the replacement already offers an event for each event type or
+option the old driver had, with the same name. Quick Setup lists each event to
+move and the event on the new driver that takes it.
 
 In **Programming**, copy each listed event's script to that event on the new
 driver. Change any action in it that uses the old driver to use the new driver,
