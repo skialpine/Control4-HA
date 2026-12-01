@@ -96,6 +96,10 @@ jobs:
       - name: Verify the build
         run: make suite-verify
 
+      # As the template's make verify does: the build must not change or add tracked files.
+      - name: Check the build left the tree clean
+        run: make verify-clean
+
       - name: Public distribution provenance gate
         run: make check-provenance
 
