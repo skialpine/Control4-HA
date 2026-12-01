@@ -560,6 +560,38 @@ T.eq("the legacy gateway is released only after the replacement is bound", f.cal
 })
 T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
 
+T.section("A legacy Binary Sensor, Lock and Climate migrate through the same staged cutover")
+for _, case in ipairs({
+  { "binary_sensor", "binarysensor", "binary_sensor.door", {} },
+  { "lock", "lock", "lock.front_door", {} },
+  { "climate", "climate", "climate.hall", { { id = 52 } } },
+}) do
+  local family, kind, entity, proxies = unpack(case)
+  f = fixture(family, { file = require("ha.legacy-identity").file(kind), entity = entity, proxies = proxies })
+  f.wizard:applyAdditional(f.record, 61)
+  T.eq("the " .. family .. " reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+end
+f = fixture("binary_sensor", { file = require("ha.legacy-identity").file("binarysensor"), proxies = {} })
+f.original.edges = {
+  { owner = 51, binding = 10, direction = "output", device = 77, port = 3, class = "CONTACT_SENSOR" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+T.eq(
+  "review moves the Binary Sensor's contact to the suite output",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  { { from = 10, to = 1, device = 77, port = 3, class = "CONTACT_SENSOR" } }
+)
+f = fixture("climate", { file = require("ha.legacy-identity").file("climate"), proxies = { { id = 52 } } })
+f.original.edges = {
+  { owner = 51, binding = 500, direction = "input", device = 77, port = 1, class = "TEMPERATURE_VALUE" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+T.eq(
+  "a Climate with a temperature sensor connected has no automatic plan",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  nil
+)
+
 T.section("A legacy Event's programming moves to the replacement's event of the same name")
 do
   local legacyNames, replacementEvents = assess.legacyEventNames, assess.replacementEvents

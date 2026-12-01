@@ -565,4 +565,66 @@ T.eq(
   { nil, true, { kind = "On/off" } }
 )
 
+T.section("Legacy Binary Sensor, Lock and Climate profiles map connections, events and settings")
+do
+  local legacy = require("ha.legacy-driver-profile")
+  local file = require("ha.legacy-identity").file
+  local binary = legacy.identify(file("binarysensor"), "Home Assistant Binary Sensor", "Home Assistant", "20261008")
+  T.truthy("a legacy Binary Sensor is recognized", binary)
+  T.eq("its contact moves to the suite contact output", binary.bindings[10].new, 1)
+  T.eq("On, Off and Unavailable keep their Programming", binary.events, { [1] = 1000, [2] = 1001, [3] = 1002 })
+  local mapped, ok = binary.settings({
+    ["Notify On Sensor State Breach"] = "Both",
+    ["Notify On Sensor State Reset"] = "Off",
+    ["Notify On Sensor State Unavailable"] = "Push Only",
+    ["Email Address"] = "owner@example.com",
+  })
+  T.eq("its alerts and email move to the suite notification settings", { mapped, ok }, {
+    {
+      ["Notify when active"] = "Push and email",
+      ["Notify when inactive"] = "Off",
+      ["Notify when unavailable"] = "Push",
+      ["Notification email"] = "owner@example.com",
+    },
+    true,
+  })
+  T.eq("alerts left off need no settings", { binary.settings({}) }, { nil, true })
+  T.eq(
+    "an alert choice with no equivalent keeps the original for review",
+    select(2, binary.settings({ ["Notify On Sensor State Breach"] = "Pager" })),
+    false
+  )
+
+  local lock = legacy.identify(file("lock"), "Home Assistant Lock", "Home Assistant", "20261008")
+  T.truthy("a legacy Lock is recognized", lock)
+  T.eq("its lock state relay keeps its connection", lock.bindings[10].new, 10)
+  T.eq("its unavailable event keeps its Programming", lock.events, { [1] = 1002 })
+
+  local climate = legacy.identify(file("climate"), "Home Assistant Climate ", "Home Assistant", "20261008")
+  T.truthy("a legacy Climate is recognized despite its trailing model space", climate)
+  T.eq("its thermostat proxy reports the same events", climate.proxyEvents, true)
+  T.falsy("a connected temperature input has no automatic move yet", climate.bindings[500].new)
+  T.eq("custom setpoint limits carry over", {
+    climate.settings({
+      ["Custom Minimum/Maximum Setpoint"] = "True",
+      ["Custom Setpoint Minimum"] = "18",
+      ["Custom Setpoint Maximum"] = "30",
+    }),
+  }, {
+    { ["Custom setpoint limits"] = "On", ["Custom setpoint minimum"] = "18", ["Custom setpoint maximum"] = "30" },
+    true,
+    {
+      ["Custom Minimum/Maximum Setpoint"] = "True",
+      ["Custom Setpoint Minimum"] = "18",
+      ["Custom Setpoint Maximum"] = "30",
+    },
+  })
+  T.eq("default limits need no settings", { climate.settings({}) }, { nil, true })
+  T.eq(
+    "a limit out of range keeps the original for review",
+    select(2, climate.settings({ ["Custom Setpoint Maximum"] = "300" })),
+    false
+  )
+end
+
 T.finish()

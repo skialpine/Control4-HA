@@ -268,9 +268,116 @@ profiles[identity.file("humidifier")] = {
   domains = { humidifier = true },
 }
 
+-- The legacy Binary Sensor's alerts land on the suite's notification settings,
+-- and its email address on Notification email.
+local alertChoices = { Off = "Off", ["Push Only"] = "Push", ["Email Only"] = "Email", Both = "Push and email" }
+local binaryAlerts = choices({
+  ["Notify On Sensor State Breach"] = { property = "Notify when active", default = "Off", values = alertChoices },
+  ["Notify On Sensor State Reset"] = { property = "Notify when inactive", default = "Off", values = alertChoices },
+  ["Notify On Sensor State Unavailable"] = {
+    property = "Notify when unavailable",
+    default = "Off",
+    values = alertChoices,
+  },
+})
+profiles[identity.file("binarysensor")] = {
+  family = "binary_sensor",
+  model = "Home Assistant Binary Sensor",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input, [10] = { class = "CONTACT_SENSOR", name = "Sensor", provider = true, new = 1 } },
+  events = { [1] = 1000, [2] = 1001, [3] = 1002 },
+  domains = { binary_sensor = true },
+  settings = function(properties)
+    local settings, mapped, original = binaryAlerts(properties)
+    if not mapped then
+      return nil, false
+    end
+    local email = properties["Email Address"]
+    if email == nil or email == "" then
+      return settings, true, original
+    end
+    if type(email) ~= "string" or #email > 254 or email:find("%c") then
+      return nil, false
+    end
+    settings, original = settings or {}, original or {}
+    settings["Notification email"], original["Email Address"] = email, email
+    return settings, true, original
+  end,
+}
+
+-- The legacy Lock has no proxy; the suite Lock adds one and keeps its relay.
+profiles[identity.file("lock")] = {
+  family = "lock",
+  model = "Home Assistant Lock",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input, [10] = { class = "RELAY", name = "Lock state", provider = true, new = 10 } },
+  events = { [1] = 1002 },
+  domains = { lock = true },
+}
+
+-- The legacy Climate keeps its thermostat proxy and custom setpoint limits. A
+-- temperature sensor connected to its Temperature In input has no automatic
+-- move yet, so such a driver stays for review.
+local customLimits = { True = "On", False = "Off" }
+profiles[identity.file("climate")] = {
+  family = "climate",
+  model = "Home Assistant Climate",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = { "thermostatV2.c4i" },
+  gateway = legacyGateway,
+  bindings = {
+    [5] = input,
+    [500] = { class = "TEMPERATURE_VALUE", name = "Temperature in", provider = false },
+    [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true },
+  },
+  events = { [1] = 1002 },
+  domains = { climate = true },
+  settings = function(properties)
+    local enabled = customLimits[properties["Custom Minimum/Maximum Setpoint"] or "False"]
+    local function limit(name)
+      local value = tonumber(properties[name] or "0")
+      return value and value == math.floor(value) and value >= 0 and value <= 230 and tostring(value) or nil
+    end
+    local low, high = limit("Custom Setpoint Minimum"), limit("Custom Setpoint Maximum")
+    if not enabled or not low or not high then
+      return nil, false
+    end
+    if enabled == "Off" and low == "0" and high == "0" then
+      return nil, true
+    end
+    return {
+      ["Custom setpoint limits"] = enabled,
+      ["Custom setpoint minimum"] = low,
+      ["Custom setpoint maximum"] = high,
+    },
+      true,
+      {
+        ["Custom Minimum/Maximum Setpoint"] = properties["Custom Minimum/Maximum Setpoint"],
+        ["Custom Setpoint Minimum"] = properties["Custom Setpoint Minimum"],
+        ["Custom Setpoint Maximum"] = properties["Custom Setpoint Maximum"],
+      }
+  end,
+}
+
 -- These replacements use the original's proxy type, which reports the same
 -- events for the same states.
-for _, kind in ipairs({ "light", "blind", "fan_2_speed", "fan_3_speed", "fan_4_speed", "fan_5_speed", "fan_6_speed" }) do
+for _, kind in ipairs({
+  "light",
+  "blind",
+  "climate",
+  "fan_2_speed",
+  "fan_3_speed",
+  "fan_4_speed",
+  "fan_5_speed",
+  "fan_6_speed",
+}) do
   profiles[identity.file(kind)].proxyEvents = true
 end
 
