@@ -1,8 +1,8 @@
 <devicedata>
-  <name>Home Assistant Garage Door</name>
+  <name>HA Garage Door</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
-  <model>Control4.HA.GarageDoor</model>
+  <model>HA Garage Door</model>
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
@@ -20,16 +20,16 @@
       <id>1000</id>
       <name>IS_OPEN</name>
       <type>SIMPLE</type>
-      <condition_statement>Door is fully open</condition_statement>
-      <description>Door is fully open</description>
+      <condition_statement>Door is open</condition_statement>
+      <description>Door is open</description>
       <sort_order>0</sort_order>
     </conditional>
     <conditional>
       <id>1001</id>
       <name>IS_CLOSED</name>
       <type>SIMPLE</type>
-      <condition_statement>Door is fully closed</condition_statement>
-      <description>Door is fully closed</description>
+      <condition_statement>Door is closed</condition_statement>
+      <description>Door is closed</description>
       <sort_order>1</sort_order>
     </conditional>
     <conditional>
@@ -45,12 +45,12 @@
     <event>
       <id>1000</id>
       <name>Door opened</name>
-      <description>When NAME reaches its open position</description>
+      <description>When NAME stops open</description>
     </event>
     <event>
       <id>1001</id>
       <name>Door closed</name>
-      <description>When NAME reaches its closed position</description>
+      <description>When NAME closes</description>
     </event>
     <event>
       <id>1002</id>
@@ -73,7 +73,13 @@
     <documentation file="www/documentation/index.html" />
     <properties>
       <!-- #embed ../../src/ha/endpoint-properties.xml -->
-      <!-- #embed ../../src/ha/cover-position-property.xml -->
+      <property>
+        <name>Entity ID</name>
+        <type>STRING</type>
+        <readonly>false</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
       <property>
         <name>Door status</name>
         <type>STRING</type>
@@ -111,84 +117,102 @@
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
     </actions>
   </config>
-  <capabilities>
-    <type>9</type>
-    <can_stop>false</can_stop>
-    <driver_handles_toggle>true</driver_handles_toggle>
-    <has_level>false</has_level>
-    <level_discrete_control>false</level_discrete_control>
-    <level_closed>0</level_closed>
-    <level_open>100</level_open>
-    <level_unknown>-1</level_unknown>
-  </capabilities>
-  <proxies qty="1">
-    <proxy proxybindingid="5001" primary="True" name="Home Assistant Garage Door" image_source="c4z"
-      small_image="icons/composer-garage-16.gif" large_image="icons/composer-garage-32.gif">blind</proxy>
-  </proxies>
+  <proxy name="HA Garage Door">other</proxy>
   <connections>
+    <!-- The BP Garage Door's connections keep their IDs, so an update keeps its links. -->
     <connection>
-      <id>5001</id>
-      <facing>6</facing>
-      <connectionname>Cover</connectionname>
-      <type>2</type>
-      <consumer>False</consumer>
-      <audiosource>False</audiosource>
-      <videosource>False</videosource>
-      <linelevel>False</linelevel>
-      <classes><class><classname>BLIND</classname></class></classes>
-    </connection>
-    <connection>
-      <id>1</id>
-      <facing>5</facing>
-      <connectionname>HA Suite Coordinator</connectionname>
+      <id>999</id>
+      <facing>1</facing>
+      <connectionname>Device Link</connectionname>
       <type>1</type>
       <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
+        <class><classname>HA_DEVICE</classname><autobind>True</autobind></class>
         <class><classname>SKIALPINE_HA_SUITE_V1</classname></class>
       </classes>
     </connection>
     <connection>
-      <id>4</id>
-      <facing>6</facing>
-      <connectionname>Garage Door Relay</connectionname>
+      <id>1</id>
+      <facing>1</facing>
+      <connectionname>Relay</connectionname>
       <type>1</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
-      <linelevel>True</linelevel>
+      <linelevel>False</linelevel>
       <classes>
         <class><classname>RELAY</classname></class>
       </classes>
     </connection>
     <connection>
       <id>2</id>
-      <facing>6</facing>
-      <connectionname>Closed Limit Contact</connectionname>
+      <facing>1</facing>
+      <connectionname>Closed Contact</connectionname>
       <type>1</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
-      <linelevel>True</linelevel>
+      <linelevel>False</linelevel>
       <classes>
         <class><classname>CONTACT_SENSOR</classname></class>
       </classes>
     </connection>
     <connection>
       <id>3</id>
+      <facing>1</facing>
+      <connectionname>Opened Contact</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>False</linelevel>
+      <classes>
+        <class><classname>CONTACT_SENSOR</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>200</id>
       <facing>6</facing>
-      <connectionname>Open Limit Contact</connectionname>
+      <connectionname>Open Button Link</connectionname>
       <type>1</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>
       <classes>
-        <class><classname>CONTACT_SENSOR</classname></class>
+        <class><classname>BUTTON_LINK</classname></class>
       </classes>
     </connection>
+    <connection>
+      <id>201</id>
+      <facing>6</facing>
+      <connectionname>Close Button Link</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>BUTTON_LINK</classname></class>
+      </classes>
+    </connection>
+    <connection>
+      <id>202</id>
+      <facing>6</facing>
+      <connectionname>Toggle Button Link</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class><classname>BUTTON_LINK</classname></class>
+      </classes>
+    </connection>
+    <!-- For a relay garage door controller with separate Open, Close and Stop inputs. -->
     <connection>
       <id>5</id>
       <facing>6</facing>
@@ -228,6 +252,5 @@
         <class><classname>RELAY</classname></class>
       </classes>
     </connection>
-    <!-- #embed ../../src/ha/cover-step-connection.xml -->
   </connections>
 </devicedata>

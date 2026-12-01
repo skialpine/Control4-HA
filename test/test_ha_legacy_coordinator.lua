@@ -213,7 +213,7 @@ T.section("known suite endpoints ignore the shared wire after capability verific
 for _, suite in ipairs({
   { "HA Light", "HA.Light.c4z", 999 },
   { "Control4.HA.Switch", "Control4.HA.Switch.c4z", 1 },
-  { "Control4.HA.GarageDoor", "Control4.HA.GarageDoor.c4z", 1 },
+  { "HA Garage Door", "HA.Garage.Door.c4z", 999 },
   { "HA Fan", "HA.Fan.c4z", 999 },
 }) do
   fixture("HA Light", "light.first")

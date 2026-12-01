@@ -239,137 +239,100 @@ blind:destroy()
 T.eq("Destroy releases the relay and contact handlers", { RFP[4], OBC[2], OBC[3] }, {})
 Properties["Position control"], Properties["Control method"] = nil, nil
 
-T.section("Garage Door motion, loss, and reconnect")
+T.section("Garage Door drives a relay garage door controller as the ESPHome cover does")
 Properties["Door status"] = "Unavailable"
 local garage, sendGarage = adapter("garage", "cover.test_garage")
 local garageAttrs = { device_class = "garage", supported_features = 3 }
+-- The state a contact or relay was last told, as a transition or not.
+local function contact(binding)
+  for i = #rig.notes, 1, -1 do
+    if rig.notes[i].binding == binding then
+      return (rig.notes[i].command:gsub("^STATE_", ""))
+    end
+  end
+end
 sendGarage("snapshot", "closed", garageAttrs)
 T.truthy("Closed limit is confirmed", TestCondition("IS_CLOSED"))
 T.eq("No transitions on initial read", rig.events, {})
-OnBindingChanged(2, "CONTACT_SENSOR", true, 25, 1)
-T.eq(
-  "A newly bound limit initializes without creating a transition",
-  rig.notes[#rig.notes],
-  { binding = 2, command = "STATE_CLOSED", params = {}, direction = "NOTIFY" }
-)
-T.truthy("Relay Open is explicit", ReceivedFromProxy(4, "OPEN"))
+OnBindingChanged(2, "CONTACT_SENSOR", true, 25, 4)
+OnBindingChanged(3, "CONTACT_SENSOR", true, 25, 5)
+T.eq("A newly bound contact is told the door's state without a transition", { contact(2), contact(3) }, {
+  "CLOSED",
+  "OPENED",
+})
+OnBindingChanged(5, "RELAY", true, 25, 1)
+T.eq("A newly bound Open relay reads open, as it only triggers the door", contact(5), "OPENED")
+T.truthy("The BP relay's Open request opens the door", ReceivedFromProxy(1, "OPEN"))
 T.eq("Uses HA Open", lastRequest().service, "open_cover")
 sendGarage("state", "opening", garageAttrs)
-T.falsy("Opening is not confirmed open", TestCondition("IS_OPEN"))
-T.falsy("Opening is not confirmed closed", TestCondition("IS_CLOSED"))
+T.falsy("Opening is not open", TestCondition("IS_OPEN"))
+T.falsy("Opening is not closed", TestCondition("IS_CLOSED"))
 T.eq("Door distinguishes opening", Properties["Door status"], "Opening")
-T.falsy("Relay toggle does not guess a direction during movement", ReceivedFromProxy(4, "TOGGLE"))
+T.eq("Neither contact is closed while the door moves", { contact(2), contact(3) }, { "OPENED", "OPENED" })
+T.falsy("Relay toggle does not guess a direction during movement", ReceivedFromProxy(1, "TOGGLE"))
 T.eq("Toggle during movement sends no request", #rig.requests, 1)
 sendGarage("state", "unavailable", garageAttrs)
 T.eq("Lost feedback displayed", Properties["Door status"], "Unavailable")
 T.eq("Movement and loss are separate events", rig.events, { 1002, 1004 })
-T.eq("Neither limit asserts on loss", { Variables["Open limit"], Variables["Closed limit"] }, { "0", "0" })
+T.eq("Both contacts close, which the controller shows as unknown", { contact(2), contact(3) }, { "CLOSED", "CLOSED" })
 rig.requests[1].promise:resolve({})
 T.eq("A service response from before signal loss is retired", rig.results, {})
 sendGarage("snapshot", "open", garageAttrs)
-T.eq("Opening without position still reports the door state", Properties["Door status"], "Open")
-T.falsy("Missing position does not imply the fully open limit", TestCondition("IS_OPEN"))
-T.truthy(
-  "Native Toggle uses the confirmed door state even without position",
-  ReceivedFromProxy(5001, "LEVEL_TOGGLE", {})
-)
-T.eq("Native Toggle closes the open door", lastRequest().service, "close_cover")
-sendGarage("snapshot", "open", { device_class = "garage", supported_features = 3, current_position = 40 })
-T.eq("Partly open is distinct from open limit", Properties["Door status"], "Partly open")
-T.falsy("Partly open does not assert open limit", TestCondition("IS_OPEN"))
+T.eq("An open door reports its state", Properties["Door status"], "Open")
+T.truthy("A door stopped open is open, as the controller reads it", TestCondition("IS_OPEN"))
 T.eq("Reconnect emits no phantom endpoint event", rig.events, { 1002, 1004 })
-sendGarage("state", "open", { device_class = "garage", supported_features = 3, current_position = 100 })
-T.truthy("Confirmed limit is now fully open", TestCondition("IS_OPEN"))
-T.eq("Open limit emits once", rig.events, { 1002, 1004, 1000 })
-T.truthy("Programming Toggle requests close from the confirmed open limit", ExecuteCommand("Toggle", {}))
+sendGarage("state", "open", { device_class = "garage", supported_features = 3, current_position = 40 })
+T.eq("Partly open is shown", Properties["Door status"], "Partly open")
+T.truthy("A partly open door still reads open", TestCondition("IS_OPEN"))
+T.eq("Only the open contact is closed", { contact(2), contact(3) }, { "OPENED", "CLOSED" })
+T.truthy("Programming Toggle closes an open door", ExecuteCommand("Toggle", {}))
 T.eq("Toggle sends close to the selected door", { lastRequest().target.entity_id, lastRequest().service }, {
   "cover.test_garage",
   "close_cover",
 })
-sendGarage("state", "open", garageAttrs)
-T.truthy("The native Closed button requests close", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 0 }))
-T.eq("Close uses the HA close action", lastRequest().service, "close_cover")
 sendGarage("state", "closing", garageAttrs)
-T.eq("Both limit contacts release while the door closes", { Variables["Open limit"], Variables["Closed limit"] }, {
-  "0",
-  "0",
-})
 sendGarage("state", "closed", garageAttrs)
 sendGarage("state", "closed", garageAttrs)
-T.eq("Closing and closed each emit once", rig.events, { 1002, 1004, 1000, 1003, 1001 })
-T.eq("Open and closed contacts are mutually exclusive", { Variables["Open limit"], Variables["Closed limit"] }, {
-  "0",
-  "1",
-})
-T.truthy("The relay trigger opens a confirmed closed door", ReceivedFromProxy(4, "TRIGGER"))
+T.eq("Closing and closed each emit once", rig.events, { 1002, 1004, 1003, 1001 })
+T.eq("Open and closed contacts are mutually exclusive", { contact(2), contact(3) }, { "CLOSED", "OPENED" })
+T.truthy("The BP relay's trigger opens a closed door", ReceivedFromProxy(1, "TRIGGER"))
 T.eq("Trigger uses the HA open service", lastRequest().service, "open_cover")
 local beforeRelays = #rig.requests
-T.falsy("Releasing the open relay sends no command", ReceivedFromProxy(5, "OPEN"))
-T.falsy("The stop relay is inactive without the HA Stop feature", ReceivedFromProxy(7, "PULSE"))
+T.falsy("Releasing the Open relay sends no command", ReceivedFromProxy(5, "OPEN"))
+T.falsy("Turning the Close relay off sends no command", ReceivedFromProxy(6, "OFF"))
+T.falsy("The Stop relay is inactive without the HA Stop feature", ReceivedFromProxy(7, "PULSE"))
 T.falsy("Unsupported position control sends no command", ExecuteCommand("Set Position", { Percent = "50" }))
 T.eq("No writes for release or unsupported controls", #rig.requests, beforeRelays)
-T.truthy("The open relay closure requests Open", ReceivedFromProxy(5, "CLOSE"))
-T.eq("The open relay sends only the open service", lastRequest().service, "open_cover")
-T.truthy("The close relay pulse requests Close", ReceivedFromProxy(6, "PULSE"))
-T.eq("The close relay sends only the close service", lastRequest().service, "close_cover")
+for _, request in ipairs({ "ON", "CLOSE", "TOGGLE", "TRIGGER", "PULSE" }) do
+  T.truthy("The Open relay's " .. request .. " opens the door", ReceivedFromProxy(5, request))
+  T.eq("and sends only the open service", lastRequest().service, "open_cover")
+end
+T.truthy("The Close relay pulse requests Close", ReceivedFromProxy(6, "PULSE"))
+T.eq("The Close relay sends only the close service", lastRequest().service, "close_cover")
 sendGarage("state", "opening", { device_class = "garage", supported_features = 15 })
-T.truthy("The stop relay pulse can stop a supported door", ReceivedFromProxy(7, "PULSE"))
-T.eq("The stop relay sends only the stop service", lastRequest().service, "stop_cover")
+T.truthy("The Stop relay can stop a supported door", ReceivedFromProxy(7, "ON"))
+T.eq("The Stop relay sends only the stop service", lastRequest().service, "stop_cover")
 T.truthy("Programming exposes Stop for the same selected door", ExecuteCommand("Stop", {}))
 T.truthy("Programming accepts a supported intermediate position", ExecuteCommand("Set Position", { Percent = "50" }))
 T.eq("The exact percentage goes to Home Assistant", lastRequest().service_data, { position = 50 })
 T.falsy("Programming rejects a position outside the range", ExecuteCommand("Set Position", { Percent = "101" }))
+sendGarage("state", "closed", { device_class = "garage", supported_features = 15 })
+T.truthy("The Open keypad link opens the door", ReceivedFromProxy(200, "DO_CLICK"))
+T.eq("Open link uses the HA open service", lastRequest().service, "open_cover")
+T.truthy("The Close keypad link takes a button action", ReceivedFromProxy(201, "BUTTON_ACTION", { ACTION = 2 }))
+T.eq("Close link uses the HA close service", lastRequest().service, "close_cover")
+T.truthy("The Toggle keypad link opens a closed door", ReceivedFromProxy(202, "DO_CLICK"))
+T.eq("Toggle link uses the HA open service", lastRequest().service, "open_cover")
+T.falsy("The driver has no Cover proxy to command", ReceivedFromProxy(5001, "LEVEL_TOGGLE", {}))
 sendGarage("state", "open", { device_class = "shade", supported_features = 3, current_position = 100 })
 T.falsy("A shade report cannot assert either garage limit", TestCondition("IS_AVAILABLE"))
 T.falsy("Garage Programming cannot command a non-garage report", ExecuteCommand("Open", {}))
 garage:destroy()
 T.eq(
-  "Destroy releases relay, condition and button handlers",
-  { RFP[4], RFP[5], RFP[6], RFP[7], TC.IS_OPEN, RFP[203] },
+  "Destroy releases relay, link and condition handlers",
+  { RFP[1], RFP[5], RFP[6], RFP[7], RFP[200], RFP[201], RFP[202], TC.IS_OPEN },
   {}
 )
-
-T.section("Garage door native position and step-by-step keypad")
-garage, sendGarage = adapter("garage", "cover.test_garage")
-local function doorReport(kind, state, position, flags)
-  sendGarage(kind, state, { device_class = "garage", supported_features = flags or 15, current_position = position })
-end
-doorReport("snapshot", "closed", 0)
-T.truthy("The first step opens a closed door", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Closed step requests open", lastRequest().service, "open_cover")
-doorReport("state", "opening", 30)
-T.truthy("The next step stops opening", ReceivedFromProxy(203, "BUTTON_ACTION", { ACTION = 2 }))
-T.eq("Opening step requests stop", lastRequest().service, "stop_cover")
-doorReport("state", "open", 30)
-T.truthy("A stopped door can reverse the confirmed direction", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Reversing after opening requests close", lastRequest().service, "close_cover")
-doorReport("state", "closing", 20)
-T.truthy("The next step stops closing", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Closing step requests stop", lastRequest().service, "stop_cover")
-doorReport("state", "open", 20)
-T.truthy("A stopped closing door can go up again", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Reversing after closing requests open", lastRequest().service, "open_cover")
-doorReport("state", "opening", 45, 7)
-T.falsy("A step does not reverse motion without an available Stop", ReceivedFromProxy(203, "DO_CLICK"))
-doorReport("state", "unavailable")
-doorReport("snapshot", "open", 45)
-T.falsy("A fresh partial position does not reuse a lost direction", ReceivedFromProxy(203, "DO_CLICK"))
-T.truthy(
-  "Garage accepts a native intermediate target",
-  ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 55 })
-)
-T.eq("The requested target stays scoped to the door", { lastRequest().target.entity_id, lastRequest().service_data }, {
-  "cover.test_garage",
-  { position = 55 },
-})
-T.eq("The UI still reports the confirmed percentage", lastNote("STOPPED").LEVEL, 45)
-selectCoverProperty("Position control", "Open and close")
-T.falsy("The mode does not manufacture an open limit", TestCondition("IS_OPEN"))
-T.falsy("The mode blocks intermediate Programming", ExecuteCommand("Set Position", { Percent = "55" }))
-doorReport("state", "open", 100)
-T.truthy("The open limit still requires confirmed 100%", TestCondition("IS_OPEN"))
-garage:destroy()
-Properties["Position control"] = nil
 
 T.section("Thermostat native state, alternate units, and feedback")
 local climate, sendClimate = adapter("climate", "climate.test_thermostat")

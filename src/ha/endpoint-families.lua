@@ -19,7 +19,7 @@ local entries = {
   sensor = { "Sensors", "sensor", "Sensor" },
   fan = { "Fans", "fan", "Fan", "fan" },
   blinds = { "Blinds", "cover", "Blinds", "blind" },
-  garage = { "Garage doors", "cover", "GarageDoor", "blind" },
+  garage = { "Garage doors", "cover", "GarageDoor" },
   climate = { "Thermostats", "climate", "Thermostat", "thermostatV2" },
   lock = { "Locks", "lock", "Lock", "lock" },
   alarm_control_panel = { "Alarm panels", "alarm_control_panel", "AlarmPanel", "securitypanel", "security" },
@@ -51,9 +51,10 @@ M.climate.file = "HA.Thermostat.c4z"
 M.climate.model = "HA Thermostat"
 M.climate.retainsLegacyInput = true
 -- These keep the original BP file, model, proxy and connections so a suite
--- update brings an original up in place. Only a needed proxy change
--- (Switch, Garage Door) justifies a replacement.
+-- update brings an original up in place. Only a needed proxy change (the
+-- Switch's app control) justifies a replacement.
 for family, identity in pairs({
+  garage = { "HA.Garage.Door.c4z", "HA Garage Door" },
   fan = { "HA.Fan.c4z", "HA Fan" },
   blinds = { "HA.Blinds.c4z", "HA Blinds" },
   lock = { "HA.Lock.c4z", "HA Lock" },

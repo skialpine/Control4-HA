@@ -323,51 +323,17 @@ do
   T.eq("a Switch profile accepts its declared domains", legacy.selection(manual, switchProfile), "input_boolean.guest")
 end
 
-T.section("Only an original BP family that needs a new proxy declares a migration")
+T.section("Original BP families update in place, so none declares a migration")
 do
   local legacy = require("ha.legacy-driver-profile")
-  local garage = legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", 101)
-  T.eq("the Garage Door identifies by model, manufacturer and version", garage.family, "garage")
   T.eq(
-    "an unlisted version is not identified",
-    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", "102"),
+    "the BP Garage Door is not identified for migration",
+    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", 101),
     nil
   )
-  T.eq(
-    "another manufacturer is not identified",
-    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "Other", "101"),
-    nil
-  )
-  T.eq(
-    "it reaches Home Assistant through the suite Coordinator",
-    { garage.gateway.input, garage.gateway.class, garage.gateway.port },
-    { 999, "HA_DEVICE", 1 }
-  )
-  T.eq("the original has no proxy", garage.proxies, {})
-  T.eq("the garage relay and limit contacts land on the suite ports", {
-    garage.bindings[1].new,
-    garage.bindings[2].new,
-    garage.bindings[3].new,
-  }, { 4, 2, 3 })
-  T.eq("keypad links land on the replacement proxy's Open, Closed and Toggle links", {
-    garage.bindings[200].new,
-    garage.bindings[201].new,
-    garage.bindings[202].new,
-    garage.bindings[200].onProxy,
-  }, { 300, 301, 302, true })
-  T.eq(
-    "the saved Entity ID is the selection",
-    legacy.selection({ ["Entity ID"] = "cover.garage_door" }, garage),
-    "cover.garage_door"
-  )
-  T.eq(
-    "a target outside the cover domain is refused",
-    legacy.selection({ ["Entity ID"] = "light.kitchen" }, garage),
-    nil
-  )
-  T.eq("an empty Entity ID selects nothing", legacy.selection({ ["Entity ID"] = "" }, garage), nil)
   local inPlace = {}
   for _, file in ipairs({
+    "HA.Garage.Door.c4z",
     "HA.Thermostat.c4z",
     "HA.Binary.Sensor.c4z",
     "HA.Fan.c4z",
@@ -379,7 +345,8 @@ do
   }) do
     inPlace[#inPlace + 1] = legacy.contains(file)
   end
-  T.eq("families that keep their proxy have no migration profile", inPlace, {
+  T.eq("families that update in place have no migration profile", inPlace, {
+    false,
     false,
     false,
     false,

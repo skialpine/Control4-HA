@@ -435,47 +435,6 @@ T.eq(
   "Check the old and new driver names in Composer, then finish naming again."
 )
 
-T.section("An original BP Garage Door without a proxy migrates the same way")
-f = fixture("garage", {
-  file = "HA.Garage.Door.c4z",
-  version = "101",
-  entity = "cover.garage_door",
-  gateway = coordinator,
-  proxies = {},
-})
-f.wizard:applyAdditional(f.record, 61)
-T.eq("a driver without a proxy follows the same safe order", f.calls, {
-  "read HA",
-  "bind replacement",
-  "release old",
-  "select",
-  "read feedback",
-  "verify names",
-})
-T.eq("the garage door reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
-T.eq("its Coordinator connection is released from input 999", f.releasedInput, 999)
-f.original.edges = {
-  { owner = 51, binding = 999, direction = "input", device = coordinator, port = ids.coordinatorBinding },
-  { owner = 51, binding = 1, direction = "output", device = 77, port = 1, class = "RELAY" },
-  { owner = 51, binding = 200, direction = "output", device = 78, port = 1, class = "BUTTON_LINK" },
-}
-f.wizard.hub.catalog.exactLoadChoice = function() end
-T.eq(
-  "review maps its relay, puts its keypad link on the blind proxy and leaves the Coordinator connection to the cutover",
-  f.wizard:additionalRecord({}, f.original).mappedConnections,
-  {
-    { from = 1, to = 4, device = 77, port = 1, class = "RELAY" },
-    { from = 200, to = 300, device = 78, port = 1, class = "BUTTON_LINK", proxy = true },
-  }
-)
-f.link, f.replacement.provider = 0, coordinator
-f.wizard:restoreControl(f.record)
-T.eq(
-  "recovery reconnects it to the Coordinator on input 999",
-  f.restoredBinding,
-  { coordinator, ids.coordinatorBinding, 51, 999 }
-)
-
 T.section("A legacy Blind stages its reviewed settings under its own family before release")
 local function legacyBlind()
   local scenario = fixture(

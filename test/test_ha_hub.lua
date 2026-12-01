@@ -2250,7 +2250,9 @@ do
   T.eq("every retained-input family may keep its predecessor's wire", contract.provider(21), 10)
   installed[21] = { driverFileName = "HA.Fan.4-speed.c4z", model = "HA Fan" }
   T.eq("a BP Fan speed variant keeps its predecessor's wire", contract.provider(21), 10)
-  installed[21] = { driverFileName = "Control4.HA.GarageDoor.c4z", model = "Control4.HA.GarageDoor" }
+  installed[21] = { driverFileName = "HA.Garage.Door.c4z", model = "HA Garage Door" }
+  T.eq("a BP Garage Door keeps its predecessor's wire", contract.provider(21), 10)
+  installed[21] = { driverFileName = "Control4.HA.Humidifier.c4z", model = "Control4.HA.Humidifier" }
   T.eq("a family without a retained input cannot use the legacy wire", contract.provider(21), nil)
   f.close()
 end

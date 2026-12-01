@@ -7,12 +7,12 @@ local original, replacement, proxy, keypad, blind = 85, 61, 62, 90, 63
 local links = { [keypad .. ".1"] = { original, 200 }, [keypad .. ".2"] = { original, 1 } }
 local ports = {
   [original] = { [200] = "BUTTON_LINK", [1] = "RELAY" },
-  [replacement] = { [1] = "SKIALPINE_HA_SUITE_V1", [4] = "RELAY", [5001] = "BLIND" },
+  [replacement] = { [999] = "SKIALPINE_HA_SUITE_V1", [4] = "RELAY", [5001] = "BLIND" },
   [proxy] = { [300] = "BUTTON_LINK" },
   [blind] = { [999] = "HA_DEVICE", [5001] = "BLIND" },
 }
 -- Each replacement's Coordinator input; every other port is an output.
-local inputs = { [replacement] = 1, [blind] = 999 }
+local inputs = { [replacement] = 999, [blind] = 999 }
 
 function C4:GetProxyDevicesById(id)
   return id == replacement and proxy or nil

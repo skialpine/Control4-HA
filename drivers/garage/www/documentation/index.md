@@ -1,46 +1,55 @@
 # Home Assistant Garage Door
 
-In the Home Assistant Coordinator, open **Quick Setup** and choose **Garage
-doors**. Select the door, review its destination room, and confirm the new
-driver. To select a different door later, open **Device Setup**.
+On Home Assistant Connection, open **Quick Setup** and choose **Garage doors**.
+Select the door, check its room, and confirm. To select a different door later,
+open **Device Setup**.
 
-For a Control4 Garage Door controller with separate Open and Close inputs,
-connect them to **Open Door Relay** and **Close Door Relay**. Connect **Stop
-Door Relay** if the selected door supports Stop and the controller has a Stop
-input. Match the closed and open inputs to **Closed Limit Contact** and **Open
-Limit Contact** in Composer Connections. Verify travel and both limits.
+## Use a Relay Garage Door Controller
 
-The Control4 Garage Door controller supplies the Garage Door app control. The
-driver also offers a native **Cover** control. If the room already uses the
-Garage Door controller, use Navigator settings to show the intended control. The
-original **Garage Door Relay** connection accepts open, close, and toggle.
+Control4's **Relay Garage Door Controller (OS2.9+)** gives the room its garage
+door control in the Control4 app, with open, close and stop, and its own events
+such as **Did Not Close** and **Still Open**. Add it to the same room, and in
+Composer **Connections** connect it to this driver:
 
-Use the native **Open Button Link**, **Closed Button Link**, and **Toggle Button
-Link** for keypad control. Leave **Blind Group** unconnected when wiring a
-Control4 Garage Door controller.
+| Relay Garage Door Controller | This driver                                |
+| ---------------------------- | ------------------------------------------ |
+| Open                         | Open Door Relay                            |
+| Close                        | Close Door Relay                           |
+| Stop                         | Stop Door Relay, if the door supports stop |
+| Closed Contact               | Closed Contact                             |
+| Opened Contact               | Opened Contact                             |
 
-Under **Properties**, or **Troubleshooting** in Device Setup, choose **Position
-control** to use automatic detection, show reported percentages, or allow open
-and close commands only for position targets. **Step-by-Step Button Link** stops
-supported movement and reverses the last reported direction after the door
-stops.
+The contacts tell the controller where the door is. Only **Closed Contact** is
+closed when the door is closed, and only **Opened Contact** when the door has
+stopped open or partly open. Neither is closed while the door moves. Both are
+closed when Home Assistant cannot report the door, which the controller shows as
+unknown. The Open, Close and Stop relays act when the controller turns them on
+or pulses them.
 
-**Door status** reports the latest known state. During travel or when feedback
-is unavailable, neither limit contact is asserted. The open limit requires a
-reported position of 100%. In Programming, **Toggle** requires a known
-direction. Use **Open** or **Close** to request a specific direction. **Stop**
-and **Set Position** send a request only when the door reports that capability.
+A controller with a single relay input can use **Relay** instead. Closing it
+closes the door, opening it opens the door, and a toggle or pulse opens a closed
+door or closes an open one.
 
-If the opener exposes its light separately in Home Assistant, add it as a Light
-in the same room. If it exposes remote lockout separately, choose its device
-type in Quick Setup and name the control **Lock remotes**.
+## Keypads and Programming
+
+Connect a keypad button to **Open Button Link**, **Close Button Link** or
+**Toggle Button Link**. In Programming, **Open**, **Close**, **Stop**,
+**Toggle** and **Set Position** control the door. **Toggle** needs a door that
+is open or closed, not moving. **Stop** and **Set Position** work only when the
+door reports that it supports them. Events report when the door opens, closes,
+starts opening or closing, or becomes unavailable, and the conditions **Door is
+open**, **Door is closed** and **Door is available** follow the same state.
+**Door status** in Properties shows it too.
+
+If Home Assistant shows the opener's light as its own device, add it with Quick
+Setup as a Light in the same room. Add a remote lockout the same way, for
+example as a Lock named **Lock remotes**.
 
 ## Updating a BP Garage Door
 
-A BP Garage Door has no garage door proxy, so a new driver takes its place. Open
-**Quick Setup** on Home Assistant Connection: older drivers that need a new
-driver are listed at the top. The migration keeps the selected door and its
-room, moves the relay and the open and closed contacts to this driver's
-connections, keeps the keypad button links, and guides you through any
-Programming that uses the original, as **Migrate older drivers** in the Home
-Assistant Connection documentation describes.
+This driver keeps the BP Garage Door file name, model and connections. Importing
+it updates an existing BP Garage Door in place: its room, relay, contacts,
+keypad links, Programming and selected door are kept. After the update, open
+**Device Setup** to confirm the selected door. The update also adds the Open
+Door, Close Door and Stop Door relays; connect them as above to use a Relay
+Garage Door Controller with separate inputs.

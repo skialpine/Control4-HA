@@ -28,7 +28,7 @@ Assistant.
 | Humidifier or dehumidifier | Home Assistant Humidifier | HA Humidifier |
 | Fan | Home Assistant Fan | HA Fan (2 to 9 speeds) |
 | Blind, shade or cover | Home Assistant Blinds | HA Blinds |
-| Garage door | Home Assistant Garage Door | Home Assistant Garage Door |
+| Garage door | Home Assistant Garage Door | HA Garage Door |
 | Lock | Home Assistant Lock | HA Lock |
 | Alarm panel | Home Assistant Alarm Panel | HA Alarm Panel |
 | Media player | Home Assistant Media Player | HA Media Player |
@@ -101,8 +101,8 @@ a guided migration in **Quick Setup**:
 
 | Older driver | How it moves |
 | --- | --- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Lock, Alarm Panel and Media Player | Update in place: import the matching package from this release |
-| BP Switch and BP Garage Door | Guided migration in Quick Setup |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel and Media Player | Update in place: import the matching package from this release |
+| BP Switch | Guided migration in Quick Setup, since it gains an app control the original lacked |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event and Select | Guided migration in Quick Setup |
 | Older suite Alarm and the Apple TV and Android TV media players | Guided migration in a later release; keep them in the project until then |
 
@@ -115,8 +115,8 @@ Assistant Connection last, then check each driver's **Device Setup** tab.
 **Migrate older drivers** lists every driver to move. It creates the new driver
 in the same room, moves its device, connections and Programming, and lets you
 test the result before you remove the original. See **Migrate older drivers**
-in the Home Assistant Connection chapter, **Replace a legacy Home Assistant
-driver** in the Device Setup chapter, and the Garage Door chapter.
+in the Home Assistant Connection chapter and **Replace a legacy Home Assistant driver** in
+the Device Setup chapter.
 
 After moving a driver, send a safe command from a Control4 app, check that its
 state is shown, and run one program that uses it. Keep the backup until every

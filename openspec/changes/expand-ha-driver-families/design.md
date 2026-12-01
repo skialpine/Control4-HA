@@ -339,8 +339,8 @@ where it has the mark.
 
    In-place update is the default for every original BP driver. A migration is
    used only when the suite driver needs a functional change an update cannot
-   make to the existing device, such as a new proxy type. BP Switch and Garage
-   Door had no native proxy, so their suite drivers replace them. Every other BP
+   make to the existing device, such as a new proxy type. BP Switch had no proxy for its app control, so
+   its suite driver replaces it. Every other BP
    family keeps its file name, model, proxy, connection IDs, property names and
    Programming IDs. Package independence is not a reason to replace a device;
    the smoothest customer path from BP is the goal.
@@ -351,9 +351,8 @@ where it has the mark.
    | ----------------------------------------------------------------------------------------- | ----------------------------------------------- |
    | BP Light 106, prototype Light 1, BP Thermostat 108, Binary Sensor 102, Generic Sensor 110 | In place                                        |
    | BP Fan 102, 103 (3–6 speed) and 104 (9 speed), one package per original file name         | In place                                        |
-   | BP Blinds 102, Lock 102, Alarm Panel 101/102, Media Player 102                            | In place                                        |
+   | BP Blinds 102, Garage Door 101, Lock 102, Alarm Panel 101/102, Media Player 102           | In place                                        |
    | BP Switch 106/107                                                                         | Migration → Switch (needs the UI button proxy)  |
-   | BP Garage Door 101                                                                        | Migration → Garage Door (needs the blind proxy) |
    | Legacy suite light, switch                                                                | Migration → Light, Switch                       |
    | Legacy suite binary sensor, sensor, climate, blind, lock, alarm, 2–6 speed fans           | Migration → matching family                     |
    | Legacy suite Android TV and Apple TV media players and their mini-apps                    | Migration → Media Player with mini-app inputs   |

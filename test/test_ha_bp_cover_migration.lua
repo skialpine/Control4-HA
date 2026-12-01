@@ -1,4 +1,4 @@
--- Original BP Garage Door is assessed for migration; BP Blinds updates in place instead.
+-- Original BP covers update in place, so neither is offered for migration.
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
 local assessment = require("ha.migration-assessment")
@@ -51,38 +51,12 @@ for id in pairs(devices) do
 end
 fixtures.project(drivers)
 
-T.section("Migration review offers only the cover that needs a new proxy")
+T.section("Original BP covers update in place, so migration offers neither")
 local found = {}
 for _, source in ipairs(assessment.sources(nil, true)) do
   found[source.id] = source.family
 end
-T.eq("the Garage Door is offered and the Blinds, which updates in place, is not", found, { [85] = "garage" })
-
-T.section("An original BP Garage Door has no proxy and keeps its relay and contacts")
-local garage = assessment.assess(85, { skipPrograms = true })
-T.truthy("a driver without a proxy is recognized", garage.interfaces)
-T.eq("it keeps its saved target", { garage.family, garage.entity }, { "garage", "cover.garage_door" })
-T.eq("the relay and limit contacts land on the suite ports", {
-  assessment.destination(1, garage).new,
-  assessment.destination(2, garage).new,
-  assessment.destination(3, garage).new,
-}, { 4, 2, 3 })
-
-T.section("Anything the profile does not declare blocks automatic migration")
-bindings[85][204] = { "BUTTON_LINK", true }
-T.falsy(
-  "an undeclared connection leaves the original for review",
-  assessment.assess(85, { skipPrograms = true }).interfaces
-)
-bindings[85][204] = nil
-properties[85]["Entity ID"] = "light.garage"
-T.eq(
-  "a saved target outside the cover domain is not carried over",
-  assessment.assess(85, { skipPrograms = true }).entity,
-  nil
-)
-properties[85]["Entity ID"] = "cover.garage_door"
-metadata[85].version = "102"
-T.eq("an unqualified Garage Door version is not assessed", assessment.assess(85, { skipPrograms = true }), nil)
+T.eq("neither the BP Blinds nor the BP Garage Door is offered", found, {})
+T.eq("an original BP Garage Door is not assessed for migration", assessment.assess(85, { skipPrograms = true }), nil)
 
 T.finish()

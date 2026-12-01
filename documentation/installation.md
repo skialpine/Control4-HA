@@ -77,11 +77,10 @@ for the matching companion release. After restarting Home Assistant, look for
 Save a project backup and keep the original driver files first. Most BP Home
 Assistant drivers update in place: import the matching package from the same
 release, and each keeps its room, connections, Programming and selected device.
-A BP Switch, a BP Garage Door and the drivers of the older Home Assistant driver
-suite move with a guided migration instead. Open **Quick Setup** on Home
-Assistant Connection, where **Migrate older drivers** lists them, and follow its
-steps. Keep the backup until every moved driver passes its control and
-Programming checks.
+A BP Switch and the drivers of the older Home Assistant driver suite move with a
+guided migration instead. Open **Quick Setup** on Home Assistant Connection,
+where **Migrate older drivers** lists them, and follow its steps. Keep the
+backup until every moved driver passes its control and Programming checks.
 [Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers)
 
 Use the Coordinator’s **Check for driver updates** action to install a newer
