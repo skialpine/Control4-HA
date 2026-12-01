@@ -556,6 +556,11 @@ do
     true,
   })
   T.eq("alerts left off need no settings", { binary.settings({}) }, { nil, true })
+  T.eq("alerts behind the master switch stay off when it is off", (binary.settings({
+    ["Automatic Notifications (4Sight Required)"] = "Off",
+    ["Notify On Sensor State Breach"] = "Both",
+    ["Email Address"] = "owner@example.com",
+  })), { ["Notification email"] = "owner@example.com" })
   T.eq(
     "an alert choice with no equivalent keeps the original for review",
     select(2, binary.settings({ ["Notify On Sensor State Breach"] = "Pager" })),

@@ -22,6 +22,10 @@ A notification names the sensor and its new signal, such as Wet or Open. Losing
 the connection to Home Assistant does not count as the sensor becoming
 unavailable; the Home Assistant Connection can notify about that.
 
+A guided migration from an older Home Assistant Binary Sensor driver carries its
+notification choices and email address to these settings. If its automatic
+notifications were turned off, the Notify settings stay Off.
+
 The package retains the legacy HA Binary Sensor identity and contact output for
 an in-place update. Verify the selected sensor and the connected contact after
 updating the driver and Coordinator on a backed-up project.

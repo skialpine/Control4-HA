@@ -256,7 +256,9 @@ profiles[identity.file("humidifier")] = {
 }
 
 -- The legacy Binary Sensor's alerts land on the suite's notification settings,
--- and its email address on Notification email.
+-- and its email address on Notification email. Its master switch turned every
+-- alert off, so the alerts carry over only while it is on.
+local NOTIFICATIONS = "Automatic Notifications (4Sight Required)"
 local alertChoices = { Off = "Off", ["Push Only"] = "Push", ["Email Only"] = "Email", Both = "Push and email" }
 local binaryAlerts = choices({
   ["Notify On Sensor State Breach"] = { property = "Notify when active", default = "Off", values = alertChoices },
@@ -278,7 +280,16 @@ profiles[identity.file("binarysensor")] = {
   events = { [1] = 1000, [2] = 1001, [3] = 1002 },
   domains = { binary_sensor = true },
   settings = function(properties)
-    local settings, mapped, original = binaryAlerts(properties)
+    local enabled = properties[NOTIFICATIONS]
+    if enabled ~= nil and enabled ~= "On" and enabled ~= "Off" then
+      return nil, false
+    end
+    local settings, mapped, original
+    if enabled == "Off" then
+      mapped, original = true, { [NOTIFICATIONS] = enabled }
+    else
+      settings, mapped, original = binaryAlerts(properties)
+    end
     if not mapped then
       return nil, false
     end

@@ -3,6 +3,7 @@ local contract = require("ha.contract")
 local events = require("lib.events")
 local loadCommand = require("ha.load-command")
 local metrics = require("ha.performance").shared
+local notifications = require("ha.notifications")
 local persist = require("lib.persist")
 local values = require("lib.values")
 
@@ -109,6 +110,8 @@ local function settingsHooks(owner, declared)
         UpdateProperty(name, value)
       end
     end
+    -- A driver's own property writes do not reach its change handlers.
+    notifications.refresh()
     if owner.verifyMigrationSettings(entity, settings) then
       return done(true)
     end

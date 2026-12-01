@@ -33,7 +33,13 @@ T.section("A legacy Binary Sensor's alerts and address stage on the suite Binary
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
-local names = { "Notify when active", "Notify when inactive", "Notify when unavailable", "Notification email" }
+local names = {
+  "Notify when active",
+  "Notify when inactive",
+  "Notify when unavailable",
+  "Notification email",
+  "Notification status",
+}
 for _, name in ipairs(names) do
   Properties[name] = name == "Notification email" and "" or "Off"
 end
@@ -48,6 +54,7 @@ T.eq("they are written to Properties", { Properties["Notify when active"], Prope
   "Push",
   "owner@example.com",
 })
+T.truthy("Notification status follows the staged alerts", Properties["Notification status"] ~= "Off")
 local rejected
 adapter.stageMigrationSettings(
   "binary_sensor.basement_floor_wet",
