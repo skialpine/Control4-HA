@@ -1684,21 +1684,23 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       local source = record.source
       local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
       local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
-      local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
-      local original = assess.assess(source.id)
-      if not new then
-        row.message = issue or "Keep this driver until its replacement and project details are verified."
-      elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
-        row.message = "Rename the new driver back to “"
-          .. tostring(source.name)
-          .. "” in Composer, then choose Check removal."
-      elseif type(rowsById) ~= "table" then
-        row.message = "Keep this driver until its replacement and project details are verified."
-      elseif not (rowsById[source.id] or rowsById[tostring(source.id)]) then
+      -- Once the installer has deleted the old driver, its replacement checks no longer decide anything.
+      if type(rowsById) == "table" and not (rowsById[source.id] or rowsById[tostring(source.id)]) then
         row.state = "removed"
         row.message = "Removed from Control4."
       else
-        row.state, row.message = flowOf(record).removalReview(self, record, source, original, new)
+        local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
+        if not new then
+          row.message = issue or "Keep this driver until its replacement and project details are verified."
+        elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
+          row.message = "Rename the new driver back to “"
+            .. tostring(source.name)
+            .. "” in Composer, then choose Check removal."
+        elseif type(rowsById) ~= "table" then
+          row.message = "Keep this driver until its replacement and project details are verified."
+        else
+          row.state, row.message = flowOf(record).removalReview(self, record, source, assess.assess(source.id), new)
+        end
       end
       flowOf(record).trace("old driver removal review: %s", row.state)
       rows[#rows + 1] = row
