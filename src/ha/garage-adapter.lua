@@ -6,15 +6,16 @@ local endpoint = require("ha.endpoint-adapter")
 local cover = require("ha.cover-controls")
 local values = require("lib.values")
 
-local relay = 1
-local directionalRelays = { [5] = "open_cover", [6] = "close_cover", [7] = "stop_cover" }
+-- Each relay acts when the controller energizes it and ignores the release, as
+-- the Finite Labs ESPHome cover's relays do. A relay garage door controller
+-- pulses its single Open-Close relay, so Relay acts like Toggle.
+local relays = { [1] = "toggle", [5] = "open_cover", [6] = "close_cover", [7] = "stop_cover" }
 local contacts = { [2] = "closed", [3] = "open" }
 -- The BP Garage Door's Top link closes the door and its Bottom link opens it,
 -- by link or by button number.
 local links = { [200] = "close_cover", [201] = "open_cover", [202] = "toggle", [203] = "step" }
 local buttons = { [0] = "close_cover", [1] = "open_cover", [2] = "toggle" }
 local events = { open = 1000, closed = 1001, opening = 1002, closing = 1003 }
--- A directional relay acts when the controller turns it on or pulses it.
 local triggers = { ON = true, CLOSE = true, TOGGLE = true, TRIGGER = true, PULSE = true }
 
 -- How the controller reads its contacts: closed alone at the closed limit,
@@ -31,7 +32,7 @@ local function asserted(state, role)
   return state.status ~= "closed"
 end
 
--- The directional relays only trigger the door, so they always read open.
+-- The relays only trigger the door, so they always read open.
 local function idleRelay(id)
   C4:SendToProxy(id, "STATE_OPENED", {}, "NOTIFY")
 end
@@ -49,9 +50,9 @@ local function install(adapter)
   adapter:handle(EC, "Set_Position", function(parameters)
     return cover.command(adapter, "set_cover_position", parameters.Percent)
   end)
-  cover.installRelay(adapter, relay, contacts, asserted)
+  cover.installRelay(adapter, nil, contacts, asserted)
   cover.keypad(adapter, links, buttons)
-  for id, action in pairs(directionalRelays) do
+  for id, action in pairs(relays) do
     adapter:handle(RFP, id, function(_, request)
       return triggers[request] == true and cover.command(adapter, action)
     end)

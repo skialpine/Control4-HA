@@ -289,7 +289,8 @@ end
 -- Relay and limit contacts for Control4 relay-controller drivers. The relay
 -- accepts the controller's open, close and toggle requests. By default each
 -- contact is asserted only on its confirmed limit; a driver can pass its own
--- rule, `asserted(state, role)`, where `state` is nil while there is none.
+-- rule, `asserted(state, role)`, where `state` is nil while there is none,
+-- and pass no relay to handle its relays itself.
 local relayActions =
   { OPEN = "open_cover", CLOSE = "close_cover", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
 
@@ -311,9 +312,11 @@ end
 
 function M.installRelay(adapter, relay, contacts, asserted)
   asserted = asserted or atLimit
-  adapter:handle(RFP, relay, function(_, action)
-    return M.command(adapter, relayActions[action])
-  end)
+  if relay then
+    adapter:handle(RFP, relay, function(_, action)
+      return M.command(adapter, relayActions[action])
+    end)
+  end
   local function initializeContact(id, _, connected)
     if connected then
       publishContact(id, asserted(adapter:confirmed(), contacts[id]), false)

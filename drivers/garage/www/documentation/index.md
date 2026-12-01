@@ -23,12 +23,13 @@ The contacts tell the controller where the door is. Only **Closed Contact** is
 closed when the door is closed, and only **Opened Contact** when the door has
 stopped open or partly open. Neither is closed while the door moves. Both are
 closed when Home Assistant cannot report the door, which the controller shows as
-unknown. The Open, Close and Stop relays act when the controller turns them on
-or pulses them.
+unknown.
 
-A controller with a single relay input can use **Relay** instead. Closing it
-closes the door, opening it opens the door, and a toggle or pulse acts like
-**Toggle**.
+A controller with a single Open-Close relay input can use **Relay** instead.
+Each time the controller closes or pulses it, **Relay** acts like **Toggle**;
+releasing it does nothing. The Open, Close and Stop relays work the same way:
+each acts when the controller closes or pulses it, as on the Finite Labs ESPHome
+cover.
 
 ## Keypads and Programming
 
@@ -54,7 +55,9 @@ it updates an existing BP Garage Door in place: its room, relay, contacts,
 keypad links, Programming and selected door are kept. After the update, open
 **Device Setup** to confirm the selected door. The update also adds the Open
 Door, Close Door and Stop Door relays; connect them as above to use a Relay
-Garage Door Controller with separate inputs.
+Garage Door Controller with separate inputs. The BP Garage Door opened the door
+when its relay opened and closed it when the relay closed, so a pulse left the
+door open; this driver's **Relay** acts like **Toggle** instead.
 
 ## Moving from a legacy Blind
 

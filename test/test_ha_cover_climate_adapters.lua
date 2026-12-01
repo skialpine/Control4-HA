@@ -262,7 +262,12 @@ T.eq("A newly bound contact is told the door's state without a transition", { co
 })
 OnBindingChanged(5, "RELAY", true, 25, 1)
 T.eq("A newly bound Open relay reads open, as it only triggers the door", contact(5), "OPENED")
-T.truthy("The BP relay's Open request opens the door", ReceivedFromProxy(1, "OPEN"))
+OnBindingChanged(1, "RELAY", true, 25, 1)
+T.eq("A newly bound Relay reads open too", contact(1), "OPENED")
+local beforeRelease = #rig.requests
+T.falsy("Releasing the relay sends nothing, like an ESPHome relay", ReceivedFromProxy(1, "OPEN"))
+T.eq("A release makes no request", #rig.requests, beforeRelease)
+T.truthy("Energizing the relay acts like Toggle on a closed door", ReceivedFromProxy(1, "CLOSE"))
 T.eq("Uses HA Open", lastRequest().service, "open_cover")
 sendGarage("state", "opening", garageAttrs)
 T.falsy("Opening is not open", TestCondition("IS_OPEN"))
