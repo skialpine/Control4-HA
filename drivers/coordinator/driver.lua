@@ -607,10 +607,8 @@ EC.PrintServices = function()
         print(problem)
         return
       end
-      print("Home Assistant services: " .. #lines)
-      for _, line in ipairs(lines) do
-        print(line)
-      end
+      -- One print: Composer's Lua tab can reorder many separate quick prints.
+      print("Home Assistant services: " .. #lines .. "\n" .. table.concat(lines, "\n"))
     end)
   end
 end

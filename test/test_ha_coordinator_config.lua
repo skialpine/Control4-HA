@@ -483,11 +483,13 @@ do
       },
     })
   )
-  T.eq("one line each, as Call Service takes them", printed, {
-    "Home Assistant services: 3",
-    "homeassistant.restart",
-    "light.turn_on [Entity ID]: flash, transition",
-    "notify.send_message: message (required)",
+  T.eq("one line each, in order, printed as one block", printed, {
+    table.concat({
+      "Home Assistant services: 3",
+      "homeassistant.restart",
+      "light.turn_on [Entity ID]: flash, transition",
+      "notify.send_message: message (required)",
+    }, "\n"),
   })
   printed = {}
   ExecuteCommand("RunService", { Service = "light.turn_on", ["Entity ID"] = "light.example", Data = "" })
