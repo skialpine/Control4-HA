@@ -64,6 +64,15 @@ T.eq(
   assessment.programReference({ device = 99, event = 1 }, light).target,
   nil
 )
+local moved = {}
+for _, id in ipairs({ 81, 86, 91, 82, 87, 92, 83, 88, 93 }) do
+  moved[#moved + 1] = assessment.destination(id, light).new
+end
+T.eq(
+  "Brightness links land on the Light's Off, On and Toggle links; White temperature and Hue links keep their IDs",
+  moved,
+  { 201, 200, 202, 82, 87, 92, 83, 88, 93 }
+)
 room.proxies[82] = { driverFileName = "light_v2.c4i" }
 T.falsy("multiple proxies are ambiguous", inspect().interfaces)
 room.proxies[82] = nil

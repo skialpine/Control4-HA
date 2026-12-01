@@ -12,6 +12,7 @@ local ids = require("ha.identities")
 local commandSender = require("ha.load-command")
 local metrics = require("ha.performance").shared
 local Connected = require("ha.connected-light")
+local ColorLinks = require("ha.light-color-links")
 local Buttons = require("lib.light.buttons")
 local Picks = require("lib.light.picks")
 local Effects = require("ha.light-effects")
@@ -156,6 +157,20 @@ function Adapter.new()
     extras = true,
     loadGroups = true,
   })
+  -- The library's own proxy handler: a link's color command takes the same
+  -- path as the Control4 app's.
+  self.colorLinks = ColorLinks.new(self.light, function(command, params)
+    RFP[ids.proxy](ids.proxy, command, params)
+  end)
+  self.colorHandlers = {}
+  for _, id in pairs(ids.lightColorLinks) do
+    self.colorHandlers[id] = function(binding, command)
+      if not self.destroyed then
+        self.colorLinks:take(binding, command)
+      end
+    end
+    RFP[id] = self.colorHandlers[id]
+  end
   return self
 end
 
@@ -328,6 +343,12 @@ end
 
 function Adapter:destroy()
   self.destroyed = true
+  self.colorLinks:destroy()
+  for id, handler in pairs(self.colorHandlers) do
+    if RFP[id] == handler then
+      RFP[id] = nil
+    end
+  end
   self.connected:destroy()
   self.consumer, self.entity, self.onResult, self.reported = nil, nil, nil, nil
   self.light:destroy()
@@ -665,8 +686,6 @@ function Adapter:delegateGroup(intent, groupId)
   if intent.color then
     local params = sceneColorParams(intent)
     params.LIGHT_COLOR_TARGET_RATE = intent.rateMs
-        and math.max(state.controls.colorRateMin, math.min(intent.rateMs, state.controls.colorRateMax))
-      or nil
     self.connected:command("SET_COLOR_TARGET", params)
   end
   if self.connected.target ~= target then

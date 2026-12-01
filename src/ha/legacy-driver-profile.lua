@@ -15,9 +15,18 @@ local lightRoles = {
   [5] = input,
   [5001] = { class = "LIGHT_V2", name = "Light", provider = true },
 }
+-- Brightness links land on the Light's On, Off and Toggle links; White
+-- temperature and Hue links keep their IDs on the Light.
+local brightness = { off = ids.lightLinks.bottom, on = ids.lightLinks.top, toggle = ids.lightLinks.toggle }
 for _, aspect in ipairs({ { "Brightness", 81 }, { "White temperature", 82 }, { "Hue", 83 } }) do
   for _, action in ipairs({ { "off", 0 }, { "on", 5 }, { "toggle", 10 } }) do
-    lightRoles[aspect[2] + action[2]] = { class = "BUTTON_LINK", name = aspect[1] .. " " .. action[1], provider = true }
+    local id = aspect[2] + action[2]
+    lightRoles[id] = {
+      class = "BUTTON_LINK",
+      name = aspect[1] .. " " .. action[1],
+      provider = true,
+      new = aspect[2] == 81 and brightness[action[1]] or id,
+    }
   end
 end
 

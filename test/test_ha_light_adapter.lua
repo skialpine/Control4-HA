@@ -1265,4 +1265,135 @@ if os.getenv("HA_SCENE_BENCHMARK") == "1" then
   f.done()
 end
 
+T.section("The White temperature and Hue links follow the legacy HA Light's")
+do
+  local links = require("ha.identities").lightColorLinks
+  local function colorLight(attrs)
+    local f = fixture("light.bed")
+    f.state("on", {
+      brightness = 255,
+      supported_color_modes = codec.array({ "color_temp", "hs" }),
+      supported_features = 32,
+      min_color_temp_kelvin = 2000,
+      max_color_temp_kelvin = 6500,
+      color_mode = attrs.hs_color and "hs" or "color_temp",
+      color_temp_kelvin = attrs.color_temp_kelvin,
+      hs_color = attrs.hs_color and codec.array(attrs.hs_color) or nil,
+    })
+    return f
+  end
+  local function tap(f, link)
+    f.proxy:link(link, "DO_PUSH")
+    f.proxy:link(link, "DO_CLICK")
+    f.clock.run(100)
+    return f.rpc().service_data
+  end
+  local function hue(data)
+    local x, y = data.xy_color[1], data.xy_color[2]
+    return math.floor(C4:ColorXYtoHSV(x, y) + 0.5)
+  end
+
+  local f = colorLight({ color_temp_kelvin = 4000 })
+  T.eq("a White On tap goes to the coolest white", tap(f, links.whiteOn).color_temp_kelvin, 6500)
+  T.eq("a White Off tap goes to the warmest white", tap(f, links.whiteOff).color_temp_kelvin, 2000)
+  f.done()
+  for _, case in ipairs({ { 2600, 6500 }, { 5800, 2000 } }) do
+    f = colorLight({ color_temp_kelvin = case[1] })
+    T.eq(
+      "a White Toggle tap from " .. case[1] .. " K goes to the farther end",
+      tap(f, links.whiteToggle).color_temp_kelvin,
+      case[2]
+    )
+    f.done()
+  end
+
+  f = colorLight({ color_temp_kelvin = 4000 })
+  local sent = #f.calls
+  f.proxy:link(links.whiteOff, "DO_PUSH")
+  f.clock.run(300)
+  T.eq("a White press waits to see whether it is a hold", #f.calls, sent)
+  f.clock.run(800)
+  T.eq("a White Off hold warms a tenth of the range every half second", f.rpc().service_data.color_temp_kelvin, 3100)
+  f.proxy:link(links.whiteOff, "DO_RELEASE")
+  sent = #f.calls
+  f.clock.run(2000)
+  T.eq("the release ends the steps", #f.calls, sent)
+  f.done()
+
+  f = colorLight({ color_temp_kelvin = 6300 })
+  f.proxy:link(links.whiteOn, "DO_PUSH")
+  f.clock.run(600)
+  T.eq("a White On hold stops at the coolest white", f.rpc().service_data.color_temp_kelvin, 6500)
+  sent = #f.calls
+  f.clock.run(2000)
+  T.eq("and steps no further while still held", #f.calls, sent)
+  f.done()
+
+  f = colorLight({ hs_color = { 120, 100 } })
+  T.eq("a Hue On tap steps a sixth of the wheel up", hue(tap(f, links.hueOn)), 180)
+  T.eq("a Hue Off tap steps it back down", hue(tap(f, links.hueOff)), 120)
+  T.eq("a Hue Toggle tap steps it up", hue(tap(f, links.hueToggle)), 180)
+  sent = #f.calls
+  f.proxy:link(links.hueOn, "DO_PUSH")
+  f.clock.run(1100)
+  T.eq("a Hue hold steps on every half second", #f.calls, sent + 2)
+  T.eq("thirty degrees a step", hue(f.rpc().service_data), 240)
+  f.proxy:link(links.hueOn, "DO_RELEASE")
+  sent = #f.calls
+  f.clock.run(2000)
+  T.eq("the release ends the steps", #f.calls, sent)
+  f.done()
+
+  f = colorLight({ hs_color = { 120, 100 } })
+  f.proxy:link(links.hueOn, "DO_PUSH")
+  f.clock.run(600)
+  f.adapter:message("failure", { entity_id = "light.bed" })
+  f.proxy:link(links.hueOn, "DO_RELEASE")
+  f.state("on", {
+    brightness = 255,
+    supported_color_modes = codec.array({ "color_temp", "hs" }),
+    color_mode = "hs",
+    hs_color = codec.array({ 150, 100 }),
+  })
+  sent = #f.calls
+  f.clock.run(2000)
+  T.eq("a hold whose release came while the light was offline stays ended", #f.calls, sent)
+  f.done()
+
+  f = fixture("light.unreported")
+  f.state("on", {
+    brightness = 255,
+    supported_color_modes = codec.array({ "color_temp", "hs" }),
+    min_color_temp_kelvin = 2000,
+    max_color_temp_kelvin = 6500,
+  })
+  sent = #f.calls
+  for _, link in ipairs({ links.hueOn, links.whiteToggle }) do
+    f.proxy:link(link, "DO_PUSH")
+    f.proxy:link(link, "DO_CLICK")
+  end
+  f.proxy:link(links.whiteOff, "DO_PUSH")
+  f.clock.run(1100)
+  f.proxy:link(links.whiteOff, "DO_RELEASE")
+  T.eq("without a reported color, Hue, White Toggle and holds guess nothing", #f.calls, sent)
+  T.eq("but a White Cooler tap still goes to the coolest white", tap(f, links.whiteOn).color_temp_kelvin, 6500)
+  f.done()
+
+  f = fixture("light.white")
+  f.state("on", {
+    brightness = 255,
+    supported_color_modes = codec.array({ "color_temp" }),
+    min_color_temp_kelvin = 2000,
+    max_color_temp_kelvin = 6500,
+    color_mode = "color_temp",
+    color_temp_kelvin = 4000,
+  })
+  local before = #f.calls
+  f.proxy:link(links.hueOn, "DO_PUSH")
+  f.proxy:link(links.hueOn, "DO_CLICK")
+  f.clock.run(1000)
+  T.eq("a Hue link on a light without color does nothing", #f.calls, before)
+  f.done()
+end
+
 T.finish()
