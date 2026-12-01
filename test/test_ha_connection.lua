@@ -129,6 +129,21 @@ do
   finish(connection)
 end
 
+T.section("received messages are traced at Trace by kind, never by content")
+do
+  log:setLogLevel("5 - Trace")
+  local connection, ws = start()
+  upgrade(ws, nil, frame('{"type":"auth_required"}'))
+  deliver(ws, '{"type":"auth_ok"}')
+  local before = #captured
+  deliver(ws, '{"type":"event","p":"/api/x?token=0a1b2c3d4e&cache=1"}')
+  local text = table.concat(captured, "\n", before + 1)
+  T.truthy("the message's kind is traced", text:find("HA message received: event", 1, true))
+  T.falsy("its content is not", text:find("0a1b2c3d4e", 1, true))
+  finish(connection)
+  log:setLogLevel("6 - Ultra")
+end
+
 T.section("rejected credentials stop retries and ignore private server errors")
 do
   ShimResetSentFrames()

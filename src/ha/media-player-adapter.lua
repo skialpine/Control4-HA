@@ -248,9 +248,16 @@ local function publish(current, previous)
     IMAGEURL = image ~= "" and C4:Base64Encode(image) or "",
   }, "COMMAND", true)
   if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
-    -- The query string holds the picture's token, so it is never logged.
-    local shown = image ~= "" and image:gsub("%?.*$", "?...") or "none"
-    pcall(log.debug, log, "Now Playing sent: %s, title %q, artwork %s", state.state or "offline", title, shown)
+    -- What was sent, never the title or the picture's address: the title is
+    -- entity state, and the address's unguessable name is what protects it.
+    pcall(
+      log.debug,
+      log,
+      "Now Playing sent: %s, %s, %s",
+      state.state or "offline",
+      title ~= "" and "with a title" or "no title",
+      image ~= "" and "with artwork" or "no artwork"
+    )
   end
   for name in pairs(roomControls) do
     local now = offers(current, name)

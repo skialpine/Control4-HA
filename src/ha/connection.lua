@@ -288,6 +288,10 @@ function Connection:_open()
       self:_fail("Invalid HA protocol message", true)
       return
     end
+    -- Each message's kind at Trace. Its content is entity state and is never logged.
+    if log:isEnabled() and log:getLogLevel() >= log.LogLevel.TRACE then
+      pcall(log.trace, log, "HA message received: %s %s", message.type, tostring(message.id))
+    end
     if phase == "required" and message.type == "auth_required" then
       if config.probe then
         self:_stop("verified", "Home Assistant authentication prompt detected")
