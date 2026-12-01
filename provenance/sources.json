@@ -239,8 +239,8 @@
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "7ed55541babc19fd1430a1c65921cb8e5e2bf315c22c923b57a6cb6943be1150",
-          "changes": "Validate stamped versions, delegate tag-version and resolve the published archive name from its driver.c4zproj"
+          "sha256": "26b1e4a51fba324bb62f17f5bd252ac5799d431b915b75fc6edf5a7534bf81d0",
+          "changes": "Validate stamped versions, delegate tag-version and resolve the published archive name from its driver.c4zproj, and take check-size from template v0.9.127"
         },
         {
           "path": "tools/light-caps.lua",
@@ -257,8 +257,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "390ba951f5e854d3cc835721f9e01b864f81e0892aac3c6cf6383954a53b2b72",
-          "changes": "Verify the shared release version entry point and archive names distinct from their source folder"
+          "sha256": "742b4d73e8ed7b2ab0cc379a62bd44743ac528d5b5ee6568c711890a120c9ae1",
+          "changes": "Verify the shared release version entry point and archive names distinct from their source folder, and take the check-size tests from template v0.9.127"
         },
         {
           "path": "tools/test_support_code.py",
