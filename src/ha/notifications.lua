@@ -94,7 +94,7 @@ function M.status()
   for name, choice in pairs(Properties) do
     if type(name) == "string" and name:match("^Notify when ") then
       push, email = push or PUSH[choice] == true, email or EMAIL[choice] == true
-      on = on or (choice ~= nil and choice ~= "Off")
+      on = on or choice ~= "Off"
     end
   end
   if email and not address(Properties[M.EMAIL]) then
@@ -124,6 +124,21 @@ function M.install()
     end
   end
   M.refresh()
+end
+
+-- The Coordinator's "Notify when disconnected" or "Notify when reconnected"
+-- notification, for a connection to Home Assistant that went down or came back.
+function M.connection(online)
+  local name = M.deviceName()
+  if online then
+    M.notify("Notify when reconnected", "Home Assistant reconnected", name .. " is connected to Home Assistant again.")
+  else
+    M.notify(
+      "Notify when disconnected",
+      "Home Assistant disconnected",
+      name .. " lost its connection to Home Assistant."
+    )
+  end
 end
 
 -- The "Notify when unavailable" notification, for when Home Assistant reports

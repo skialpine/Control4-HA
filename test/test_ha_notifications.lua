@@ -158,6 +158,13 @@ T.eq("armed, the alarm going off and disarmed notify", subjects(), {
   "Basement Floor: Alarm triggered",
   "Basement Floor: Disarmed",
 })
+alarm.send("state", "armed_away", panel)
+alarm.send("state", "triggered", panel)
+alarm.send("state", "armed_away", panel)
+T.eq("re-arming itself after going off is not newly armed", subjects(), {
+  "Basement Floor: Armed away",
+  "Basement Floor: Alarm triggered",
+})
 alarm.send("state", "unavailable", panel)
 T.eq("unavailable notifies", subjects(), { "Basement Floor is unavailable" })
 alarm.owner:destroy()

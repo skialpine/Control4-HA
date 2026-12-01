@@ -109,9 +109,10 @@ end
 
 -- The setting and message for a change of partition state, if one notifies:
 -- armed once the arming delay has ended, disarmed from any other state, and the
--- alarm going off.
+-- alarm going off. A panel that re-arms itself after going off is not newly
+-- armed.
 local function notification(current, previous, name)
-  if armed(current.state) and not armed(previous.state) then
+  if armed(current.state) and not armed(previous.state) and previous.state ~= "triggered" then
     return "Notify when armed", name .. " is " .. current.label:lower() .. "."
   elseif current.state == "disarmed" then
     return "Notify when disarmed", name .. " is disarmed."

@@ -737,20 +737,7 @@ function OnDriverLateInit()
         end
         -- The first connection after start is not a reconnection.
         if everOnline then
-          local name = notifications.deviceName()
-          if reportedOnline then
-            notifications.notify(
-              "Notify when reconnected",
-              "Home Assistant reconnected",
-              name .. " is connected to Home Assistant again."
-            )
-          else
-            notifications.notify(
-              "Notify when disconnected",
-              "Home Assistant disconnected",
-              name .. " lost its connection to Home Assistant."
-            )
-          end
+          notifications.connection(reportedOnline)
         end
         everOnline = everOnline or reportedOnline
       end
