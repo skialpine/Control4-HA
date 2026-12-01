@@ -5,6 +5,9 @@ override DISTRIBUTIONS := oss
 check-provenance:
 	python3 tools/check_provenance.py
 
+# A changed template file must carry its reviewed hash, so check catches it locally.
+check: check-provenance
+
 test: test-project test-setup-ui
 test-project:
 	python3 -m unittest discover -s test -p 'test_*.py'
@@ -32,3 +35,12 @@ suite-verify-first-demo:
 package: retire-interim-packages
 retire-interim-packages:
 	python3 tools/check_packages.py --retire-interim
+
+.PHONY: parity-inventory
+# The predecessor packages are not in the repository: put the legacy HA packages
+# in $(PARITY_SOURCES)/legacy and the BP driver XML in $(PARITY_SOURCES)/bp.
+PARITY_SOURCES ?= .cache/parity-sources
+parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
+	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
+		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
+		$(if $(FAMILY),--family "$(FAMILY)")
