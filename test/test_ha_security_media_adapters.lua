@@ -98,7 +98,12 @@ T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATU
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 rig.requests[3].promise:reject({ kind = "timeout" })
-T.eq("connection loss retires pending lock outcomes", rig.results, { "accepted", "invalid_code" })
+-- The commands sent before feedback and while unavailable each said why.
+T.eq(
+  "connection loss retires pending lock outcomes",
+  rig.results,
+  { "disconnected", "accepted", "unavailable", "invalid_code" }
+)
 T.eq("connection loss marks the lock unavailable", values:getValue("Available").value, false)
 T.eq("lock commands pause until fresh feedback", ReceivedFromProxy(5001, "LOCK"), false)
 rig.send("snapshot", "jammed")
@@ -273,6 +278,10 @@ T.section("Alarm modes and connection recovery follow native partition feedback"
 alarm = adapter("ha.alarm-adapter", "alarm_control_panel.fixture")
 T.eq("the panel initializes its native partition", notification("PARTITION_ENABLED").ENABLED, "true")
 T.eq("offline partition cannot arm", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Home" }), false)
+T.truthy("the keypad hears that arming failed", rig.lastNote("ARM_FAILED"))
+T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
+ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "1234" })
+T.truthy("a disarm then fails the same way", notification("DISARM_FAILED"))
 local modes = {
   { "Home", "home", 1 },
   { "Away", "away", 2 },

@@ -169,10 +169,6 @@ local function publish(current, previous, kind, adapter)
 end
 
 local function alarmCommand(owner, disarm, params)
-  local state = owner:confirmed()
-  if not state then
-    return false
-  end
   local id = params.InterfaceID
   local origin = type(id) == "string" and #id <= 128 and not id:find("[%c]") and id or nil
   local function failed(needsCode)
@@ -184,6 +180,12 @@ local function alarmCommand(owner, disarm, params)
         ACTION = needsCode and "keypad" or nil,
       }, "NOTIFY")
     end
+  end
+  local state = owner:confirmed()
+  if not state then
+    -- The keypad hears that the request failed rather than waiting for a state.
+    failed(false)
+    return owner:unready()
   end
   local action = "alarm_disarm"
   if not disarm then

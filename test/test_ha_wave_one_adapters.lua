@@ -287,7 +287,8 @@ T.eq(
 )
 rig.requests[3].promise:resolve({})
 rig.requests[2].promise:reject({ kind = "timeout" })
-T.eq("an older completion cannot replace the latest request result", rig.results, { "accepted" })
+-- The click sent before the fan reported its state said why it was declined.
+T.eq("an older completion cannot replace the latest request result", rig.results, { "disconnected", "accepted" })
 rig.results = {}
 local attributes = { supported_features = 49, percentage_step = 100 / 9, percentage = 22 }
 report("state", "on", attributes)
@@ -566,11 +567,12 @@ entity = "fan.replacement"
 rig.bind(entity)
 rig.requests[3].promise:resolve({})
 report("state", "on", speedFeature, retiredFan)
+-- Turn On before the new fan reports is declined, and says so.
 T.eq("changing the selection invalidates pending results and feedback", {
   rig.results,
   value("Available"),
   ExecuteCommand("Turn On"),
-}, { { "rejected", "timeout" }, false, false })
+}, { { "rejected", "timeout", "disconnected" }, false, false })
 report("snapshot", "off", { supported_features = 48 })
 T.truthy("power-only fan is ready for the first command", TestCondition("IS_AVAILABLE"))
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 1 })

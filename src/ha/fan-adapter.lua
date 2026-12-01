@@ -200,7 +200,9 @@ end
 
 local function setOption(adapter, option)
   local state = adapter:confirmed()
-  if not state or type(option) ~= "string" then
+  if not state then
+    return adapter:unready()
+  elseif type(option) ~= "string" then
     return false
   end
   if state.canOscillate and (option == oscillationOn or option == oscillationOff) then
@@ -421,7 +423,7 @@ function definition.install(adapter)
     if command == "DO_CLICK" or (command == "BUTTON_ACTION" and tonumber(params.ACTION) == 2) then
       local state = adapter:confirmed()
       if not state then
-        return false
+        return adapter:unready()
       elseif not state.on then
         return powerAction(adapter, power.ON)
       end

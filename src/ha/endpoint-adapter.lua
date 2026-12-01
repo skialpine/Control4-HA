@@ -283,9 +283,19 @@ function Adapter:confirmed()
   end
 end
 
+-- Declines a command the device cannot take now, saying why in Last Command
+-- Result: Home Assistant reports it unavailable, or the connection is down.
+-- Returns false, as a declined command does.
+function Adapter:unready()
+  if self.onResult and not self.destroyed then
+    self.onResult(self.reportedUnavailable and "unavailable" or "disconnected")
+  end
+  return false
+end
+
 function Adapter:command(action, parameters, onResult)
   if not self:confirmed() then
-    return false
+    return self:unready()
   end
   local generation = self.generation
   self.commandSequence = (self.commandSequence or 0) + 1
