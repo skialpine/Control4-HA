@@ -226,7 +226,7 @@ local function blankStage(record, device, coordinator)
   if record.source.origin == ORIGIN.legacy then
     local selection = device
       and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
-    return sameStage(record, device)
+    local passed = sameStage(record, device)
       and (device.provider == 0 or device.provider == coordinator)
       and selection
       and selection.stable
@@ -234,6 +234,21 @@ local function blankStage(record, device, coordinator)
         selection.key == ""
         or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
       )
+    if not passed then
+      -- Which part failed, without names or selections.
+      traceLegacy(
+        "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
+        device ~= nil,
+        device ~= nil and device.family == record.source.family,
+        device ~= nil and device.room_id == record.source.room_id,
+        device ~= nil and device.name == record.name,
+        device ~= nil and (device.provider == 0 or device.provider == coordinator),
+        selection ~= nil,
+        selection ~= nil and selection.stable,
+        selection ~= nil and selection.key == ""
+      )
+    end
+    return passed
   end
   return sameStage(record, device)
     and device.selected == ""

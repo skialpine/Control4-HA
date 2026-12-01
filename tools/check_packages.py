@@ -418,6 +418,12 @@ def check(directory=ROOT / "dist/oss/c4z"):
             for tab in tabs:
                 if "www/" + tab.get("file", "") not in names:
                     raise ValueError(f"{name}: missing packaged setup page")
+            # A driver that is its own device, with no separate proxy, must say so,
+            # or Director adds it as a plain protocol device with no proxy.
+            if xml.findtext("proxy") == "other" and xml.findtext("combo") != "true":
+                raise ValueError(
+                    f"{name}: a driver with no separate proxy must be a combo driver"
+                )
             if name == "HA.Coordinator.c4z":
                 if xml.findtext("combo") != "true":
                     raise ValueError(

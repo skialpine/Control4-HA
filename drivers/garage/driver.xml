@@ -6,6 +6,8 @@
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
+  <!-- As on the BP Garage Door: the driver is its own device, with no separate proxy. -->
+  <combo>true</combo>
   <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors.</copyright>
   <created>11/24/2026 12:00:00 PM</created>
   <modified />
@@ -117,6 +119,7 @@
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
     </actions>
   </config>
+  <capabilities />
   <proxy name="HA Garage Door">other</proxy>
   <connections>
     <!-- The BP Garage Door's connections keep their IDs, so an update keeps its links. -->
