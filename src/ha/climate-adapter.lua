@@ -706,8 +706,22 @@ for name in pairs(conditionalProperties) do
 end
 table.sort(managedProperties)
 
+local function setpointLimit(value)
+  local number = tonumber(value)
+  return type(value) == "string" and number ~= nil and number == math.floor(number) and number >= 0 and number <= 230
+end
+
 local definition = {
   family = "climate",
+  -- A legacy Climate's custom setpoint limits carry over during migration.
+  migrationSettings = {
+    domain = "climate",
+    properties = {
+      ["Custom setpoint limits"] = { On = true, Off = true },
+      ["Custom setpoint minimum"] = setpointLimit,
+      ["Custom setpoint maximum"] = setpointLimit,
+    },
+  },
   supports = function(entity)
     return contract.entityDomain(entity) == "climate"
   end,

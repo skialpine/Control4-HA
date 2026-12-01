@@ -34,6 +34,7 @@ local sameOriginal = shared.sameOriginal
 local sameSource = shared.sameSource
 local sameStage = shared.sameStage
 local sceneRecoveryMessage = shared.sceneRecoveryMessage
+local settingsTransferIssue = shared.settingsTransferIssue
 local traceLegacy = shared.traceLegacy
 local additionalLoad = shared.additionalLoad
 local additionalIdentity = shared.additionalIdentity
@@ -1304,12 +1305,10 @@ function Upgrade:declareProgrammingEvents(plan, staged, evidence)
     record.eventsDeclared = device
     self:save()
     return self:applyAdditional(record, device, evidence)
-  end, function()
-    traceLegacy("check rejected: replacement events readback")
+  end, function(failure)
+    traceLegacy("check rejected: replacement events readback: %s", codec.encode(failure))
     if not self.closed then
-      record.phase, record.message =
-        PHASE.review,
-        "Quick Setup could not add the original driver’s events to the new driver. The original stays connected. Retry driver setup."
+      record.phase, record.message = PHASE.review, settingsTransferIssue(failure, record.settings, "Retry driver setup")
       self:save()
     end
   end)
@@ -1388,12 +1387,9 @@ function Upgrade:applyAdditional(record, device, evidence)
         end
         return self:additionalCutover(plan, self:verifyAdditionalStage(plan, current.state, current.evidence))
       end)
-    end, function()
-      traceLegacy("check rejected: replacement settings readback")
-      return reviewSettings(
-        "Quick Setup could not verify the settings on the new driver. The original stays connected."
-          .. " Check the new driver’s settings before retrying."
-      )
+    end, function(failure)
+      traceLegacy("check rejected: replacement settings readback: %s", codec.encode(failure))
+      return reviewSettings(settingsTransferIssue(failure, record.settings, "Continue migration"))
     end)
   end)
 end

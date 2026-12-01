@@ -13,7 +13,7 @@ function Transfer.new(hub)
   return setmetatable({ hub = hub, serial = 0 }, Transfer)
 end
 
-function Transfer:finish(job, failure)
+function Transfer:finish(job, failure, detail)
   if self.job ~= job then
     return
   end
@@ -22,7 +22,11 @@ function Transfer:finish(job, failure)
   pcall(CancelTimer, self.hub.prefix .. "commission.offer")
   pcall(CancelTimer, self.hub.prefix .. "commission.readback")
   if failure then
-    job.promise:reject({ kind = failure, step = job.phase })
+    local rejection = { kind = failure, step = job.phase }
+    for key, value in pairs(detail or {}) do
+      rejection[key] = value
+    end
+    job.promise:reject(rejection)
   else
     job.promise:resolve(true)
   end
@@ -169,15 +173,17 @@ function Transfer:receive(consumer, message)
     return false
   end
   if message.op == "commission_ack" and job.phase == "applying" then
-    local ok = codec.isObject(message.arguments) and message.arguments.applied == true
-    self:finish(job, not ok and "configuration_unconfirmed" or nil)
+    local arguments = codec.isObject(message.arguments) and message.arguments or {}
+    local rejected = type(arguments.rejected) == "table" and arguments.rejected or nil
+    self:finish(job, arguments.applied ~= true and "configuration_unconfirmed" or nil, { rejected = rejected })
     return true
   end
   if message.op ~= "commission_claim" or job.phase ~= "offered" or job.owner ~= consumer then
     return false
   end
   if not codec.isObject(message.arguments) or message.arguments.accept ~= true then
-    self:finish(job, "target_changed")
+    local reason = codec.isObject(message.arguments) and message.arguments.reason
+    self:finish(job, "target_changed", { reason = type(reason) == "string" and reason or nil })
     return true
   end
   job.phase = "resolving"

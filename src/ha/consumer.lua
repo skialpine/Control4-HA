@@ -391,17 +391,23 @@ function Consumer:_advanceEpoch(message)
   return true
 end
 
-function Consumer:_commissionAck(ticket, applied)
-  return self:_send("commission_ack", { request_id = ticket, arguments = { applied = applied == true } })
+function Consumer:_commissionAck(ticket, applied, rejected)
+  return self:_send(
+    "commission_ack",
+    { request_id = ticket, arguments = { applied = applied == true, rejected = not applied and rejected or nil } }
+  )
 end
 
 function Consumer:_receiveCommissionOffer(data)
   local stage = data.stage_settings == true
-  local accept = (not stage or self.options.stageSettings ~= nil) and self.options.mayCommission(data.family, data.key)
+  local reason = stage and self.options.stageSettings == nil and "settings_unsupported"
+    or not self.options.mayCommission(data.family, data.key) and "target_refused"
+    or nil
+  local accept = reason == nil
   self.commissionOffer = accept
       and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
     or nil
-  return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept } })
+  return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept, reason = reason } })
 end
 
 function Consumer:_receiveCommissionApply(message)
@@ -421,14 +427,18 @@ function Consumer:_receiveCommissionApply(message)
     return self:_commissionAck(data.ticket, false)
   end
   if offer.stageSettings then
-    return self.options.stageSettings(offer.choice_id, settings, function(applied)
+    return self.options.stageSettings(offer.choice_id, settings, function(applied, rejected)
       if
         self.selection == message.selection
         and self.boot == message.boot
         and self.epoch == message.epoch
         and self:_current()
       then
-        return self:_commissionAck(data.ticket, applied and self.options.mayCommission(offer.family, offer.choice_id))
+        return self:_commissionAck(
+          data.ticket,
+          applied and self.options.mayCommission(offer.family, offer.choice_id),
+          rejected
+        )
       end
     end)
   end

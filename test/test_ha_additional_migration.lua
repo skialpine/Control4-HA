@@ -695,7 +695,7 @@ do
       gateway,
     }
   )
-  T.contains("the installer is told what failed", f.record.message, "could not add the original driver’s events")
+  T.contains("the installer is told what failed", f.record.message, "did not keep the original’s event names")
   assess.legacyEventNames, assess.replacementEvents = legacyNames, replacementEvents
 end
 
@@ -861,7 +861,7 @@ T.eq(
     gateway,
   }
 )
-T.contains("the rejection explains the next action", f.record.message, "Check the new driver’s settings")
+T.contains("the rejection explains the next action", f.record.message, "Check these in its Composer Properties")
 
 f = colorLight()
 f.wizard:applyAdditional(f.record, 61)

@@ -520,6 +520,10 @@ function M.identify(filename, model, manufacturer, version)
   end
 end
 
+function M.byFile(filename)
+  return profiles[filename]
+end
+
 function M.files()
   local result = {}
   for filename in pairs(profiles) do

@@ -85,9 +85,20 @@ local function settingsHooks(owner, declared)
     end
     return true
   end
+  -- The settings this driver did not take, by name, for the Coordinator to show.
+  local function rejected(entity, settings, check)
+    local names = {}
+    for name, value in pairs(type(settings) == "table" and settings or {}) do
+      if not check(entity, { [name] = value }) then
+        names[#names + 1] = tostring(name)
+      end
+    end
+    table.sort(names)
+    return names
+  end
   function owner.stageMigrationSettings(entity, settings, done)
     if not valid(entity, settings) then
-      return done(false)
+      return done(false, rejected(entity, settings, valid))
     end
     for name, value in pairs(settings) do
       if name == PROGRAMMING_EVENTS then
@@ -98,7 +109,10 @@ local function settingsHooks(owner, declared)
         UpdateProperty(name, value)
       end
     end
-    return done(owner.verifyMigrationSettings(entity, settings))
+    if owner.verifyMigrationSettings(entity, settings) then
+      return done(true)
+    end
+    return done(false, rejected(entity, settings, owner.verifyMigrationSettings))
   end
 end
 
