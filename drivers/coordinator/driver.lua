@@ -11,6 +11,7 @@ local metrics = require("ha.performance").shared
 local Commissioning = require("ha.commissioning")
 local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
+local notifications = require("ha.notifications")
 local connection
 local hub
 local legacy
@@ -683,6 +684,7 @@ function OnDriverLateInit()
     require("ha.release-install").updateInPlace()
     UpdateProperty("Last action", "")
     SetPropertyVisible("Last action", false)
+    notifications.install()
     connection = Connection.new()
     hub = Hub.new(connection, function(device, message)
       SendSecretToDevice(device, "HA_SUITE_V1", { PAYLOAD = codec.encode(message) })
@@ -690,7 +692,7 @@ function OnDriverLateInit()
     legacy = Legacy.new(hub)
     hub.legacy = legacy
     local currentHub, updateHub = hub, connection.onState
-    local reportedOnline = false
+    local reportedOnline, everOnline = false, false
     connection.onState = function(state, detail)
       local status = connectionStatus[state] or detail
       if state == "retrying" then
@@ -733,6 +735,11 @@ function OnDriverLateInit()
         if not pcall(C4.FireEventByID, C4, event) then
           log:warn("Could not publish Home Assistant connection event %d", event)
         end
+        -- The first connection after start is not a reconnection.
+        if everOnline then
+          notifications.connection(reportedOnline)
+        end
+        everOnline = everOnline or reportedOnline
       end
     end
     hub.commissioning = Commissioning.new(

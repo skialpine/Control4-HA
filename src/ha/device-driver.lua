@@ -10,6 +10,7 @@ local setupPage = require("ha.setup-page")
 local properties = require("lib.ui.tab-properties")
 local migrationSelection = require("ha.migration-selection")
 local metrics = require("ha.performance").shared
+local notifications = require("ha.notifications")
 local M = {}
 
 local indicatorBehaviorLabels = {
@@ -575,6 +576,7 @@ local function installLifecycle(driver)
         driver.adapter:start()
       end
       driver.setup:start()
+      notifications.install()
     end
   end
 end

@@ -2,6 +2,7 @@
 local Adapter = require("ha.endpoint-adapter")
 local contract = require("ha.contract")
 local values = require("lib.values")
+local notifications = require("ha.notifications")
 
 local contact = 1
 local roles = {
@@ -68,7 +69,7 @@ function definition.install(adapter)
   end)
 end
 
-function definition.publish(state, previous, kind)
+function definition.publish(state, previous, kind, adapter)
   if state then
     values:update("Signal Active", state.active, "BOOL")
     local changed = not previous or state.active ~= previous.active
@@ -78,9 +79,18 @@ function definition.publish(state, previous, kind)
     end
     if transition then
       C4:FireEventByID(state.active and 1000 or 1001)
+      local name = notifications.deviceName()
+      notifications.notify(
+        state.active and "Notify when active" or "Notify when inactive",
+        name .. ": " .. state.label,
+        name .. " changed to " .. state.label .. "."
+      )
     end
   elseif kind == "lost" then
     C4:FireEventByID(1002)
+    if adapter.reportedUnavailable then
+      notifications.unavailable()
+    end
   end
 end
 

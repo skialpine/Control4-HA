@@ -146,6 +146,17 @@ If Quick Setup shows **Restore the project backup**, restore it before
 continuing with any switch in the batch. Return to Quick Setup and choose
 **Refresh status**.
 
+## Notify when the connection drops
+
+Set **Notify when disconnected** and **Notify when reconnected** in Properties
+to be told when the connection to Home Assistant is lost and when it comes back.
+The first connection after the driver starts is not announced. Each choice is
+**Off**, **Push**, **Email** or **Push and email**. Email goes to **Notification
+email**. **Notification status** shows whether the chosen notifications can be
+delivered, or what to fix. Notifications go through the project's Push
+Notification and Email Notification agents, need no Programming, and need a
+4Sight or Connect subscription to be delivered.
+
 ## Run a Home Assistant action from Programming
 
 Choose **Call Service** on Home Assistant Connection. For example, to turn on a

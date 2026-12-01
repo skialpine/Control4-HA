@@ -75,6 +75,43 @@
         <default>Unavailable</default>
         <readonly>true</readonly>
       </property>
+      <!-- #embed ../../src/ha/notification-properties.xml -->
+      <property>
+        <name>Notify when active</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the sensor becomes active, for example wet or open.</description>
+      </property>
+      <property>
+        <name>Notify when inactive</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the sensor becomes inactive, for example dry or closed.</description>
+      </property>
+      <property>
+        <name>Notify when unavailable</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when Home Assistant reports the sensor unavailable.</description>
+      </property>
     </properties>
     <tabs>
       <tab name="Device Setup" file="html/index.html" />

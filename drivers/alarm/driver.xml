@@ -124,6 +124,55 @@
         <default />
         <attributes>1</attributes>
       </property>
+      <!-- #embed ../../src/ha/notification-properties.xml -->
+      <property>
+        <name>Notify when armed</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification once the alarm is armed, after any exit delay.</description>
+      </property>
+      <property>
+        <name>Notify when disarmed</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the alarm is disarmed.</description>
+      </property>
+      <property>
+        <name>Notify when the alarm goes off</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when the alarm is triggered.</description>
+      </property>
+      <property>
+        <name>Notify when unavailable</name>
+        <type>LIST</type>
+        <default>Off</default>
+        <items>
+          <item>Off</item>
+          <item>Push</item>
+          <item>Email</item>
+          <item>Push and email</item>
+        </items>
+        <description>Send a notification when Home Assistant reports the alarm unavailable.</description>
+      </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
     <actions>

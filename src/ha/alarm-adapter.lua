@@ -3,6 +3,7 @@ local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local values = require("lib.values")
+local notifications = require("ha.notifications")
 local zones = require("ha.alarm-zones")
 
 local PANEL, PARTITION = 5001, 5002
@@ -102,7 +103,25 @@ local delayEvents = {
   pending = { started = 1012, ended = 1013 },
 }
 
-local function publish(current, previous, kind)
+local function armed(state)
+  return state:match("^armed_") ~= nil
+end
+
+-- The setting and message for a change of partition state, if one notifies:
+-- armed once the arming delay has ended, disarmed from any other state, and the
+-- alarm going off. A panel that re-arms itself after going off is not newly
+-- armed.
+local function notification(current, previous, name)
+  if armed(current.state) and not armed(previous.state) and previous.state ~= "triggered" then
+    return "Notify when armed", name .. " is " .. current.label:lower() .. "."
+  elseif current.state == "disarmed" then
+    return "Notify when disarmed", name .. " is disarmed."
+  elseif current.state == "triggered" then
+    return "Notify when the alarm goes off", "The alarm on " .. name .. " went off."
+  end
+end
+
+local function publish(current, previous, kind, adapter)
   if kind == "state" and current and previous and current.state ~= previous.state then
     local ended, started = delayEvents[previous.state], delayEvents[current.state]
     if ended then
@@ -111,9 +130,17 @@ local function publish(current, previous, kind)
     if started then
       C4:FireEventByID(started.started)
     end
+    local name = notifications.deviceName()
+    local setting, message = notification(current, previous, name)
+    if setting then
+      notifications.notify(setting, name .. ": " .. current.label, message)
+    end
   end
   if kind == "lost" then
     C4:FireEventByID(1002)
+    if adapter.reportedUnavailable then
+      notifications.unavailable()
+    end
   end
   values:update("Supported arm modes", current and current.modes or "", "STRING")
   if not previous or not current or current.armCode ~= previous.armCode then

@@ -138,7 +138,9 @@ function Adapter:refreshProperties()
   end
 end
 
-function Adapter:lost(entity)
+-- reported: Home Assistant reported the entity unavailable, rather than the
+-- connection to it being lost; a definition's publish reads it from the adapter.
+function Adapter:lost(entity, reported)
   if self.destroyed or (entity and entity ~= self.entity) then
     return
   end
@@ -146,6 +148,7 @@ function Adapter:lost(entity)
   local previous = self.state
   if previous then
     self.state = nil
+    self.reportedUnavailable = reported == true
     self:publish(nil, previous, entity and "lost" or "reset")
   end
 end
@@ -330,7 +333,7 @@ function Adapter:message(kind, data)
   end
   self.feedbackUnavailable = current == nil
   if not current then
-    self:lost(entity)
+    self:lost(entity, data.state == "unavailable")
     return
   end
   local previous = self.state
