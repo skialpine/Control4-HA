@@ -367,6 +367,15 @@ test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/te
 		python3 "$$f" || exit 1; \
 	done
 
+.PHONY: parity-inventory
+# The predecessor packages are not in the repository: put the legacy HA packages
+# in $(PARITY_SOURCES)/legacy and the BP driver XML in $(PARITY_SOURCES)/bp.
+PARITY_SOURCES ?= .cache/parity-sources
+parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
+	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
+		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
+		$(if $(FAMILY),--family "$(FAMILY)")
+
 .PHONY: support-code
 support-code: ## Print today's Support Code, which opens a DriverCentral build's Lua window
 	@python3 tools/support_code.py

@@ -1,0 +1,455 @@
+{
+  "families": [
+    {
+      "name": "Coordinator",
+      "suite": [
+        "HA.Coordinator.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_gateway.c4z"
+      ],
+      "bp": [
+        "Coordinator.xml"
+      ],
+      "equivalents": {
+        "connection:6000 TCP": "connection:6001",
+        "event:Gateway Offline": "event:Home Assistant Disconnected",
+        "event:Gateway Online": "event:Home Assistant Connected",
+        "command:Execute Service Command": "command:Call Service",
+        "action:Execute Service Command": {
+          "open": "Running a service from the driver to test it; Call Service runs one from Programming."
+        },
+        "action:Display Services": {
+          "open": "Browsing Home Assistant's services and their parameters."
+        },
+        "property:Automatic Notifications (Connect Required)": "Each Notify when setting has its own Off",
+        "property:Connection Status": "property:Driver Status",
+        "property:Debug Print": "property:Log Mode",
+        "property:Default AutoSetup Room": "Quick Setup matches each device to a room before adding it",
+        "property:Detected Devices": "The Quick Setup tab lists the devices Home Assistant offers",
+        "property:Provisioned C4 Drivers": "The Quick Setup tab shows the devices already added",
+        "property:Provisioned Home Assistant Devices": "The Quick Setup tab shows the devices already added",
+        "property:Home Assistant Version": "property:HA Version",
+        "property:Notify On Gateway Offline": "property:Notify when disconnected",
+        "property:Notify On Gateway Online": "property:Notify when reconnected",
+        "property:Port": "property:HA Port",
+        "property:Token": "property:HA Token",
+        "action:Auto Setup": "The Quick Setup tab",
+        "action:Discover Devices": "The Quick Setup tab reads Home Assistant's devices each time it opens",
+        "action:Display Devices": "action:Print linked Home Assistant IDs to Lua",
+        "action:Display Diagnostics": "action:Print connection diagnostics to Lua",
+        "action:Display Extended Diagnostics": "action:Print connection diagnostics to Lua",
+        "action:Display Related Diagnostics": "action:Print connection diagnostics to Lua",
+        "action:Wipe Data": {
+          "not carried": "The Coordinator keeps no saved device list to clear; Quick Setup reads Home Assistant each time."
+        },
+        "action:Connect to HA": "action:Connect to Home Assistant",
+        "action:Disconnect from HA": "action:Disconnect from Home Assistant",
+        "action:Print Entity Table": "action:Print linked Home Assistant IDs to Lua"
+      }
+    },
+    {
+      "name": "Light",
+      "suite": [
+        "HA.Light.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_light.c4z"
+      ],
+      "bp": [
+        "Light.xml"
+      ],
+      "equivalents": {
+        "connection:81 BUTTON_LINK": "connection:201 BUTTON_LINK",
+        "connection:86 BUTTON_LINK": "connection:200 BUTTON_LINK",
+        "connection:91 BUTTON_LINK": "connection:202 BUTTON_LINK",
+        "event:State Unavailable": "event:Light became unavailable",
+        "property:Brightness": "The Light proxy shows the level",
+        "property:Color Mode": "The Light proxy shows the color",
+        "property:White Temperature (K)": "The Light proxy shows the color temperature",
+        "property:Colors": {
+          "not carried": "Color is set from the Light proxy, Navigator and Programming."
+        },
+        "property:Light Type": "Migration carries it as a compatibility override; Selected Capabilities shows the result",
+        "property:Preferred Color Mode": "Migration carries it as a compatibility override; Selected Capabilities shows the result",
+        "property:Color Temperature (K) - Maximum": "Migration carries it as a compatibility override; Selected Capabilities shows the range",
+        "property:Color Temperature (K) - Minimum": "Migration carries it as a compatibility override; Selected Capabilities shows the range"
+      }
+    },
+    {
+      "name": "Switch",
+      "suite": [
+        "Control4.HA.Switch.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_switch.c4z"
+      ],
+      "bp": [
+        "Switch.xml"
+      ],
+      "equivalents": {
+        "connection:1 RELAY": "connection:2 RELAY",
+        "connection:10 RELAY": "connection:2 RELAY",
+        "connection:200 BUTTON_LINK": "connection:300 BUTTON_LINK",
+        "connection:201 BUTTON_LINK": "connection:302 BUTTON_LINK",
+        "connection:202 BUTTON_LINK": "connection:301 BUTTON_LINK",
+        "connection:999 HA_DEVICE": "connection:1 SKIALPINE_HA_SUITE_V1",
+        "event:Turned On": "event:Switch turned on",
+        "event:Turned Off": "event:Switch turned off",
+        "event:State Unavailable": "event:Switch became unavailable",
+        "property:Switch State": "The State variable and the Switch Experience proxy"
+      }
+    },
+    {
+      "name": "Binary Sensor",
+      "suite": [
+        "HA.Binary.Sensor.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_binarysensor.c4z"
+      ],
+      "bp": [
+        "Binary-Sensor.xml"
+      ],
+      "equivalents": {
+        "connection:10 CONTACT_SENSOR": "connection:1 CONTACT_SENSOR",
+        "event:On": "event:Signal became active",
+        "event:Off": "event:Signal became inactive",
+        "event:Unavailable": "event:Device became unavailable",
+        "property:Notify On Sensor State Breach": "property:Notify when active",
+        "property:Notify On Sensor State Reset": "property:Notify when inactive",
+        "property:Notify On Sensor State Unavailable": "property:Notify when unavailable"
+      }
+    },
+    {
+      "name": "Sensor",
+      "suite": [
+        "HA.Generic.Sensor.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_sensor.c4z"
+      ],
+      "bp": [
+        "Generic-Sensor.xml"
+      ],
+      "equivalents": {
+        "property:Unit of Measurement": "property:Reading"
+      }
+    },
+    {
+      "name": "Blinds",
+      "suite": [
+        "HA.Blinds.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_blind.c4z"
+      ],
+      "bp": [
+        "Blinds.xml"
+      ],
+      "equivalents": {
+        "connection:90 BUTTON_LINK": "connection:203 BUTTON_LINK",
+        "connection:91 RELAY": "connection:4 RELAY",
+        "connection:92 CONTACT_SENSOR": "connection:2 CONTACT_SENSOR",
+        "connection:93 CONTACT_SENSOR": "connection:3 CONTACT_SENSOR",
+        "event:State Unavailable": "event:Blind became unavailable",
+        "property:Blind Type": "property:Position control",
+        "property:Control Method": "property:Control method",
+        "property:Position": "The Blind proxy shows the level",
+        "property:Current Level": "The Blind proxy shows the level",
+        "property:Supports *": "property:Controls"
+      }
+    },
+    {
+      "name": "Garage Door",
+      "suite": [
+        "Control4.HA.GarageDoor.c4z"
+      ],
+      "legacy": [],
+      "bp": [
+        "Garage-Door.xml"
+      ],
+      "equivalents": {
+        "connection:1 RELAY": "connection:4 RELAY",
+        "connection:200 BUTTON_LINK": "The Open link on the door's blind proxy",
+        "connection:201 BUTTON_LINK": "The Closed link on the door's blind proxy",
+        "connection:202 BUTTON_LINK": "The Toggle link on the door's blind proxy",
+        "connection:999 HA_DEVICE": "connection:1 SKIALPINE_HA_SUITE_V1"
+      }
+    },
+    {
+      "name": "Thermostat",
+      "suite": [
+        "HA.Thermostat.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_climate.c4z"
+      ],
+      "bp": [
+        "Thermostat.xml"
+      ],
+      "equivalents": {
+        "connection:500 TEMPERATURE_VALUE": {
+          "open": "An external temperature input; the suite takes the current temperature from Home Assistant."
+        },
+        "property:Available Fan Modes": "The Thermostat proxy shows them",
+        "property:Available HVAC Modes": "The Thermostat proxy shows them",
+        "property:Current *": "The Thermostat proxy shows it",
+        "property:Custom Minimum/Maximum Setpoint": "property:Custom setpoint limits",
+        "property:Custom Setpoint Maximum": "property:Custom setpoint maximum",
+        "property:Custom Setpoint Minimum": "property:Custom setpoint minimum",
+        "property:Setpoint Maximum": "The Thermostat proxy shows the setpoint range",
+        "property:Setpoint Minimum": "The Thermostat proxy shows the setpoint range",
+        "property:Poll Timer": {
+          "not carried": "Home Assistant sends every change to the Coordinator, so the thermostat needs no polling."
+        }
+      }
+    },
+    {
+      "name": "Fan",
+      "suite": [
+        "HA.Fan.c4z",
+        "HA.Fan.6-speed.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_fan_2_speed.c4z",
+        "chowmain_homeassistant_fan_3_speed.c4z",
+        "chowmain_homeassistant_fan_4_speed.c4z",
+        "chowmain_homeassistant_fan_5_speed.c4z",
+        "chowmain_homeassistant_fan_6_speed.c4z"
+      ],
+      "bp": [
+        "Fan.xml"
+      ],
+      "equivalents": {
+        "connection:90 BUTTON_LINK": "connection:205 BUTTON_LINK",
+        "connection:91 BUTTON_LINK": "connection:203 BUTTON_LINK",
+        "connection:92 BUTTON_LINK": "connection:204 BUTTON_LINK",
+        "property:Current Speed": "property:State",
+        "property:Fan State": "property:State",
+        "property:Default Fan Power State": "property:Power on speed",
+        "property:Speed * Threshold (1-100)": "property:Speed thresholds"
+      }
+    },
+    {
+      "name": "Lock",
+      "suite": [
+        "HA.Lock.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_lock.c4z"
+      ],
+      "bp": [
+        "Lock.xml"
+      ],
+      "equivalents": {
+        "property:Current Battery Level": "property:Battery level",
+        "property:Current Lock State": "property:Lock state",
+        "action:Lock": "command:Set Lock State",
+        "action:Unlock": "command:Set Lock State",
+        "action:Toggle": "command:Set Lock State"
+      }
+    },
+    {
+      "name": "Alarm Panel",
+      "suite": [
+        "HA.Alarm.Panel.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_alarm.c4z"
+      ],
+      "bp": [
+        "Alarm-Panel.xml"
+      ],
+      "equivalents": {
+        "event:Entry Delay Ended": "event:Entry delay ended",
+        "event:Entry Delay Started": "event:Entry delay started",
+        "event:Exit Delay Ended": "event:Exit delay ended",
+        "event:Exit Delay Started": "event:Exit delay started",
+        "property:Alarm Panel State": "The security partition proxy shows it",
+        "property:Alarm Zones (Binary Sensors)": "property:Alarm zones",
+        "property:Entry Delay(seconds)": "property:Entry delay (seconds)",
+        "property:Exit Delay(seconds)": "property:Exit delay (seconds)",
+        "property:Notify On Alarm": "property:Notify when the alarm goes off",
+        "property:Notify On Alarm State Unavailable": "property:Notify when unavailable",
+        "property:Notify On Arming": "property:Notify when armed",
+        "property:Notify On Disarming": "property:Notify when disarmed",
+        "property:PIN Code Authentication": "property:Alarm Code",
+        "property:PIN Required to Arm": "property:Require code to arm",
+        "property:Push Notifications": {
+          "not carried": "A heading in the property list."
+        },
+        "property:Supports Arm Away": "property:Offer arm away",
+        "property:Supports Arm Custom Bypass": "property:Offer arm custom bypass",
+        "property:Supports Arm Home": "property:Offer arm home",
+        "property:Supports Arm Night": "property:Offer arm night",
+        "property:Supports Arm Vacation": "property:Offer arm vacation"
+      }
+    },
+    {
+      "name": "Media Player",
+      "suite": [
+        "HA.Media.Player.c4z",
+        "HA.Media.Apps.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_media_player_appletv.c4z",
+        "chowmain_homeassistant_media_player_androidtv.c4z"
+      ],
+      "bp": [
+        "Media-Player.xml"
+      ],
+      "equivalents": {
+        "connection:1001 *": "connection:2100 HDMI",
+        "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
+        "connection:1002 *": {
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+        },
+        "connection:2002 *": {
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+        },
+        "connection:3002 *": {
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+        },
+        "connection:4002 *": {
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+        },
+        "connection:2000 *": "connection:2001 HDMI",
+        "connection:4000 *": "connection:4001 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
+        "connection:32* RF_HOMEASSISTANT_APP": "The App inputs 3101 to 3125 on HA Media Apps",
+        "connection:5001 MEDIA_PLAYER": "connection:5001 MediaService",
+        "connection:5002 MediaService": "Media Apps added from the player's Device Setup, one driver per app, and the Launch App command",
+        "connection:5003 AVSWITCH": "connection:5001 AVSWITCH",
+        "property:App * Content ID": "Media Apps added from the player's Device Setup, one driver per app",
+        "property:App * Name": "Media Apps added from the player's Device Setup, one driver per app",
+        "property:Number of Apps to Show": "Media Apps added from the player's Device Setup, one driver per app",
+        "property:Custom App List": "Media Apps added from the player's Device Setup, one driver per app",
+        "action:Setup Custom Apps List": "Media Apps added from the player's Device Setup, one driver per app",
+        "action:Display Apps": "Device Setup lists the apps the player has",
+        "property:Auto Rename Driver": {
+          "not carried": "Quick Setup names each driver when it adds it and never renames it after."
+        },
+        "property:ButtonMapHeader": {
+          "not carried": "A heading in the property list."
+        },
+        "property:Media Player State": "The Media Service proxy's Now Playing"
+      }
+    },
+    {
+      "name": "Media apps",
+      "suite": [
+        "HA.App.Netflix.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_media_player_miniapp_appletv+.c4z",
+        "chowmain_homeassistant_media_player_miniapp_custom.c4z",
+        "chowmain_homeassistant_media_player_miniapp_disney+.c4z",
+        "chowmain_homeassistant_media_player_miniapp_netflix.c4z",
+        "chowmain_homeassistant_media_player_miniapp_paramount+.c4z",
+        "chowmain_homeassistant_media_player_miniapp_plex.c4z",
+        "chowmain_homeassistant_media_player_miniapp_prime_video.c4z",
+        "chowmain_homeassistant_media_player_miniapp_stremio.c4z",
+        "chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z",
+        "chowmain_homeassistant_media_player_miniapp_youtube.c4z"
+      ],
+      "bp": [],
+      "packages": true,
+      "equivalents": {
+        "package:chowmain_homeassistant_media_player_miniapp_appletv+.c4z": "The HA App driver for Apple TV, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_custom.c4z": "HA Custom App, which opens the app it is named after",
+        "package:chowmain_homeassistant_media_player_miniapp_disney+.c4z": "The HA App driver for Disney+, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_netflix.c4z": "The HA App driver for Netflix, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_paramount+.c4z": "The HA App driver for Paramount+, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_plex.c4z": "The HA App driver for Plex, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_prime_video.c4z": "The HA App driver for Prime Video, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_stremio.c4z": "HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_youtube.c4z": "The HA App driver for YouTube, on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z": "HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps",
+        "connection:3101 RF_HOMEASSISTANT_APP": "connection:3101 RF_MINI_APP",
+        "property:Home Assistant Media Player App": "Each app is its own driver",
+        "property:Home Assistant Media Player Type": "HA Media Apps opens the app the way the connected player needs"
+      }
+    },
+    {
+      "name": "Humidifier",
+      "suite": [
+        "Control4.HA.Humidifier.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_humidifier.c4z"
+      ],
+      "bp": [],
+      "equivalents": {
+        "property:Available Modes": "The Thermostat proxy shows them",
+        "property:Current *": "The Thermostat proxy shows it",
+        "property:Maximum Humidity": "The Thermostat proxy shows the range",
+        "property:Minimum Humidity": "The Thermostat proxy shows the range"
+      }
+    },
+    {
+      "name": "Event",
+      "suite": [
+        "Control4.HA.Event.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_event.c4z"
+      ],
+      "bp": [],
+      "equivalents": {
+        "property:Detected Event Types": "One Programming event per event type",
+        "property:Last Event Type": "property:State"
+      }
+    },
+    {
+      "name": "Select",
+      "suite": [
+        "Control4.HA.Select.c4z"
+      ],
+      "legacy": [
+        "chowmain_homeassistant_select.c4z"
+      ],
+      "bp": [],
+      "equivalents": {
+        "property:Detected Options": "Set Option, and one Programming event per option",
+        "property:Current Selection": "property:State"
+      }
+    }
+  ],
+  "common": {
+    "connection:5 HOMEASSISTANT_DEVICES": "The Home Assistant connection to the Coordinator",
+    "connection:999 HA_DEVICE": "The Home Assistant connection to the Coordinator",
+    "property:Cloud Status": {
+      "not carried": "Reports the predecessor vendor's licence; the suite needs no licence or cloud account."
+    },
+    "property:Control4 MAC Address": {
+      "not carried": "Identifies the controller for the predecessor vendor's licence."
+    },
+    "property:Error Reporting": {
+      "not carried": "Sends errors to the predecessor vendor; the suite reports nothing outside the project."
+    },
+    "action:Submit Diagnostics": {
+      "not carried": "Uploads diagnostics to the predecessor vendor."
+    },
+    "property:Driver Information": {
+      "not carried": "A heading in the property list."
+    },
+    "property:Driver Setup": {
+      "not carried": "A heading in the property list."
+    },
+    "property:Automatic Updates": "The Coordinator's Automatic Updates and Update channel, which update every suite driver",
+    "property:Debug Mode": "property:Log Mode",
+    "property:Debug Level": "property:Log Level",
+    "property:Device Address Selection": "Selected Device, or Manual entity ID for an entity typed in",
+    "property:Select Device From List": "property:Selected Device",
+    "property:Entity ID Selected": "Selected Device names the selected entity",
+    "property:Entity ID": "Selected Device names the selected entity; Manual entity ID sets one",
+    "property:Last Message": "property:Driver Status",
+    "event:State Unavailable": "event:Device became unavailable",
+    "action:Display Diagnostics": "action:Print device diagnostics to Lua",
+    "action:Display Extended Diagnostics": "action:Print device diagnostics to Lua",
+    "action:Display Related Diagnostics": "action:Print device diagnostics to Lua",
+    "property:Automatic Notifications (4Sight Required)": "Each Notify when setting has its own Off",
+    "property:Email Address": "property:Notification email",
+    "action:Get Capabilities": "Capabilities are read with every state; Print device diagnostics to Lua shows them"
+  }
+}
