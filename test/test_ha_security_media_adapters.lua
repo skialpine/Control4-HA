@@ -615,6 +615,11 @@ T.eq("room audio does not handle player transport commands", ReceivedFromProxy(7
 T.eq("service acceptance does not replace buffering feedback", values:getValue("State").value, "Buffering")
 T.eq("service acceptance does not replace confirmed mute", notification("MUTE_CHANGED").MUTE, true)
 T.eq("source preview exact-match rejects different case", ExecuteCommand("Select Source", { Source = "radio" }), false)
+T.eq(
+  "and Last Command Result says to use the listed name",
+  values:getValue("Last Command Result").value,
+  "Use a source name exactly as Home Assistant lists it for this player."
+)
 T.eq("foreign player state cannot change Now Playing", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
 rig.send("state", "playing", { app_name = "Foreign App" }, "media_player.foreign")
 T.eq("the local player still owns the current track", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
@@ -622,6 +627,7 @@ media:message("readiness", { entity_id = "media_player.fixture", transport = fal
 T.eq("loss clears Now Playing", notification("UPDATE_MEDIA_INFO").STATE, "offline")
 T.eq("loss removes room volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), nil)
 T.eq("loss blocks Play", ReceivedFromProxy(5001, "PLAY"), false)
+T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
 T.eq("loss clears active source", values:getValue("Media source").value, "")
 rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)

@@ -262,6 +262,9 @@ end
 
 local function install(owner)
   local function send(state, action, params)
+    if not state then
+      return owner:unready()
+    end
     return has(state, action) and owner:command(action, params or {}) or false
   end
   local function proxy(_, command, params)
@@ -315,7 +318,15 @@ local function install(owner)
       return state ~= nil and send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
     elseif command == "SELECT_SOURCE" then
       local source = params.Source
-      return state ~= nil and state.sources[source] == true and send(state, "select_source", { source = source })
+      if state and not state.sources[source] then
+        values:update(
+          "Last Command Result",
+          "Use a source name exactly as Home Assistant lists it for this player.",
+          "STRING"
+        )
+        return false
+      end
+      return send(state, "select_source", { source = source })
     end
   end
   owner:handle(RFP, PROXY, proxy)
