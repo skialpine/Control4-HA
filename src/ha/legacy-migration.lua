@@ -187,21 +187,41 @@ end
 -- from elsewhere targets the replacement in the same position.
 local function additionalProgramming(source, original, destination)
   local expected = source.programs
-  -- Each failure says which comparison failed, without the scripts themselves.
-  local function differs(what, ...)
+  -- Each failure traces which comparison failed, without the scripts
+  -- themselves, and returns what the installer should check.
+  local check = " Check it in Composer Programming, then choose Check removal."
+  local function differs(advice, what, ...)
     traceLegacy("programming differs: " .. what, ...)
-    return false
+    return false, advice
+  end
+  local function eventLabel(reference)
+    local item = assess.programReference(reference)
+    return item.location .. " → " .. (item.event or ("event " .. tostring(reference.event)))
   end
   if original and hasProgrammingWork(original.programs) then
-    return differs("the original still has programming")
+    return differs(
+      "Programming still uses the old driver. Move it to the new driver, then choose Check removal.",
+      "the original still has programming"
+    )
   elseif programmingBlock(expected, source) then
-    return differs("the saved programming cannot move")
+    return differs(programmingBlock(expected, source), "the saved programming cannot move")
   end
   local current = assess.deviceProgramming(destination, source.family)
   if not current.readable or current.truncated then
-    return differs("the replacement's programming could not be read")
+    return differs(
+      "Quick Setup could not read the new driver’s programming. Choose Check removal to try again.",
+      "the replacement's programming could not be read"
+    )
   elseif #current.attached ~= #expected.attached or #current.incoming ~= #expected.incoming then
     return differs(
+      string.format(
+        "The new driver has programming on %d of its events and %d actions from other devices; the old driver had %d and %d."
+          .. check,
+        #current.attached,
+        #current.incoming,
+        #expected.attached,
+        #expected.incoming
+      ),
       "%d event scripts and %d actions found, %d and %d saved",
       #current.attached,
       #current.incoming,
@@ -211,22 +231,48 @@ local function additionalProgramming(source, original, destination)
   end
   local scripts = #expected.attached > 0 and movedScripts(source, destination) or {}
   if not scripts then
-    return differs("the replacement's events do not match the original's")
+    return differs(
+      "The new driver’s events do not match the old driver’s." .. check,
+      "the replacement's events do not match the original's"
+    )
   end
   for _, found in ipairs(current.attached) do
     local script = scripts[found.device .. ":" .. found.event]
     if not script then
-      return differs("event %s has a script with no saved equivalent", found.event)
+      return differs(
+        "Programming on " .. eventLabel(found) .. " was not on the old driver." .. check,
+        "event %s has a script with no saved equivalent",
+        found.event
+      )
     elseif found.script ~= script then
-      return differs("event %s script changed (%d bytes, %d saved)", found.event, #found.script, #script)
+      return differs(
+        "Programming on " .. eventLabel(found) .. " changed after it moved." .. check,
+        "event %s script changed (%d bytes, %d saved)",
+        found.event,
+        #found.script,
+        #script
+      )
     end
   end
   for i, reference in ipairs(expected.incoming) do
     local found = current.incoming[i]
     if found.device ~= reference.device or found.event ~= reference.event then
-      return differs("action %d comes from a different event", i)
+      return differs(
+        "An action that uses the new driver now runs from "
+          .. eventLabel(found)
+          .. " instead of "
+          .. eventLabel(reference)
+          .. "."
+          .. check,
+        "action %d comes from a different event",
+        i
+      )
     elseif approvedActions(found) ~= approvedActions(reference) then
-      return differs("action %d commands changed", i)
+      return differs(
+        "The action in " .. eventLabel(found) .. " that uses the new driver changed after it moved." .. check,
+        "action %d commands changed",
+        i
+      )
     end
   end
   return true
@@ -480,34 +526,105 @@ function legacyFlow.readiness(self, record)
   return probe
 end
 
+-- The replacement when every check passes; otherwise nil, nil and what the
+-- installer should check, for the first check that failed.
 function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes, verifiedProxy)
   local source, device = record.source, record.destination
   local new, proxy, extraProxy = replacementDevice(record)
   local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
-  if
-    migrationCheck(new and new.family == source.family and new.room_id == source.room_id, "replacement family and room")
-    and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement proxy")
-    and migrationCheck(installed.upgradeRevision(self.coordinator, device, source.family), "replacement release")
-    and migrationCheck(contract.provider(device) == self.coordinator, "replacement Coordinator binding")
-    and migrationCheck(additionalStatus(record), "replacement target and feedback")
-    and migrationCheck(
-      referencesVerified or additionalLighting(record, proxy, self.batch.records, verifyAllScenes),
-      "replacement lighting references"
-    )
-    and migrationCheck(additionalProgramming(source, nil, device), "replacement programming references")
-    and migrationCheck(
-      referencesVerified
-        or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence),
-      "replacement target ownership"
-    )
-    and migrationCheck(
-      record.mappedConnections and relays.transferred(record, device),
-      "replacement connection transfer"
-    )
-    and migrationCheck(not relays.destinationIssue(record, device, false), "replacement connections verified")
-  then
-    return new, proxy
+  local recheck = ", then choose Check removal."
+  local checks = {
+    {
+      "replacement family and room",
+      function()
+        return new and new.family == source.family and new.room_id == source.room_id
+      end,
+      "Keep the new driver in " .. tostring(source.room) .. recheck,
+    },
+    {
+      "replacement proxy",
+      function()
+        return contract.integer(proxy) and not extraProxy
+      end,
+      "Quick Setup could not read the new driver in Composer. Refresh the project" .. recheck,
+    },
+    {
+      "replacement release",
+      function()
+        return installed.upgradeRevision(self.coordinator, device, source.family)
+      end,
+      "Update the new driver to the same release as Home Assistant Connection" .. recheck,
+    },
+    {
+      "replacement Coordinator binding",
+      function()
+        return contract.provider(device) == self.coordinator
+      end,
+      "In Composer Connections, connect the new driver’s Home Assistant connection to Home Assistant Connection"
+        .. recheck,
+    },
+    {
+      "replacement target and feedback",
+      function()
+        return additionalStatus(record)
+      end,
+      "Open the new driver’s Device Setup and check that it shows its Home Assistant device" .. recheck,
+    },
+    {
+      "replacement lighting references",
+      function()
+        return referencesVerified or additionalLighting(record, proxy, self.batch.records, verifyAllScenes)
+      end,
+      "Check the Advanced Lighting scenes that use this light in Composer" .. recheck,
+    },
+    {
+      "replacement programming references",
+      function()
+        return additionalProgramming(source, nil, device)
+      end,
+    },
+    {
+      "replacement target ownership",
+      function()
+        return referencesVerified
+          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence)
+      end,
+      "Another driver also controls this Home Assistant device. Remove the duplicate in Composer" .. recheck,
+    },
+    {
+      "replacement connection transfer",
+      function()
+        local missing = record.mappedConnections and relays.missing(record, device)
+        if not record.mappedConnections then
+          return false
+        elseif missing then
+          local role = assess.destination(missing.from, source)
+          return false,
+            "In Composer Connections, connect "
+              .. (role and role.name or "the moved connection")
+              .. " on the new driver to "
+              .. assess.deviceLocation(missing.device)
+              .. recheck
+        end
+        return true
+      end,
+      "Quick Setup could not read the connections it moved" .. recheck,
+    },
+    {
+      "replacement connections verified",
+      function()
+        local issue = relays.destinationIssue(record, device, false)
+        return not issue, issue
+      end,
+    },
+  }
+  for _, check in ipairs(checks) do
+    local passed, advice = check[2]()
+    if not migrationCheck(passed, check[1]) then
+      return nil, nil, advice or check[3]
+    end
   end
+  return new, proxy
 end
 
 -- Saves the original's name on the replacement once both are verified.

@@ -2206,7 +2206,9 @@ T.eq(
   "ready"
 )
 f.settings = settings(62, 500)
-T.eq("scene edit invalidates existing removal approval", reviewRemoval(f.wizard).rows[1].state, "blocked")
+local edited = reviewRemoval(f.wizard).rows[1]
+T.eq("scene edit invalidates existing removal approval", edited.state, "blocked")
+T.contains("the row says what to check instead of a general warning", edited.message, "Advanced Lighting scenes")
 f.settings, f.oldRemoved = settings(62, 750), true
 T.eq("actual removal is reported only after readback", reviewRemoval(f.wizard).rows[1].state, "removed")
 

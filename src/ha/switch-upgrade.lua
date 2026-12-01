@@ -1684,9 +1684,15 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       local source = record.source
       local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
       local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
-      local new, proxy = self:checkReplacement(record, true, evidence, true)
+      local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
       local original = assess.assess(source.id)
-      if not new or C4:GetDeviceDisplayName(proxy) ~= source.name or type(rowsById) ~= "table" then
+      if not new then
+        row.message = issue or "Keep this driver until its replacement and project details are verified."
+      elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
+        row.message = "Rename the new driver back to “"
+          .. tostring(source.name)
+          .. "” in Composer, then choose Check removal."
+      elseif type(rowsById) ~= "table" then
         row.message = "Keep this driver until its replacement and project details are verified."
       elseif not (rowsById[source.id] or rowsById[tostring(source.id)]) then
         row.state = "removed"

@@ -105,14 +105,18 @@ function M.canRestore(cp, replacement, current)
   return true
 end
 
-function M.transferred(cp, replacement)
+-- The first moved connection that is no longer on the replacement, or nil.
+function M.missing(cp, replacement)
   for _, edge in ipairs(connections(cp)) do
     local target = M.target(edge, replacement)
     if not target or not connected(edge, target, edge.to) then
-      return false
+      return edge
     end
   end
-  return true
+end
+
+function M.transferred(cp, replacement)
+  return M.missing(cp, replacement) == nil
 end
 
 function M.destinationIssue(cp, replacement, undo)
