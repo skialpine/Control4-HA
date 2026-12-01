@@ -4,6 +4,7 @@ local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local launch = require("ha.media-launch")
+local log = require("lib.logging")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
@@ -133,6 +134,8 @@ local function decode(state, attrs)
     artist = active and displayText(attrs.media_artist) or "",
     album = active and displayText(attrs.media_album_name) or "",
     app = active and displayText(attrs.app_name) or "",
+    -- The Coordinator supplies only Home Assistant's own picture address.
+    artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,
     volume = selectedVolume and math.floor(selectedVolume * 100 + 0.5) or nil,
@@ -235,13 +238,20 @@ local function publish(current, previous)
   values:update("MEDIA_ALBUM", state.album or "", "STRING")
   values:update("MEDIA_APP_NAME", state.app or "", "STRING")
   values:update("Media source", state.source or "", "STRING")
+  local title, image = state.title ~= "" and state.title or state.app or "", state.artwork or ""
+  -- A device's Now Playing image address must be Base64, or Navigator shows its icon.
   C4:SendToProxy(PROXY, "UPDATE_MEDIA_INFO", {
     STATE = state.state or "offline",
-    TITLE = state.title ~= "" and state.title or state.app or "",
+    TITLE = title,
     ARTIST = state.artist or "",
     ALBUM = state.album or "",
-    IMAGEURL = "",
+    IMAGEURL = image ~= "" and C4:Base64Encode(image) or "",
   }, "COMMAND", true)
+  if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
+    -- The query string holds the picture's token, so it is never logged.
+    local shown = image ~= "" and image:gsub("%?.*$", "?...") or "none"
+    pcall(log.debug, log, "Now Playing sent: %s, title %q, artwork %s", state.state or "offline", title, shown)
+  end
   for name in pairs(roomControls) do
     local now = offers(current, name)
     if not previous or now ~= offers(previous, name) then

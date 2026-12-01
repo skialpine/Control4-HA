@@ -101,7 +101,8 @@ function Hub:_consumerState(state)
   if domain == "climate" then
     return self.connection:addClimateScale(state)
   end
-  return endpointState.project(state, domain or contract.auxiliaryDomain(state.entity_id))
+  local config = self.connection.config
+  return endpointState.project(state, domain or contract.auxiliaryDomain(state.entity_id), config and config.origin)
 end
 
 function Hub:_emit(consumer, kind, data)

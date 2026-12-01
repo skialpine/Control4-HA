@@ -186,4 +186,35 @@ T.eq(
   { question.attributes.media_title, question.attributes.media_artist },
   { "Where is my track?" }
 )
+local function picture(path, origin, id)
+  return State.project(
+    codec.object({
+      entity_id = id or "media_player.lab",
+      state = "playing",
+      attributes = codec.object({ entity_picture = path }),
+    }),
+    "media_player",
+    origin
+  ).attributes.artwork
+end
+local own = "/api/media_player_proxy/media_player.lab?token=0a1b2c&cache=3d4e"
+T.eq(
+  "Home Assistant's own picture for the player becomes a full address",
+  picture(own, "http://ha.example:8123"),
+  "http://ha.example:8123" .. own
+)
+T.eq(
+  "a token without a cache key is accepted",
+  picture("/api/media_player_proxy/media_player.lab?token=0a1b", "x"),
+  "x/api/media_player_proxy/media_player.lab?token=0a1b"
+)
+T.eq("no picture without the Coordinator's address", picture(own, nil), nil)
+T.eq("another player's picture is left out", picture(own, "http://ha.example:8123", "media_player.other"), nil)
+T.eq("an outside picture is left out", picture("https://cdn.example/art.jpg?token=0a1b", "http://ha.example:8123"), nil)
+T.eq(
+  "a path with anything after the expected query is left out",
+  picture(own .. "&redirect=https://example", "http://ha.example:8123"),
+  nil
+)
+T.eq("a path outside the proxy is left out", picture("/local/art.jpg?token=0a1b", "http://ha.example:8123"), nil)
 T.finish()

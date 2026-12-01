@@ -98,6 +98,7 @@ end
 --- opts.consumer  a consumer to bind instead of M.consumer's
 --- opts.bindArgs  extra arguments bind passes after the result callback
 --- opts.project   send states through the endpoint projection, as the Coordinator does
+---                 (set rig.origin to the Coordinator's HA address for media artwork)
 --- opts.bind      false to bind later with rig.bind(target); rig.bind(nil) binds no entity
 function M.adapter(module, entity, opts)
   opts = opts or {}
@@ -132,7 +133,7 @@ function M.adapter(module, entity, opts)
       last_updated = updated,
     })
     if opts.project then
-      message = require("ha.endpoint-state").project(message, id:match("^[^.]+"))
+      message = require("ha.endpoint-state").project(message, id:match("^[^.]+"), rig.origin)
     end
     rig.owner:message(kind, message)
   end

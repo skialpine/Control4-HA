@@ -9,6 +9,12 @@ transport controls reflect the selected player's capabilities. Volume, mute,
 shuffle and repeat depend on support from the player. Use **Select Source** in
 Programming with a source name from the selected player in Home Assistant.
 
+Now Playing shows the cover or picture Home Assistant has for what is playing.
+Touch screens and apps load it from the Home Assistant address set on the
+Coordinator, so it appears only on devices that can reach that address. Over
+HTTPS, the device must also trust Home Assistant's certificate, so a certificate
+from your own CA shows no picture.
+
 ## Apps
 
 Under **Apps** in **Device Setup**, choose the apps to show in the room, such as

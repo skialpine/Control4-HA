@@ -69,6 +69,19 @@ local function scalar(value)
   end
   return safeText(value)
 end
+-- Home Assistant's own picture for this player, on the Coordinator's HA
+-- address. Its token opens only this player's picture. A picture anywhere else
+-- is left out, so Navigator never loads an outside address.
+local function artwork(entityId, picture, origin)
+  if type(origin) ~= "string" or type(picture) ~= "string" or #picture > 512 then
+    return nil
+  end
+  local path = "/api/media_player_proxy/" .. entityId .. "?"
+  local query = picture:sub(1, #path) == path and picture:sub(#path + 1) or ""
+  if query:match("^token=%x+$") or query:match("^token=%x+&cache=%x+$") then
+    return origin .. picture
+  end
+end
 -- Helpers cross with their friendly name, option list and current choice only.
 local function projectHelper(state, domain)
   local projected = codec.object({ friendly_name = safeText(state.attributes.friendly_name) })
@@ -123,7 +136,8 @@ local function projectEvent(state)
   })
 end
 
-function M.project(state, domain)
+-- `origin` is the Coordinator's HA address, for a media player's artwork.
+function M.project(state, domain, origin)
   -- A Gesture Bridge event is a Light or Switch's buttons and crosses whole, as before.
   if domain == "event" and state.attributes.bridge_contract_version == nil then
     return projectEvent(state)
@@ -173,6 +187,9 @@ function M.project(state, domain)
       end
     end
     projected.source_list = choices
+  end
+  if domain == "media_player" then
+    projected.artwork = artwork(state.entity_id, source.entity_picture, origin)
   end
   local label = (nativeStates[domain][state.state] or state.state == "unavailable") and state.state or "unknown"
   return codec.object({ entity_id = state.entity_id, state = label, attributes = projected })
