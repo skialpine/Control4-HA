@@ -460,6 +460,17 @@ function Connection:readCatalogNames(sensor)
   return result
 end
 
+-- A media player's current picture, read with this connection's token, so a
+-- picture Home Assistant takes from elsewhere still comes only from it.
+function Connection:readMediaImage(entityId, maxBytes)
+  if type(entityId) ~= "string" or not entityId:match("^media_player%.[%w_]+$") then
+    local result = deferred.new()
+    result:reject({ kind = "invalid_entity" })
+    return result
+  end
+  return (self:_privateRead("/api/media_player_proxy/" .. entityId, nil, maxBytes, "artwork.http"))
+end
+
 function Connection:climateScale()
   if self.climateConfig and self.climateConfig.generation == self.generation then
     return self.climateConfig.work

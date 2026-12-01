@@ -186,35 +186,47 @@ T.eq(
   { question.attributes.media_title, question.attributes.media_artist },
   { "Where is my track?" }
 )
-local function picture(path, origin, id)
+local requests = {}
+local function picture(path, state)
   return State.project(
     codec.object({
-      entity_id = id or "media_player.lab",
-      state = "playing",
+      entity_id = "media_player.lab",
+      state = state or "playing",
       attributes = codec.object({ entity_picture = path }),
     }),
     "media_player",
-    origin
+    function(id, value)
+      requests[#requests + 1] = { id, value }
+      return value and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+    end
   ).attributes.artwork
 end
-local own = "/api/media_player_proxy/media_player.lab?token=0a1b2c&cache=3d4e"
 T.eq(
-  "Home Assistant's own picture for the player becomes a full address",
-  picture(own, "http://ha.example:8123"),
-  "http://ha.example:8123" .. own
+  "a playing player's picture is the address the Coordinator serves",
+  picture("/api/media_player_proxy/media_player.lab?token=0a1b"),
+  "controller://driver/HA.Coordinator/artwork-1.jpg"
 )
+T.eq("the player and its picture field are what is asked for", requests[1], {
+  "media_player.lab",
+  "/api/media_player_proxy/media_player.lab?token=0a1b",
+})
 T.eq(
-  "a token without a cache key is accepted",
-  picture("/api/media_player_proxy/media_player.lab?token=0a1b", "x"),
-  "x/api/media_player_proxy/media_player.lab?token=0a1b"
+  "an outside picture is asked for the same way",
+  picture("https://cdn.example/art.jpg"),
+  "controller://driver/HA.Coordinator/artwork-1.jpg"
 )
-T.eq("no picture without the Coordinator's address", picture(own, nil), nil)
-T.eq("another player's picture is left out", picture(own, "http://ha.example:8123", "media_player.other"), nil)
-T.eq("an outside picture is left out", picture("https://cdn.example/art.jpg?token=0a1b", "http://ha.example:8123"), nil)
+T.eq("an idle player has no picture", picture("/api/media_player_proxy/media_player.lab?token=0a1b", "idle"), nil)
+T.eq("and asks for none, so its file goes", requests[#requests], { "media_player.lab" })
 T.eq(
-  "a path with anything after the expected query is left out",
-  picture(own .. "&redirect=https://example", "http://ha.example:8123"),
+  "without a resolver no picture crosses",
+  State.project(
+    codec.object({
+      entity_id = "media_player.lab",
+      state = "playing",
+      attributes = codec.object({ entity_picture = "/api/media_player_proxy/media_player.lab?token=0a1b" }),
+    }),
+    "media_player"
+  ).attributes.artwork,
   nil
 )
-T.eq("a path outside the proxy is left out", picture("/local/art.jpg?token=0a1b", "http://ha.example:8123"), nil)
 T.finish()

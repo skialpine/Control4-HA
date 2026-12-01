@@ -476,7 +476,11 @@ T.eq("shuffle uses reported false", ReceivedFromProxy(5001, "ToggleShuffle"), tr
 T.eq("shuffle payload", rig.requests[4].rpc.service_data, { shuffle = true })
 T.eq("repeat one supported", ReceivedFromProxy(5001, "ToggleRepeatOne"), true)
 T.eq("repeat payload", rig.requests[5].rpc.service_data, { ["repeat"] = "one" })
-rig.origin = "http://ha.example:8123"
+local asked = {}
+rig.artwork = function(id, picture)
+  asked[#asked + 1] = { id, picture }
+  return picture and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+end
 rig.send("state", "playing", {
   supported_features = 1 + 2048,
   media_title = "Fixture Track",
@@ -485,11 +489,13 @@ rig.send("state", "playing", {
 T.eq(
   "Now Playing shows the artwork the Coordinator supplies, Base64 encoded as a device requires",
   notification("UPDATE_MEDIA_INFO").IMAGEURL,
-  C4:Base64Encode("http://ha.example:8123/api/media_player_proxy/media_player.fixture?token=0a1b")
+  C4:Base64Encode("controller://driver/HA.Coordinator/artwork-1.jpg")
 )
 rig.send("state", "idle", { media_title = "Stale title" })
 T.eq("idle clears stale Now Playing", notification("UPDATE_MEDIA_INFO").TITLE, "")
 T.eq("and its artwork", notification("UPDATE_MEDIA_INFO").IMAGEURL, "")
+T.eq("a stopped player asks for no picture, so its file goes", asked[#asked][2], nil)
+rig.artwork = nil
 T.eq("capability loss drops source choices", ExecuteCommand("Select Source", { Source = "Radio" }), false)
 media:destroy()
 

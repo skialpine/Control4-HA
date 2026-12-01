@@ -10,10 +10,9 @@ shuffle and repeat depend on support from the player. Use **Select Source** in
 Programming with a source name from the selected player in Home Assistant.
 
 Now Playing shows the cover or picture Home Assistant has for what is playing.
-Touch screens and apps load it from the Home Assistant address set on the
-Coordinator, so it appears only on devices that can reach that address. Over
-HTTPS, the device must also trust Home Assistant's certificate, so a certificate
-from your own CA shows no picture.
+The Coordinator reads it from Home Assistant and the controller serves it, so it
+appears on every touch screen and app, at home or away. The picture is deleted
+once playback stops.
 
 ## Apps
 
