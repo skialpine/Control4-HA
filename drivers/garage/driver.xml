@@ -176,7 +176,7 @@
     <connection>
       <id>200</id>
       <facing>6</facing>
-      <connectionname>Open Button Link</connectionname>
+      <connectionname>Close Button Link</connectionname>
       <type>1</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>
@@ -189,7 +189,7 @@
     <connection>
       <id>201</id>
       <facing>6</facing>
-      <connectionname>Close Button Link</connectionname>
+      <connectionname>Open Button Link</connectionname>
       <type>1</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>

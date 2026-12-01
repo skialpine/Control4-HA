@@ -114,6 +114,10 @@ function M.command(adapter, action, value)
       action = "close_cover"
     elseif state.status == "closed" then
       action = "open_cover"
+    elseif adapter.definition.toggleReverses and state.status == "opening" then
+      action = "close_cover"
+    elseif adapter.definition.toggleReverses and state.status == "closing" then
+      action = "open_cover"
     else
       return false
     end

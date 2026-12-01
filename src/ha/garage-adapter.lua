@@ -9,7 +9,10 @@ local values = require("lib.values")
 local relay = 1
 local directionalRelays = { [5] = "open_cover", [6] = "close_cover", [7] = "stop_cover" }
 local contacts = { [2] = "closed", [3] = "open" }
-local links = { [200] = "open_cover", [201] = "close_cover", [202] = "toggle" }
+-- The BP Garage Door's Top link closes the door and its Bottom link opens it,
+-- by link or by button number.
+local links = { [200] = "close_cover", [201] = "open_cover", [202] = "toggle" }
+local buttons = { [0] = "close_cover", [1] = "open_cover", [2] = "toggle" }
 local events = { open = 1000, closed = 1001, opening = 1002, closing = 1003 }
 -- A directional relay acts when the controller turns it on or pulses it.
 local triggers = { ON = true, CLOSE = true, TOGGLE = true, TRIGGER = true, PULSE = true }
@@ -47,7 +50,7 @@ local function install(adapter)
     return cover.command(adapter, "set_cover_position", parameters.Percent)
   end)
   cover.installRelay(adapter, relay, contacts, asserted)
-  cover.keypad(adapter, links, {})
+  cover.keypad(adapter, links, buttons)
   for id, action in pairs(directionalRelays) do
     adapter:handle(RFP, id, function(_, request)
       return triggers[request] == true and cover.command(adapter, action)
@@ -118,6 +121,8 @@ local definition = {
     return result
   end,
   install = install,
+  -- Toggle reverses a moving door, as the BP Garage Door and door openers do.
+  toggleReverses = true,
   publish = publish,
   same = function(state, previous)
     return state.status == previous.status

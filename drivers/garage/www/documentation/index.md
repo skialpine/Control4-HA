@@ -27,15 +27,15 @@ unknown. The Open, Close and Stop relays act when the controller turns them on
 or pulses them.
 
 A controller with a single relay input can use **Relay** instead. Closing it
-closes the door, opening it opens the door, and a toggle or pulse opens a closed
-door or closes an open one.
+closes the door, opening it opens the door, and a toggle or pulse acts like
+**Toggle**.
 
 ## Keypads and Programming
 
-Connect a keypad button to **Open Button Link**, **Close Button Link** or
+Connect a keypad button to **Close Button Link**, **Open Button Link** or
 **Toggle Button Link**. In Programming, **Open**, **Close**, **Stop**,
-**Toggle** and **Set Position** control the door. **Toggle** needs a door that
-is open or closed, not moving. **Stop** and **Set Position** work only when the
+**Toggle** and **Set Position** control the door. **Toggle** closes an open or
+opening door and opens a closed or closing one. **Stop** and **Set Position** work only when the
 door reports that it supports them. Events report when the door opens, closes,
 starts opening or closing, or becomes unavailable, and the conditions **Door is
 open**, **Door is closed** and **Door is available** follow the same state.
