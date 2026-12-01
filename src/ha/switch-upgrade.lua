@@ -1116,10 +1116,11 @@ function switchFlow.shortReplacementName(record)
   return record.buttonBehavior
 end
 
-function Upgrade:destination(record)
+-- A replacement deleted in Composer before anything moved to it is forgotten,
+-- so a retry adds a new one: a bad add is recovered by deleting it. Returns
+-- whether it was forgotten.
+function Upgrade:forgetDeletedReplacement(record)
   local id = record.destination
-  -- A replacement deleted in Composer before anything moved to it is added
-  -- again, so a bad add can be recovered by deleting it and retrying.
   if
     id
     and not record.relayStarted
@@ -1128,9 +1129,16 @@ function Upgrade:destination(record)
     and (C4:GetDeviceData(id, "name") or "") == ""
   then
     flowOf(record).trace("replacement %s is no longer in the project; adding another", id)
-    record.destination, record.addReceipt, id = nil, nil, nil
+    record.destination, record.addReceipt = nil, nil
     self:save()
+    return true
   end
+  return false
+end
+
+function Upgrade:destination(record)
+  self:forgetDeletedReplacement(record)
+  local id = record.destination
   if id then
     local ready = deferred.new()
     ready:resolve(id)

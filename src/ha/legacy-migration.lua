@@ -1274,6 +1274,10 @@ end
 -- What keeps a staged legacy driver from continuing on the updated release,
 -- or nil when its saved stage still verifies.
 function Upgrade:legacyStageIssue(record, revision)
+  -- A deleted replacement leaves no stage to verify; the retry adds a new one.
+  if self:forgetDeletedReplacement(record) then
+    return nil
+  end
   local source, device, batch = record.source, record.destination, self.batch
   local original = assess.assess(source.id, { skipPrograms = true })
   local replacement = device and project.device(device)

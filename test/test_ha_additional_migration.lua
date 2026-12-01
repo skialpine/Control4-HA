@@ -2477,6 +2477,22 @@ do
   kept.wizard:destination(kept.record)
   C4.GetDevices, C4.GetDeviceData = devices, data
   T.eq("one with connections already moved is kept for recovery", kept.record.destination, 61)
+
+  local updated = fixture()
+  updated.record.phase = "attention"
+  function C4:GetDevices()
+    return {}
+  end
+  function C4:GetDeviceData()
+    return nil
+  end
+  local issue = updated.wizard:legacyStageIssue(updated.record, "2026120199")
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq(
+    "after a release update, a deleted replacement leaves nothing to recheck",
+    { issue, updated.record.destination },
+    { nil, nil }
+  )
 end
 
 T.finish()
