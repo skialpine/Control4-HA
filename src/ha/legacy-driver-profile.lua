@@ -321,9 +321,8 @@ profiles[identity.file("lock")] = {
   domains = { lock = true },
 }
 
--- The legacy Climate keeps its thermostat proxy and custom setpoint limits. A
--- temperature sensor connected to its Temperature In input has no automatic
--- move yet, so such a driver stays for review.
+-- The legacy Climate keeps its thermostat proxy and custom setpoint limits; a
+-- temperature sensor on its Temperature In moves to the suite's input.
 local customLimits = { True = "On", False = "Off" }
 profiles[identity.file("climate")] = {
   family = "climate",
@@ -334,7 +333,7 @@ profiles[identity.file("climate")] = {
   gateway = legacyGateway,
   bindings = {
     [5] = input,
-    [500] = { class = "TEMPERATURE_VALUE", name = "Temperature in", provider = false },
+    [500] = { class = "TEMPERATURE_VALUE", name = "Temperature in", provider = false, new = 1 },
     [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true },
   },
   events = { [1] = 1002 },

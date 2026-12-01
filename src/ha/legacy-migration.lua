@@ -137,7 +137,8 @@ local function additionalPlan(source)
   local plan = {}
   for _, edge in ipairs(additionalEdges(source)) do
     local role = assess.destination(edge.binding, source)
-    if not (role and role.new and edge.owner == source.id and edge.direction == "output") then
+    local input = edge.direction == "input"
+    if not (role and role.new and edge.owner == source.id and (edge.direction == "output" or input)) then
       return nil
     end
     plan[#plan + 1] = {
@@ -147,6 +148,7 @@ local function additionalPlan(source)
       port = edge.port,
       class = role.class,
       proxy = role.onProxy,
+      input = input or nil,
     }
   end
   return plan

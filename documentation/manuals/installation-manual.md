@@ -102,7 +102,7 @@ a guided migration in **Quick Setup**:
 | BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Lock, Alarm Panel and Media Player | Update in place: import the matching package from this release |
 | BP Switch and BP Garage Door | Guided migration in Quick Setup |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event and Select | Guided migration in Quick Setup |
-| Older suite Alarm, the Apple TV and Android TV media players, and a Climate with a temperature sensor connected to its Temperature In | Guided migration in a later release; keep them in the project until then |
+| Older suite Alarm and the Apple TV and Android TV media players | Guided migration in a later release; keep them in the project until then |
 
 **Updating in place.** The existing driver keeps its room, connections,
 Programming and selected device. Chapters whose driver keeps more than that,

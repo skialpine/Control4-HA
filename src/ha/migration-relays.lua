@@ -40,17 +40,52 @@ local function key(edge)
   return tostring(edge.device) .. "." .. tostring(edge.port)
 end
 
+-- An output's far end is the consumer it feeds; an input's far end is the
+-- provider feeding it. These read, break and make the edge between a driver
+-- port and that far end for either direction.
+local function connected(edge, owner, port)
+  if edge.input then
+    local peer, pin = M.provider(owner, port, edge.class)
+    return peer == edge.device and pin == edge.port
+  end
+  local peer, pin = M.provider(edge.device, edge.port, edge.class)
+  return peer == owner and pin == port
+end
+
+local function free(edge, owner, port)
+  if edge.input then
+    return M.provider(owner, port, edge.class) == 0
+  end
+  return M.provider(edge.device, edge.port, edge.class) == 0
+end
+
+local function detach(edge, owner, port)
+  if edge.input then
+    C4:Unbind(owner, port)
+  else
+    C4:Unbind(edge.device, edge.port)
+  end
+end
+
+local function attach(edge, owner, port)
+  if edge.input then
+    Bind(edge.device, edge.port, owner, port, edge.class)
+  else
+    Bind(owner, port, edge.device, edge.port, edge.class)
+  end
+end
+
 function M.canRestore(cp, replacement, current)
   local original = cp.source
   local planned = {}
   for _, edge in ipairs(connections(cp)) do
-    local peer, pin = M.provider(edge.device, edge.port, edge.class)
     local id = key(edge)
+    local target = M.target(edge, replacement)
     if
       not (
-        (peer == original.id and pin == edge.from)
-        or (peer == M.target(edge, replacement) and pin == edge.to)
-        or (peer == 0 and cp.pending and cp.pending[id] == true)
+        connected(edge, original.id, edge.from)
+        or (target and connected(edge, target, edge.to))
+        or (cp.pending and cp.pending[id] == true and free(edge, original.id, edge.from))
       )
     then
       return false
@@ -60,7 +95,7 @@ function M.canRestore(cp, replacement, current)
   for _, edge in ipairs(current.edges) do
     if
       edge.owner == original.id
-      and edge.direction == "output"
+      and (edge.direction == "output" or (cp.mappedConnections and edge.direction == "input"))
       and (cp.mappedConnections or edge.binding == 1)
       and planned[key(edge)] ~= edge.binding
     then
@@ -72,8 +107,8 @@ end
 
 function M.transferred(cp, replacement)
   for _, edge in ipairs(connections(cp)) do
-    local peer, pin = M.provider(edge.device, edge.port, edge.class)
-    if peer ~= M.target(edge, replacement) or pin ~= edge.to then
+    local target = M.target(edge, replacement)
+    if not target or not connected(edge, target, edge.to) then
       return false
     end
   end
@@ -86,7 +121,8 @@ function M.destinationIssue(cp, replacement, undo)
     local device = undo and cp.source.id or M.target(edge, replacement)
     local port = undo and edge.from or edge.to
     local destination = device and GetDeviceBindings(device, nil, true, nil, edge.class)[port]
-    if not destination or tonumber(destination.deviceid) ~= device or not destination.provider then
+    -- An output lands on a provider port, an input on a consumer port.
+    if not destination or tonumber(destination.deviceid) ~= device or destination.provider ~= not edge.input then
       return undo and "An original driver connection port could not be verified."
         or "A replacement connection port could not be verified."
     end
@@ -123,7 +159,15 @@ function M.destinationIssue(cp, replacement, undo)
           return "Review the extra connections on the replacement in Composer, then recheck migration."
         end
       end
-      if binding.boundprovider or (binding.isbound and not found) then
+      local expected = reviewed[port]
+      for _, provider in pairs(binding.boundprovider or {}) do
+        -- A reviewed input may already be connected after an interruption.
+        if not (expected and expected[key({ device = provider.deviceid, port = provider.bindingid })]) then
+          return "Review the extra connections on the replacement in Composer, then recheck migration."
+        end
+        found = true
+      end
+      if binding.isbound and not found then
         return "Review the extra connections on the replacement in Composer, then recheck migration."
       end
     end
@@ -145,26 +189,23 @@ function M.move(cp, me, undo, save)
     if undo then
       fromId, fromPort, toId, toPort = toId, toPort, fromId, fromPort
     end
-    local device, port = edge.device, edge.port
-    local peer, pin = M.provider(device, port, edge.class)
     cp.pending = cp.pending or codec.object({})
     local edgeKey = key(edge)
     local prior = cp.pending[edgeKey]
-    if peer == toId and pin == toPort then
+    if connected(edge, toId, toPort) then
       -- Already reached the requested topology before an interruption.
-    elseif (peer == fromId and pin == fromPort) or (peer == 0 and prior == true) then
+    elseif connected(edge, fromId, fromPort) or (prior == true and free(edge, fromId, fromPort)) then
       cp.completed_revision = nil
       cp.pending[edgeKey] = true
       save()
-      if peer ~= 0 then
-        C4:Unbind(device, port)
+      if not free(edge, fromId, fromPort) then
+        detach(edge, fromId, fromPort)
       end
-      if M.provider(device, port, edge.class) ~= 0 then
+      if not free(edge, fromId, fromPort) then
         return { error = "A connection could not be disconnected. Inspect it in Composer and resume." }
       end
-      Bind(toId, toPort, device, port, edge.class)
-      peer, pin = M.provider(device, port, edge.class)
-      if peer ~= toId or pin ~= toPort then
+      attach(edge, toId, toPort)
+      if not connected(edge, toId, toPort) then
         return {
           error = "The new connection was not verified. Inspect the saved plan and resume or restore.",
         }

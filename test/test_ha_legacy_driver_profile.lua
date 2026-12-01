@@ -603,7 +603,7 @@ do
   local climate = legacy.identify(file("climate"), "Home Assistant Climate ", "Home Assistant", "20261008")
   T.truthy("a legacy Climate is recognized despite its trailing model space", climate)
   T.eq("its thermostat proxy reports the same events", climate.proxyEvents, true)
-  T.falsy("a connected temperature input has no automatic move yet", climate.bindings[500].new)
+  T.eq("its temperature input moves to the suite's input", climate.bindings[500].new, 1)
   T.eq("custom setpoint limits carry over", {
     climate.settings({
       ["Custom Minimum/Maximum Setpoint"] = "True",

@@ -587,10 +587,53 @@ f.original.edges = {
 }
 f.wizard.hub.catalog.exactLoadChoice = function() end
 T.eq(
-  "a Climate with a temperature sensor connected has no automatic plan",
+  "review moves a temperature sensor on the Climate's input to the suite's input",
   f.wizard:additionalRecord({}, f.original).mappedConnections,
-  nil
+  { { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true } }
 )
+do
+  -- The sensor 77 provides the temperature: its edge moves from input 500 on
+  -- the original 51 to input 1 on the replacement 61.
+  local relays = require("ha.migration-relays")
+  local providerOf = { ["51.500"] = { 77, 1 } }
+  local saved = { relays.provider, C4.Unbind, Bind, GetDeviceBindings }
+  local calls = {}
+  relays.provider = function(device, port)
+    local p = providerOf[device .. "." .. port]
+    return p and p[1] or 0, p and p[2] or 0
+  end
+  C4.Unbind = function(_, device, port)
+    calls[#calls + 1] = "unbind " .. device .. "." .. port
+    providerOf[device .. "." .. port] = nil
+  end
+  Bind = function(provider, providerPort, consumer, consumerPort)
+    calls[#calls + 1] = ("bind %d.%d -> %d.%d"):format(provider, providerPort, consumer, consumerPort)
+    providerOf[consumer .. "." .. consumerPort] = { provider, providerPort }
+  end
+  GetDeviceBindings = function(device)
+    if device == 61 then
+      return {
+        [ids.coordinatorInput("climate")] = { deviceid = 61, provider = false },
+        [1] = { deviceid = 61, provider = false },
+      }
+    end
+    return {}
+  end
+  local plan = {
+    source = { id = 51, family = "climate" },
+    mappedConnections = {
+      { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true },
+    },
+  }
+  T.eq("the move succeeds", relays.move(plan, 61, false, function() end), {})
+  T.eq("it disconnects the original input, then connects the sensor to the replacement", calls, {
+    "unbind 51.500",
+    "bind 77.1 -> 61.1",
+  })
+  T.truthy("the moved input verifies", relays.transferred(plan, 61))
+  T.truthy("and could be put back", relays.canRestore(plan, 61, { edges = {} }))
+  relays.provider, C4.Unbind, Bind, GetDeviceBindings = unpack(saved)
+end
 
 T.section("A legacy Event's programming moves to the replacement's event of the same name")
 do
