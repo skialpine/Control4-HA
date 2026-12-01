@@ -324,9 +324,9 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     for node in xml.findall("connections/connection")
                     if (node.findtext("consumer") or "").lower() == "false"
                 }
-                # The BP Garage Door's relay, contacts and keypad links, plus
-                # the Open, Close and Stop relays a relay garage door
-                # controller connects to.
+                # The BP Garage Door's relay, contacts and keypad links, the
+                # legacy Blind's Step-by-Step link, and the Open, Close and
+                # Stop relays a relay garage door controller connects to.
                 expected_outputs = {
                     "1": "RELAY",
                     "2": "CONTACT_SENSOR",
@@ -337,6 +337,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     "200": "BUTTON_LINK",
                     "201": "BUTTON_LINK",
                     "202": "BUTTON_LINK",
+                    "203": "BUTTON_LINK",
                 }
                 if any(
                     outputs.get(binding) != cls
@@ -347,9 +348,9 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     )
                 if {
                     binding for binding, cls in outputs.items() if cls == "BUTTON_LINK"
-                } != {"200", "201", "202"}:
+                } != {"200", "201", "202", "203"}:
                     raise ValueError(
-                        f"{name}: expected only the Open, Close and Toggle keypad links"
+                        f"{name}: expected only the Close, Open, Toggle and Step-by-Step keypad links"
                     )
             # Media App outputs and the switcher's inputs are the proxy's, which
             # is what Add Apps connects and the drivers read back.

@@ -354,7 +354,7 @@ where it has the mark.
    | BP Blinds 102, Garage Door 101, Lock 102, Alarm Panel 101/102, Media Player 102           | In place                                        |
    | BP Switch 106/107                                                                         | Migration → Switch (needs the UI button proxy)  |
    | Legacy suite light, switch                                                                | Migration → Light, Switch                       |
-   | Legacy suite binary sensor, sensor, climate, blind, lock, alarm, 2–6 speed fans           | Migration → matching family                     |
+   | Legacy suite binary sensor, sensor, climate, blind, lock, alarm, 2–6 speed fans           | Migration → matching family; blind on a garage door → Garage Door |
    | Legacy suite Android TV and Apple TV media players and their mini-apps                    | Migration → Media Player with mini-app inputs   |
    | Legacy suite event, select, humidifier                                                    | Migration → Event, Select, Humidifier           |
 

@@ -146,6 +146,15 @@ function M.programReference(reference, original)
   }
 end
 
+-- Whether a Home Assistant entity belongs to a suite family, for a legacy
+-- driver whose profile serves more than one (a legacy Blind on a garage door).
+-- The migration sets it from the Home Assistant catalog.
+local belongsTo
+
+function M.setFamilyCheck(check)
+  belongsTo = check
+end
+
 function M.source(id, row)
   local package = row and ids.legacyPrototypes[row.driverFileName]
   if row and not package and legacyProfile.contains(row.driverFileName) then
@@ -599,6 +608,11 @@ function M.assess(requested, options)
   local ok, props = pcall(GetDeviceProperties, id)
   if profile then
     report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
+    for family, variant in pairs(profile.variants or {}) do
+      if report.entity and belongsTo and belongsTo(report.entity, family) then
+        report.family, profile = family, variant
+      end
+    end
     report.settings, report.settingsMapped, report.settingsOriginal = legacyProfile.familySettings(
       ok and props,
       profile,

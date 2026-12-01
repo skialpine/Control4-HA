@@ -117,6 +117,28 @@ profiles[identity.file("blind")] = {
   }),
 }
 
+-- A legacy Blind on a garage door moves to Garage Door, which keeps its
+-- relay, contacts and Step-by-Step link but has no blind proxy. The proxy's
+-- open, closed, opening and closing events move to the driver's door events.
+local blind = profiles[identity.file("blind")]
+blind.variants = {
+  garage = setmetatable({
+    family = "garage",
+    bindings = {
+      [5] = input,
+      [5001] = { class = "BLIND", name = "Blind", provider = true },
+      [90] = { class = "BUTTON_LINK", name = "Step-by-step", provider = true, new = 203 },
+      [91] = { class = "RELAY", name = "Relay", provider = true, new = 1 },
+      [92] = { class = "CONTACT_SENSOR", name = "Closed contact", provider = true, new = 2 },
+      [93] = { class = "CONTACT_SENSOR", name = "Opened contact", provider = true, new = 3 },
+    },
+    events = { [1] = 1004 },
+    proxyEventMap = { [1] = 1000, [2] = 1001, [8] = 1002, [9] = 1003 },
+    proxyEvents = false,
+    settings = false,
+  }, { __index = blind }),
+}
+
 -- The legacy sensor has no proxy and no settings beyond its selection.
 profiles[identity.file("sensor")] = {
   family = "sensor",
@@ -352,7 +374,8 @@ function M.contains(filename)
 end
 
 function M.forSource(source)
-  return source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  return profile and profile.variants and profile.variants[source.family] or profile
 end
 
 -- Where Programming on one of the original's events belongs on the
@@ -372,8 +395,14 @@ function M.replacementEvent(source, reference, name)
     return profile.eventVariable and type(name) == "string" and { name = name } or nil
   end
   local proxy = source.proxies and source.proxies[1]
-  if profile.proxyEvents and proxy and reference.device == proxy.id then
-    return { event = reference.event, onProxy = true }
+  if proxy and reference.device == proxy.id then
+    if profile.proxyEventMap then
+      local mapped = profile.proxyEventMap[reference.event]
+      return mapped and { event = mapped } or nil
+    end
+    if profile.proxyEvents then
+      return { event = reference.event, onProxy = true }
+    end
   end
 end
 

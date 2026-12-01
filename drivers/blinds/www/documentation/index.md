@@ -43,4 +43,6 @@ Quick Setup can replace a legacy Blind driver. It moves the Step-by-Step link,
 relay, and both contacts to this driver's connections and carries **Control
 Method** and **Blind Type** over as **Control method** and **Position control**.
 The review shows both sets of settings before you continue. A saved setting
-without a matching choice keeps the original in place until you change it.
+without a matching choice keeps the original in place until you change it. A
+legacy Blind that controls a garage door moves to Home Assistant Garage Door
+instead.

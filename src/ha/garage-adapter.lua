@@ -11,7 +11,7 @@ local directionalRelays = { [5] = "open_cover", [6] = "close_cover", [7] = "stop
 local contacts = { [2] = "closed", [3] = "open" }
 -- The BP Garage Door's Top link closes the door and its Bottom link opens it,
 -- by link or by button number.
-local links = { [200] = "close_cover", [201] = "open_cover", [202] = "toggle" }
+local links = { [200] = "close_cover", [201] = "open_cover", [202] = "toggle", [203] = "step" }
 local buttons = { [0] = "close_cover", [1] = "open_cover", [2] = "toggle" }
 local events = { open = 1000, closed = 1001, opening = 1002, closing = 1003 }
 -- A directional relay acts when the controller turns it on or pulses it.

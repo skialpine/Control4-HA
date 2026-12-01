@@ -154,6 +154,9 @@ local function step(adapter, axis)
   local state = adapter:confirmed()
   if not state then
     return false
+  elseif adapter.definition.toggleReverses then
+    -- A door stops if it can, and otherwise acts like Toggle.
+    return M.command(adapter, movement(state, axis) and M.has(state, axis.stop) and axis.stop or "toggle")
   elseif movement(state, axis) then
     return M.command(adapter, axis.stop)
   end

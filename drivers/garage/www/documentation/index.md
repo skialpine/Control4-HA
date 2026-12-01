@@ -33,13 +33,15 @@ closes the door, opening it opens the door, and a toggle or pulse acts like
 ## Keypads and Programming
 
 Connect a keypad button to **Close Button Link**, **Open Button Link** or
-**Toggle Button Link**. In Programming, **Open**, **Close**, **Stop**,
-**Toggle** and **Set Position** control the door. **Toggle** closes an open or
-opening door and opens a closed or closing one. **Stop** and **Set Position**
-work only when the door reports that it supports them. Events report when the
-door opens, closes, starts opening or closing, or becomes unavailable, and the
-conditions **Door is open**, **Door is closed** and **Door is available** follow
-the same state. **Door status** in Properties shows it too.
+**Toggle Button Link**, or to **Step-by-Step Button Link**, which stops a moving
+door that can stop and otherwise acts like **Toggle**. In Programming, **Open**,
+**Close**, **Stop**, **Toggle** and **Set Position** control the door.
+**Toggle** closes an open or opening door and opens a closed or closing one.
+**Stop** and **Set Position** work only when the door reports that it supports
+them. Events report when the door opens, closes, starts opening or closing, or
+becomes unavailable, and the conditions **Door is open**, **Door is closed** and
+**Door is available** follow the same state. **Door status** in Properties shows
+it too.
 
 If Home Assistant shows the opener's light as its own device, add it with Quick
 Setup as a Light in the same room. Add a remote lockout the same way, for
@@ -53,3 +55,14 @@ keypad links, Programming and selected door are kept. After the update, open
 **Device Setup** to confirm the selected door. The update also adds the Open
 Door, Close Door and Stop Door relays; connect them as above to use a Relay
 Garage Door Controller with separate inputs.
+
+## Moving from a legacy Blind
+
+A legacy Home Assistant Blind that controls a garage door moves to this driver
+with a guided migration in **Quick Setup**. Its Step-by-Step link, relay and
+both contacts move to this driver's connections. Programming on the blind's
+**Open**, **Fully Closed**, **Opening** and **Closing** events moves to **Door
+opened**, **Door closed**, **Door started opening** and **Door started
+closing**, and **State Unavailable** moves to **Door became unavailable**. This
+driver has no blind control, so the room's blind tile goes away; add a Relay
+Garage Door Controller as above for garage door control in the Control4 app.
