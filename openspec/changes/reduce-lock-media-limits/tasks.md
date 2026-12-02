@@ -10,9 +10,9 @@
 
 ## 2. Who changed the lock
 
-- [ ] 2.1 On the lab controller, check whether `LOCK_STATUS_INITIALIZE` updates the status without firing Locked, Unlocked or manual events. Record the result in this task. Verify: Programming on each event shows no runs after a driver restart.
-- [ ] 2.2 Send `MANUAL` and `SOURCE` with each settled change, by matching pending Control4 requests within a short window. Use `changed_by` in the description when Home Assistant reports it. Send the first snapshot after start or reconnect as initialization, or suppress its events if 2.1 failed. Verify: tests for a Control4 request, a manual change, a change outside the window, and start and reconnect. On the lab controller, changing the lab lock in Home Assistant fires "Locked manually", and locking from Control4 does not.
-- [ ] 2.3 Document the manual events in the Lock guide's Programming paragraph. Verify: `make check` passes.
+- [x] 2.1 On the lab controller, check whether `LOCK_STATUS_INITIALIZE` updates the status without firing Locked, Unlocked or manual events. Record the result in this task. Verify: Programming on each event shows no runs after a driver restart. Done (2026-12-02): yes. With Programming on the Lock's Locked event switching a lab switch, restarting the Lock driver alone set the status (last action "Initial State") and fired nothing; a real lock in Home Assistant fired it, and a moving notice with an unchanged status did not.
+- [x] 2.2 Send `MANUAL` and `SOURCE` with each settled change, by matching pending Control4 requests within a short window. Use `changed_by` in the description when Home Assistant reports it. Send the first snapshot after start or reconnect as initialization, or suppress its events if 2.1 failed. Verify: tests for a Control4 request, a manual change, a change outside the window, and start and reconnect. On the lab controller, changing the lab lock in Home Assistant fires "Locked manually", and locking from Control4 does not. Done (2026-12-02): on the lab controller, locking in Home Assistant fired Locked manually, and locking from Control4 did not. Loss of the lock also sets unknown quietly. Changes from the Home Assistant app or automations count as made at the lock, since only Control4's own requests are known.
+- [x] 2.3 Document the manual events in the Lock guide's Programming paragraph. Verify: `make check` passes. Done (2026-12-02).
 
 ## 3. Media Player: progress, sources, seek, grouping and modes
 

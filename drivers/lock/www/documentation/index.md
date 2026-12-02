@@ -24,10 +24,14 @@ drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
 switches the lock. The relay shows closed while Home Assistant reports the lock
 locked and open while it reports it unlocked. In Programming, **Set Lock State**
 locks, unlocks or toggles the lock, and offers **Open** to unlatch a lock that
-can. Its optional **Code** is used for that request instead of **Lock Code**.
-**Battery Level** reports the lock's battery percentage when Home Assistant
-provides it (-1 once it stops), and **Device became unavailable** fires once
-when Home Assistant stops reporting the lock.
+can. Its optional **Code** is used for that request instead of **Lock Code**. A
+lock or unlock that no Control4 request asked for, such as a key, keypad, thumb
+turn, the Home Assistant app or an automation, also fires the Lock's **Locked
+manually** or **Unlocked manually** event, and its last action names who changed
+it when Home Assistant reports that. Starting or reconnecting the driver fires
+no lock event. **Battery Level** reports the lock's battery percentage when Home
+Assistant provides it (-1 once it stops), and **Device became unavailable**
+fires once when Home Assistant stops reporting the lock.
 
 ## Known limits
 

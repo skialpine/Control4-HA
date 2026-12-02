@@ -4,7 +4,7 @@ local M = {}
 -- The states in which a media player shows what it plays, with its artwork.
 M.playerActive = { playing = true, paused = true, buffering = true, on = true }
 local fields = {
-  lock = { "supported_features", "lock_battery", "battery_level" },
+  lock = { "supported_features", "changed_by", "lock_battery", "battery_level" },
   alarm_control_panel = { "supported_features", "code_format", "code_arm_required" },
   media_player = {
     "supported_features",

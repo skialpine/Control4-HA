@@ -28,6 +28,11 @@ local SET_LOCK_STATE = { "Lock", "Unlock", "Toggle" }
 
 -- The status the Lock proxy last showed, kept while the lock moves.
 local settled = "unknown"
+-- The status a Control4 request asked for and when, so the change it causes
+-- is told apart from one made at the lock. Home Assistant confirms within
+-- seconds; a change after this long is the lock's own.
+local pending
+local PENDING_MS = 30000
 
 local function decode(state, attributes)
   local status = states[state]
@@ -44,6 +49,8 @@ local function decode(state, attributes)
     label = status.label,
     native = status.native,
     moving = status.moving,
+    changedBy = type(attributes.changed_by) == "string" and attributes.changed_by ~= "" and attributes.changed_by
+      or nil,
     toggle = status.toggle,
     canOpen = bit.band(tonumber(attributes.supported_features) or 0, OPEN_FEATURE) ~= 0,
     relay = status.relay,
@@ -69,15 +76,33 @@ local function publish(current, previous, kind)
     notifyRelay(current, kind == "state" and previous ~= nil)
   end
   if not current or not previous or current.state ~= previous.state then
+    local before = settled
     if current and current.native then
       settled = current.native
     elseif not current then
       settled = "unknown"
     end
-    C4:SendToProxy(LOCK, "LOCK_STATUS_CHANGED", {
+    local params = {
       LOCK_STATUS = settled,
       LAST_ACTION_DESCRIPTION = current and (current.moving or current.label) or "Unavailable",
-    }, "NOTIFY")
+    }
+    -- The first state after the driver starts or reconnects, and a lost lock,
+    -- set the status without firing a lock event.
+    local initialize = kind ~= "state" or not previous or not current
+    if not initialize and current.relay and current.native ~= before then
+      -- A locked or unlocked change of status: from a Control4 request when it
+      -- matches one still pending, otherwise made elsewhere, which fires
+      -- Control4's manual events. Open settling to unlocked, or a lock that
+      -- fails back to unlocked, changes no status and is no one's change.
+      local commanded = pending ~= nil and pending.status == current.native and C4:GetTime() - pending.at <= PENDING_MS
+      pending = nil
+      params.SOURCE = commanded and "Control4" or "Home Assistant"
+      params.MANUAL = not commanded
+      if not commanded and current.changedBy then
+        params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. current.changedBy
+      end
+    end
+    C4:SendToProxy(LOCK, initialize and "LOCK_STATUS_INITIALIZE" or "LOCK_STATUS_CHANGED", params, "NOTIFY")
   end
   if current and current.battery and (not previous or current.battery ~= previous.battery) then
     C4:SendToProxy(LOCK, "BATTERY_STATUS_CHANGED", { BATTERY_STATUS = current.battery }, "NOTIFY")
@@ -123,7 +148,11 @@ local function control(owner, action, given)
   -- for this request, else the saved Lock Code, else let Home Assistant apply
   -- the default code configured on that entity.
   local code = validCode(given) or savedCode()
+  pending = { status = action == "lock" and "locked" or "unlocked", at = C4:GetTime() }
   return owner:command(action, { code = code }, function(status, latest)
+    if latest and status ~= "accepted" then
+      pending = nil
+    end
     if latest and status == "invalid_code" then
       values:update(
         "Last Command Result",
@@ -137,7 +166,7 @@ local function control(owner, action, given)
 end
 
 local function install(owner)
-  settled = "unknown"
+  settled, pending = "unknown", nil
   OPC.suppressDebug = OPC.suppressDebug or {}
   OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}

@@ -20,6 +20,18 @@ local function notification(command)
   return rig.lastNote(command) or {}
 end
 
+-- The Lock proxy's last status notice: a change, or the quiet one the driver
+-- sends on start, reconnect and loss.
+local function lockStatus()
+  for i = #rig.notes, 1, -1 do
+    local command = rig.notes[i].command
+    if command == "LOCK_STATUS_CHANGED" or command == "LOCK_STATUS_INITIALIZE" then
+      return rig.notes[i].params, command
+    end
+  end
+  return {}
+end
+
 local function navigatorEvent(name)
   for i = #rig.notes, 1, -1 do
     local note = rig.notes[i]
@@ -34,9 +46,9 @@ T.section("Native Lock uses only the selected endpoint and reports confirmed fee
 local lock = adapter("ha.lock-adapter", "lock.fixture")
 T.eq("no lock request before feedback", ReceivedFromProxy(5001, "LOCK"), false)
 rig.send("snapshot", "locked", nil, "lock.foreign")
-T.eq("foreign lock does not update native state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+T.eq("foreign lock does not update native state", lockStatus().LOCK_STATUS, "unknown")
 rig.send("snapshot", "unlocked", { lock_battery = 0 })
-T.eq("unlocked", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("unlocked", lockStatus().LOCK_STATUS, "unlocked")
 T.eq("zero battery is a reported critical state", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "critical")
 T.eq("native toggle transitions from confirmed unlocked", ReceivedFromProxy(5001, "TOGGLE"), true)
 T.eq(
@@ -45,14 +57,14 @@ T.eq(
   { "lock.fixture", "lock" }
 )
 rig.requests[1].promise:resolve({})
-T.eq("acceptance does not publish locked state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("acceptance does not publish locked state", lockStatus().LOCK_STATUS, "unlocked")
 rig.send("state", "locking")
 T.eq("a moving lock keeps its settled status and names the movement", {
-  notification("LOCK_STATUS_CHANGED").LOCK_STATUS,
-  notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
+  lockStatus().LOCK_STATUS,
+  lockStatus().LAST_ACTION_DESCRIPTION,
 }, { "unlocked", "Locking…" })
 rig.send("state", "jammed")
-T.eq("jam is a native fault", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "fault")
+T.eq("jam is a native fault", lockStatus().LOCK_STATUS, "fault")
 T.eq("jam condition true", TestCondition("IS_JAMMED"), true)
 rig.send("state", "jammed")
 T.eq("one jam event for one transition", rig.events, { 1000 })
@@ -85,15 +97,15 @@ Properties["Lock Code"] = nil
 table.remove(rig.requests)
 table.remove(rig.results)
 rig.send("state", "opening", { lock_battery = 50 })
-T.eq("opening keeps the settled status", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
+T.eq("opening keeps the settled status", lockStatus().LOCK_STATUS, "locked")
 T.eq("50 percent is a battery warning", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "warning")
 rig.send("state", "open", { lock_battery = 51 })
-T.eq("open maps to a native unlocked Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("open maps to a native unlocked Lock", lockStatus().LOCK_STATUS, "unlocked")
 T.eq("51 percent is a normal battery", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 T.eq("explicit Lock accepts the open endpoint", ReceivedFromProxy(5001, "LOCK"), true)
 T.eq("explicit Lock has one selected target", rig.requests[3].rpc.target, { entity_id = "lock.fixture" })
 rig.send("state", "locked", { lock_battery = -1 })
-T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
+T.eq("confirmed lock feedback reaches the native Lock", lockStatus().LOCK_STATUS, "locked")
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 rig.requests[3].promise:reject({ kind = "timeout" })
@@ -191,7 +203,7 @@ for _, case in ipairs({
   )
 end
 rig.send("snapshot", "unknown")
-T.eq("a lock Home Assistant reports unknown shows unknown", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+T.eq("a lock Home Assistant reports unknown shows unknown", lockStatus().LOCK_STATUS, "unknown")
 local beforeUnknown = #rig.requests
 T.falsy("Toggle on an unknown lock is declined, as every unknown device is", ReceivedFromProxy(5001, "TOGGLE"))
 T.eq("and sends nothing", #rig.requests, beforeUnknown)
@@ -260,13 +272,85 @@ T.section("A lock first seen moving after a reconnect shows unknown and names th
 lock = adapter("ha.lock-adapter", "lock.fixture")
 rig.send("snapshot", "locking")
 T.eq("unknown status, with the movement as the last action", {
-  notification("LOCK_STATUS_CHANGED").LOCK_STATUS,
-  notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
+  lockStatus().LOCK_STATUS,
+  lockStatus().LAST_ACTION_DESCRIPTION,
 }, { "unknown", "Locking…" })
 rig.send("state", "locked")
-T.eq("then the settled status", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
+T.eq("then the settled status", lockStatus().LOCK_STATUS, "locked")
 Properties["Lock Code"] = nil
 lock:destroy()
+
+T.section("The Lock tells Control4 whether a change came from a Control4 request or from the lock")
+local now = 1000000
+ShimSetClock(function()
+  return now
+end)
+lock = adapter("ha.lock-adapter", "lock.fixture")
+rig.send("snapshot", "unlocked")
+local params, command = lockStatus()
+T.eq("the first state after start sets the status without a lock event", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "unlocked",
+})
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+rig.requests[#rig.requests].promise:resolve({})
+rig.send("state", "locking")
+params, command = lockStatus()
+T.eq("the movement is a change with no source", { command, params.MANUAL, params.SOURCE }, {
+  "LOCK_STATUS_CHANGED",
+  nil,
+  nil,
+})
+now = now + 3000
+rig.send("state", "locked")
+params = lockStatus()
+T.eq("the change Control4 asked for comes from Control4", { params.MANUAL, params.SOURCE }, { false, "Control4" })
+rig.send("state", "unlocked", { changed_by = "Thumbturn" })
+params = lockStatus()
+T.eq(
+  "a change no request asked for was made at the lock, with who changed it",
+  { params.MANUAL, params.SOURCE, params.LAST_ACTION_DESCRIPTION },
+  { true, "Home Assistant", "Unlocked by Thumbturn" }
+)
+T.truthy("Control4 locks again", ReceivedFromProxy(5001, "LOCK"))
+now = now + 31000
+rig.send("state", "locked")
+T.eq("a change long after the request is the lock's own", lockStatus().MANUAL, true)
+T.truthy("Control4 unlocks", ReceivedFromProxy(5001, "UNLOCK"))
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+rig.send("state", "unlocked")
+T.eq("after a declined request, the change is the lock's own", lockStatus().MANUAL, true)
+rig.send("state", "open")
+rig.send("state", "unlocked")
+params = lockStatus()
+T.eq("an open lock settling to unlocked is no one's change", { params.LOCK_STATUS, params.MANUAL }, {
+  "unlocked",
+  nil,
+})
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+rig.send("state", "locking")
+rig.send("state", "unlocked")
+T.eq("a lock that fails back to unlocked is no one's change either", lockStatus().MANUAL, nil)
+rig.send("state", "locked", { changed_by = "https://example.com/?token=1" })
+T.eq(
+  "a changed_by that could carry a link is dropped before it reaches the driver",
+  lockStatus().LAST_ACTION_DESCRIPTION,
+  "Locked"
+)
+lock:message("readiness", { entity_id = "lock.fixture", transport = false })
+params, command = lockStatus()
+T.eq("losing the lock sets unknown without a lock event", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "unknown",
+})
+rig.send("snapshot", "locked")
+params, command = lockStatus()
+T.eq("the first state after reconnecting sets the status quietly", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "locked",
+})
+lock:destroy()
+ShimSetClock(nil)
 
 T.section("A superseded security reply cannot replace the current result")
 lock = adapter("ha.lock-adapter", "lock.fixture")

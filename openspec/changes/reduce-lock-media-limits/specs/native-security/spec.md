@@ -41,7 +41,7 @@ Set Lock State SHALL accept an optional code that is used for that request inste
 - **THEN** Last Command Result points to that Programming step's code, not to Lock Code
 
 ### Requirement: Who changed the lock
-Lock SHALL tell Control4 whether each locked or unlocked change came from a Control4 request or from the lock itself, such as a key, keypad or thumb turn, so Control4's manually locked and manually unlocked events fire for changes made at the lock. The first state after the driver starts or reconnects SHALL NOT fire a lock movement event.
+Lock SHALL tell Control4 whether each locked or unlocked change came from a Control4 request or from anywhere else, such as a key, keypad, thumb turn, the Home Assistant app or an automation, so Control4's manually locked and manually unlocked events fire for changes Control4 did not ask for. The first state after the driver starts or reconnects SHALL NOT fire a lock movement event.
 
 #### Scenario: Someone locks the door by hand
 - **WHEN** the lock reports locked and Control4 has no pending lock request for it
