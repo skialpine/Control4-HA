@@ -16,6 +16,13 @@ local contract = require("ha.contract")
 local codec = require("ha.codec")
 local metrics = require("ha.performance").shared
 
+local fixtures = require("ha_fixtures")
+-- The bindings each driver of the current fixture declares, by device ID.
+local declaredBindings = {}
+fixtures.deviceBindings(function(id)
+  return declaredBindings[id] or {}
+end)
+
 local readLighting = lighting.read
 local revision, gateway, coordinator = 2026112210, 30, 40
 local function resolved(value)
@@ -132,9 +139,8 @@ local function fixture(family, options)
   function C4:GetProxyDevicesById()
     return 62
   end
-  function GetDeviceBindings()
-    return { [input] = { deviceid = replacement.id, provider = false } }
-  end
+  -- The replacement declares its Coordinator input.
+  declaredBindings = { [replacement.id] = { [input] = { class = ids.coordinatorClass, provider = false } } }
   function C4:Unbind(id, binding)
     if id == original.id then
       f.calls[#f.calls + 1] = "release old"
@@ -550,34 +556,61 @@ T.eq(
   f.wizard:additionalRecord({}, f.original).mappedConnections,
   { { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true } }
 )
-do
-  -- The sensor 77 provides the temperature: its edge moves from input 500 on
-  -- the original 51 to input 1 on the replacement 61.
-  local relays = require("ha.migration-relays")
-  local providerOf = { ["51.500"] = { 77, 1 } }
-  local saved = { relays.provider, C4.Unbind, Bind, GetDeviceBindings }
-  local calls = {}
+-- A temperature sensor 77 on a Climate input: who provides each consumer port,
+-- and the consumer ports each driver declares with their class, which the
+-- suite's GetDeviceBindings filters as on a controller.
+local relays = require("ha.migration-relays")
+local function sensorModel(fallbackUnbind, fallbackBind)
+  local model = { providerOf = { ["51.500"] = { 77, 1 } }, calls = {} }
+  local consumerPorts = {
+    [51] = { [500] = "TEMPERATURE_VALUE" },
+    [61] = { [ids.coordinatorInput("climate")] = ids.coordinatorClass, [1] = "TEMPERATURE_VALUE" },
+  }
+  local saved = { relays.provider, C4.Unbind, Bind }
   relays.provider = function(device, port)
-    local p = providerOf[device .. "." .. port]
+    local p = model.providerOf[device .. "." .. port]
     return p and p[1] or 0, p and p[2] or 0
   end
-  C4.Unbind = function(_, device, port)
-    calls[#calls + 1] = "unbind " .. device .. "." .. port
-    providerOf[device .. "." .. port] = nil
+  C4.Unbind = function(c4, device, port)
+    if not (device == 51 and port == 500 or device == 61 and port == 1) then
+      return fallbackUnbind(c4, device, port)
+    end
+    model.calls[#model.calls + 1] = "unbind " .. device .. "." .. port
+    model.providerOf[device .. "." .. port] = nil
   end
-  Bind = function(provider, providerPort, consumer, consumerPort)
-    calls[#calls + 1] = ("bind %d.%d -> %d.%d"):format(provider, providerPort, consumer, consumerPort)
-    providerOf[consumer .. "." .. consumerPort] = { provider, providerPort }
+  Bind = function(provider, providerPort, consumer, consumerPort, ...)
+    if provider ~= 77 then
+      return fallbackBind(provider, providerPort, consumer, consumerPort, ...)
+    end
+    model.calls[#model.calls + 1] = ("bind %d.%d -> %d.%d"):format(provider, providerPort, consumer, consumerPort)
+    model.providerOf[consumer .. "." .. consumerPort] = { provider, providerPort }
   end
-  GetDeviceBindings = function(device)
-    if device == 61 then
-      return {
-        [ids.coordinatorInput("climate")] = { deviceid = 61, provider = false },
-        [1] = { deviceid = 61, provider = false },
+  local restoreBindings = fixtures.deviceBindings(function(device)
+    if not consumerPorts[device] then
+      return nil
+    end
+    local rows = {}
+    for port, class in pairs(consumerPorts[device]) do
+      local p = port ~= ids.coordinatorInput("climate") and model.providerOf[device .. "." .. port]
+      rows[port] = {
+        class = class,
+        provider = false,
+        isbound = p and true or false,
+        boundprovider = p and { bound = { deviceid = p[1], bindingid = p[2] } } or nil,
       }
     end
-    return {}
+    return rows
+  end)
+  function model.restore()
+    relays.provider, C4.Unbind, Bind = unpack(saved)
+    restoreBindings()
   end
+  return model
+end
+do
+  -- The sensor's edge moves from input 500 on the original 51 to input 1 on
+  -- the replacement 61.
+  local model = sensorModel(C4.Unbind, Bind)
   local plan = {
     source = { id = 51, family = "climate" },
     mappedConnections = {
@@ -585,13 +618,56 @@ do
     },
   }
   T.eq("the move succeeds", relays.move(plan, 61, false, function() end), {})
-  T.eq("it disconnects the original input, then connects the sensor to the replacement", calls, {
+  T.eq("it disconnects the original input, then connects the sensor to the replacement", model.calls, {
     "unbind 51.500",
     "bind 77.1 -> 61.1",
   })
   T.truthy("the moved input verifies", relays.transferred(plan, 61))
   T.truthy("and could be put back", relays.canRestore(plan, 61, { edges = {} }))
-  relays.provider, C4.Unbind, Bind, GetDeviceBindings = unpack(saved)
+  model.restore()
+end
+do
+  -- The same ports, but the plan's connection class is one the replacement's
+  -- input does not declare.
+  local model = sensorModel(C4.Unbind, Bind)
+  local plan = {
+    source = { id = 51, family = "climate" },
+    mappedConnections = {
+      { from = 500, to = 1, device = 77, port = 1, class = "HUMIDITY_VALUE", input = true },
+    },
+  }
+  T.eq(
+    "a move whose connection class the replacement's port does not declare is refused",
+    relays.move(plan, 61, false, function() end),
+    { error = "A replacement connection port could not be verified." }
+  )
+  T.eq("and nothing is disconnected", model.calls, {})
+  model.restore()
+end
+
+T.section("A legacy Climate with a sensor on Temperature In migrates it to the suite's input")
+do
+  f = fixture("climate", { file = require("ha.legacy-identity").file("climate"), proxies = { { id = 52 } } })
+  f.original.edges = {
+    { owner = 51, binding = 500, direction = "input", device = 77, port = 1, class = "TEMPERATURE_VALUE" },
+  }
+  f.record.mappedConnections = {
+    { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true },
+  }
+  local model = sensorModel(C4.Unbind, Bind)
+  f.wizard:applyAdditional(f.record, 61)
+  T.eq(
+    "the connection check passes and the Climate reaches naming with the sensor on the suite's input",
+    { f.record.phase, model.providerOf["61.1"], model.providerOf["51.500"] },
+    { "naming", { 77, 1 }, nil }
+  )
+  T.eq(
+    "undo finds the original's input port and puts the sensor back",
+    { relays.destinationIssue(f.record, 61, true), relays.move(f.record, 61, true, function() end) },
+    { nil, {} }
+  )
+  T.eq("the sensor is on the original's input again", model.providerOf["51.500"], { 77, 1 })
+  model.restore()
 end
 
 T.section("A legacy Event's programming moves to the replacement's event of the same name")
@@ -686,7 +762,7 @@ do
   f = legacyEvent("none")
   f.settingsReceipt = deferred.new()
   f.wizard:applyAdditional(f.record, 61)
-  f.settingsReceipt:reject({ kind = "configuration_unconfirmed" })
+  f.settingsReceipt:reject({ kind = "configuration_unconfirmed", rejected = { contract.programmingEvents } })
   T.eq(
     "a refused declaration keeps the original for another try",
     { f.record.phase, f.link, f.record.eventsDeclared },
@@ -861,7 +937,11 @@ T.eq(
     gateway,
   }
 )
-T.contains("the rejection explains the next action", f.record.message, "Check these in its Composer Properties")
+T.contains(
+  "a rejection that names no setting asks to check the new driver",
+  f.record.message,
+  "did not confirm the original’s settings"
+)
 
 f = colorLight()
 f.wizard:applyAdditional(f.record, 61)

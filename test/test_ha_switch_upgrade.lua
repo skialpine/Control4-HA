@@ -8,13 +8,15 @@ local deferred = require("deferred")
 local persist = require("lib.persist")
 local assess = require("ha.migration-assessment")
 local migrationSelection = require("ha.migration-selection")
+local fixtures = require("ha_fixtures")
+local ids = require("ha.identities")
 require("drivers-common-public.global.handlers")
 local coordinator, source, replacement, relay = 42, 51, 261, 80
 local keypad = 81
 local revision = 2026111901
 local entity = "switch.ac"
 local oldLink, newLink, relayOwner, relayPort, selection, writes, programs, rejectTransfer
-local attachedPrograms, powerPrograms, destinationOn, destinationNamedOn, destinationOff
+local attachedPrograms, powerPrograms, destinationOn, destinationNamedOn, destinationOff, destinationUnreadable
 local oldName, visibleName, retired, rejectRename
 local sourceVersion, sourceMode, sourceEntity, olderPresent
 local stagedName, replacementPresent, duplicatePrepared, replacementRoom
@@ -37,7 +39,7 @@ local function fixture()
   oldLink, newLink, relayOwner, relayPort, selection = coordinator, coordinator, source, 1, "reserved"
   writes, programs, rejectTransfer = 0, false, false
   attachedPrograms = false
-  powerPrograms, destinationOn, destinationNamedOn, destinationOff = false, 0, 0, 0
+  powerPrograms, destinationOn, destinationNamedOn, destinationOff, destinationUnreadable = false, 0, 0, 0, false
   oldName, visibleName, retired, rejectRename = "Hall switch", "Rehearsal replacement", false, false
   sourceVersion, sourceMode, sourceEntity, olderPresent = "106", nil, entity, false
   stagedName, replacementPresent, duplicatePrepared = "Home Assistant Switch", true, false
@@ -99,7 +101,7 @@ end
 assess.assess = report
 function assess.deviceProgramming()
   return {
-    readable = true,
+    readable = not destinationUnreadable,
     incoming = {
       { device = 95, event = 5100, commands = { TurnOn = destinationOn, ["Turn On"] = destinationNamedOn } },
       { device = 95, event = 5101, commands = { ["Turn Off"] = destinationOff } },
@@ -207,13 +209,16 @@ function C4:Unbind(id, input)
   end
 end
 local Upgrade = require("ha.switch-upgrade")
-function GetDeviceBindings(id, _, _, _, _)
+-- The ports each driver declares, with their class and current peers. The
+-- suite's GetDeviceBindings filters them as on a controller.
+fixtures.deviceBindings(function(id)
   if id == source then
     return {
-      [1] = not missingOriginalPort and { deviceid = source, provider = true } or nil,
-      [200] = { deviceid = source, provider = true },
+      [1] = not missingOriginalPort and { class = "RELAY", provider = true } or nil,
+      [200] = { class = "BUTTON_LINK", provider = true },
       [999] = {
-        deviceid = source,
+        class = "HA_DEVICE",
+        provider = false,
         isbound = oldLink ~= 0,
         boundprovider = oldLink > 0 and { bound = { deviceid = oldLink, bindingid = 1 } } or nil,
       },
@@ -221,7 +226,8 @@ function GetDeviceBindings(id, _, _, _, _)
   elseif id == relay then
     return {
       [5] = {
-        deviceid = relay,
+        class = "RELAY",
+        provider = false,
         isbound = relayOwner ~= 0,
         boundprovider = relayOwner > 0 and { bound = { deviceid = relayOwner, bindingid = relayPort } } or nil,
       },
@@ -235,15 +241,15 @@ function GetDeviceBindings(id, _, _, _, _)
       consumers[#consumers + 1] = { deviceid = 86, bindingid = 9 }
     end
     return {
-      [1] = { deviceid = replacement, provider = false },
+      [1] = { class = ids.coordinatorClass, provider = false },
       [2] = {
-        deviceid = replacement,
+        class = "RELAY",
         provider = true,
         isbound = #consumers > 0,
         boundconsumers = consumers,
       },
       [300] = {
-        deviceid = replacement,
+        class = "BUTTON_LINK",
         provider = true,
         isbound = keypadOwner == replacement,
         boundconsumers = keypadOwner == replacement and { { deviceid = keypad, bindingid = 6 } } or nil,
@@ -252,14 +258,15 @@ function GetDeviceBindings(id, _, _, _, _)
   elseif id == keypad then
     return {
       [6] = {
-        deviceid = keypad,
+        class = "BUTTON_LINK",
+        provider = false,
         isbound = keypadOwner > 0,
         boundprovider = keypadOwner > 0 and { bound = { deviceid = keypadOwner, bindingid = keypadPort } } or nil,
       },
     }
   end
   return {}
-end
+end)
 function SendUIRequest(id, request, args)
   if request == "HA_SWITCH_COPY_SETTINGS" then
     assert(id == replacement and args.SOURCE == tostring(source) and selection == "blank" and newLink == coordinator)
@@ -1664,6 +1671,20 @@ T.eq(
 )
 T.eq("the original remains connected while a move is unverified", topology(), { 42, 42, 51, 1, "reserved" })
 T.eq("a missing mapped action does not ask for a manual confirmation", wizard():state().rows[1].confirmProgramming, nil)
+T.eq(
+  "the message names the button that checks again",
+  wizard():state().rows[1].message,
+  "Add the missing actions below, then choose Check Composer changes."
+)
+destinationUnreadable = true
+local unread = wizard():resume().rows[1]
+T.eq("a new driver whose programming cannot be read keeps the review", unread.state, "review")
+T.eq(
+  "and asks for a Composer check, which the Check Composer changes button runs",
+  { unread.programming, unread.message },
+  { "check", "Control4 could not read the new driver’s programming. Choose Check Composer changes to read it again." }
+)
+destinationUnreadable = false
 destinationNamedOn = 1
 T.eq(
   "adding the named action satisfies the plan alongside the saved compact action",

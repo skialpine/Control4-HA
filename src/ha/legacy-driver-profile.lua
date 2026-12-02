@@ -8,6 +8,7 @@ local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
 local Connection = require("ha.connection")
 local states = require("ha.migration-states")
+local notifications = require("ha.notifications")
 local ORIGIN = states.origin
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
@@ -121,17 +122,15 @@ profiles[identity.file("blind")] = {
 -- relay, contacts and Step-by-Step link but has no blind proxy. The proxy's
 -- open, closed, opening and closing events move to the driver's door events.
 local blind = profiles[identity.file("blind")]
+-- Only the relay lands elsewhere: on the Garage Door's own relay.
+local garageBindings = { [91] = { class = "RELAY", name = "Relay", provider = true, new = 1 } }
+for id, role in pairs(blind.bindings) do
+  garageBindings[id] = garageBindings[id] or role
+end
 blind.variants = {
   garage = setmetatable({
     family = "garage",
-    bindings = {
-      [5] = input,
-      [5001] = { class = "BLIND", name = "Blind", provider = true },
-      [90] = { class = "BUTTON_LINK", name = "Step-by-step", provider = true, new = 203 },
-      [91] = { class = "RELAY", name = "Relay", provider = true, new = 1 },
-      [92] = { class = "CONTACT_SENSOR", name = "Closed contact", provider = true, new = 2 },
-      [93] = { class = "CONTACT_SENSOR", name = "Opened contact", provider = true, new = 3 },
-    },
+    bindings = garageBindings,
     events = { [1] = 1004 },
     proxyEventMap = { [1] = 1000, [2] = 1001, [8] = 1002, [9] = 1003 },
     proxyEvents = false,
@@ -297,11 +296,11 @@ profiles[identity.file("binarysensor")] = {
     if email == nil or email == "" then
       return settings, true, original
     end
-    if type(email) ~= "string" or #email > 254 or email:find("%c") then
+    if not notifications.carriedEmail(email) then
       return nil, false
     end
     settings, original = settings or {}, original or {}
-    settings["Notification email"], original["Email Address"] = email, email
+    settings[notifications.EMAIL], original["Email Address"] = email, email
     return settings, true, original
   end,
 }

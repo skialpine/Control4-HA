@@ -4,6 +4,7 @@ local persist = require("lib.persist")
 local assessment = require("ha.migration-assessment")
 local migration = require("ha.switch-migration")
 local ids = require("ha.identities")
+local fixtures = require("ha_fixtures")
 local raw, variables, property, version, link, peer, changes, programs, reads, failBind
 local operationMode, replacementProvider
 local revision = 2026111839
@@ -114,17 +115,12 @@ end
 function C4:GetAllCodeItems()
   return programs
 end
-function GetDeviceBindings(id)
+-- The suite's GetDeviceBindings filters these as on a controller.
+fixtures.deviceBindings(function(id)
   if id == 51 then
     local rows = {}
     for port, class in pairs(roles) do
-      rows[port] = {
-        deviceid = 51,
-        bindingid = port,
-        provider = port ~= 999,
-        bindingclasses = { { class = class } },
-        isbound = false,
-      }
+      rows[port] = { class = class, provider = port ~= 999, isbound = false }
     end
     if peer.id == 51 then
       rows[1].boundconsumers = { { deviceid = 80, bindingid = 5 } }
@@ -138,19 +134,20 @@ function GetDeviceBindings(id)
   elseif id == 80 then
     return {
       [5] = {
-        deviceid = id,
+        class = "RELAY",
+        provider = false,
         isbound = peer.id ~= 0,
         boundprovider = peer.id ~= 0 and { bound = { deviceid = peer.id, bindingid = peer.port } } or nil,
       },
     }
   elseif id == 54 then
     return {
-      [1] = { deviceid = 54, provider = false },
-      [2] = { deviceid = 54, provider = true, bindingclasses = { { class = "RELAY" } } },
+      [1] = { class = ids.coordinatorClass, provider = false },
+      [2] = { class = "RELAY", provider = true },
     }
   end
   return {}
-end
+end)
 function C4:GetBoundProviderDevice(id)
   return id == 51 and link or peer.id
 end
@@ -501,7 +498,7 @@ end
 T.section("Light assessment resolves the protocol and proxy and never offers replacement writes")
 for _, ver in ipairs({ "106", "1" }) do
   fixture(ver)
-  local oldLookup, oldData, oldBindings = C4.GetDevices, C4.GetDeviceData, GetDeviceBindings
+  local oldLookup, oldData = C4.GetDevices, C4.GetDeviceData
   C4.GetDevices = function(_, filter)
     if filter.DeviceIds == "61" then
       return { [61] = { protocol = { [60] = {} } } }
@@ -519,24 +516,21 @@ for _, ver in ipairs({ "106", "1" }) do
   C4.GetDeviceData = function(_, id, tag)
     return ({ manufacturer = "BP", model = "HA Light", version = ver })[tag]
   end
-  GetDeviceBindings = function(id)
-    if id == 61 then
+  local restoreBindings = fixtures.deviceBindings(function(id)
+    if id ~= 60 then
       return {}
     end
     local bindings = {}
     for _, port in ipairs({ 999, 5001, 200, 201, 202, 203, 204, 205 }) do
       if ver == "1" or (port ~= 203 and port ~= 204 and port ~= 205) then
         bindings[port] = {
-          deviceid = 60,
+          class = port == 999 and "HA_DEVICE" or port == 5001 and "LIGHT_V2" or "BUTTON_LINK",
           provider = port ~= 999 and not (port >= 203 and port <= 205),
-          bindingclasses = {
-            { class = port == 999 and "HA_DEVICE" or port == 5001 and "LIGHT_V2" or "BUTTON_LINK" },
-          },
         }
       end
     end
     return bindings
-  end
+  end)
   local r = assessment.assess(61)
   T.eq(
     "source metadata, topology and proxy match exact Light source",
@@ -555,7 +549,8 @@ for _, ver in ipairs({ "106", "1" }) do
   local show = action("preview", { source = 61 })
   T.eq("Light assessment remains read-only", show.can_save, false)
   T.truthy("even direct save call is refused on Light", action("save", { token = show.token, backup = true }).error)
-  C4.GetDevices, C4.GetDeviceData, GetDeviceBindings = oldLookup, oldData, oldBindings
+  C4.GetDevices, C4.GetDeviceData = oldLookup, oldData
+  restoreBindings()
 end
 
 T.section("only directly mapped enabled power commands are projected")

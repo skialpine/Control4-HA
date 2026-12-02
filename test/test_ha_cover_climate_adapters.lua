@@ -335,15 +335,26 @@ T.truthy(
 T.eq("Button 0 uses the HA close service", lastRequest().service, "close_cover")
 T.truthy("The Toggle keypad link opens a closed door", ReceivedFromProxy(202, "DO_CLICK"))
 T.eq("Toggle link uses the HA open service", lastRequest().service, "open_cover")
-sendGarage("state", "closed", { device_class = "garage", supported_features = 15 })
-T.truthy("Step-by-Step opens a closed door", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Step-by-Step uses the HA open service", lastRequest().service, "open_cover")
-sendGarage("state", "opening", { device_class = "garage", supported_features = 15 })
-T.truthy("Step-by-Step stops a moving door that can stop", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Step-by-Step uses the HA stop service", lastRequest().service, "stop_cover")
-sendGarage("state", "opening", garageAttrs)
-T.truthy("Step-by-Step reverses a moving door that cannot stop", ReceivedFromProxy(203, "DO_CLICK"))
-T.eq("Step-by-Step while opening sends close", lastRequest().service, "close_cover")
+-- Step-by-Step (link 203) for each door state: the service it sends, or none.
+local stoppable = { device_class = "garage", supported_features = 15 }
+for _, case in ipairs({
+  { "opens a closed door", "closed", stoppable, "open_cover" },
+  { "stops an opening door that can stop", "opening", stoppable, "stop_cover" },
+  { "stops a closing door that can stop", "closing", stoppable, "stop_cover" },
+  { "reverses an opening door that cannot stop", "opening", garageAttrs, "close_cover" },
+  { "closes a door stopped open", "open", stoppable, "close_cover" },
+  { "does nothing after the door becomes unavailable", "unavailable", stoppable, nil },
+  { "does nothing without a confirmed garage door", "open", { device_class = "shade" }, nil },
+}) do
+  local label, doorState, attributes, service = unpack(case)
+  sendGarage("state", doorState, attributes)
+  local before = #rig.requests
+  T.eq(
+    "Step-by-Step " .. label,
+    { ReceivedFromProxy(203, "DO_CLICK"), #rig.requests > before and lastRequest().service or nil },
+    { service ~= nil, service }
+  )
+end
 T.falsy("The driver has no Cover proxy to command", ReceivedFromProxy(5001, "LEVEL_TOGGLE", {}))
 sendGarage("state", "open", { device_class = "shade", supported_features = 3, current_position = 100 })
 T.falsy("A shade report cannot assert either garage limit", TestCondition("IS_AVAILABLE"))

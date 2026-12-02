@@ -267,6 +267,13 @@ T.section("Fan power and nine discrete speeds use native commands and confirmed 
 begin("ha.fan-adapter", "fan.workshop")
 metrics:setEnabled(true)
 T.eq("fan has no control authority before the snapshot", ReceivedFromProxy(5001, "ON"), false)
+local earlier = rig.results
+rig.results = {}
+T.eq("Cycle Up is refused before the snapshot", ReceivedFromProxy(5001, "CYCLE_SPEED_UP"), false)
+T.eq("Oscillate is refused before the snapshot", ExecuteCommand("Oscillate", { Oscillation = "True" }), false)
+T.eq("Set Speed is refused before the snapshot", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2" }), false)
+T.eq("and each says why in Last Command Result", rig.results, { "disconnected", "disconnected", "disconnected" })
+rig.results = earlier
 report("snapshot", "on", { supported_features = 48 })
 T.eq(
   "one speed presents native power without a percentage",

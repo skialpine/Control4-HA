@@ -25,10 +25,10 @@
     unresolved_add: "An earlier attempt could not confirm this addition. Check the project and review again.",
     different_device_or_coordinator: "This device matches another setup in the project. Check its existing setup.",
     button_device_match: "The listed Control4 driver already uses this device’s buttons. Check its setup before adding another driver.",
-    legacy_switch_match: "A legacy switch driver already controls this device. Open Migrate drivers in Quick Setup to review its replacement.",
-    legacy_switch_unconfirmed: "Check the legacy switch driver’s Home Assistant device in Properties before adding another control.",
-    legacy_light_match: "A legacy light driver already controls this device. Open Migrate drivers in Quick Setup to review its settings, scenes and linked controls.",
-    legacy_light_unconfirmed: "Check which Home Assistant device the legacy light driver controls in Properties. Choose Back to edit, then uncheck this device to continue with the others.",
+    legacy_switch_match: "An older switch driver already controls this device. Review its replacement in Migrate older drivers at the top of Quick Setup.",
+    legacy_switch_unconfirmed: "Check the older switch driver’s Home Assistant device in Properties before adding another control.",
+    legacy_light_match: "An older light driver already controls this device. Review its settings, scenes and linked controls in Migrate older drivers at the top of Quick Setup.",
+    legacy_light_unconfirmed: "Check which Home Assistant device the older light driver controls in Properties. Choose Back to edit, then uncheck this device to continue with the others.",
     name_in_use: "The room already has a device with this name. Choose a different name.",
     project_identity_unreadable: "Check the existing devices in the Control4 project before adding another.",
     light_add_unverified: "Quick Setup added an older Light driver. Update it in Composer, then review again.",
@@ -86,10 +86,10 @@
       var family = familyName(legacy[1]);
       if (!family) return "";
       if (legacy[2] === "unconfirmed") {
-        return "In Composer, check which Home Assistant device the legacy " + family.toLowerCase()
+        return "In Composer, check which Home Assistant device the older " + family.toLowerCase()
           + " driver uses in Properties. Choose Back to edit, then uncheck this device to continue with the others.";
       }
-      return "This Home Assistant device already has a legacy " + family.toLowerCase()
+      return "This Home Assistant device already has an older " + family.toLowerCase()
         + " driver. Keep it connected while you review its " + features[legacy[1]]
         + " in Composer. Choose Back to edit, then uncheck this device to continue with the others.";
     }

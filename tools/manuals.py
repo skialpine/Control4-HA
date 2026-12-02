@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Build and check the suite's two installer manuals.
 
-  manuals.py build <source.md> <output.pdf> [--version REVISION]
-      Assemble a manual from its source, render it to HTML beside the PDF and
-      write the PDF. Always regenerates.
+  manuals.py build-all <docs-dir> [REVISION]
+      Assemble each manual from its source, render it to HTML beside its PDF in
+      <docs-dir> and write the PDF. Always regenerates.
+
+  manuals.py pdf-names
+      Print each manual's PDF file name, one per line.
 
   manuals.py check
       Exit 1 when the Installation Manual has no section for a packaged driver,
@@ -35,6 +38,7 @@ import html
 import re
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +66,17 @@ SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
 
 def chapter_anchor(path: str) -> str:
     return "chapter-" + re.sub(r"[^a-z0-9]+", "-", path.lower()).strip("-")
+
+
+def chapter_link(path: str, fragment: str) -> str:
+    """The link to a chapter, or to a section in it. A section is first written
+    as #<chapter>#<section>, which link_sections resolves once the whole manual
+    is assembled."""
+    return f"#{chapter_anchor(path)}" + (f"#{fragment}" if fragment else "")
+
+
+# A link to a section in another chapter, as chapter_link writes it.
+SECTION_LINK = re.compile(r"\]\(#(chapter-[a-z0-9-]+)#([^)\s]+)\)")
 
 
 def read_source(path: Path) -> str:
@@ -126,9 +141,11 @@ def rewrite_links(text: str, origin: str, inside: set[str]) -> str:
     def target(match: re.Match[str]) -> str:
         image, label, href = match.groups()
         own = f"{REPOSITORY}/blob/main/"
-        if href.startswith(own) and href[len(own) :].split("#", 1)[0] in inside:
+        if href.startswith(own):
             # A link to the repository copy of a chapter goes to the chapter.
-            return f"[{label}](#{chapter_anchor(href[len(own):].split('#', 1)[0])})"
+            path, _, fragment = href[len(own) :].partition("#")
+            if path in inside:
+                return f"[{label}]({chapter_link(path, fragment)})"
         if SCHEME.match(href) or href.startswith("#"):
             return match.group(0)
         path, _, fragment = href.partition("#")
@@ -140,7 +157,7 @@ def rewrite_links(text: str, origin: str, inside: set[str]) -> str:
         if image:
             return f"{image}[{label}]({resolved.as_uri()})"
         if relative in inside:
-            return f"[{label}](#{chapter_anchor(relative)})"
+            return f"[{label}]({chapter_link(relative, fragment)})"
         kind = "tree" if resolved.is_dir() else "blob"
         return f"[{label}]({REPOSITORY}/{kind}/main/{relative}{'#' + fragment if fragment else ''})"
 
@@ -181,23 +198,75 @@ def title_of(path: str) -> str:
     return Path(path).stem
 
 
+def heading_slugs(text: str) -> list[str]:
+    """The anchor name of each heading in the Markdown, in order."""
+    import docs
+    from mdit_py_plugins.anchors.index import slugify
+
+    tokens = docs._make_md().parse(text)
+    return [
+        slugify(
+            "".join(
+                child.content
+                for child in tokens[at + 1].children or []
+                if child.type in ("text", "code_inline")
+            )
+        )
+        for at, token in enumerate(tokens)
+        if token.type == "heading_open"
+    ]
+
+
+def link_sections(text: str, sections: dict[str, set[str]]) -> tuple[str, list[str]]:
+    """Points each link to a section in another chapter at that section when the
+    chapter has that heading and it is the only one with that name in the
+    manual, and otherwise at the chapter. sections holds each chapter anchor's
+    heading names. Returns the text and each section that could not be linked."""
+    headings = Counter(heading_slugs(text))
+    problems = []
+
+    def target(match: re.Match[str]) -> str:
+        chapter, fragment = match.groups()
+        if fragment not in sections.get(chapter, set()):
+            problems.append(f"section #{fragment} linked in #{chapter} is missing")
+        elif headings[fragment] == 1:
+            return f"](#{fragment})"
+        else:
+            problems.append(
+                f"section #{fragment} linked in #{chapter} is not the only one by that name"
+            )
+        return f"](#{chapter})"
+
+    return SECTION_LINK.sub(target, text), problems
+
+
 def assemble(source: Path, version: str | None = None) -> str:
+    """The manual's Markdown, with every chapter inserted and every link resolved."""
+    return assemble_checked(source, version)[0]
+
+
+def assemble_checked(source: Path, version: str | None = None) -> tuple[str, list[str]]:
+    """The manual's Markdown, and each linked section it could not link to."""
     inside = set(chapters(source))
-    out = []
+    out, sections = [], {}
     for line in source.read_text(encoding="utf-8").splitlines():
         if m := CHAPTER.match(line):
             path = m.group(1)
-            text = rewrite_links(expand(path, inside), path, inside)
+            text = shift_headings(rewrite_links(expand(path, inside), path, inside), 2)
+            sections[chapter_anchor(path)] = set(heading_slugs(text))
             out.append(f'<a id="{chapter_anchor(path)}"></a>\n')
-            out.append(shift_headings(text, 2))
+            out.append(text)
         elif COVERS.match(line):
             continue
         elif VERSION.match(line):
             out.append(f"Release {version}" if version else "")
         else:
             out.append(line)
-    return rewrite_links(
-        "\n".join(out) + "\n", source.relative_to(ROOT).as_posix(), inside
+    return link_sections(
+        rewrite_links(
+            "\n".join(out) + "\n", source.relative_to(ROOT).as_posix(), inside
+        ),
+        sections,
     )
 
 
@@ -260,15 +329,15 @@ def check_coverage(manual: Path = INSTALLATION_MANUAL) -> list[str]:
 
 def check_links(manual: Path) -> list[str]:
     """Missing files, sections and images a manual links to."""
-    problems = []
+    name = manual.relative_to(ROOT)
     try:
-        text = assemble(manual)
+        text, sections = assemble_checked(manual)
     except (FileNotFoundError, ValueError) as error:
-        return [f"{manual.relative_to(ROOT)}: {error}"]
+        return [f"{name}: {error}"]
     import docs
 
+    problems = [f"{name}: {section}" for section in sections]
     anchors = set(re.findall(r'\bid="([^"]+)"', docs._make_md().render(text)))
-    name = manual.relative_to(ROOT)
     for image, _, href in LINK.findall(text):
         if href.startswith("file:"):
             path = Path(href[len("file://") :])
@@ -319,12 +388,15 @@ def release_notes(repository: str, tag: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["build"] and len(argv) in (3, 5):
-        version = argv[4] if len(argv) == 5 and argv[3] == "--version" else None
-        if len(argv) == 5 and version is None:
-            print(__doc__, file=sys.stderr)
-            return 1
-        build(Path(argv[1]).resolve(), Path(argv[2]).resolve(), version)
+    if argv[:1] == ["build-all"] and len(argv) in (2, 3):
+        docs_dir = Path(argv[1]).resolve()
+        for source, pdf in MANUALS.items():
+            build(
+                SOURCE_DIR / source, docs_dir / pdf, argv[2] if len(argv) == 3 else None
+            )
+        return 0
+    if argv == ["pdf-names"]:
+        print("\n".join(MANUALS.values()))
         return 0
     if argv[:1] == ["release-notes"] and len(argv) == 3:
         print(release_notes(argv[1], argv[2]), end="")

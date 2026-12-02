@@ -341,6 +341,23 @@ do
   clock.run(3000)
 end
 
+T.section("Now Playing artwork is read only for a media player")
+do
+  local connection = Connection.new()
+  local kinds = {}
+  for _, entity in ipairs({ "light.lab", "media_player.lab/../states", "media_player.lab" }) do
+    connection:readMediaImage(entity, 1024):next(nil, function(failure)
+      kinds[#kinds + 1] = failure.kind
+    end)
+  end
+  T.eq("other entities and paths are refused before any read", kinds, {
+    "invalid_entity",
+    "invalid_entity",
+    "disconnected",
+  })
+  connection:destroy()
+end
+
 T.section("credentials and private messages are absent at maximum logging")
 local output = table.concat(captured, "\n")
 T.excludes("token not logged", output, token)

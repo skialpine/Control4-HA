@@ -1,6 +1,8 @@
 -- Security and media state crosses the consumer wire with an explicit projection.
 local codec = require("ha.codec")
 local M = {}
+-- The states in which a media player shows what it plays, with its artwork.
+M.playerActive = { playing = true, paused = true, buffering = true, on = true }
 local fields = {
   lock = { "lock_battery", "battery_level" },
   alarm_control_panel = { "supported_features", "code_format", "code_arm_required" },
@@ -177,11 +179,7 @@ function M.project(state, domain, artwork)
     projected.source_list = choices
   end
   if domain == "media_player" and artwork then
-    local active = state.state == "playing"
-      or state.state == "paused"
-      or state.state == "buffering"
-      or state.state == "on"
-    projected.artwork = artwork(state.entity_id, active and source.entity_picture or nil)
+    projected.artwork = artwork(state.entity_id, M.playerActive[state.state] and source.entity_picture or nil)
   end
   local label = (nativeStates[domain][state.state] or state.state == "unavailable") and state.state or "unknown"
   return codec.object({ entity_id = state.entity_id, state = label, attributes = projected })

@@ -134,12 +134,21 @@ local function additionalEdges(source)
   return result
 end
 
+-- The suite role an original connection moves to, or nil when it cannot move:
+-- either direction of a reviewed port the original owns.
+local function movableRole(edge, source)
+  local role = assess.destination(edge.binding, source)
+  if role and role.new and edge.owner == source.id then
+    return role
+  end
+end
+
 local function additionalPlan(source)
   local plan = {}
   for _, edge in ipairs(additionalEdges(source)) do
-    local role = assess.destination(edge.binding, source)
+    local role = movableRole(edge, source)
     local input = edge.direction == "input"
-    if not (role and role.new and edge.owner == source.id and (edge.direction == "output" or input)) then
+    if not role then
       return nil
     end
     plan[#plan + 1] = {
@@ -204,8 +213,10 @@ local function additionalProgramming(source, original, destination)
       "Programming still uses the old driver. Move it to the new driver, then choose Check removal.",
       "the original still has programming"
     )
-  elseif programmingBlock(expected, source) then
-    return differs(programmingBlock(expected, source), "the saved programming cannot move")
+  end
+  local blocked = programmingBlock(expected, source)
+  if blocked then
+    return differs(blocked, "the saved programming cannot move")
   end
   local current = assess.deviceProgramming(destination, source.family)
   if not current.readable or current.truncated then
@@ -788,8 +799,7 @@ local function additionalConnectionIssue(record, device, live)
     return "Review the old and new driver connections in Composer before moving control."
   end
   for _, edge in ipairs(additionalEdges(live)) do
-    local role = assess.destination(edge.binding, source)
-    if not (role and role.new and edge.owner == source.id and edge.direction == "output") then
+    if not movableRole(edge, source) then
       traceLegacy("check rejected: unreviewed original connection")
       return "An unreviewed connection is still present on the original driver."
     end

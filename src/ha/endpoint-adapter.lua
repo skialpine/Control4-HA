@@ -167,10 +167,11 @@ function Adapter:lost(entity, reported)
     return
   end
   self.generation = self.generation + 1
+  -- Set even without earlier state, so a device first reported unavailable says so.
+  self.reportedUnavailable = reported == true
   local previous = self.state
   if previous then
     self.state = nil
-    self.reportedUnavailable = reported == true
     self:publish(nil, previous, entity and "lost" or "reset")
   end
 end
@@ -346,11 +347,14 @@ function Adapter:message(kind, data)
     end
     return
   end
-  if
-    kind == "failure"
-    or (kind == "readiness" and not (data.transport and data.subscription and data.snapshot and data.available))
-  then
+  if kind == "failure" then
     self:lost(entity)
+    return
+  end
+  if kind == "readiness" and not (data.transport and data.subscription and data.snapshot and data.available) then
+    -- Readiness follows the state report it summarizes: with the connection
+    -- and state intact, keep that report's reason; otherwise the link is down.
+    self:lost(entity, data.transport and data.subscription and data.snapshot and self.reportedUnavailable)
     return
   end
   if (kind ~= "snapshot" and kind ~= "state") or not contract.state(data, entity) then

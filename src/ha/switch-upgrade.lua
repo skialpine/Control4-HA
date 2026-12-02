@@ -654,7 +654,7 @@ local function view(record, preview)
     row.details = details
     if #details > 0 then
       row.programming = "found"
-    elseif confirm or not programs.readable or programs.truncated then
+    elseif confirm or record.programmingUnread or not programs.readable or programs.truncated then
       row.programming = "check"
     else
       row.programming = "none"
@@ -664,10 +664,6 @@ local function view(record, preview)
 end
 
 function Upgrade.new(hub, notify)
-  assess.setFamilyCheck(function(entity, family)
-    local catalog = hub:catalogFor(family)
-    return catalog ~= nil and catalog:exactLoadChoice(entity, family) ~= nil
-  end)
   return setmetatable({
     hub = hub,
     notify = notify,
@@ -1830,15 +1826,15 @@ function Upgrade:holdForProgramming(record, device, current, reviewed)
     end
   end
   local manual = manualWork(current, record)
-  record.missingPowerActions = nil
+  record.missingPowerActions, record.programmingUnread = nil, nil
   if not manual and not record.powerPlan then
     manual = "Control4 could not check the new driver’s programming. Check the staged driver and try again."
   elseif not manual then
     local matched, missing = havePowerActions(record, device)
     if not matched then
-      record.missingPowerActions = missing
-      manual = missing and "Add the missing actions below, then check programming again."
-        or "Control4 could not read the new driver’s programming. Check programming again."
+      record.missingPowerActions, record.programmingUnread = missing, not missing or nil
+      manual = missing and "Add the missing actions below, then choose Check Composer changes."
+        or "Control4 could not read the new driver’s programming. Choose Check Composer changes to read it again."
     end
   end
   if manual and record.manualProgramming == "waiting" then

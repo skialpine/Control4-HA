@@ -646,6 +646,15 @@ T.eq("loss clears Now Playing", notification("UPDATE_MEDIA_INFO").STATE, "offlin
 T.eq("loss removes room volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), nil)
 T.eq("loss blocks Play", ReceivedFromProxy(5001, "PLAY"), false)
 T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
+rig.results = {}
+T.eq("the room's On is refused while the player is lost", ReceivedFromProxy(5001, "ON"), false)
+T.eq("Launch App is refused while the player is lost", ExecuteCommand("Launch App", { App = "Netflix" }), false)
+T.eq("and each says why in Last Command Result", rig.results, { "disconnected", "disconnected" })
+for _, command in ipairs({ "MUTE_TOGGLE", "ToggleShuffle", "ToggleRepeat" }) do
+  rig.results = {}
+  T.eq(command .. " is refused while the player is lost", ReceivedFromProxy(5001, command), false)
+  T.eq(command .. " says why in Last Command Result", rig.results, { "disconnected" })
+end
 T.eq("loss clears active source", values:getValue("Media source").value, "")
 rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)
@@ -679,4 +688,18 @@ for _, case in ipairs({
     nil
   )
 end
+T.section("A device first reported unavailable says so until the connection drops")
+local unavailableLock = adapter("ha.lock-adapter", "lock.first_unavailable")
+rig.send("snapshot", "unavailable")
+local function declined()
+  ReceivedFromProxy(5001, "LOCK")
+  return rig.results[#rig.results]
+end
+T.eq("a command before any usable state is declined as unavailable", declined(), "unavailable")
+local ready = { entity_id = "lock.first_unavailable", transport = true, subscription = true, snapshot = true }
+unavailableLock:message("readiness", ready)
+T.eq("the readiness that follows keeps that reason", declined(), "unavailable")
+unavailableLock:message("readiness", { entity_id = "lock.first_unavailable", transport = false })
+T.eq("losing the connection says disconnected", declined(), "disconnected")
+unavailableLock:destroy()
 T.finish()

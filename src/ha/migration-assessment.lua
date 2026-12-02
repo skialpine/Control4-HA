@@ -155,7 +155,9 @@ end
 
 -- Whether a Home Assistant entity belongs to a suite family, for a legacy
 -- driver whose profile serves more than one (a legacy Blind on a garage door).
--- The migration sets it from the Home Assistant catalog.
+-- The Coordinator sets it from its Home Assistant device lists when it loads.
+-- Until those lists are verified it finds nothing, so such a driver keeps its
+-- own family (a Blind) until then.
 local belongsTo
 
 function M.setFamilyCheck(check)
@@ -309,7 +311,7 @@ end
 local powerCommands = { ["Turn On"] = true, ["Turn Off"] = true, TurnOn = true, TurnOff = true }
 
 -- Family commands whose replacement takes the same name and arguments.
-local argumentCommands = { select = { ["Set Option"] = true } }
+local argumentCommands = { select = { ["Set Option"] = true }, lock = { ["Set Lock State"] = true } }
 
 -- The command's fixed arguments as one string, or nil when any argument is
 -- not a plain value, such as a variable.
@@ -761,7 +763,7 @@ function M.switchMigrationModeIssue(source)
     return nil
   end
   if source.mode == "bridge" or source.mode == "buttons" then
-    return "This switch uses button events. Open Quick Setup on Home Assistant Connection and choose Migrate switch drivers."
+    return "This switch uses button events. Open Quick Setup on Home Assistant Connection and go to Migrate older drivers."
   end
   return "Check Operation Mode in the original switch’s Properties in Composer, then refresh or reopen this review."
 end

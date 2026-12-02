@@ -212,6 +212,13 @@ T.check(
   "unsupported status retained",
   Properties["Driver Status"]:find("requires at least C4 OS 3.3.0", 1, true) ~= nil
 )
+local printedBefore = #output
+ExecuteCommand("PrintServices", {})
+ExecuteCommand("RunService", { Service = "light.turn_on" })
+T.eq("Actions that cannot run say why in the Lua tab", { unpack(output, printedBefore + 1) }, {
+  "The Coordinator has not started. Check Driver Status, then try again.",
+  "The Coordinator has not started. Check Driver Status, then try again.",
+})
 
 T.section("legacy programming events follow authenticated transport transitions")
 local declared, fired = {}, {}
@@ -460,54 +467,57 @@ do
   print = function(line)
     printed[#printed + 1] = line
   end
-  ExecuteCommand("PrintServices", {})
-  T.eq("services are asked of Home Assistant", sent[4].type, "get_services")
-  receive(
-    socket,
-    codec.encode({
-      type = "result",
-      id = sent[4].id,
-      success = true,
-      result = {
-        light = {
-          turn_on = {
-            target = { entity = {} },
-            fields = {
-              transition = {},
-              advanced_fields = { collapsed = true, fields = { flash = {} } },
+  local base = #sent
+  local ok, failure = pcall(function()
+    ExecuteCommand("PrintServices", {})
+    T.eq("services are asked of Home Assistant", sent[base + 1].type, "get_services")
+    receive(
+      socket,
+      codec.encode({
+        type = "result",
+        id = sent[base + 1].id,
+        success = true,
+        result = {
+          light = {
+            turn_on = {
+              target = { entity = {} },
+              fields = {
+                transition = {},
+                advanced_fields = { collapsed = true, fields = { flash = {} } },
+              },
             },
           },
+          notify = { send_message = { fields = { message = { required = true } } } },
+          homeassistant = { restart = {} },
         },
-        notify = { send_message = { fields = { message = { required = true } } } },
-        homeassistant = { restart = {} },
-      },
+      })
+    )
+    T.eq("one line each, in order, printed as one block", printed, {
+      table.concat({
+        "Home Assistant services: 3",
+        "homeassistant.restart",
+        "light.turn_on [Entity ID]: flash, transition",
+        "notify.send_message: message (required)",
+      }, "\n"),
     })
-  )
-  T.eq("one line each, in order, printed as one block", printed, {
-    table.concat({
-      "Home Assistant services: 3",
-      "homeassistant.restart",
-      "light.turn_on [Entity ID]: flash, transition",
-      "notify.send_message: message (required)",
-    }, "\n"),
-  })
-  printed = {}
-  ExecuteCommand("RunService", { Service = "light.turn_on", ["Entity ID"] = "light.example", Data = "" })
-  T.eq(
-    "Run a Home Assistant service sends what Call Service would",
-    { sent[5].type, sent[5].domain, sent[5].service, sent[5].target.entity_id },
-    { "call_service", "light", "turn_on", "light.example" }
-  )
-  serviceResult(sent[5], true)
-  ExecuteCommand("RunService", { Service = "light" })
-  T.eq("the Lua tab says what happened", printed, {
-    "Home Assistant ran light.turn_on.",
-    "Enter the Home Assistant action in Service, for example light.turn_on.",
-  })
-  T.eq("a bad entry sends nothing", #sent, 5)
+    printed = {}
+    ExecuteCommand("RunService", { Service = "light.turn_on", ["Entity ID"] = "light.example", Data = "" })
+    T.eq("Run a Home Assistant service sends what Call Service would", {
+      sent[base + 2].type,
+      sent[base + 2].domain,
+      sent[base + 2].service,
+      sent[base + 2].target.entity_id,
+    }, { "call_service", "light", "turn_on", "light.example" })
+    serviceResult(sent[base + 2], true)
+    ExecuteCommand("RunService", { Service = "light" })
+    T.eq("the Lua tab says what happened", printed, {
+      "Home Assistant ran light.turn_on.",
+      "Enter the Home Assistant action in Service, for example light.turn_on.",
+    })
+    T.eq("a bad entry sends nothing", #sent, base + 2)
+  end)
   print = realPrint
-  -- The sections below count the requests sent before this one.
-  sent[5], sent[4] = nil, nil
+  assert(ok, failure)
 end
 do
   local Commissioning = require("ha.commissioning")
@@ -563,18 +573,19 @@ do
       brightness = 128,
     },
   }
+  local base = #sent
   ReceivedFromProxy(1, "HA_CALL_SERVICE", { JSON = codec.encode(packet) })
   T.eq(
     "installed BP wire produces scoped Home Assistant service",
-    { sent[4].service, sent[4].target.entity_id, sent[4].service_data.brightness },
+    { sent[base + 1].service, sent[base + 1].target.entity_id, sent[base + 1].service_data.brightness },
     { "turn_on", "light.entrance", 128 }
   )
-  serviceResult(sent[4], true)
+  serviceResult(sent[base + 1], true)
   packet.target.entity_id = "light.unselected"
   ReceivedFromProxy(1, "HA_CALL_SERVICE", { JSON = codec.encode(packet) })
-  T.eq("legacy path rejects an unselected target", #sent, 4)
+  T.eq("legacy path rejects an unselected target", #sent, base + 1)
   ReceivedFromProxy(1, "HA_GET_STATE", { entity = "light.entrance" })
-  T.eq("old refresh creates an exact state subscription", sent[5].trigger.entity_id, "light.entrance")
+  T.eq("old refresh creates an exact state subscription", sent[base + 2].trigger.entity_id, "light.entrance")
   T.eq("legacy command arguments suppressed at the native entry", RFP.suppressDebug[1].HA_CALL_SERVICE, true)
   C4.GetBindingsByDevice, C4.GetDevices, C4.GetDeviceData, C4.GetBoundProviderDevice, GetDeviceProperties =
     bindings, getDevices, getData, getProvider, getProperties

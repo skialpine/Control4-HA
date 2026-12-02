@@ -41,7 +41,8 @@
         },
         "action:Connect to HA": "action:Connect to Home Assistant",
         "action:Disconnect from HA": "action:Disconnect from Home Assistant",
-        "action:Print Entity Table": "action:Print linked Home Assistant IDs to Lua"
+        "action:Print Entity Table": "action:Print linked Home Assistant IDs to Lua",
+        "property:Use SSL": "The same setting, listed as Yes and No; a saved or migrated True reads as Yes and False as No"
       }
     },
     {
@@ -162,19 +163,12 @@
     {
       "name": "Garage Door",
       "suite": [
-        "Control4.HA.GarageDoor.c4z"
+        "HA.Garage.Door.c4z"
       ],
       "legacy": [],
       "bp": [
         "Garage-Door.xml"
-      ],
-      "equivalents": {
-        "connection:1 RELAY": "connection:4 RELAY",
-        "connection:200 BUTTON_LINK": "The Open link on the door's blind proxy",
-        "connection:201 BUTTON_LINK": "The Closed link on the door's blind proxy",
-        "connection:202 BUTTON_LINK": "The Toggle link on the door's blind proxy",
-        "connection:999 HA_DEVICE": "connection:1 SKIALPINE_HA_SUITE_V1"
-      }
+      ]
     },
     {
       "name": "Thermostat",
@@ -335,7 +329,15 @@
     {
       "name": "Media apps",
       "suite": [
-        "HA.App.Netflix.c4z"
+        "HA.App.Netflix.c4z",
+        "HA.App.AppleTV.c4z",
+        "HA.App.Custom.c4z",
+        "HA.App.DisneyPlus.c4z",
+        "HA.App.ParamountPlus.c4z",
+        "HA.App.Plex.c4z",
+        "HA.App.PrimeVideo.c4z",
+        "HA.App.YouTube.c4z",
+        "HA.Media.Apps.c4z"
       ],
       "legacy": [
         "chowmain_homeassistant_media_player_miniapp_appletv+.c4z",
@@ -414,7 +416,6 @@
   ],
   "common": {
     "connection:5 HOMEASSISTANT_DEVICES": "The Home Assistant connection to the Coordinator",
-    "connection:999 HA_DEVICE": "The Home Assistant connection to the Coordinator",
     "property:Cloud Status": {
       "not carried": "Reports the predecessor vendor's licence; the suite needs no licence or cloud account."
     },

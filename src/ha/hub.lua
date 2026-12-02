@@ -1206,6 +1206,7 @@ function Hub:_message(message)
           end
         elseif state == codec.null then
           entry.revision, entry.state = entry.revision + 1, nil
+          self.artwork:forget(entry.entity)
           pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
           self:_members(entry, "failure", { entity_id = entry.entity, boundary = "entity", kind = "removed" })
           self:_readiness(entry)

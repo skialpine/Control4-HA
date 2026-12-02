@@ -3,8 +3,53 @@
 local deferred = require("deferred")
 local operations = require("ha.operations")
 
+require("lib.utils")
+
 local M = {}
 local shimGetDevices = C4.GetDevices
+-- The suite's own GetDeviceBindings, kept before any test replaces the global.
+local realGetDeviceBindings = GetDeviceBindings
+assert(
+  debug.getinfo(realGetDeviceBindings, "S").source:find("lib/utils.lua", 1, true),
+  "require ha_fixtures before replacing GetDeviceBindings"
+)
+
+--- Answers C4:GetBindingsByDevice for other drivers from `model`, so the suite's
+--- own GetDeviceBindings applies its provider and class filters as on a
+--- controller. `model(deviceId)` returns the device's bindings, read on each
+--- call so a test can change them. Each binding ID maps to { class, provider }
+--- plus any other field of Director's row (name, type, isbound, boundprovider,
+--- boundconsumers, or bindingclasses in place of class); deviceid defaults to
+--- the device. A nil answer leaves the device to the stub installed before.
+--- Returns a restore function.
+function M.deviceBindings(model)
+  local saved, savedLookup = C4.GetBindingsByDevice, GetDeviceBindings
+  function C4:GetBindingsByDevice(id)
+    local device = tonumber(id)
+    local declared = model(device)
+    if declared == nil then
+      return saved(self, id)
+    end
+    local rows = {}
+    for bindingId, spec in pairs(declared) do
+      local row = { bindingid = bindingId, deviceid = device, bindingclasses = { { class = spec.class } } }
+      for field, value in pairs(spec) do
+        if field ~= "class" then
+          row[field] = value
+        end
+      end
+      rows[#rows + 1] = row
+    end
+    table.sort(rows, function(a, b)
+      return a.bindingid < b.bindingid
+    end)
+    return { bindings = rows }
+  end
+  GetDeviceBindings = realGetDeviceBindings
+  return function()
+    C4.GetBindingsByDevice, GetDeviceBindings = saved, savedLookup
+  end
+end
 
 --- A Consumer stand-in for an adapter under test.
 --- `ready` names the entities with confirmed evidence: one entity ID, a set of
@@ -75,13 +120,14 @@ function M.project(drivers)
     local driver = drivers[id]
     return driver and driver.metadata[field] or nil
   end
-  function GetDeviceBindings(id)
-    local result = {}
+  -- Read on each call, as a test may change a driver's bindings afterwards.
+  M.deviceBindings(function(id)
+    local model = {}
     for binding, spec in pairs(drivers[id] and drivers[id].bindings or {}) do
-      result[binding] = { bindingclasses = { { class = spec[1] } }, provider = spec[2] }
+      model[binding] = { class = spec[1], provider = spec[2] }
     end
-    return result
-  end
+    return model
+  end)
   function GetDeviceProperties(id)
     return drivers[id] and drivers[id].properties or nil
   end

@@ -19,3 +19,29 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- New drivers for Home Assistant alarm panels, binary sensors, blinds,
+  thermostats, fans, garage doors, humidifiers, locks, media players, sensors,
+  events and selects, each added from Quick Setup in the room you choose.
+- Media Apps: add streaming apps such as Netflix, Disney+ and YouTube to a room
+  from the Media Player's Device Setup, and open them on the player.
+- BP drivers for these families update in place. Most drivers from the older
+  Home Assistant suite move through a guided migration in Quick Setup that keeps
+  rooms and connections; you move their Programming in Composer and Quick Setup
+  checks it. Its alarm panel and Apple TV and Android TV players move in a later
+  release.
+- Push and email notifications from the Coordinator, Binary Sensor and Alarm
+  Panel, set up in Properties.
+- Light keypad links for white temperature and hue, and Coordinator actions to
+  list Home Assistant's services and run one.
+- A Quick Start and an Installation Manual, as PDFs with every release.
+
+### Changed
+
+- Each driver says in Last Command Result why it declined a command.
+
+### Removed
+
+- The BP Generic Sensor's Poll Timer: Home Assistant already sends every change.

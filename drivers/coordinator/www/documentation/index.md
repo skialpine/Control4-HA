@@ -3,8 +3,8 @@
 This driver connects Control4 to Home Assistant. Start in **Properties**. Use
 **Quick Setup** to add Home Assistant devices to rooms.
 
-1. In Composer, open **Properties** on Home Assistant Connection. Enter the
-   hostname or IP address in **HA Host** and select **HA Protocol**. Leave **HA
+1. In Composer, open **Properties** on Home Assistant Connection. Enter the host
+   name or IPv4 address in **HA Host** and select **HA Protocol**. Leave **HA
    Port** blank to check common ports. If Home Assistant answers on exactly one
    of them, the driver fills in the port. Enter the port yourself if you already
    know it or the field stays blank.
@@ -54,42 +54,43 @@ Return to Quick Setup and refresh the list.
 
 ## Migrate older drivers
 
-Open **Quick Setup** on Home Assistant Connection. When there are older switch
-drivers that use a different Control4 driver type from the new version, the
-section at the top lists them automatically. Save a project backup and review
-the listed changes before starting. Migration keeps your switches, names, and
-rooms. Test that each new driver turns its switch on and off and run any
-programming you changed. Return to Quick Setup and choose **Confirm testing**.
-Confirm those tests, then choose **Check old drivers**. The wizard identifies
-which originals you can delete separately in Composer.
+Open **Quick Setup** on Home Assistant Connection. When the project has a BP
+Switch or drivers from the older Home Assistant driver suite, the section at the
+top lists them automatically. Save a project backup and review the listed
+changes before starting. Migration keeps your devices, names and rooms. Test
+that each new driver controls its device and run any programming you changed.
+Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
+choose **Check old drivers**. The wizard identifies which originals you can
+delete separately in Composer.
 
-When a switch needs programming changes, Quick Setup prepares a replacement and
+When a driver needs programming changes, Quick Setup prepares a replacement and
 shows the driver name and its Control4 room. The original still controls the
-switch. Open **Programming**, select the listed device and event, and change the
+device. Open **Programming**, select the listed device and event, and change the
 indicated actions to use the new driver. Keep the other actions in each script.
-For a switch that triggers a program, recreate the event using the new driver
-and verify the program in Composer. Then remove the actions from the matching
-event on the old driver.
+For an event on the old driver that triggers a program, recreate the event using
+the new driver and verify the program in Composer. Then remove the actions from
+the matching event on the old driver.
 
-Return to Quick Setup and choose **Check programming**. For recognized On and
-Off actions, it checks the replacement action in the same event before moving
-control. **Tools → Detective Suite → Programming** can help find other
-references. If a scene operates the switch through a script, follow the same
+Return to Quick Setup and choose **Check Composer changes**. For recognized On
+and Off actions, it checks the replacement action in the same event before
+moving control. **Tools → Detective Suite → Programming** can help find other
+references. If a scene operates the device through a script, follow the same
 steps for that script. Test changed programming after the new driver is
 connected and before removing the original.
 
 Some programming, such as conditional actions and events triggered by the old
-switch, needs your review in Composer. After **Check programming**, the wizard
-asks you to confirm that the reviewed programming uses the new driver. The old
-driver controls the switch until you confirm and the connection is verified.
+driver, needs your review in Composer. After **Check Composer changes**, the
+wizard asks you to confirm that the reviewed programming uses the new driver.
+The old driver controls the device until you confirm and the connection is
+verified.
 
 If migration restores the old driver after a failed connection check, the old
-driver controls the switch again. Any programs you moved still point to the new
+driver controls the device again. Any programs you moved still point to the new
 driver. Keep it in place to retry, or restore the project backup to return to
 the original programming.
 
 If a driver update interrupts migration, return to **Quick Setup** and choose
-**Restore original connections**. Quick Setup checks the switch and its
+**Restore original connections**. Quick Setup checks the device and its
 connections before restoring them. Follow the instructions shown after it checks
 the saved migration against the updated drivers.
 

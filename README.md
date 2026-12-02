@@ -19,8 +19,8 @@ commands to Home Assistant.
 
 Projects that already use the BP Home Assistant drivers update in place. The BP
 Switch and the older Home Assistant driver suite move through a guided migration
-in Quick Setup that keeps rooms, connections and Programming; a few older-suite
-drivers move in a later release.
+in Quick Setup that keeps rooms and connections and checks the Programming you
+move in Composer; a few older-suite drivers move in a later release.
 
 If these drivers help you, you can support the project:
 
@@ -81,7 +81,8 @@ If these drivers help you, you can support the project:
 - Push and email notifications for binary sensors, alarm panels and the
   connection
 - In-place updates for the BP drivers, and guided migration for the BP Switch
-  and the older suite, keeping rooms, connections and Programming
+  and the older suite, keeping rooms and connections and checking the
+  Programming you move
 - Driver updates from GitHub, by hand or automatically, with every driver
   updated together
 
@@ -135,9 +136,11 @@ so a project updated in place looks the same.
 </div>
 
 A driver updated in place keeps its room, connections, Programming and selected
-device. A guided migration creates the new driver in the same room, moves the
-device, connections and Programming, and lets you test the result before you
-remove the original in Composer.
+device. A guided migration creates the new driver in the same room and moves the
+device and connections. You move the listed Programming to the new driver in
+Composer, such as copying each listed event's script, and Quick Setup checks
+your changes (**Check Composer changes**) before moving control. Test the result
+before you remove the original in Composer.
 
 # <span style="color:#109EFF">Installer Setup</span>
 
@@ -431,3 +434,29 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- New drivers for Home Assistant alarm panels, binary sensors, blinds,
+  thermostats, fans, garage doors, humidifiers, locks, media players, sensors,
+  events and selects, each added from Quick Setup in the room you choose.
+- Media Apps: add streaming apps such as Netflix, Disney+ and YouTube to a room
+  from the Media Player's Device Setup, and open them on the player.
+- BP drivers for these families update in place. Most drivers from the older
+  Home Assistant suite move through a guided migration in Quick Setup that keeps
+  rooms and connections; you move their Programming in Composer and Quick Setup
+  checks it. Its alarm panel and Apple TV and Android TV players move in a later
+  release.
+- Push and email notifications from the Coordinator, Binary Sensor and Alarm
+  Panel, set up in Properties.
+- Light keypad links for white temperature and hue, and Coordinator actions to
+  list Home Assistant's services and run one.
+- A Quick Start and an Installation Manual, as PDFs with every release.
+
+### Changed
+
+- Each driver says in Last Command Result why it declined a command.
+
+### Removed
+
+- The BP Generic Sensor's Poll Timer: Home Assistant already sends every change.

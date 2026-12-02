@@ -15,5 +15,6 @@ Media Apps.
 In the room, the transport, navigation and menu buttons control the player.
 **Connected Players** shows the players the app is connected to.
 
-A Media App has no Programming of its own. To open it from Programming, use
-**Launch App** on the Media Player.
+Programming can send transport and navigation commands to the app. They go to
+every player the app is connected to, since Programming names no room. To open
+the app from Programming, use **Launch App** on the Media Player.

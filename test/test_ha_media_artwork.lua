@@ -1,5 +1,6 @@
 local T = require("testlib")
 local deferred = require("deferred")
+local F = require("c4_fixtures")
 local Artwork = require("ha.media-artwork")
 
 local JPEG = "\255\216\255\224fixture-jpeg"
@@ -17,6 +18,9 @@ local connection = {
 local savedName = C4.GetDriverFileName
 C4.GetDriverFileName = function()
   return "HA.Coordinator.c4z"
+end
+local function served(name, address, pattern)
+  return T.check(name, type(address) == "string" and address:match(pattern) ~= nil, tostring(address))
 end
 local function files()
   local names = {}
@@ -73,18 +77,81 @@ T.falsy("and gets a new name, so Navigator shows the new one", second == address
 artwork:address("media_player.lab", nil)
 T.eq("a stopped player's file is deleted", files(), { "artwork-999-other.jpg", "documentation.html" })
 
-T.section("Late, failed or unexpected reads keep nothing")
+T.section("Late, failed or unexpected reads keep nothing, and a failed picture is retried a minute on")
+local NONE = { "artwork-999-other.jpg", "documentation.html" }
+local LAB = "^controller://driver/HA%.Coordinator/artwork%-12345%-%x+%.jpg$"
+local clock = F.virtualClock()
 artwork:address("media_player.lab", picture)
 artwork:address("media_player.lab", nil)
 reads[3].pending:resolve(JPEG)
-T.eq("a read finishing after playback stopped is dropped", files(), { "artwork-999-other.jpg", "documentation.html" })
+T.eq("a read finishing after playback stopped is dropped", files(), NONE)
 artwork:address("media_player.lab", picture)
 reads[4].pending:resolve("<html>not a picture</html>")
 T.eq("a reply that is not a picture is not served", artwork:address("media_player.lab", picture), nil)
-artwork:address("media_player.other", picture)
+clock.run(59999)
+artwork:address("media_player.lab", picture)
+T.eq("reports within the minute do not read it again", #reads, 4)
+clock.run(1)
+T.eq("the first report a minute on reads it again", artwork:address("media_player.lab", picture), nil)
+T.eq("and only once", { #reads, (artwork:address("media_player.lab", picture)) }, { 5, nil })
 reads[5].pending:reject({ kind = "permission_denied" })
-T.eq("a refused read shows no picture", artwork:address("media_player.other", picture), nil)
-T.eq("nor leaves a file", files(), { "artwork-999-other.jpg", "documentation.html" })
+T.eq("a refused read shows no picture", artwork:address("media_player.lab", picture), nil)
+T.eq("and is not read again within the minute", #reads, 5)
+clock.run(60000)
+artwork:address("media_player.lab", picture)
+T.eq("a minute on it is read again", #reads, 6)
+reads[6].pending:resolve(JPEG)
+served("the retry is served", artwork:address("media_player.lab", picture), LAB)
+artwork:forget("media_player.lab")
+T.eq("nor leaves a file", files(), NONE)
+local fileRead = FileRead
+FileRead = function()
+  return "truncated"
+end
+artwork:address("media_player.lab", picture)
+local readyBefore = #ready
+local ok, err = pcall(reads[#reads].pending.resolve, reads[#reads].pending, JPEG)
+FileRead = fileRead
+T.check("the read back fails cleanly", ok, err)
+T.eq("a file that does not read back is deleted", files(), NONE)
+T.eq("and no address is given or announced", { artwork:address("media_player.lab", picture), #ready }, {
+  nil,
+  readyBefore,
+})
+local readsBefore = #reads
+clock.run(60000)
+artwork:address("media_player.lab", picture)
+T.eq("a minute on it is read again", { #reads, reads[#reads].entity }, { readsBefore + 1, "media_player.lab" })
+reads[#reads].pending:resolve(JPEG)
+artwork:forget("media_player.lab")
+clock.restore()
+
+T.section("Two players showing the same picture keep their own files")
+artwork:address("media_player.a", "/same")
+reads[#reads].pending:resolve(JPEG)
+artwork:address("media_player.b", "/same")
+reads[#reads].pending:resolve(JPEG)
+local a, b = artwork:address("media_player.a", "/same"), artwork:address("media_player.b", "/same")
+T.truthy("each player gets its own address", a and b and a ~= b)
+artwork:forget("media_player.a")
+T.eq("forgetting one keeps the other's file", folder[b:match("([^/]+)$")], JPEG)
+artwork:forget("media_player.b")
+
+T.section("A GIF keeps its type, and nothing is read without a token")
+artwork:address("media_player.gif", "/gif")
+reads[#reads].pending:resolve("GIF89a-fixture")
+served(
+  "a GIF is served as .gif",
+  artwork:address("media_player.gif", "/gif"),
+  "^controller://driver/HA%.Coordinator/artwork%-12345%-%x+%.gif$"
+)
+artwork:forget("media_player.gif")
+local readCount = #reads
+connection.config.token = nil
+T.eq("without a token there is no picture", artwork:address("media_player.lab", "/no-token"), nil)
+T.eq("and no read is issued", #reads, readCount)
+connection.config.token = "fixture-token"
+artwork:forget("media_player.lab")
 
 T.section("Disconnecting and removing the Coordinator delete every picture")
 artwork:address("media_player.a", "/a")

@@ -43,6 +43,14 @@ local function verified(list)
 end
 
 function M.install(current)
+  -- A legacy Blind's family depends on its Home Assistant device, so every
+  -- assessment reads it from the Coordinator's device lists, Quick Setup's
+  -- included, whether or not this page has opened.
+  assess.setFamilyCheck(function(entity, family)
+    local owner = current()
+    local catalog = owner and owner:catalogFor(family)
+    return catalog ~= nil and catalog:exactLoadChoice(entity, family) ~= nil
+  end)
   local register = setupPage.commands(current)
   local function upgrade(owner)
     if not owner.switchUpgrade then

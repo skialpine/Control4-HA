@@ -286,8 +286,10 @@ def manual(app):
         "output to a free **App** input on HA Media Apps.\n\n"
         "In the room, the transport, navigation and menu buttons control the\n"
         "player. **Connected Players** shows the players the app is connected to.\n\n"
-        "A Media App has no Programming of its own. To open it from Programming,\n"
-        "use **Launch App** on the Media Player.\n"
+        "Programming can send transport and navigation commands to the app. They\n"
+        "go to every player the app is connected to, since Programming names no\n"
+        "room. To open the app from Programming, use **Launch App** on the Media\n"
+        "Player.\n"
     )
 
 

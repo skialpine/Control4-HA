@@ -41,7 +41,7 @@ troubleshooting, read the Installation Manual from the same release.
 ## 3. Connect to Home Assistant
 
 1. Open **Properties** on Home Assistant Connection.
-1. Enter the host name or IP address of Home Assistant in **HA Host**, and
+1. Enter the host name or IPv4 address of Home Assistant in **HA Host**, and
    choose **HA Protocol**.
 1. Leave **HA Port** blank to have the driver find the port, or enter the port
    you use.
@@ -58,8 +58,8 @@ troubleshooting, read the Installation Manual from the same release.
    Select it and check its room.
 1. Choose **Review devices**, check the Control4 name and room, and confirm. The
    button says what will happen, such as **Create 1 driver**.
-1. Open the new driver's **Device Setup** tab and check that it shows the
-   device you chose.
+1. Open the new driver's **Device Setup** tab and check that it shows the device
+   you chose.
 1. Turn the device on and off from a Control4 app. Check that it responds and
    that the app shows its state.
 
@@ -72,5 +72,5 @@ troubleshooting, read the Installation Manual from the same release.
   changing the project.
 - Keep the drivers current with **Check for driver updates** on Home Assistant
   Connection. The Installation Manual explains the update settings.
-- If something does not work, start with **Troubleshooting** in the
-  Installation Manual.
+- If something does not work, start with **Troubleshooting** in the Installation
+  Manual.

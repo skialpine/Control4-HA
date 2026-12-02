@@ -13,6 +13,46 @@ review as a unit, lists of the same facts kept in more than one place, and dead
 compatibility code. Defer only a finding whose trigger nobody will see, and say
 why.
 
+# Pull request merge
+
+A ruleset on `main` blocks a merge until every review thread is resolved and the
+`build` check passes. Codex reviews a new pull request, and a later push when it
+judges one worthwhile, with inline review comments. Its **Codex Review Summary**
+comment on the pull request shows each review's status and commit, and Codex
+reacts with 👀 while a review runs and 👍 when all reviews finish with no
+findings.
+
+Check each comment against the current head, then fix it or reply with the
+reason it does not apply, and only then resolve its thread. List threads and
+their state with the GraphQL `pullRequest.reviewThreads { isResolved }` field
+and resolve one with the `resolveReviewThread` mutation. After each push, wait
+for the summary to show a completed review of the head commit. If no review of a
+later push starts within 4 minutes (no 👀 and no new summary row) and every
+thread is resolved, take it as a pass. Merge only once every review thread is
+resolved, `build` passes and `make check` passes.
+
+Before merging, also run the audit-code workflow on the pull request's final
+diff against its base, as one unit. Commit audits do not replace it. Fix what it
+finds, or say why a finding is deferred, and re-audit the paths those fixes
+touch before merging.
+
+After every merge, clean up stale branches. GitHub deletes a merged pull
+request's head branch; delete the local branch too, remove any worktree and
+branch made for the work (including agents' worktrees), and run
+`git fetch --prune`. Keep a branch that is still open in a pull request.
+
+# Release notes
+
+A release's notes list the titles of the pull requests merged since the previous
+tag, so write each title as one line that tells an installer what changes for
+them, enough to decide whether to update. Give a pull request with nothing an
+installer would notice (tests, tooling, CI, internal docs) the
+`skip-release-notes` label. Add a short installer line under `## Unreleased` in
+`CHANGELOG.md` for each change an installer would notice; the release pull
+request (`release: v<revision>`) dates those entries, as
+`documentation/build.md` describes. Never tag a release from a commit that
+skipped that pull request.
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact

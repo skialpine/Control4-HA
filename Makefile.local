@@ -1,7 +1,7 @@
 # This suite builds only the free distribution. Never compile a licensing client.
 override DISTRIBUTIONS := oss
 
-.PHONY: check-provenance check-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
+.PHONY: check-provenance check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
 
@@ -22,11 +22,18 @@ test-manuals: $(VENV_STAMP)
 # The two installer manuals, always rebuilt, from the open-source text.
 MANUAL_DOCS := dist/oss/docs
 manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/manuals.py build documentation/manuals/quick-start.md $(MANUAL_DOCS)/Control4-HA-Quick-Start.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
-	$(VENV_PY) tools/manuals.py build documentation/manuals/installation-manual.md $(MANUAL_DOCS)/Control4-HA-Installation-Manual.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
+	$(WEASYPRINT_ENV) $(VENV_PY) tools/manuals.py build-all $(MANUAL_DOCS) $(if $(DRIVER_VERSION),"$(DRIVER_VERSION)")
 
-# Every packaged driver has a section, and every link and image resolves.
+# The root fmt and check cover documentation/*.md only, not the manual sources.
+MANUAL_SOURCES := $(wildcard documentation/manuals/*.md)
+fmt-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/docs.py fmt --wrap 80 $(MANUAL_SOURCES)
+fmt: fmt-manuals
+
+# The manual sources are formatted, every packaged driver has a section, and
+# every link and image resolves.
 check-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/docs.py fmt --check --wrap 80 $(MANUAL_SOURCES)
 	$(VENV_PY) tools/manuals.py check
 check: check-manuals
 
@@ -58,7 +65,16 @@ retire-interim-packages:
 # The predecessor packages are not in the repository: put the legacy HA packages
 # in $(PARITY_SOURCES)/legacy and the BP driver XML in $(PARITY_SOURCES)/bp.
 PARITY_SOURCES ?= .cache/parity-sources
+# The suite build writes inventory.json last, so a source newer than it is not in the packages.
+SUITE_BUILD_STAMP := dist/oss/inventory.json
 parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
+	@[ -f $(SUITE_BUILD_STAMP) ] || { echo "No suite packages: run make suite-build first."; exit 1; }
+	@# Directories count too: deleting a file changes its directory's time.
+	@newer=$$(find drivers src tools vendor VERSION -newer $(SUITE_BUILD_STAMP) \
+		! -path '*/__pycache__*' ! -name 'test_*.py' ! -name '*_test.py') || \
+		{ echo "Could not compare the sources with the last suite build."; exit 1; }; \
+	stale=$$(printf '%s\n' "$$newer" | head -n 1); \
+	[ -z "$$stale" ] || { echo "$$stale changed after the last suite build: run make suite-build first."; exit 1; }
 	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
 		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
 		$(if $(FAMILY),--family "$(FAMILY)")

@@ -2,12 +2,11 @@
 -- command and by the Media Apps a room selects.
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
-local bit = require("bit")
 local contract = require("ha.contract")
 local catalog = require("ha.media-app-catalog")
+local features = require("ha.media-features")
 
 local M = {}
-local PLAY_MEDIA, TURN_ON = 512, 128
 local WAKE_DELAY_MS = 2000
 -- Home Assistant reconnected a real Apple TV about a second after its remote
 -- was turned on.
@@ -84,7 +83,53 @@ local actions = {
     ["Select (Hold)"] = { "DPAD_CENTER", 1 },
   },
 }
+-- The legacy Android TV player's further choices. Each is named after the
+-- Android TV key it sends; Apple TV's remote has a command for some of them.
+for _, name in ipairs({
+  "Info",
+  "Guide",
+  "Back",
+  "Volume_Up",
+  "Volume_Down",
+  "Volume_Mute",
+  "Mute",
+  "Media_Play_Pause",
+  "Media_Play",
+  "Media_Pause",
+  "Media_Stop",
+  "Media_Next",
+  "Media_Previous",
+  "Media_Record",
+  "Media_Rewind",
+  "Media_Fast_Forward",
+  "Prog_Red",
+  "Prog_Green",
+  "Prog_Yellow",
+  "Prog_Blue",
+}) do
+  actions.android_tv[name] = { name:upper() }
+end
+for name, command in pairs({
+  Back = "menu",
+  Volume_Up = "volume_up",
+  Volume_Down = "volume_down",
+  Media_Play_Pause = "play_pause",
+  Media_Play = "play",
+  Media_Pause = "pause",
+  Media_Stop = "stop",
+  Media_Next = "next",
+  Media_Previous = "previous",
+  Media_Rewind = "skip_backward",
+  Media_Fast_Forward = "skip_forward",
+}) do
+  actions.apple_tv[name] = { command }
+end
 M.actions = actions
+-- Room Off choices that act on the player itself rather than through its
+-- remote, and the player action each sends.
+M.services = {
+  ["Turn Off"] = "turn_off",
+}
 
 -- The player's platform: the installer's Player Type, else Android TV when
 -- its remote reports a foreground app, which only Android TV Remote does. Nil
@@ -115,8 +160,9 @@ function M.remoteEntity()
   end
 end
 
--- Sends one of the button map's actions through the player's remote. Do
--- Nothing, an unknown action or no remote sends nothing and returns false.
+-- Sends one of the button map's or Room Off's remote actions. Do Nothing, an
+-- action the platform does not have, or no remote sends nothing and returns
+-- false.
 function M.action(owner, name)
   local platform = M.platform(owner)
   local action = platform and actions[platform][name]
@@ -172,7 +218,7 @@ function M.plan(owner, state, request)
   if platform == "android_tv" and owner:helper("remote") then
     return { helper = "remote", action = "turn_on", parameters = { activity = id } }
   end
-  if state.features and bit.band(state.features, PLAY_MEDIA) ~= 0 then
+  if features.has(state, "play_media") then
     return { action = "play_media", parameters = { media_content_type = "app", media_content_id = id } }
   end
 end
@@ -185,7 +231,10 @@ local asleep = M.asleep
 
 local function powerOn(owner, ready)
   local state = owner:confirmed()
-  if asleep(state) and bit.band(state.features or 0, TURN_ON) ~= 0 then
+  if not state then
+    return owner:unready()
+  end
+  if asleep(state) and features.has(state, "turn_on") then
     owner:command("turn_on", {})
     if ready then
       SetTimer("HA.MediaLaunch", WAKE_DELAY_MS, ready)
@@ -228,7 +277,9 @@ end
 -- android_tv }; the IDs fill in for an app the catalog does not know.
 function M.launch(owner, request)
   local state = owner:confirmed()
-  if not state or type(request.name) ~= "string" or request.name == "" then
+  if not state then
+    return owner:unready()
+  elseif type(request.name) ~= "string" or request.name == "" then
     return false
   end
   if not M.plan(owner, state, request) then

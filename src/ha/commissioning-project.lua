@@ -9,6 +9,7 @@ local selection = require("ha.migration-selection")
 local prototype = require("ha.prototype-selection")
 local deferred = require("deferred")
 require("lib.utils")
+local log = require("lib.logging")
 local companions = require("lib.companions")
 
 local M = {}
@@ -330,24 +331,54 @@ function M.decide(item, devices, receipt, coordinator)
   return "add"
 end
 
--- Adds one suite driver with the name given. Director can leave a driver with
--- no proxy of its own, such as Garage Door, under its package name instead, so
--- the add renames it.
+-- Renames a driver an add created to the name the add asked for. Director can
+-- leave a driver with no proxy of its own, such as Garage Door, under its
+-- package name. Only a still unclaimed driver of the requested file in the
+-- requested room is renamed, and the result is read back.
+local function nameAdded(added, need)
+  local ok, named = pcall(function()
+    local device = M.device(added.id)
+    if
+      device
+      and type(device.name) == "string"
+      and device.name ~= need.name
+      and device.file == need.file
+      and device.room_id == need.room
+      and device.selected == ""
+      and (device.provider == 0 or device.provider == tonumber(C4:GetDeviceID()))
+      and device.name == C4:GetDeviceData(added.id, "name")
+    then
+      RenameDevice(added.id, need.name)
+      device = M.device(added.id)
+    end
+    return device and device.name == need.name
+  end)
+  if not (ok and named) then
+    log:warn("Quick Setup could not give the added driver %s the name %s", tostring(added.id), tostring(need.name))
+  end
+end
+
+-- Adds one suite driver with the name given, naming it whether Director
+-- answers in time or late.
 function M.addNamed(need, late)
+  local function named(added)
+    if added and need.name then
+      nameAdded(added, need)
+    end
+    return added
+  end
   -- A plain deferred, like the add's own, so a rejection nobody waits for any
   -- more stays as quiet as before.
   local result = deferred.new()
-  companions:addSelected(need, late):next(function(added)
-    -- The caller's name check reports a rename that did not take.
-    pcall(function()
-      if added and need.name and C4:GetDeviceData(added.id, "name") ~= need.name then
-        RenameDevice(added.id, need.name)
-      end
+  companions
+    :addSelected(need, function(added)
+      late(named(added))
     end)
-    result:resolve(added)
-  end, function(problem)
-    result:reject(problem)
-  end)
+    :next(function(added)
+      result:resolve(named(added))
+    end, function(problem)
+      result:reject(problem)
+    end)
   return result
 end
 

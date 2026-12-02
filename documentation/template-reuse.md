@@ -63,11 +63,6 @@ controller restart.
 A review of the pinned template found these features unused or only partly used
 where they fit the suite:
 
-- **Write-behind for values.** Every Home Assistant state change rewrites the
-  whole values record to controller storage. `Values:setWriteBehind` with
-  `persist:defer` around state handling would write at most once per interval,
-  with a flush when the driver stops. The existing `persist:flush` calls do
-  nothing without write-behind.
 - **Persist migrations**, described above.
 - **Dynamic conditionals** (`lib.conditionals`) for Programming conditions such
   as availability or a sensor state, beyond the conditions the drivers declare.
@@ -78,8 +73,10 @@ where they fit the suite:
   the migration page. Demo mode could run the pages outside Composer for tests.
 - **Dynamic events** (`lib.events` fire and delete) where gestures call the
   Director event functions directly, except where legacy IDs must be kept.
-- **Build check**: `make verify-clean` confirms a build leaves the checkout
-  unchanged and could run after the suite build in CI.
+
+Values write-behind and the clean-build check are in use. Device drivers write
+variable values to controller storage at most once a minute and flush them when
+the driver stops, and CI runs `make verify-clean` after the suite build.
 
 The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
@@ -355,6 +352,23 @@ rate for both defaults when the reply has only one. The existing command
 handlers still apply explicit shared-rate edits. The adapter regression
 exercises a brightness ramp with no supplied rate and checks the resulting
 0.75-second Home Assistant transition.
+
+### v0.9.127 (selective)
+
+The pin stays at v0.9.119. From v0.9.127 the suite took only the `check-size`
+command in `tools/package.py` and its tests in `tools/test_package.py`.
+`make suite-verify` runs it on every release archive. A released GitHub updater
+downloads with a plain transfer that fails past 4 MiB, the limit the template
+raised from 3.5 MiB, and the Coordinator carries the other drivers' archives, so
+the check had to come before the full upgrade.
+
+The rest of v0.9.127 waits for the full template upgrade (task 6.8), which
+follows the Binary Sensor and Generic Sensor predecessor rehearsal and the
+baseline regression tests. It brings the WebSocket v18 update, which must be
+merged with the suite's authentication and reconnect fixes, the persist
+migration no-op fix, the blind proxy library and a dynamic binding fix. That
+upgrade reviews the `example-driver/drivers/example_light` diff and updates the
+pin and provenance.
 
 ### Applying the rule by driver
 

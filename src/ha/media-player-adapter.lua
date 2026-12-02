@@ -3,35 +3,24 @@ require("drivers-common-public.global.lib")
 local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
+local endpointState = require("ha.endpoint-state")
+local features = require("ha.media-features")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
+local has = features.has
+
 local PROXY, ROOM_OUTPUT = 5001, 7000
 -- Settings that only act through the player's remote, shown once one is set.
 -- Player Type stays visible: it also chooses the app IDs apps open with.
-local remoteProperties, remoteOnly = { "Room Off" }, { ["Room Off"] = true }
+-- The button map needs a remote; Room Off does not, since Turn Off needs none.
+local remoteProperties, remoteOnly = {}, {}
 for _, name in pairs(launch.buttons) do
   remoteProperties[#remoteProperties + 1], remoteOnly[name] = name, true
 end
 table.sort(remoteProperties)
-local features = {
-  media_pause = 1,
-  volume_set = 4,
-  volume_mute = 8,
-  media_previous_track = 16,
-  media_next_track = 32,
-  turn_on = 128,
-  turn_off = 256,
-  volume_up = 1024,
-  volume_down = 1024,
-  select_source = 2048,
-  media_stop = 4096,
-  media_play = 16384,
-  shuffle_set = 32768,
-  repeat_set = 262144,
-}
 local labels = {
   playing = "Playing",
   paused = "Paused",
@@ -72,10 +61,6 @@ for _, button in ipairs(dashboardButtons) do
   passthrough[button[1]] = true
 end
 
-local function has(state, action)
-  return state and bit.band(state.features, features[action]) ~= 0
-end
-
 -- Room volume controls: the action each needs and, for the slider and the
 -- mute toggle, the reported value it shows. The proxy has no unknown volume or
 -- mute, so those two are offered only while Home Assistant reports the value.
@@ -108,7 +93,7 @@ local function decode(state, attrs)
     return nil
   end
   local availableFeatures = contract.integer(attrs.supported_features) and attrs.supported_features or 0
-  local active = state == "playing" or state == "paused" or state == "buffering" or state == "on"
+  local active = endpointState.playerActive[state] == true
   local selectedVolume = bounded(attrs.volume_level, 1)
   local muted, shuffle
   if type(attrs.is_volume_muted) == "boolean" then
@@ -118,7 +103,7 @@ local function decode(state, attrs)
     shuffle = attrs.shuffle
   end
   local sources = {}
-  if bit.band(availableFeatures, features.select_source) ~= 0 and type(attrs.source_list) == "table" then
+  if bit.band(availableFeatures, features.bits.select_source) ~= 0 and type(attrs.source_list) == "table" then
     for i = 1, math.min(#attrs.source_list, 64) do
       local source = displayText(attrs.source_list[i])
       if source ~= "" then
@@ -134,7 +119,8 @@ local function decode(state, attrs)
     artist = active and displayText(attrs.media_artist) or "",
     album = active and displayText(attrs.media_album_name) or "",
     app = active and displayText(attrs.app_name) or "",
-    -- The Coordinator supplies only Home Assistant's own picture address.
+    -- The Coordinator's controller://driver/... address of its own copy of
+    -- the picture, which it read from Home Assistant.
     artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,
@@ -277,6 +263,9 @@ local function publish(current, previous)
   rooms.changed(current, previous)
 end
 
+-- Commands that toggle from the player's current state, so they need one.
+local TOGGLES = { MUTE = true, MUTE_TOGGLE = true, ToggleShuffle = true, ToggleRepeat = true, ToggleRepeatOne = true }
+
 local function install(owner)
   local function send(state, action, params)
     if not state then
@@ -299,15 +288,20 @@ local function install(owner)
       end
       dashboard(state, params)
       progress(state, params)
-    elseif
-      command == "OFF"
-      and select(2, owner:helper("remote"))
-      and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing"
-    then
-      -- With a remote, the room's Off sends the installer's Room Off action,
-      -- and stops the player as before when the remote cannot take it.
-      return launch.action(owner, Properties["Room Off"])
-        or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+    elseif command == "OFF" and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing" then
+      -- The room's Off carries out the installer's Room Off choice, and stops
+      -- the player as before when it cannot take it, such as a key without a
+      -- remote.
+      local choice = Properties["Room Off"]
+      local service = launch.services[choice]
+      local done
+      if service then
+        -- Without a state the fallback below reports why, once.
+        done = state and send(state, service)
+      else
+        done = launch.action(owner, choice)
+      end
+      return done or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "ON" then
@@ -326,13 +320,15 @@ local function install(owner)
       return level ~= nil and send(state, "volume_set", { volume_level = level / 100 })
     elseif command == "MUTE_ON" or command == "MUTE_OFF" then
       return send(state, "volume_mute", { is_volume_muted = command == "MUTE_ON" })
+    elseif not state and TOGGLES[command] then
+      return owner:unready()
     elseif command == "MUTE" or command == "MUTE_TOGGLE" then
-      return state ~= nil and state.muted ~= nil and send(state, "volume_mute", { is_volume_muted = not state.muted })
+      return state.muted ~= nil and send(state, "volume_mute", { is_volume_muted = not state.muted })
     elseif command == "ToggleShuffle" then
-      return state ~= nil and state.shuffle ~= nil and send(state, "shuffle_set", { shuffle = not state.shuffle })
+      return state.shuffle ~= nil and send(state, "shuffle_set", { shuffle = not state.shuffle })
     elseif command == "ToggleRepeat" or command == "ToggleRepeatOne" then
       local mode = command == "ToggleRepeat" and "all" or "one"
-      return state ~= nil and send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
+      return send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
     elseif command == "SELECT_SOURCE" then
       local source = params.Source
       if state and not state.sources[source] then

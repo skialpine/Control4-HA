@@ -76,36 +76,41 @@ local function settingsTransferIssue(failure, settings, button)
     end
     return table.concat(parts, ", ")
   end
-  local all = {}
-  for name in pairs(type(settings) == "table" and settings or {}) do
-    all[#all + 1] = tostring(name)
-  end
-  table.sort(all)
-  local rejected = type(failure.rejected) == "table" and #failure.rejected > 0 and failure.rejected or all
-  local next = " The original stays connected. Then choose " .. button .. "."
+  local retry = " The original stays connected. Then choose " .. button .. "."
+  local checkConnected =
+    " In Composer, check that it shows Connected and that its Home Assistant input is connected to the Coordinator."
   if failure.reason == "settings_unsupported" then
+    local all = {}
+    for name in pairs(type(settings) == "table" and settings or {}) do
+      all[#all + 1] = tostring(name)
+    end
+    table.sort(all)
     return "The new driver’s release cannot take settings from an older driver ("
       .. describe(all)
       .. "). Update the new driver to this suite’s release in Composer."
-      .. next
+      .. retry
   elseif failure.reason == "target_refused" then
     return "The new driver already has a Home Assistant device or Entity ID, or is still applying one."
       .. " Clear its Entity ID in Composer Properties."
-      .. next
+      .. retry
   elseif failure.kind == "timeout" then
-    return "The new driver did not answer within 45 seconds."
-      .. " In Composer, check that it shows Connected and that its Home Assistant input is connected to the Coordinator."
-      .. next
+    return "The new driver did not answer within 45 seconds." .. checkConnected .. retry
   elseif failure.step == "offline" then
-    return "Home Assistant was disconnected. Wait for the Coordinator to show Connected." .. next
+    return "Home Assistant was disconnected. Wait for the Coordinator to show Connected." .. retry
   elseif failure.step == "unverified_binding" then
     return "The new driver is not connected to this Coordinator."
       .. " In Composer Connections, connect its Home Assistant input to the Coordinator."
-      .. next
+      .. retry
   elseif failure.step == "busy" then
-    return "Quick Setup was still setting up another driver. Wait a moment." .. next
+    return "Quick Setup was still setting up another driver. Wait a moment." .. retry
+  elseif type(failure.rejected) == "table" and #failure.rejected > 0 then
+    return "The new driver did not keep "
+      .. describe(failure.rejected)
+      .. ". Check these in its Composer Properties."
+      .. retry
   end
-  return "The new driver did not keep " .. describe(rejected) .. ". Check these in its Composer Properties." .. next
+  -- No setting was named, so none can be blamed.
+  return "The new driver did not confirm the original’s settings." .. checkConnected .. retry
 end
 
 local sceneRecoveryMessage =

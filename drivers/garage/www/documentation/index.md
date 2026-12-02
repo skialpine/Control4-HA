@@ -28,8 +28,7 @@ unknown.
 A controller with a single Open-Close relay input can use **Relay** instead.
 Each time the controller closes or pulses it, **Relay** acts like **Toggle**;
 releasing it does nothing. The Open, Close and Stop relays work the same way:
-each acts when the controller closes or pulses it, as on the Finite Labs ESPHome
-cover.
+each acts when the controller closes or pulses it.
 
 ## Keypads and Programming
 

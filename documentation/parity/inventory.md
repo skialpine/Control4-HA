@@ -5,28 +5,28 @@
 Every connection, event, Programming command, condition, property and action
 that the legacy HA packages (20261008 release) and the BP drivers declare, with
 its suite equivalent. **Same**: the suite declares it under the same name (a
-connection: the same ID and a shared class). **Equivalent**: what replaces it.
-**Not carried**: why the suite leaves it out. **Open gap**: still to do.
-Programming variables and events that a driver creates at runtime are not in
-package XML; each family's tests cover them. Regenerate with
-`make parity-inventory` before qualifying a family.
+connection: the same ID and every class; a list property: every choice).
+**Equivalent**: what replaces it. **Not carried**: why the suite leaves it out.
+**Open gap**: still to do. Programming variables and events that a driver
+creates at runtime are not in package XML; each family's tests cover them.
+Regenerate with `make parity-inventory` before qualifying a family.
 
 | Family | Items | Same | Equivalent | Not carried | Open gap |
 | --- | --- | --- | --- | --- | --- |
-| [Coordinator](#coordinator) | 53 | 16 | 31 | 6 | 0 |
+| [Coordinator](#coordinator) | 53 | 15 | 32 | 6 | 0 |
 | [Light](#light) | 41 | 13 | 22 | 6 | 0 |
 | [Switch](#switch) | 32 | 5 | 22 | 5 | 0 |
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
 | [Sensor](#sensor) | 29 | 10 | 13 | 6 | 0 |
 | [Blinds](#blinds) | 36 | 7 | 24 | 5 | 0 |
-| [Garage Door](#garage-door) | 10 | 3 | 7 | 0 | 0 |
+| [Garage Door](#garage-door) | 10 | 9 | 1 | 0 | 0 |
 | [Thermostat](#thermostat) | 49 | 17 | 26 | 6 | 0 |
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
-| [Media Player](#media-player) | 140 | 31 | 98 | 11 | 0 |
+| [Media Player](#media-player) | 140 | 28 | 98 | 11 | 3 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
-| [Humidifier](#humidifier) | 28 | 3 | 20 | 5 | 0 |
+| [Humidifier](#humidifier) | 28 | 2 | 20 | 5 | 1 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
 | [Select](#select) | 21 | 2 | 14 | 5 | 0 |
 
@@ -73,7 +73,7 @@ package XML; each family's tests cover them. Regenerate with
 | property | Provisioned Home Assistant Devices | Legacy | Equivalent | The Quick Setup tab shows the devices already added |
 | property | Status | BP | Same | Status |
 | property | Token | Legacy | Equivalent | HA Token |
-| property | Use SSL | Both | Same | Use SSL |
+| property | Use SSL | Both | Equivalent | The same setting, listed as Yes and No; a saved or migrated True reads as Yes and False as No |
 | action | Auto Setup | Legacy | Equivalent | The Quick Setup tab |
 | action | Connect to HA | BP | Equivalent | Connect to Home Assistant |
 | action | Disconnect from HA | BP | Equivalent | Disconnect from Home Assistant |
@@ -285,16 +285,16 @@ package XML; each family's tests cover them. Regenerate with
 
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
-| connection | 1 Relay (RELAY) | BP | Equivalent | 4 Garage Door Relay (RELAY) |
-| connection | 2 CLOSED Sensor (CONTACT_SENSOR) | BP | Same | 2 Closed Limit Contact (CONTACT_SENSOR) |
-| connection | 200 Top Button Link (BUTTON_LINK) | BP | Equivalent | The Open link on the door's blind proxy |
-| connection | 201 Bottom Button Link (BUTTON_LINK) | BP | Equivalent | The Closed link on the door's blind proxy |
-| connection | 202 Toggle Button Link (BUTTON_LINK) | BP | Equivalent | The Toggle link on the door's blind proxy |
-| connection | 3 OPEN Sensor (CONTACT_SENSOR) | BP | Same | 3 Open Limit Contact (CONTACT_SENSOR) |
-| connection | 999 Device Link (HA_DEVICE) | BP | Equivalent | 1 HA Suite Coordinator (SKIALPINE_HA_SUITE_V1) |
+| connection | 1 Relay (RELAY) | BP | Same | 1 Relay (RELAY) |
+| connection | 2 CLOSED Sensor (CONTACT_SENSOR) | BP | Same | 2 Closed Contact (CONTACT_SENSOR) |
+| connection | 200 Top Button Link (BUTTON_LINK) | BP | Same | 200 Close Button Link (BUTTON_LINK) |
+| connection | 201 Bottom Button Link (BUTTON_LINK) | BP | Same | 201 Open Button Link (BUTTON_LINK) |
+| connection | 202 Toggle Button Link (BUTTON_LINK) | BP | Same | 202 Toggle Button Link (BUTTON_LINK) |
+| connection | 3 OPEN Sensor (CONTACT_SENSOR) | BP | Same | 3 Opened Contact (CONTACT_SENSOR) |
+| connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | property | Debug Mode | BP | Equivalent | Log Mode |
 | property | Driver Version | BP | Same | Driver Version |
-| property | Entity ID | BP | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
+| property | Entity ID | BP | Same | Entity ID |
 
 ## Thermostat
 
@@ -486,7 +486,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (HDMI) |
 | connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 2000 OUTPUT (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2001 HDMI output (HDMI) |
-| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Same | 2001 HDMI output (HDMI) |
+| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Open gap | 2001 HDMI output (HDMI) lacks COMPONENT, COMPOSITE, SVIDEO, VGA |
 | connection | 2001 AV Out (HDMI) | BP | Same | 2001 HDMI output (HDMI) |
 | connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
@@ -517,7 +517,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 3224 Mini App 24 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3225 Mini App 25 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 4000 OUTPUT (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | Legacy (2 of 3) | Equivalent | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
+| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Open gap | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) lacks MULTI_STEREO |
 | connection | 4001 AV Out (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | BP | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
 | connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy (2 of 3) | Equivalent | The Home Assistant connection to the Coordinator |
@@ -526,7 +526,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 5002 Apps MSP (MediaService) | Legacy (2 of 3) | Equivalent | Media Apps added from the player's Device Setup, one driver per app, and the Launch App command |
 | connection | 5003 AVSWITCH (AVSWITCH) | Legacy (2 of 3) | Equivalent | 5001 AVSWITCH (AVSWITCH) |
 | connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION) |
-| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Same | 7000 Room Audio (AUDIO_SELECTION) |
+| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Open gap | 7000 Room Audio (AUDIO_SELECTION) lacks AUDIO_VOLUME, VIDEO_SELECTION |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | command | Launch App | Legacy (2 of 3) | Same | Launch App |
 | property | App 1 Content ID | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
@@ -649,7 +649,7 @@ package XML; each family's tests cover them. Regenerate with
 | --- | --- | --- | --- | --- |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy | Equivalent | The Home Assistant connection to the Coordinator |
 | connection | 5001 Thermostat (THERMOSTAT) | Legacy | Same | 5001 Thermostat (THERMOSTAT) |
-| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Same | 7000 Room Temperature Control (TEMPERATURE_CONTROL) |
+| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Open gap | 7000 Room Temperature Control (TEMPERATURE_CONTROL) lacks TEMPERATURE |
 | event | State Unavailable | Legacy | Equivalent | Device became unavailable |
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Available Modes | Legacy | Equivalent | The Thermostat proxy shows them |

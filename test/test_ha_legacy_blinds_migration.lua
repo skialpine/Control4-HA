@@ -110,6 +110,42 @@ assessment.setFamilyCheck(nil)
 properties["Entity ID"] = "cover.study"
 T.eq("without a garage door it stays a Blind", assessment.assess(91, { skipPrograms = true }).family, "blinds")
 
+T.section("Quick Setup finds a legacy Blind's garage door before the Migration page opens")
+do
+  -- Like the Coordinator's catalog, it finds nothing until Home Assistant's
+  -- device lists are verified.
+  local catalog = { loaded = false }
+  function catalog:hasVerifiedSnapshot()
+    return self.loaded
+  end
+  function catalog:exactLoadChoice(entity, family)
+    if not self:hasVerifiedSnapshot() then
+      return nil
+    end
+    return family == "garage" and entity == "cover.garage_door" and {} or nil
+  end
+  local hub = {
+    catalogFor = function()
+      return catalog
+    end,
+  }
+  -- The Coordinator installs its pages when it loads; nothing opens them here.
+  require("ha.switch-upgrade-page").install(function()
+    return hub
+  end)
+  properties["Entity ID"] = "cover.garage_door"
+  T.eq(
+    "until the device lists are loaded, a garage door still reports Blind",
+    assessment.assess(91, { skipPrograms = true }).family,
+    "blinds"
+  )
+  catalog.loaded = true
+  T.eq("the garage door selects Garage Door", assessment.assess(91, { skipPrograms = true }).family, "garage")
+  properties["Entity ID"] = "cover.study"
+  T.eq("a window blind stays a Blind", assessment.assess(91, { skipPrograms = true }).family, "blinds")
+  assessment.setFamilyCheck(nil)
+end
+
 T.section("Anything the profile does not declare blocks automatic migration")
 bindings[94] = { "BUTTON_LINK", true }
 T.falsy(

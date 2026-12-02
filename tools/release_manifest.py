@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZIP_STORED, ZipFile
 
 from check_packages import IDENTITIES, PACKAGE_MODELS
+from package import MAX_C4Z_BYTES
 from release_version import validate
 
 NAME = "ha-suite-release.json"
@@ -60,7 +61,7 @@ def manifest(directory, revision):
                 or proxy_map != PROXIES[name]
                 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", minimum or "")
                 or len(minimum) > 15
-                or not 0 < path.stat().st_size <= 4 * 1024 * 1024
+                or not 0 < path.stat().st_size <= MAX_C4Z_BYTES
             ):
                 raise ValueError(
                     f"{name} has an unexpected revision or driver identity"
