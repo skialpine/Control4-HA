@@ -38,6 +38,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   list Home Assistant's services and run one.
 - A Quick Start and an Installation Manual, as PDFs with every release.
 
+### Fixed
+
+- Device Setup no longer asks to reconnect to Home Assistant to check the
+  indicator lights of a connected device that has no button reporting.
+
 ### Changed
 
 - Configured Device Setup names sensors use schema 2 from the names-only Gesture

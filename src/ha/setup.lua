@@ -895,7 +895,9 @@ function Setup:deviceView()
     state.indicator_following = state.indicator_policy == "single" and indicatorPrograms.following(self) or nil
     state.indicators, state.indicator_signature = indicatorPrograms.pageRows(self)
   elseif config.device_id or config.gesture_entity_id then
-    local facts = self.consumer.readiness:view(config.gesture_entity_id)
+    -- A device without a button entity reports through the load it controls.
+    local load = config.controlled_load and config.controlled_load.entity_id
+    local facts = self.consumer.readiness:view(config.gesture_entity_id or load)
     if config.gesture_entity_id and not self:usesButtons() then
       state.indicator_hint =
         "Button reporting is off. In Button controls, choose a behavior that reports button presses to see indicator settings."
