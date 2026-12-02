@@ -172,7 +172,11 @@ def check_size(build: str) -> int:
     for problem in problems:
         print(f"Error: {problem}", file=sys.stderr)
     if problems:
-        print("make images compresses the committed PNGs.", file=sys.stderr)
+        print(
+            "Compress the package's PNGs losslessly, for example with"
+            " oxipng -o max --strip safe, or leave unused files out of it.",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

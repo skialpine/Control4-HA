@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from package import (  # noqa: E402
+    MAX_C4Z_BYTES,
     c4z_filename,
     check_encrypted,
     check_pdfs,
@@ -172,15 +173,15 @@ class CheckSizeTest(InTempDir):
         (c4z / name).write_bytes(b"\0" * size)
 
     def test_a_package_at_the_limit_passes(self):
-        self._sized("a.c4z", 4_194_304)
+        self._sized("a.c4z", MAX_C4Z_BYTES)
         self.assertEqual(self._run(check_size, "oss")[0], 0)
 
     def test_a_package_past_the_limit_fails(self):
-        self._sized("a.c4z", 4_194_304)
-        self._sized("b.c4z", 4_194_305)
+        self._sized("a.c4z", MAX_C4Z_BYTES)
+        self._sized("b.c4z", MAX_C4Z_BYTES + 1)
         code, _, err = self._run(check_size, "oss")
         self.assertEqual(code, 1)
-        self.assertIn("b.c4z is 4,194,305 bytes", err)
+        self.assertIn(f"b.c4z is {MAX_C4Z_BYTES + 1:,} bytes", err)
         self.assertNotIn("a.c4z", err)
 
 
