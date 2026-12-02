@@ -1177,15 +1177,29 @@ local function browseDevices(self, params, done, nativePicker)
   -- The normal device list already includes names. Read a second source only for an explicit override or the legacy native picker.
   local useSensor = nativePicker or (sensor and sensor ~= "" and sensor ~= catalogNames.default)
   local invalidSensor = sensor and sensor ~= "" and not contract.catalogSensor(sensor)
+  local knownView
+  if not params.cursor and not useSensor and not invalidSensor and contract.sha256(params.known_view) then
+    local peer = self.consumer
+    -- An older Coordinator never issues this proof. Drop a hint from a different lifetime before sending it.
+    local view = contract.catalogView(peer.provider, peer.boot, peer.epoch, peer, params.known_revision, self.family)
+    if view == params.known_view then
+      knownView = view
+    end
+  end
   local args = codec.object({
     family = self.family,
     cursor = params.cursor,
     revision = params.revision,
     refresh = params.refresh == true and true or nil,
+    known_view = knownView,
     names_sensor = useSensor and not invalidSensor and sensor or nil,
   })
   self.consumer:request("catalog", nil, args):next(function(page)
     self.helper = page.source == "companion"
+    if page.unchanged then
+      done({ unchanged = true, view = page.view, revision = page.revision, total = page.total, helper = self.helper })
+      return
+    end
     local ok, response = pcall(setupPage.choices, page, false, nativePicker)
     if not ok then
       log:error("Device Setup could not format the catalog page")
@@ -1193,6 +1207,11 @@ local function browseDevices(self, params, done, nativePicker)
       return
     end
     response.catalogWarning = response.catalogWarning or invalidSensor or nil
+    if useSensor or invalidSensor then
+      response.reuse_blocked = true
+    else
+      response.view = page.view
+    end
     done(response)
   end, function(err)
     done({ error = Setup.explain(err.kind) })

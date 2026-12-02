@@ -1855,6 +1855,72 @@ do
   f.close()
 end
 
+T.section("verified catalog view can omit all unchanged rows")
+do
+  local f = fixture()
+  local a, b = f.consumer(21), f.consumer(22)
+  at(21, function()
+    a:select(codec.array({}))
+  end)
+  at(22, function()
+    b:select(codec.array({}))
+  end)
+  local initial = browse(a, 21, { family = "light" })
+  local response = catalogReply({ catalogRow("light.lab") })
+  response.response.entities[1].is_group = true
+  response.response.eligibility_version = 1
+  f.ack(1, true, response)
+  local view = assert(initial.data.view)
+  local unchanged = catalogReply({}, "a", 1, 1, 1)
+  unchanged.response.entities, unchanged.response.unchanged = nil, true
+  unchanged.response.eligibility_version = 1
+  local reused = browse(a, 21, { family = "light", known_view = view })
+  f.ack(2, true, unchanged)
+  T.eq(
+    "matching verified view returns metadata only",
+    { reused.data.unchanged, reused.data.view, reused.data.entities },
+    { true, view }
+  )
+  local older = browse(a, 21, { family = "light" })
+  f.ack(3, true, unchanged)
+  T.eq("requests without hints keep the original page shape", #older.data.entities, 1)
+  local other = browse(b, 22, { family = "light", known_view = view })
+  f.ack(4, true, unchanged)
+  T.truthy(
+    "another consumer gets a full page and a different view",
+    other.data.view ~= view and #other.data.entities == 1
+  )
+  T.eq(
+    "hints cannot be used with an override that needs a separate names read",
+    browse(a, 21, { family = "light", known_view = view, names_sensor = "sensor.names" }).failure,
+    "invalid_request"
+  )
+  local changed = browse(a, 21, { family = "light", known_view = view })
+  local newer = catalogReply({ catalogRow("light.new") }, "b")
+  newer.response.entities[1].is_group = true
+  newer.response.eligibility_version = 1
+  f.ack(5, true, newer)
+  T.truthy("changed revision returns a different view", changed.data.view ~= view and #changed.data.entities == 1)
+  at(10, function()
+    f.connection.onState("disconnected")
+    f.connection.onState("connected")
+  end)
+  at(21, function()
+    a:select(codec.array({}))
+  end)
+  local reconnected = browse(a, 21, { family = "light", known_view = changed.data.view })
+  local newerUnchanged = catalogReply({}, "b", 1, 1, 1)
+  newerUnchanged.response.entities, newerUnchanged.response.unchanged = nil, true
+  newerUnchanged.response.eligibility_version = 1
+  f.ack(f.connection.sent[#f.connection.sent].id, true, newerUnchanged)
+  assert(reconnected.data, reconnected.failure)
+  T.truthy(
+    "reconnect requires a fresh page even at the same revision",
+    reconnected.data.view ~= changed.data.view and #reconnected.data.entities == 1
+  )
+  f.close()
+end
+
 T.section("paged companion transfer publishes only a complete consistent catalog")
 do
   local f = fixture()

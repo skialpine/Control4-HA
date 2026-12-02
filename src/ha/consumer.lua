@@ -230,6 +230,7 @@ function Consumer:request(operation, entity, arguments)
       load_entity = arguments.load_entity,
       load_registry_id = arguments.load_registry_id,
       files = files or nil,
+      known_view = browsing and arguments.known_view or nil,
     },
   }
   self.pending[id] = request
@@ -466,7 +467,7 @@ function Consumer:_settleResult(request, data)
   elseif
     data.status == "catalog"
     and data.operation == "catalog"
-    and contract.catalogPage(data.catalog)
+    and (contract.catalogPage(data.catalog) or contract.catalogUnchanged(data.catalog, request.arguments.known_view))
     and data.catalog.family == request.arguments.family
   then
     request.promise:resolve(data.catalog)

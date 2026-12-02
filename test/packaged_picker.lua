@@ -2,6 +2,7 @@
 -- request and device-message entry points. Only the remote Coordinator is simulated.
 return function(family)
   local codec = require("ha.codec")
+  local contract = require("ha.contract")
   local ids = require("ha.identities")
   local device, coordinator = C4:GetDeviceID(), 42
   local input = family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
@@ -36,7 +37,7 @@ return function(family)
     end
     return { bindings = {} }
   end
-  local sent, failure = {}, nil
+  local sent, failure, source, epoch = {}, nil, nil, 1
   local revision = string.rep("a", 64)
   function C4:SendToDevice(id, command, params)
     local record = { target = id, command = command }
@@ -48,7 +49,7 @@ return function(family)
       version = 1,
       coordinator = id,
       boot = 1,
-      epoch = 1,
+      epoch = epoch,
       session = packet.session,
       selection = packet.selection,
       kind = "selected",
@@ -63,22 +64,41 @@ return function(family)
         local cursor = packet.arguments.cursor or 1
         assert(cursor == 1 or (cursor == 2 and packet.arguments.revision == revision))
         local name = cursor == 1 and "Hallway" or "Kitchen"
-        reply.data.catalog = {
-          entities = codec.array({
-            {
-              entity_id = family .. "." .. name:lower(),
-              domain = family,
-              name = name,
-              attributes = codec.object({}),
-            },
-          }),
-          family = family,
-          revision = revision,
-          total = 2,
-          source = "native",
-          cursor = cursor,
-          next_cursor = cursor == 1 and 2 or codec.null,
-        }
+        local view = source
+          and contract.catalogView(coordinator, 1, epoch, {
+            device = device,
+            session = packet.session,
+            selection = packet.selection,
+          }, revision, family)
+        if packet.arguments.known_view then
+          assert(source and packet.arguments.known_view == view)
+          reply.data.catalog = {
+            unchanged = true,
+            view = view,
+            family = family,
+            revision = revision,
+            total = 2,
+            source = source,
+          }
+        else
+          reply.data.catalog = {
+            entities = codec.array({
+              {
+                entity_id = family .. "." .. name:lower(),
+                domain = family,
+                name = name,
+                attributes = codec.object({}),
+              },
+            }),
+            family = family,
+            revision = revision,
+            total = 2,
+            source = source or "native",
+            view = cursor == 1 and view or nil,
+            cursor = cursor,
+            next_cursor = cursor == 1 and 2 or codec.null,
+          }
+        end
       end
     elseif packet.op ~= "select" then
       return
@@ -92,10 +112,16 @@ return function(family)
     end
   end
   OBC[input](input)
-  local function browse(tag, cursor)
+  local function browse(tag, cursor, known)
     answer = nil
     local before = #sent
-    local params = codec.object({ request = tag, cursor = cursor, revision = cursor and revision or nil })
+    local params = codec.object({
+      request = tag,
+      cursor = cursor,
+      revision = cursor and revision or nil,
+      known_view = known,
+      known_revision = known and revision or nil,
+    })
     UIRequest("HA_SETUP_BROWSE", { DATA = C4:Base64Encode(codec.encode(params)) })
     assert(
       #sent == before + 1 and sent[#sent].op == "request" and sent[#sent].operation == "catalog",
@@ -119,6 +145,23 @@ return function(family)
   end
   failure = nil
   assert(browse("retry").choices[1].name == "Hallway")
+
+  -- A pre-reuse peer never issues a proof and receives no extension fields.
+  assert(browse("legacy-peer", nil, string.rep("b", 64)).choices[1].name == "Hallway")
+  for _, origin in ipairs({ "native", "companion" }) do
+    source = origin
+    first = browse(origin .. "-empty-view")
+    assert(first.choices[1].name == "Hallway")
+    assert(browse(origin .. "-next", first.next_cursor).choices[1].name == "Kitchen")
+    local reopen = browse(origin .. "-confirmed", nil, assert(first.view))
+    assert(reopen.unchanged and reopen.view == first.view and reopen.choices == nil and reopen.next_cursor == nil)
+    assert(reopen.helper == (origin == "companion"))
+  end
+  local previous = first.view
+  epoch = 2
+  OBC[input](input)
+  local reconnected = browse("new-connection", nil, previous)
+  assert(reconnected.choices[1].name == "Hallway" and reconnected.view ~= previous)
 
   local sendUIRequest = SendUIRequest
   SendUIRequest = function(id, command, params)

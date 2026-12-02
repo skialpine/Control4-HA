@@ -67,8 +67,8 @@ function Hub.new(connection, emit)
   end
   self.catalog = Catalog.new(catalogRequest, function()
     return connection:readCatalog()
-  end, function(rows, active, native)
-    return Choices.enrich(rows, catalogRequest, active, native)
+  end, function(rows, active, native, preferred)
+    return Choices.enrich(rows, catalogRequest, active, native, preferred)
   end, true)
   local prior = connection.onState
   connection.onState = function(state, detail)
@@ -797,7 +797,7 @@ function Hub:_browseCatalog(consumer, message, reply)
   local key = "catalog." .. message.request_id
   local catalog = self:catalogFor(args.family)
   consumer.requests[key] = true
-  local function page(rev)
+  local function page(rev, view)
     if not consumer.requests[key] then
       return
     end
@@ -825,6 +825,7 @@ function Hub:_browseCatalog(consumer, message, reply)
       if values.next_cursor == codec.null then
         consumer.catalogNames = nil
       end
+      values.view = view
       reply("catalog", nil, values)
     end
     local sensor = args.names_sensor
@@ -852,7 +853,21 @@ function Hub:_browseCatalog(consumer, message, reply)
     page(args.revision)
   else
     catalog:refresh(args.refresh):next(function(metadata)
-      page(metadata.revision)
+      if not consumer.requests[key] then
+        return
+      end
+      local view
+      if not args.names_sensor or args.names_sensor == "" then
+        view = contract.catalogView(C4:GetDeviceID(), self.boot, self.epoch, consumer, metadata.revision, args.family)
+      end
+      local confirmed = view and args.known_view == view and catalog:verifiedMetadata(metadata.revision, args.family)
+      if confirmed then
+        consumer.requests[key] = nil
+        confirmed.view, confirmed.unchanged = view, true
+        reply("catalog", nil, confirmed)
+        return
+      end
+      page(metadata.revision, view)
     end, function(failure)
       consumer.requests[key] = nil
       reply(failure.kind)

@@ -151,8 +151,8 @@ local function readNative(run, callback)
     fail(run, error.kind or "filtered_read_failed")
   end)
 end
-local function decorate(run, values, callback, native)
-  local ok, work = pcall(run.catalog.decorate, values, run.active, native)
+local function decorate(run, values, callback, native, preferred)
+  local ok, work = pcall(run.catalog.decorate, values, run.active, native, preferred)
   if not ok or type(work) ~= "table" or type(work.next) ~= "function" then
     fail(run, "invalid_endpoint_metadata")
     return
@@ -328,7 +328,7 @@ local function supplement(run, publication, values)
         return finish()
       end
       confirmProof(run, publication, finish)
-    end, true)
+    end, true, publication.eligibilityVersion == 1 and publication.nativeRevision and values or nil)
   end)
 end
 local function ready(run, publication, values)
@@ -541,6 +541,12 @@ function Catalog:hasVerifiedSnapshot(expectedRevision)
   return self.snapshot ~= nil
     and self.verified == self.generation
     and (expectedRevision == nil or self.snapshot.revision == expectedRevision)
+end
+
+function Catalog:verifiedMetadata(revision, family)
+  if self:hasVerifiedSnapshot(revision) then
+    return self:_metadata(family)
+  end
 end
 
 function Catalog:gestureChoice(gesture, row)

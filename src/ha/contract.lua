@@ -279,14 +279,52 @@ M.CATALOG_MAX_ROWS = 5000
 function M.catalogSensor(value)
   return entityDomain(value) == "sensor"
 end
+-- Both sides can check whether a view proof belongs to the current lifetime.
+function M.catalogView(coordinator, boot, epoch, consumer, revision, family)
+  if coordinator and boot and epoch and family and catalogRevision(revision) then
+    return C4:Hash(
+      "SHA256",
+      codec.encode(codec.array({
+        coordinator,
+        boot,
+        epoch,
+        consumer.device,
+        consumer.session,
+        consumer.selection,
+        family,
+        revision,
+      }))
+    )
+  end
+end
+
 function M.catalogQuery(value)
   if not codec.isObject(value) then
     return false
   end
   for key in pairs(value) do
-    if key ~= "revision" and key ~= "cursor" and key ~= "family" and key ~= "names_sensor" and key ~= "refresh" then
+    if
+      key ~= "revision"
+      and key ~= "cursor"
+      and key ~= "family"
+      and key ~= "names_sensor"
+      and key ~= "refresh"
+      and key ~= "known_view"
+    then
       return false
     end
+  end
+  if
+    value.known_view ~= nil
+    and (
+      not catalogRevision(value.known_view)
+      or not value.family
+      or value.cursor ~= nil
+      or value.revision ~= nil
+      or (value.names_sensor ~= nil and value.names_sensor ~= "")
+    )
+  then
+    return false
   end
   if value.refresh ~= nil and (type(value.refresh) ~= "boolean" or value.cursor ~= nil) then
     return false
@@ -343,20 +381,36 @@ function M.catalogRow(value)
   end
   return entityDomain(value.entity_id) == value.domain
 end
+local function catalogHeader(value)
+  return codec.isObject(value)
+    and catalogRevision(value.revision)
+    and (value.source == "native" or value.source == "companion")
+    and type(value.total) == "number"
+    and value.total >= 0
+    and value.total <= M.CATALOG_MAX_ROWS
+    and value.total == math.floor(value.total)
+    and (value.family == nil or M.family(value.family))
+end
+
+function M.catalogUnchanged(value, knownView)
+  return catalogHeader(value)
+    and catalogRevision(knownView)
+    and value.view == knownView
+    and value.unchanged == true
+    and value.entities == nil
+    and value.cursor == nil
+    and value.next_cursor == nil
+end
+
 function M.catalogPage(value)
   if
-    not codec.isObject(value)
-    or not catalogRevision(value.revision)
-    or not (value.source == "native" or value.source == "companion")
-    or type(value.total) ~= "number"
-    or value.total < 0
-    or value.total > M.CATALOG_MAX_ROWS
-    or value.total ~= math.floor(value.total)
+    not catalogHeader(value)
     or not M.integer(value.cursor)
     or value.cursor > value.total + 1
+    or value.unchanged ~= nil
+    or (value.view ~= nil and (value.cursor ~= 1 or not catalogRevision(value.view)))
     or not codec.isArray(value.entities)
     or #value.entities > 50
-    or (value.family ~= nil and not M.family(value.family))
   then
     return false
   end

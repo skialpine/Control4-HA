@@ -435,6 +435,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+- Device Setup reopens unchanged lists faster and does fewer Home Assistant
+  registry reads when the Gesture Bridge already identified a switch.
+
 ### Added
 
 - New drivers for Home Assistant alarm panels, binary sensors, blinds,
