@@ -33,9 +33,9 @@ in-place update.
 
 Every BP family whose suite driver keeps the original proxy updates in place:
 Binary Sensor, Generic Sensor, Thermostat, Fan (one package per original file
-name), Blinds, Lock, Alarm Panel and Media Player keep their original package
-and model, input 999, connection numbers and saved Programming variables. Switch
-and Garage Door migrate because their suite drivers need a proxy the originals
+name), Blinds, Garage Door, Lock, Alarm Panel and Media Player keep their
+original package and model, input 999, connection numbers and saved Programming
+variables. Switch migrates because its suite driver needs a proxy the original
 never had. Binary Sensor and Generic Sensor were the first in-place candidates
 using their original package and model, input 999, sensor outputs and saved
 Programming variables. Simulated startup and reload verify the retained variable

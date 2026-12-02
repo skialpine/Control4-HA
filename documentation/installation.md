@@ -24,9 +24,8 @@ the rooms in Composer Pro.
    Control4 setup, and an area that matches one Control4 room can suggest the
    destination room.
 1. In a Home Assistant administrator account, open the profile and select
-   **Security → Long-lived access tokens**. Create a token and enter it in
-   Composer when the installer is ready. The current driver uses administrator
-   permissions to receive device state changes and prepare companion devices.
+   **Security → Long-lived access tokens**. Create a token. Copy it for **HA
+   Token** in Composer. The driver needs an administrator token.
    [Home Assistant token help](https://www.home-assistant.io/docs/authentication/)
 1. To add the optional HA Gesture Bridge, open **Settings → Marketplace → Add
    from link**, then enter `https://github.com/skialpine/HA-Gesture-Bridge`.
