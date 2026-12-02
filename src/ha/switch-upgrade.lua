@@ -664,10 +664,6 @@ local function view(record, preview)
 end
 
 function Upgrade.new(hub, notify)
-  assess.setFamilyCheck(function(entity, family)
-    local catalog = hub:catalogFor(family)
-    return catalog ~= nil and catalog:exactLoadChoice(entity, family) ~= nil
-  end)
   return setmetatable({
     hub = hub,
     notify = notify,

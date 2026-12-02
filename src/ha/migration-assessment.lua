@@ -155,7 +155,7 @@ end
 
 -- Whether a Home Assistant entity belongs to a suite family, for a legacy
 -- driver whose profile serves more than one (a legacy Blind on a garage door).
--- The migration sets it from the Home Assistant catalog.
+-- The Coordinator sets it from its Home Assistant device lists when it loads.
 local belongsTo
 
 function M.setFamilyCheck(check)
