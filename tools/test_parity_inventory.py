@@ -85,7 +85,10 @@ class InventoryTest(unittest.TestCase):
         self.map = {
             "common": {
                 "connection:5 HOMEASSISTANT_DEVICES": "The Coordinator link",
-                "property:Cloud Status": {"not carried": "Vendor licence."},
+                "property:Cloud Status": {
+                    "not carried": "Vendor licence.",
+                    "accepted": "2026-12-02",
+                },
                 "event:State Unavailable": "event:Device became unavailable",
             },
             "families": [
@@ -147,6 +150,16 @@ class InventoryTest(unittest.TestCase):
         self.map["families"][0]["equivalents"]["property:Mystery"] = {
             "not carried": "Unused."
         }
+        # Not carried without the maintainer's acceptance is still a gap.
+        code, text, _ = self.run_inventory("Thing")
+        self.assertEqual(code, 1)
+        self.assertIn(
+            "| Open gap | Not carried until accepted: Unused. |",
+            self.row(text, "Mystery"),
+        )
+        self.map["families"][0]["equivalents"]["property:Mystery"][
+            "accepted"
+        ] = "2026-12-02"
         self.assertEqual(self.run_inventory("Thing")[0], 0)
 
     def test_the_map_cannot_name_what_the_suite_or_predecessor_lacks(self):

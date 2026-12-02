@@ -184,6 +184,13 @@ def resolve(key, item, suite, equivalent):
         return "same", found.label
     if isinstance(equivalent, dict):
         if "not carried" in equivalent:
+            # Leaving out a predecessor feature needs the maintainer's recorded
+            # acceptance (AGENTS.md); until then it is an open gap.
+            if not equivalent.get("accepted"):
+                return (
+                    "open",
+                    f"Not carried until accepted: {equivalent['not carried']}",
+                )
             return "not carried", equivalent["not carried"]
         return "open", equivalent.get("open", "")
     prefix, named, _ = equivalent.partition(":")
