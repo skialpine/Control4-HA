@@ -159,7 +159,14 @@ class InventoryTest(unittest.TestCase):
         )
         mystery = self.map["families"][0]["equivalents"]["property:Mystery"]
         # Acceptance is a date, not any text.
-        for value in ("yes", "2026-13-40", "2026-02-30", "20261202", "2026-W48-3"):
+        for value in (
+            "yes",
+            "2026-13-40",
+            "2026-02-30",
+            "20261202",
+            "2026-W48-3",
+            "9999-12-31",
+        ):
             mystery["accepted"] = value
             self.assertEqual(self.run_inventory("Thing")[0], 1, value)
         mystery["accepted"] = "2026-12-02"

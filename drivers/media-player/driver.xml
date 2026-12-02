@@ -92,7 +92,7 @@
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What the player does when the room turns off. Turn Off turns the player off. Each other choice sends that key through the remote set in Remote Entity ID. With Do Nothing, a key with no remote set, or Turn Off on a player that cannot turn off, the player stops, or turns off if it cannot stop.</description>
+        <description>What the player does when the room turns off. Turn Off turns the player off. A key choice sends that key through the remote in Remote Entity ID. Do Nothing, a key choice with no remote, or Turn Off on a player that cannot turn off just stops the player, or turns it off if it cannot stop.</description>
       </property>
       <property>
         <name>Home Button</name>

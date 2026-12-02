@@ -175,13 +175,14 @@ def match(key, item, suite):
 
 def accepted_on(value):
     """The date the maintainer accepted leaving an item out, or None when the
-    value is not a real calendar date."""
+    value is not a real calendar date on or before today."""
     try:
         if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             return None
-        return date.fromisoformat(value)
+        accepted = date.fromisoformat(value)
     except ValueError:
         return None
+    return accepted if accepted <= date.today() else None
 
 
 def resolve(key, item, suite, equivalent):
