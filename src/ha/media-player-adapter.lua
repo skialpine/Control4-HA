@@ -262,6 +262,9 @@ local function publish(current, previous)
   rooms.changed(current, previous)
 end
 
+-- Commands that toggle from the player's current state, so they need one.
+local TOGGLES = { MUTE = true, MUTE_TOGGLE = true, ToggleShuffle = true, ToggleRepeat = true, ToggleRepeatOne = true }
+
 local function install(owner)
   local function send(state, action, params)
     if not state then
@@ -318,13 +321,15 @@ local function install(owner)
       return level ~= nil and send(state, "volume_set", { volume_level = level / 100 })
     elseif command == "MUTE_ON" or command == "MUTE_OFF" then
       return send(state, "volume_mute", { is_volume_muted = command == "MUTE_ON" })
+    elseif not state and TOGGLES[command] then
+      return owner:unready()
     elseif command == "MUTE" or command == "MUTE_TOGGLE" then
-      return state ~= nil and state.muted ~= nil and send(state, "volume_mute", { is_volume_muted = not state.muted })
+      return state.muted ~= nil and send(state, "volume_mute", { is_volume_muted = not state.muted })
     elseif command == "ToggleShuffle" then
-      return state ~= nil and state.shuffle ~= nil and send(state, "shuffle_set", { shuffle = not state.shuffle })
+      return state.shuffle ~= nil and send(state, "shuffle_set", { shuffle = not state.shuffle })
     elseif command == "ToggleRepeat" or command == "ToggleRepeatOne" then
       local mode = command == "ToggleRepeat" and "all" or "one"
-      return state ~= nil and send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
+      return send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
     elseif command == "SELECT_SOURCE" then
       local source = params.Source
       if state and not state.sources[source] then

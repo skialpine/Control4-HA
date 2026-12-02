@@ -310,7 +310,10 @@ end
 -- reports without a percentage.
 local function cycle(adapter, step)
   local state = adapter:confirmed()
-  local speed = state and shownSpeed(state)
+  if not state then
+    return adapter:unready()
+  end
+  local speed = shownSpeed(state)
   if not (speed and topSpeed(state) > 1) then
     return false
   end
@@ -398,8 +401,11 @@ function definition.install(adapter)
   -- The legacy fans' Programming commands, kept under their names.
   adapter:handle(EC, "Oscillate", function(params)
     local state = adapter:confirmed()
+    if not state then
+      return adapter:unready()
+    end
     local value = params.Oscillation
-    if state and state.canOscillate and (value == "True" or value == "False") then
+    if state.canOscillate and (value == "True" or value == "False") then
       return adapter:command("oscillate", { oscillating = value == "True" })
     end
     return false
