@@ -36,9 +36,9 @@ from __future__ import annotations
 
 import html
 import re
-from collections import Counter
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -198,15 +198,13 @@ def title_of(path: str) -> str:
     return Path(path).stem
 
 
-def link_sections(text: str) -> tuple[str, list[str]]:
-    """Points each link to a section in another chapter at that section when its
-    heading is the only one with that name in the manual, and otherwise at the
-    chapter. Returns the text and each section that could not be linked."""
+def heading_slugs(text: str) -> list[str]:
+    """The anchor name of each heading in the Markdown, in order."""
     import docs
     from mdit_py_plugins.anchors.index import slugify
 
     tokens = docs._make_md().parse(text)
-    headings = Counter(
+    return [
         slugify(
             "".join(
                 child.content
@@ -216,17 +214,27 @@ def link_sections(text: str) -> tuple[str, list[str]]:
         )
         for at, token in enumerate(tokens)
         if token.type == "heading_open"
-    )
+    ]
+
+
+def link_sections(text: str, sections: dict[str, set[str]]) -> tuple[str, list[str]]:
+    """Points each link to a section in another chapter at that section when the
+    chapter has that heading and it is the only one with that name in the
+    manual, and otherwise at the chapter. sections holds each chapter anchor's
+    heading names. Returns the text and each section that could not be linked."""
+    headings = Counter(heading_slugs(text))
     problems = []
 
     def target(match: re.Match[str]) -> str:
         chapter, fragment = match.groups()
-        if headings[fragment] == 1:
+        if fragment not in sections.get(chapter, set()):
+            problems.append(f"section #{fragment} linked in #{chapter} is missing")
+        elif headings[fragment] == 1:
             return f"](#{fragment})"
-        problems.append(
-            f"section #{fragment} linked in #{chapter} is "
-            + ("missing" if not headings[fragment] else "not the only one by that name")
-        )
+        else:
+            problems.append(
+                f"section #{fragment} linked in #{chapter} is not the only one by that name"
+            )
         return f"](#{chapter})"
 
     return SECTION_LINK.sub(target, text), problems
@@ -240,13 +248,14 @@ def assemble(source: Path, version: str | None = None) -> str:
 def assemble_checked(source: Path, version: str | None = None) -> tuple[str, list[str]]:
     """The manual's Markdown, and each linked section it could not link to."""
     inside = set(chapters(source))
-    out = []
+    out, sections = [], {}
     for line in source.read_text(encoding="utf-8").splitlines():
         if m := CHAPTER.match(line):
             path = m.group(1)
-            text = rewrite_links(expand(path, inside), path, inside)
+            text = shift_headings(rewrite_links(expand(path, inside), path, inside), 2)
+            sections[chapter_anchor(path)] = set(heading_slugs(text))
             out.append(f'<a id="{chapter_anchor(path)}"></a>\n')
-            out.append(shift_headings(text, 2))
+            out.append(text)
         elif COVERS.match(line):
             continue
         elif VERSION.match(line):
@@ -256,7 +265,8 @@ def assemble_checked(source: Path, version: str | None = None) -> tuple[str, lis
     return link_sections(
         rewrite_links(
             "\n".join(out) + "\n", source.relative_to(ROOT).as_posix(), inside
-        )
+        ),
+        sections,
     )
 
 

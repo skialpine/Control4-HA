@@ -159,6 +159,25 @@ class AssemblyTest(InFakeRepository):
         self.assertIn("not the only one by that name", problems)
         self.assertIn("section #gone linked in", problems)
 
+    def test_a_section_only_another_chapter_has_links_the_chapter_and_fails_the_check(
+        self,
+    ):
+        self.write(
+            "# Manual\n\n<!-- #chapter documentation/shared.md -->\n\n"
+            "<!-- #chapter drivers/light/www/documentation/index.md -->\n\n"
+            "[Wrong](../../drivers/light/www/documentation/index.md#shared)\n"
+        )
+        self.assertIn(
+            "[Wrong](#chapter-drivers-light-www-documentation-index-md)",
+            manuals.assemble(self.manual),
+        )
+        problems = "\n".join(manuals.check_links(self.manual))
+        self.assertIn(
+            "section #shared linked in #chapter-drivers-light-www-documentation-index-md"
+            " is missing",
+            problems,
+        )
+
     def test_a_link_outside_the_manual_points_at_the_repository(self):
         self.write("# Manual\n\n[Guide](../shared.md#shared)\n")
         self.assertIn(
