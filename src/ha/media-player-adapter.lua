@@ -294,6 +294,9 @@ local function install(owner)
     then
       -- With a remote, the room's Off carries out the installer's Room Off
       -- choice, and stops the player as before when the player cannot take it.
+      if not state then
+        return owner:unready()
+      end
       local choice = Properties["Room Off"]
       local service = launch.services[choice]
       local done

@@ -92,7 +92,7 @@
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What the player does when the room turns off. Turn Off turns it off; the other choices send that key through its remote. Do Nothing, or a key the player lacks, stops or turns off the player as usual.</description>
+        <description>What the player does when the room turns off. Turn Off turns the player off. Each other choice sends that key through its remote. With Do Nothing, or Turn Off on a player that cannot turn off, the player stops or turns off as it does without a remote.</description>
       </property>
       <property>
         <name>Home Button</name>
@@ -128,7 +128,7 @@
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Menu Button</name>
@@ -164,7 +164,7 @@
         </items>
         <default>Top_Menu</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Custom 1 Button</name>
@@ -200,7 +200,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Custom 2 Button</name>
@@ -236,7 +236,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Custom 3 Button</name>
@@ -272,7 +272,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Red Button</name>
@@ -309,7 +309,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Red are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Red are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Green Button</name>
@@ -346,7 +346,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Green are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Green are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Yellow Button</name>
@@ -383,7 +383,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Yellow are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Yellow are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Blue Button</name>
@@ -420,7 +420,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Blue are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute, Media_Record and Prog_Blue are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Star Button</name>
@@ -456,7 +456,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Pound Button</name>
@@ -492,7 +492,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Info Button</name>
@@ -528,7 +528,7 @@
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Guide Button</name>
@@ -564,7 +564,7 @@
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
       <property>
         <name>Prev Button</name>
@@ -600,7 +600,7 @@
         </items>
         <default>Menu</default>
         <readonly>false</readonly>
-        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound.</description>
+        <description>What this button sends through the player's remote. Info, Guide, Mute, Volume_Mute and Media_Record are Android TV keys and send nothing on an Apple TV. Mute mutes the microphone; Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause, send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple TV.</description>
       </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>

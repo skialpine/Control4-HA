@@ -1682,7 +1682,7 @@ T.eq("a new driver whose programming cannot be read keeps the review", unread.st
 T.eq(
   "and asks for a Composer check, which the Check Composer changes button runs",
   { unread.programming, unread.message },
-  { "check", "Control4 could not read the new driver’s programming. Choose Check Composer changes." }
+  { "check", "Control4 could not read the new driver’s programming. Choose Check Composer changes to read it again." }
 )
 destinationUnreadable = false
 destinationNamedOn = 1

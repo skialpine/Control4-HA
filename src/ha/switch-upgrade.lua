@@ -1834,7 +1834,7 @@ function Upgrade:holdForProgramming(record, device, current, reviewed)
     if not matched then
       record.missingPowerActions, record.programmingUnread = missing, not missing or nil
       manual = missing and "Add the missing actions below, then choose Check Composer changes."
-        or "Control4 could not read the new driver’s programming. Choose Check Composer changes."
+        or "Control4 could not read the new driver’s programming. Choose Check Composer changes to read it again."
     end
   end
   if manual and record.manualProgramming == "waiting" then
