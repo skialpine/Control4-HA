@@ -97,6 +97,18 @@ T.contains(
   issue({ kind = "configuration_unconfirmed", rejected = { "Notify when active" } }, carried, "Continue migration"),
   "did not keep Notify when active (Push)"
 )
+T.eq(
+  "a refusal that names no setting blames none",
+  issue({ kind = "configuration_unconfirmed" }, carried, "Continue migration"),
+  "The new driver did not confirm the original’s settings."
+    .. " In Composer, check that it shows Connected and that its Home Assistant input is connected to the Coordinator."
+    .. " The original stays connected. Then choose Continue migration."
+)
+T.eq(
+  "an empty rejected list blames none either",
+  issue({ kind = "configuration_unconfirmed", rejected = {} }, carried, "Continue migration"),
+  issue({ kind = "configuration_unconfirmed" }, carried, "Continue migration")
+)
 T.contains(
   "a driver that cannot take settings asks for an update",
   issue({ kind = "target_changed", reason = "settings_unsupported" }, carried, "Continue migration"),

@@ -733,7 +733,7 @@ do
   f = legacyEvent("none")
   f.settingsReceipt = deferred.new()
   f.wizard:applyAdditional(f.record, 61)
-  f.settingsReceipt:reject({ kind = "configuration_unconfirmed" })
+  f.settingsReceipt:reject({ kind = "configuration_unconfirmed", rejected = { contract.programmingEvents } })
   T.eq(
     "a refused declaration keeps the original for another try",
     { f.record.phase, f.link, f.record.eventsDeclared },
@@ -908,7 +908,11 @@ T.eq(
     gateway,
   }
 )
-T.contains("the rejection explains the next action", f.record.message, "Check these in its Composer Properties")
+T.contains(
+  "a rejection that names no setting asks to check the new driver",
+  f.record.message,
+  "did not confirm the original’s settings"
+)
 
 f = colorLight()
 f.wizard:applyAdditional(f.record, 61)
