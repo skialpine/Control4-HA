@@ -18,13 +18,21 @@ jobs:
     timeout-minutes: 75
 
     steps:
-      # Only the manual tool, which names the manual PDFs to attach and writes the
-      # notes' links to them.
+      # Only the release notes tool, the changelog it reads and the modules it
+      # imports: manuals.py also names the manual PDFs to attach.
       - name: Checkout the release notes tool
         uses: actions/checkout@v6
         with:
-          sparse-checkout: tools/manuals.py
+          sparse-checkout: |
+            CHANGELOG.md
+            tools/manuals.py
+            tools/release_notes.py
+            tools/release_version.py
           sparse-checkout-cone-mode: false
+
+      # Before the wait, so a tag without a changelog section fails at once.
+      - name: Release notes
+        run: python3 tools/release_notes.py notes "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
 
       # The tag build validates the release revision against all existing tags.
       - name: Wait for build and download oss artifacts
@@ -110,8 +118,7 @@ jobs:
 
           prerelease=false
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=true; fi
-          # On its own line, so a failure of the tool stops the step.
-          notes=$(python3 tools/manuals.py release-notes "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME")
+          notes=$(< "$RUNNER_TEMP/notes.md")
           if [ "$release" = 'null' ]; then
             gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --silent
             # The draft can take time to appear in the release list. Use the
@@ -151,8 +158,10 @@ jobs:
             echo "::error::The release ID, tag, or channel does not match this run."
             exit 1
           fi
-          # A draft made before the notes linked the manuals gets them first.
-          if ! jq -e '(.body // "") | contains("## Manuals")' <<< "$release" > /dev/null; then
+          # A draft made before the notes came from the changelog gets them first.
+          # Their first line is the marker that tools/release_notes.py starts them with.
+          marker=${notes%%$'\n'*}
+          if ! jq -e --arg marker "$marker" '(.body // "") | contains($marker)' <<< "$release" > /dev/null; then
             body=$(jq -r '.body // ""' <<< "$release")
             body=$(printf '%s\n\n%s' "$notes" "$body")
             release=$(gh api --method PATCH "$release_url" -f body="$body")

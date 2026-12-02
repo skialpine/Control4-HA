@@ -15,9 +15,6 @@
   manuals.py check-pdfs <docs-dir>
       Exit 1 unless both manual PDFs are in <docs-dir> and not empty.
 
-  manuals.py release-notes <owner/repository> <tag>
-      Print the manuals section that starts the release's notes.
-
 A manual source is Markdown with these directives, each on its own line:
 
   <!-- #chapter <path> -->   Insert a document, by its path from the repository
@@ -376,7 +373,8 @@ def check_pdfs(directory: Path) -> int:
 
 
 def release_notes(repository: str, tag: str) -> str:
-    """The manuals section a release's notes start with, linking that release's PDFs."""
+    """The Manuals section that ends a release's notes (tools/release_notes.py),
+    linking that release's PDFs."""
     base = f"https://github.com/{repository}/releases/download/{tag}"
     quick, manual = MANUALS["quick-start.md"], MANUALS["installation-manual.md"]
     return (
@@ -397,9 +395,6 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["pdf-names"]:
         print("\n".join(MANUALS.values()))
-        return 0
-    if argv[:1] == ["release-notes"] and len(argv) == 3:
-        print(release_notes(argv[1], argv[2]), end="")
         return 0
     if argv == ["check"]:
         return check()
