@@ -16,14 +16,20 @@ why.
 # Pull request merge
 
 A ruleset on `main` blocks a merge until every review thread is resolved and the
-`build` check passes. Codex reviews each push with inline comments; list them
-with `gh api repos/<owner>/<repo>/pulls/<n>/comments`. Resolve a thread only
-after checking it against the current head and either fixing it or replying with
-the reason it does not apply. Codex always reviews a new pull request, and
-reviews a later push when it judges one worthwhile. Wait for that review (a 👍
-reaction when it has no findings). If no review of a later push starts within 4
-minutes and every earlier thread is resolved, take it as a pass. Merge only once
-no new findings are open and `make check` passes.
+`build` check passes. Codex reviews a new pull request, and a later push when it
+judges one worthwhile, with inline review comments. Its **Codex Review Summary**
+comment on the pull request shows each review's status and commit, and Codex
+reacts with 👀 while a review runs and 👍 when all reviews finish with no
+findings.
+
+Check each comment against the current head, then fix it or reply with the
+reason it does not apply, and only then resolve its thread. List threads and
+their state with the GraphQL `pullRequest.reviewThreads { isResolved }` field
+and resolve one with the `resolveReviewThread` mutation. After each push, wait
+for the summary to show a completed review of the head commit. If no review of a
+later push starts within 4 minutes (no 👀 and no new summary row) and every
+thread is resolved, take it as a pass. Merge only once every review thread is
+resolved, `build` passes and `make check` passes.
 
 Before merging, also run the audit-code workflow on the pull request's final
 diff against its base, as one unit. Commit audits do not replace it. Fix what it
