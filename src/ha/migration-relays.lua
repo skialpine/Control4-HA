@@ -204,9 +204,9 @@ function M.move(cp, me, undo, save)
       save()
       if not free(edge, fromId, fromPort) then
         detach(edge, fromId, fromPort)
-      end
-      if not free(edge, fromId, fromPort) then
-        return { error = "A connection could not be disconnected. Inspect it in Composer and resume." }
+        if not free(edge, fromId, fromPort) then
+          return { error = "A connection could not be disconnected. Inspect it in Composer and resume." }
+        end
       end
       attach(edge, toId, toPort)
       if not connected(edge, toId, toPort) then

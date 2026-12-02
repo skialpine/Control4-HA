@@ -213,8 +213,10 @@ local function additionalProgramming(source, original, destination)
       "Programming still uses the old driver. Move it to the new driver, then choose Check removal.",
       "the original still has programming"
     )
-  elseif programmingBlock(expected, source) then
-    return differs(programmingBlock(expected, source), "the saved programming cannot move")
+  end
+  local blocked = programmingBlock(expected, source)
+  if blocked then
+    return differs(blocked, "the saved programming cannot move")
   end
   local current = assess.deviceProgramming(destination, source.family)
   if not current.readable or current.truncated then
