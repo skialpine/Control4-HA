@@ -49,12 +49,10 @@ send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple
 TV.
 
 **Room Off** is what the player does when the room turns off: **Turn Off** turns
-it off, and each other choice sends that key through the remote. With **Do
-Nothing**, or **Turn Off** on a player that cannot turn off, the player stops or
-turns off as it does without a remote. The button map and **Room Off** appear,
-and apply, once **Remote Entity ID** is set. Without a remote, turning the room
-off stops or turns off the player, so a player that should turn off with the
-room needs its remote set, even though **Turn Off** does not use it.
+it off, and each other choice sends that key through the remote set in **Remote
+Entity ID**. With **Do Nothing**, a key with no remote set, or **Turn Off** on a
+player that cannot turn off, the player stops or turns off as before. The button
+map appears once **Remote Entity ID** is set.
 
 ## Automatic room on and off
 

@@ -31,7 +31,7 @@
         <readonly>false</readonly>
         <default />
         <attributes>1</attributes>
-        <description>Optional. The player's remote entity in Home Assistant, such as remote.living_room_apple_tv. Set it to navigate from the room, open Android TV apps, wake an Apple TV that Home Assistant has disconnected, and choose what room buttons and Room Off send; those settings appear once it is set. Without a remote, turning the room off stops or turns off the player.</description>
+        <description>Optional. The player's remote entity in Home Assistant, such as remote.living_room_apple_tv. Set it to navigate from the room, open Android TV apps, wake an Apple TV that Home Assistant has disconnected, and choose what room buttons send; those settings appear once it is set.</description>
       </property>
       <property>
         <name>Player Type</name>
@@ -92,7 +92,7 @@
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What the player does when the room turns off. Turn Off turns the player off. Each other choice sends that key through its remote. With Do Nothing, or Turn Off on a player that cannot turn off, the player stops or turns off as it does without a remote.</description>
+        <description>What the player does when the room turns off. Turn Off turns the player off. Each other choice sends that key through the remote set in Remote Entity ID. With Do Nothing, a key with no remote set, or Turn Off on a player that cannot turn off, the player stops or turns off as before.</description>
       </property>
       <property>
         <name>Home Button</name>

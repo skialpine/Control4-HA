@@ -27,9 +27,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   events and selects, each added from Quick Setup in the room you choose.
 - Media Apps: add streaming apps such as Netflix, Disney+ and YouTube to a room
   from the Media Player's Device Setup, and open them on the player.
-- BP drivers for these families update in place. Drivers from the older Home
-  Assistant suite move through a guided migration in Quick Setup that keeps
-  rooms, connections and Programming.
+- BP drivers for these families update in place. Most drivers from the older
+  Home Assistant suite move through a guided migration in Quick Setup that keeps
+  rooms and connections; you move their Programming in Composer and Quick Setup
+  checks it. Its alarm panel and Apple TV and Android TV players move in a later
+  release.
 - Push and email notifications from the Coordinator, Binary Sensor and Alarm
   Panel, set up in Properties.
 - Light keypad links for white temperature and hue, and Coordinator actions to

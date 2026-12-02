@@ -15,7 +15,8 @@ local has = features.has
 local PROXY, ROOM_OUTPUT = 5001, 7000
 -- Settings that only act through the player's remote, shown once one is set.
 -- Player Type stays visible: it also chooses the app IDs apps open with.
-local remoteProperties, remoteOnly = { "Room Off" }, { ["Room Off"] = true }
+-- The button map needs a remote; Room Off does not, since Turn Off needs none.
+local remoteProperties, remoteOnly = {}, {}
 for _, name in pairs(launch.buttons) do
   remoteProperties[#remoteProperties + 1], remoteOnly[name] = name, true
 end
@@ -287,13 +288,10 @@ local function install(owner)
       end
       dashboard(state, params)
       progress(state, params)
-    elseif
-      command == "OFF"
-      and select(2, owner:helper("remote"))
-      and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing"
-    then
-      -- With a remote, the room's Off carries out the installer's Room Off
-      -- choice, and stops the player as before when the player cannot take it.
+    elseif command == "OFF" and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing" then
+      -- The room's Off carries out the installer's Room Off choice, and stops
+      -- the player as before when it cannot take it, such as a key without a
+      -- remote.
       local choice = Properties["Room Off"]
       local service = launch.services[choice]
       local done

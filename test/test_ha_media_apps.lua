@@ -270,21 +270,28 @@ T.eq(
 )
 T.eq("only Pause was sent", #requests, before + 1)
 T.eq("navigation without a remote is refused", ReceivedFromProxy(5001, "UP"), false)
+state(media, "media_player.fixture", "playing", { supported_features = features + 256 })
+Properties["Room Off"] = "Turn Off"
+T.eq("Room Off can turn off a player without a remote", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("turn_off is sent", last(), { "turn_off", "media_player.fixture", {} })
+Properties["Room Off"] = "Home"
+T.eq("a key with no remote set stops the player as before", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("media_stop instead", last()[1], "media_stop")
+Properties["Room Off"] = nil
 media:destroy()
 
 T.section("Remote settings show only once a remote is set")
 local definition = require("ha.media-player-adapter").new().definition
-local expected = { "Room Off" }
+local expected = {}
 for _, name in pairs(launch.buttons) do
   expected[#expected + 1] = name
 end
 table.sort(expected)
-T.eq("Room Off and the button map are the remote's settings", definition.managedProperties, expected)
+T.eq("the button map is the remote's settings; Room Off is always shown", definition.managedProperties, expected)
 Properties["Remote Entity ID"] = ""
-T.falsy("Room Off is hidden without a remote", definition.offersProperty(nil, "Room Off"))
+T.falsy("a button setting is hidden without a remote", definition.offersProperty(nil, "Home Button"))
 Properties["Remote Entity ID"] = "remote.fixture"
-T.truthy("and shown with one", definition.offersProperty(nil, "Room Off"))
-T.truthy("a button setting too", definition.offersProperty(nil, "Home Button"))
+T.truthy("and shown with one", definition.offersProperty(nil, "Home Button"))
 T.falsy("other settings are not offered through the remote rule", definition.offersProperty(nil, "Entity ID"))
 T.falsy("Player Type is not one of them", definition.offersProperty(nil, "Player Type"))
 Properties["Remote Entity ID"] = ""
