@@ -1,7 +1,7 @@
 # This suite builds only the free distribution. Never compile a licensing client.
 override DISTRIBUTIONS := oss
 
-.PHONY: check-provenance check-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
+.PHONY: check-provenance check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
 
@@ -25,8 +25,16 @@ manuals: $(VENV_STAMP)
 	$(VENV_PY) tools/manuals.py build documentation/manuals/quick-start.md $(MANUAL_DOCS)/Control4-HA-Quick-Start.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
 	$(VENV_PY) tools/manuals.py build documentation/manuals/installation-manual.md $(MANUAL_DOCS)/Control4-HA-Installation-Manual.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
 
-# Every packaged driver has a section, and every link and image resolves.
+# The root fmt and check cover documentation/*.md only, not the manual sources.
+MANUAL_SOURCES := $(wildcard documentation/manuals/*.md)
+fmt-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/docs.py fmt --wrap 80 $(MANUAL_SOURCES)
+fmt: fmt-manuals
+
+# The manual sources are formatted, every packaged driver has a section, and
+# every link and image resolves.
 check-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/docs.py fmt --check --wrap 80 $(MANUAL_SOURCES)
 	$(VENV_PY) tools/manuals.py check
 check: check-manuals
 
