@@ -679,4 +679,18 @@ for _, case in ipairs({
     nil
   )
 end
+T.section("A device first reported unavailable says so until the connection drops")
+local unavailableLock = adapter("ha.lock-adapter", "lock.first_unavailable")
+rig.send("snapshot", "unavailable")
+local function declined()
+  ReceivedFromProxy(5001, "LOCK")
+  return rig.results[#rig.results]
+end
+T.eq("a command before any usable state is declined as unavailable", declined(), "unavailable")
+local ready = { entity_id = "lock.first_unavailable", transport = true, subscription = true, snapshot = true }
+unavailableLock:message("readiness", ready)
+T.eq("the readiness that follows keeps that reason", declined(), "unavailable")
+unavailableLock:message("readiness", { entity_id = "lock.first_unavailable", transport = false })
+T.eq("losing the connection says disconnected", declined(), "disconnected")
+unavailableLock:destroy()
 T.finish()
