@@ -216,7 +216,7 @@ class InventoryTest(unittest.TestCase):
             "| Open gap | 7 Out (A) lacks B |", self.row(text, "7 Out (A, B)")
         )
 
-        self.map["families"][0]["suite"] = ["New.c4z"]
+        # Another suite package's connection 7 has every class.
         self.add("suite", "Wide.c4z", driver(connections=[("7", "Out", "ABC")]))
         _, text, _ = self.run_inventory()
         self.assertIn("| Same | 7 Out (A, B, C) |", self.row(text, "7 Out (A, B)"))

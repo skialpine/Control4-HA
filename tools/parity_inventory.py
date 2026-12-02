@@ -118,38 +118,42 @@ def collect(directory, files):
     return items, count
 
 
-def counterpart(key, suite):
-    """The suite key under the same kind and name; for a connection, the same ID."""
-    if not key.startswith("connection:"):
-        return key if key in suite else None
-    ident = key.split(":", 1)[1].split(" ")[0]
-    return next(
-        (
-            other
-            for other in suite
-            if other.startswith("connection:")
-            and other.split(":", 1)[1].split(" ")[0] == ident
-        ),
-        None,
-    )
-
-
 def lacking(item, other):
     """The predecessor item's classes or choices that the suite item lacks."""
     return frozenset() if other.dynamic else item.values - other.values
 
 
+def counterpart(key, item, suite):
+    """The suite key under the same kind and name, or for a connection the same
+    ID: one lacking none of the item's classes or choices if any does, since
+    two suite packages can declare the same connection ID."""
+    if not key.startswith("connection:"):
+        candidates = [key] if key in suite else []
+    else:
+        ident = key.split(":", 1)[1].split(" ")[0]
+        candidates = [
+            other
+            for other in suite
+            if other.startswith("connection:")
+            and other.split(":", 1)[1].split(" ")[0] == ident
+        ]
+    return next(
+        (other for other in candidates if not lacking(item, suite[other])),
+        candidates[0] if candidates else None,
+    )
+
+
 def match(key, item, suite):
     """The suite key declaring the same item, lacking none of its classes or
     choices."""
-    found = counterpart(key, suite)
+    found = counterpart(key, item, suite)
     return found if found and not lacking(item, suite[found]) else None
 
 
 def resolve(key, item, suite, equivalent):
     """(status, suite text) for one predecessor item."""
     if equivalent is None:
-        found = counterpart(key, suite)
+        found = counterpart(key, item, suite)
         if found is None:
             return "open", ""
         lacks = lacking(item, suite[found])
