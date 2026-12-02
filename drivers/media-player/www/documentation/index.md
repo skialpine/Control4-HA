@@ -51,8 +51,8 @@ TV.
 **Room Off** is what the player does when the room turns off: **Turn Off** turns
 it off, and each other choice sends that key through the remote set in **Remote
 Entity ID**. With **Do Nothing**, a key with no remote set, or **Turn Off** on a
-player that cannot turn off, the player stops or turns off as before. The button
-map appears once **Remote Entity ID** is set.
+player that cannot turn off, the player stops, or turns off if it cannot stop.
+The button map appears once **Remote Entity ID** is set.
 
 ## Automatic room on and off
 
