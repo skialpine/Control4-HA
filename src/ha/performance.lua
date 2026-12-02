@@ -11,6 +11,10 @@ for _, name in ipairs({
   "transport.authenticate",
   "transport.decode",
   "subscription.confirm",
+  "filtered.subscribe",
+  "filtered.recovery",
+  "filtered.first_ready",
+  "filtered.last_ready",
   "subscription.release",
   "snapshot.http",
   "snapshot.headers",
@@ -169,10 +173,14 @@ function Metrics.new(options)
       name = "C4:GetTime (wall clock)"
     end
   end
-  return setmetatable(
-    { clock = clock, clockName = name or "injected clock", enabled = false, generation = 0, records = {}, invalid = 0 },
-    Metrics
-  )
+  return setmetatable({
+    clock = clock,
+    clockName = name or "injected clock",
+    enabled = false,
+    generation = 0,
+    records = {},
+    invalid = 0,
+  }, Metrics)
 end
 function Metrics:setEnabled(value)
   self.enabled = value == true

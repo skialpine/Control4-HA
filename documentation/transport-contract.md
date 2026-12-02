@@ -18,6 +18,7 @@ yet wired to selections or load control.
   "consumer": 54,
   "session": 1,
   "selection": 1,
+  "family": "switch",
   "entities": ["switch.lab"]
 }
 ```
@@ -45,11 +46,14 @@ working selection. JSON null, object and array identities remain distinct.
 affects only that current owner. Changing a selection diffs memberships so
 unchanged entities retain their shared resources.
 
+The optional `family` describes the selected driver's use of the entity. Earlier
+consumers that omit it retain exact recovery.
+
 ## Shared evidence
 
-Each selected entity has one scoped HA state-trigger subscription. Its
-successful acknowledgment starts one coalesced exact REST read at
-`/api/states/<entity>`. Additional consumers reuse both resources and their
+On the exact path, each selected entity has one scoped HA state-trigger
+subscription. Its successful acknowledgment starts one coalesced exact REST read
+at `/api/states/<entity>`. Additional consumers reuse both resources and their
 confirmed snapshot. The read uses template HTTP with TLS verification, private
 request logging, a body limit, a deadline and explicit redirect refusal. No
 all-state fallback or healthy state polling occurs. Trigger subscription
@@ -80,6 +84,34 @@ read already in flight. Transport changes invalidate old reads. Releasing one
 consumer leaves other owners intact; the last release unsubscribes. A
 subscription acknowledged after its final owner released is immediately
 unsubscribed.
+
+## Filtered recovery
+
+The Coordinator automatically uses native
+[filtered state subscriptions](https://contributors.home-assistant.io/core/internals/websocket-api/#subscribe-to-entities)
+on its existing authenticated connection. Groups contain at most 32 distinct
+selected IDs, with up to two initial groups in flight. Eligible state includes
+lights, switches, binary sensors, selects, fans, humidifiers, blinds, media
+players, and climate after temperature-unit lookup. Event, lock, alarm, garage,
+legacy, and unknown consumers keep exact state subscriptions. Sensors use exact
+subscriptions to preserve the last-reported Programming value. A conservative
+exact owner takes precedence when consumers share an entity.
+
+A group owns publication for each included entity after success and a validated
+initial row. The old group serves remaining owners while a replacement obtains
+its initial state. Released IDs lose publication immediately. Only the new owner
+can publish after handoff, and the old group unsubscribes after its last owner
+moves. Disconnect clears pending requests, timers, and state before the next
+authentication. Reconnect snapshots do not generate live Programming events.
+
+Compact updates preserve state, attributes, timestamps, and context supplied by
+the protocol. Explicit attribute deletions and entity removals clear old
+evidence. Successful filtered recovery avoids the initial HTTP read. Explicit
+refresh still uses the exact path. Failed or missing rows fall back
+individually. Invalid or oversize group packets fall back for the affected
+group. The qualification message limit is 64 KiB. An explicit permission
+rejection stays visible and ends automatic recovery for those IDs on that
+connection.
 
 ## Correlated operations
 

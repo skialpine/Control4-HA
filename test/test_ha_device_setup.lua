@@ -132,7 +132,7 @@ local function restart()
   OnDriverLateInit()
 end
 
-local function fixture(driverFamily, beforeInit)
+local function fixture(driverFamily, beforeInit, currentSelection)
   if OnDriverDestroyed then
     OnDriverDestroyed()
   end
@@ -199,6 +199,10 @@ local function fixture(driverFamily, beforeInit)
     local decoded = codec.decode(params.PAYLOAD)
     if decoded.op == "select" then
       selected[#selected + 1] = decoded.entities
+      -- The existing exact-path cases model older children that omit the family.
+      if not currentSelection then
+        decoded.family = nil
+      end
     end
     at(device, function()
       hub:receive(decoded)
@@ -255,6 +259,55 @@ for _, driver in ipairs({ "light", "switch" }) do
   )
   OnDriverDestroyed()
   T.eq(driver .. " retired Lua does not report a running revision", UIR.HA_SUITE_RUNNING_VERSION(), nil)
+end
+
+T.section("a current child uses filtered recovery from the Coordinator by default")
+do
+  local entity = "light.standard_recovery"
+  local connection = fixture("light", function()
+    Properties["Entity ID"] = entity
+  end, true)
+  at(coordinator, function()
+    clock.run(1)
+  end)
+  local request = connection:reply("subscribe_entities")
+  T.eq("a real child scopes the filtered subscription to its selection", request.entity_ids, { entity })
+  T.eq("subscription confirmation alone has not read state", #connection.reads, 0)
+  at(coordinator, function()
+    connection.onMessage(wire({
+      id = request.id,
+      type = "event",
+      event = {
+        a = {
+          [entity] = { s = "off", a = { friendly_name = "Standard recovery light" }, lc = 1700000000 },
+        },
+      },
+    }))
+  end)
+  T.eq(
+    "the child's displayed name comes from the filtered snapshot",
+    Properties["Selected Device"],
+    "Standard recovery light"
+  )
+  T.eq("the filtered snapshot needs no exact REST read", #connection.reads, 0)
+  at(coordinator, function()
+    connection.onMessage(wire({
+      id = request.id,
+      type = "event",
+      event = {
+        c = {
+          [entity] = {
+            ["+"] = {
+              s = "on",
+              a = { supported_color_modes = { "brightness" }, color_mode = "brightness", brightness = 102 },
+            },
+          },
+        },
+      },
+    }))
+  end)
+  T.eq("a compact live update reaches the native brightness proxy", levels[#levels], 40)
+  T.eq("the compact live update needs no exact REST read", #connection.reads, 0)
 end
 
 T.section("A staged Light reads back settings before it accepts a selection")
