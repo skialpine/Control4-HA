@@ -163,3 +163,12 @@ requests with 0.1.2 and zero with 0.1.3. Median request-to-list time was 6.87 ms
 and 3.21 ms respectively with logging and instrumentation off. These are
 DriverWorks shim measurements. The lab report records the raw samples and
 package hash.
+
+## Selected state recovery
+
+Discovery supplies choices. After selection, ordinary state recovery uses only
+the entity IDs held by the Coordinator's existing membership table. The
+Coordinator recovers eligible IDs with HA's authenticated `subscribe_entities`
+command. Its routing is independent of the discovery source and whether the
+optional Bridge is installed. The transport contract defines eligibility,
+readiness, and exact fallback.
