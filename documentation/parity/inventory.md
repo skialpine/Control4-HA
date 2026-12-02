@@ -24,7 +24,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
-| [Media Player](#media-player) | 140 | 15 | 98 | 14 | 13 |
+| [Media Player](#media-player) | 140 | 28 | 98 | 14 | 0 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
 | [Humidifier](#humidifier) | 28 | 2 | 20 | 6 | 0 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
@@ -582,13 +582,13 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Auto Power Rooms | Legacy (2 of 3) | Same | Auto Power Rooms |
 | property | Auto Rename Driver | Legacy (2 of 3) | Not carried | Quick Setup names each driver when it adds it and never renames it after. |
 | property | Automatic Updates | Legacy (2 of 3) | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
-| property | Blue Button | Legacy (2 of 3) | Open gap | Blue Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Blue, Volume_Down, Volume_Mute, Volume_Up |
+| property | Blue Button | Legacy (2 of 3) | Same | Blue Button |
 | property | ButtonMapHeader | Legacy (2 of 3) | Not carried | A heading in the property list. |
 | property | Cloud Status | Legacy (2 of 3) | Not carried | Reports the predecessor vendor's licence; the suite needs no licence or cloud account. |
 | property | Control4 MAC Address | Legacy (2 of 3) | Not carried | Identifies the controller for the predecessor vendor's licence. |
-| property | Custom 1 Button | Legacy (2 of 3) | Open gap | Custom 1 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
-| property | Custom 2 Button | Legacy (2 of 3) | Open gap | Custom 2 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
-| property | Custom 3 Button | Legacy (2 of 3) | Open gap | Custom 3 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Custom 1 Button | Legacy (2 of 3) | Same | Custom 1 Button |
+| property | Custom 2 Button | Legacy (2 of 3) | Same | Custom 2 Button |
+| property | Custom 3 Button | Legacy (2 of 3) | Same | Custom 3 Button |
 | property | Custom App List | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | Debug Level | Legacy (2 of 3) | Equivalent | Log Level |
 | property | Debug Mode | Both | Equivalent | Log Mode |
@@ -600,23 +600,23 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy (2 of 3) | Equivalent | Selected Device names the selected entity |
 | property | Error Reporting | Legacy (2 of 3) | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
-| property | Green Button | Legacy (2 of 3) | Open gap | Green Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Green, Volume_Down, Volume_Mute, Volume_Up |
-| property | Guide Button | Legacy (2 of 3) | Open gap | Guide Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Green Button | Legacy (2 of 3) | Same | Green Button |
+| property | Guide Button | Legacy (2 of 3) | Same | Guide Button |
 | property | Home Button | Legacy | Same | Home Button |
-| property | Info Button | Legacy (2 of 3) | Open gap | Info Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Info Button | Legacy (2 of 3) | Same | Info Button |
 | property | Last Message | Legacy (2 of 3) | Equivalent | Driver Status |
 | property | Media Player State | Legacy (2 of 3) | Equivalent | The Media Service proxy's Now Playing |
 | property | Menu Button | Legacy | Same | Menu Button |
 | property | Number of Apps to Show | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | Passthrough Mode | Legacy (2 of 3) | Same | Passthrough Mode |
-| property | Pound Button | Legacy (2 of 3) | Open gap | Pound Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
-| property | Prev Button | Legacy (2 of 3) | Open gap | Prev Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
-| property | Red Button | Legacy (2 of 3) | Open gap | Red Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Red, Volume_Down, Volume_Mute, Volume_Up |
+| property | Pound Button | Legacy (2 of 3) | Same | Pound Button |
+| property | Prev Button | Legacy (2 of 3) | Same | Prev Button |
+| property | Red Button | Legacy (2 of 3) | Same | Red Button |
 | property | Remote Entity ID | Legacy (2 of 3) | Same | Remote Entity ID |
-| property | Room Off | Legacy (2 of 3) | Open gap | Room Off lacks Turn Off |
+| property | Room Off | Legacy (2 of 3) | Same | Room Off |
 | property | Select Device From List | Legacy (2 of 3) | Equivalent | Selected Device |
-| property | Star Button | Legacy (2 of 3) | Open gap | Star Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
-| property | Yellow Button | Legacy (2 of 3) | Open gap | Yellow Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Yellow, Volume_Down, Volume_Mute, Volume_Up |
+| property | Star Button | Legacy (2 of 3) | Same | Star Button |
+| property | Yellow Button | Legacy (2 of 3) | Same | Yellow Button |
 | action | Display Apps | Legacy (2 of 3) | Equivalent | Device Setup lists the apps the player has |
 | action | Display Diagnostics | Legacy (2 of 3) | Equivalent | Print device diagnostics to Lua |
 | action | Display Extended Diagnostics | Legacy (2 of 3) | Equivalent | Print device diagnostics to Lua |
