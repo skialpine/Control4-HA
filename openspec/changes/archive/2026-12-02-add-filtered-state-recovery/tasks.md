@@ -21,14 +21,13 @@
 
 ### Qualification evidence
 
-The controller benchmark uses an isolated standalone package built from the
-Coordinator's transport and Hub modules. The same package exercises both
-routes against synthetic mixed-family states. It covered 16, 64, and 128
-selections with eight measured pairs per size without the Bridge and four
-with it. The Bridge-installed fixture loads the integration and registers its
-services. Live updates use synthetic event entities. The final routing keeps
-Sensor drivers on exact recovery to preserve their last-reported Programming
-value. The controller timings reflect the earlier routing.
+[The final package benchmark](qualification.md) records matched exact and
+default filtered recovery for 16, 64, and 128 selected entities on two
+controllers, with the Gesture Bridge absent and installed. It includes four
+measured pairs per cohort, p50 and p95 timing, request and payload totals,
+largest messages, sampled heap, and measurement settings. The default
+routing keeps Sensor drivers on exact recovery to preserve their
+last-reported Programming value.
 
 The controller outage pass ran two pairs per controller at 128 selections
 with the Bridge loaded. Each trial rebound eight targets, changed state
