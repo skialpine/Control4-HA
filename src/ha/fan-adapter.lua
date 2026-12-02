@@ -484,7 +484,10 @@ function definition.install(adapter)
       if speed then
         return ("<fan_state><current_speed>%d</current_speed></fan_state>"):format(speed)
       end
-    elseif state and command == "SET_SPEED" then
+    elseif command == "SET_SPEED" then
+      if not state then
+        return adapter:unready()
+      end
       return setSpeed(adapter, state, tonumber(params.SPEED))
     elseif command == "CYCLE_SPEED_UP" then
       return cycle(adapter, 1)

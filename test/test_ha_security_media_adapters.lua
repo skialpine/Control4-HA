@@ -646,6 +646,10 @@ T.eq("loss clears Now Playing", notification("UPDATE_MEDIA_INFO").STATE, "offlin
 T.eq("loss removes room volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), nil)
 T.eq("loss blocks Play", ReceivedFromProxy(5001, "PLAY"), false)
 T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
+rig.results = {}
+T.eq("the room's On is refused while the player is lost", ReceivedFromProxy(5001, "ON"), false)
+T.eq("Launch App is refused while the player is lost", ExecuteCommand("Launch App", { App = "Netflix" }), false)
+T.eq("and each says why in Last Command Result", rig.results, { "disconnected", "disconnected" })
 for _, command in ipairs({ "MUTE_TOGGLE", "ToggleShuffle", "ToggleRepeat" }) do
   rig.results = {}
   T.eq(command .. " is refused while the player is lost", ReceivedFromProxy(5001, command), false)

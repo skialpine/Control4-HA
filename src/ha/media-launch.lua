@@ -231,6 +231,9 @@ local asleep = M.asleep
 
 local function powerOn(owner, ready)
   local state = owner:confirmed()
+  if not state then
+    return owner:unready()
+  end
   if asleep(state) and features.has(state, "turn_on") then
     owner:command("turn_on", {})
     if ready then
@@ -274,7 +277,9 @@ end
 -- android_tv }; the IDs fill in for an app the catalog does not know.
 function M.launch(owner, request)
   local state = owner:confirmed()
-  if not state or type(request.name) ~= "string" or request.name == "" then
+  if not state then
+    return owner:unready()
+  elseif type(request.name) ~= "string" or request.name == "" then
     return false
   end
   if not M.plan(owner, state, request) then
