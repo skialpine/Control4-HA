@@ -138,7 +138,7 @@ end
 -- either direction of a reviewed port the original owns.
 local function movableRole(edge, source)
   local role = assess.destination(edge.binding, source)
-  if role and role.new and edge.owner == source.id and (edge.direction == "output" or edge.direction == "input") then
+  if role and role.new and edge.owner == source.id then
     return role
   end
 end
