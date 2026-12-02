@@ -1001,14 +1001,14 @@
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "6e31ad6874e3e6aa9577404de6444aca9410bf391008734481aafdcfefc071d4",
-          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion, and attach the installer manual PDFs tools/manuals.py names (read one per line, failing the step if the tool fails), verified by digest. The notes come from the tag's CHANGELOG.md section and the manual links (tools/release_notes.py, failing before the wait without a section), added to an existing draft that lacks them."
+          "sha256": "470c63e24b7aed625d1d5d8e3b457983cf3a78c3e3ac8dcf6f5dd0c663a81a0d",
+          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion, and attach the installer manual PDFs tools/manuals.py names (read one per line, failing the step if the tool fails), verified by digest, with notes linking them, added to an existing draft that lacks them."
         },
         {
           "path": ".github/workflows/build.yml",
           "source_path": "template/.github/workflows/build.yml.jinja",
-          "sha256": "4d2e52bd688a064946482f9dfb1aa38cb1e13cfd2db52201f014c659bfd77532",
-          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering. Require a CHANGELOG.md section for a release tag, and an Unreleased entry in a pull request that changes drivers/ or src/ unless it has the skip-release-notes label, rerunning on label changes."
+          "sha256": "1007dea9af1aa0d1f79c43d6fd2c5e37533989840f173ee3b66493afe62a0274",
+          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering."
         },
         {
           "path": ".github/workflows/label-release-pr.yml",
@@ -1308,8 +1308,8 @@
         {
           "path": "tools/release_version.py",
           "source_path": "tools/release_version.py",
-          "sha256": "0839f1f67bd244ffc1644e1547daa6363835a53a4f397e0063d01dc8b72ed12a",
-          "changes": "Share the version reader with the builder, reject preview tags longer than the Coordinator accepts, and expose a tag's numeric revision for the release notes."
+          "sha256": "7dc35abb937ffa36b551eb4e1a5f8da3f8d9a2c388b8c3a9c61812e4e6c9f553",
+          "changes": "Share the version reader with the builder and reject preview tags longer than the Coordinator accepts."
         },
         {
           "path": "tools/test_release_version.py",

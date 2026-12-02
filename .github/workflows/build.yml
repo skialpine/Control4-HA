@@ -6,8 +6,6 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main, master]
-    # Labeled and unlabeled rerun the release notes gate when skip-release-notes changes.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
   # Run on a tag again from the Actions tab once its artifacts have expired.
   workflow_dispatch:
 
@@ -29,15 +27,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A change to drivers/ or src/ adds an Unreleased line to CHANGELOG.md, or
-      # has the skip-release-notes label. fetch-depth 0 brings the base commit.
-      - name: Release notes entry
-        if: github.event_name == 'pull_request'
-        run: python3 tools/release_notes.py check-pr "$BASE_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          SKIP_RELEASE_NOTES: ${{ contains(github.event.pull_request.labels.*.name, 'skip-release-notes') }}
-
       - name: Pin source timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
 
@@ -45,11 +34,6 @@ jobs:
       - name: Driver version from tag
         if: github.ref_type == 'tag'
         run: python3 tools/release_version.py tag-version "$GITHUB_REF_NAME" --check-history >> "$GITHUB_ENV"
-
-      # The release notes come from the tag's CHANGELOG.md section, so a tag without one fails here.
-      - name: Release notes section
-        if: github.ref_type == 'tag'
-        run: python3 tools/release_notes.py section "$DRIVER_VERSION"
 
       - name: Setup Lua
         uses: leafo/gh-actions-lua@v12

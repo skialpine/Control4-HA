@@ -43,12 +43,15 @@ branch made for the work (including agents' worktrees), and run
 
 # Release notes
 
-Every pull request with an installer-visible change adds a line under
-`## Unreleased` in `CHANGELOG.md`: one line per change an installer would
-notice, enough to decide whether to update. Leave out internal work. A pull
-request with no such change carries the `skip-release-notes` label and says why
-in its description. The process is in
-[Building the development suite](documentation/build.md#release-notes).
+A release's notes list the titles of the pull requests merged since the previous
+tag, so write each title as one line that tells an installer what changes for
+them, enough to decide whether to update. Give a pull request with nothing an
+installer would notice (tests, tooling, CI, internal docs) the
+`skip-release-notes` label. Add a short installer line under `## Unreleased` in
+`CHANGELOG.md` for each change an installer would notice; the release pull
+request (`release: v<revision>`) dates those entries, as
+`documentation/build.md` describes. Never tag a release from a commit that
+skipped that pull request.
 
 # Control4 lab access
 

@@ -22,29 +22,23 @@ def current() -> str:
     return validate(VERSION_FILE.read_text().strip())
 
 
-def tag_revision(tag: str) -> str:
-    """The numeric revision of a release tag, such as 2026111801 for v2026111801-rc1."""
+def tag_version(tag: str, expected: str, previous_tags=()) -> str:
     if len(tag) > 50:
         raise ValueError("release tag must be at most 50 characters")
     match = re.fullmatch(r"v([0-9]{10})(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", tag)
-    if not match:
-        raise ValueError(f"release tag {tag} must be vYYYYMMDDRR or vYYYYMMDDRR-suffix")
-    return validate(match[1])
-
-
-def tag_version(tag: str, expected: str, previous_tags=()) -> str:
-    revision = tag_revision(tag)
-    if revision != validate(expected):
-        raise ValueError(f"release tag {tag} must match VERSION {expected}")
+    if not match or validate(match[1]) != validate(expected):
+        raise ValueError(
+            "release tag must match VERSION (vYYYYMMDDRR or vYYYYMMDDRR-suffix)"
+        )
     for previous in previous_tags:
         prior = re.fullmatch(
             r"v([0-9]{8}|[0-9]{10})(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?", previous
         )
-        if previous != tag and prior and int(prior[1]) >= int(revision):
+        if previous != tag and prior and int(prior[1]) >= int(match[1]):
             raise ValueError(
                 "release VERSION must increase beyond existing release tags"
             )
-    return revision
+    return match[1]
 
 
 def main() -> int:

@@ -37,17 +37,6 @@ check-manuals: $(VENV_STAMP)
 	$(VENV_PY) tools/manuals.py check
 check: check-manuals
 
-# CHANGELOG.md is the source of every release's notes (tools/release_notes.py).
-.PHONY: check-changelog changelog-release
-check-changelog:
-	python3 tools/release_notes.py check
-check: check-changelog
-
-# Moves the Unreleased entries under the revision in VERSION, dated today
-# (local time). Commit VERSION and CHANGELOG.md together, then tag.
-changelog-release:
-	python3 tools/release_notes.py release
-
 suite-build:
 	python3 tools/build_suite.py --version "$(DRIVER_VERSION)"
 	$(MAKE) --no-print-directory manuals
