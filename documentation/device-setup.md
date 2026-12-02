@@ -116,11 +116,11 @@ Log** does both. Logging turns off after three hours and returns **Log Level**
 to **Info**. Changing the output mode or restarting the driver while logging is
 on starts a new timer. The Coordinator has the same options in **Properties**.
 
-Each device driver except the media app drivers has these **Actions**. **Print
-device diagnostics to Lua** shows its status, how many button events it has
-received and its last command result in the Lua tab. **Print timing summary to
-Lua** shows how long its commands and reports took, and **Reset timing samples**
-starts those measurements again.
+Each device driver except HA Media Apps and the HA App drivers has these
+**Actions**. **Print device diagnostics to Lua** shows its status, how many
+button events it has received and its last command result in the Lua tab.
+**Print timing summary to Lua** shows how long its commands and reports took,
+and **Reset timing samples** starts those measurements again.
 
 If Home Assistant's reply or state update is missing, the Light driver checks
 the selected device once. If the check fails, choose **Refresh Home Assistant
