@@ -113,10 +113,12 @@ Assistant Connection last, then check each driver's **Device Setup** tab.
 
 **Guided migration.** Open **Quick Setup** on Home Assistant Connection.
 **Migrate older drivers** lists every driver to move. It creates the new driver
-in the same room, moves its device, connections and Programming, and lets you
-test the result before you remove the original. See **Migrate older drivers** in
-the Home Assistant Connection chapter and **Replace a legacy Home Assistant
-driver** in the Device Setup chapter.
+in the same room and moves its device and connections. You move the listed
+Programming to the new driver in Composer, such as copying each listed event's
+script, and Quick Setup checks your changes (**Check Composer changes**) before
+moving control. Test the result before you remove the original. See **Migrate
+older drivers** in the Home Assistant Connection chapter and **Replace a legacy
+Home Assistant driver** in the Device Setup chapter.
 
 After moving a driver, send a safe command from a Control4 app, check that its
 state is shown, and run one program that uses it. Keep the backup until every

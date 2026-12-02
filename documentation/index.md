@@ -139,9 +139,8 @@ A driver updated in place keeps its room, connections, Programming and selected
 device. A guided migration creates the new driver in the same room and moves the
 device and connections. You move the listed Programming to the new driver in
 Composer, such as copying each listed event's script, and Quick Setup checks
-your changes (**Check Composer changes**, or **Check programming** for a switch)
-before moving control. Test the result before you remove the original in
-Composer.
+your changes (**Check Composer changes**) before moving control. Test the result
+before you remove the original in Composer.
 
 # <span style="color:#109EFF">Installer Setup</span>
 

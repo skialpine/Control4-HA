@@ -18,6 +18,7 @@ MANUALS = (
     "documentation/connected-control4-lighting.md",
     "documentation/first-demo-packages.md",
     "documentation/build.md",
+    "documentation/updates.md",
     "drivers/coordinator/www/documentation/index.md",
 )
 

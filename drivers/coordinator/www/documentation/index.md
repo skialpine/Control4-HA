@@ -71,17 +71,18 @@ For a switch that triggers a program, recreate the event using the new driver
 and verify the program in Composer. Then remove the actions from the matching
 event on the old driver.
 
-Return to Quick Setup and choose **Check programming**. For recognized On and
-Off actions, it checks the replacement action in the same event before moving
-control. **Tools → Detective Suite → Programming** can help find other
+Return to Quick Setup and choose **Check Composer changes**. For recognized On
+and Off actions, it checks the replacement action in the same event before
+moving control. **Tools → Detective Suite → Programming** can help find other
 references. If a scene operates the switch through a script, follow the same
 steps for that script. Test changed programming after the new driver is
 connected and before removing the original.
 
 Some programming, such as conditional actions and events triggered by the old
-switch, needs your review in Composer. After **Check programming**, the wizard
-asks you to confirm that the reviewed programming uses the new driver. The old
-driver controls the switch until you confirm and the connection is verified.
+switch, needs your review in Composer. After **Check Composer changes**, the
+wizard asks you to confirm that the reviewed programming uses the new driver.
+The old driver controls the switch until you confirm and the connection is
+verified.
 
 If migration restores the old driver after a failed connection check, the old
 driver controls the switch again. Any programs you moved still point to the new

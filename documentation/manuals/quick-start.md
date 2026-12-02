@@ -41,7 +41,7 @@ troubleshooting, read the Installation Manual from the same release.
 ## 3. Connect to Home Assistant
 
 1. Open **Properties** on Home Assistant Connection.
-1. Enter the host name or IP address of Home Assistant in **HA Host**, and
+1. Enter the host name or IPv4 address of Home Assistant in **HA Host**, and
    choose **HA Protocol**.
 1. Leave **HA Port** blank to have the driver find the port, or enter the port
    you use.
