@@ -72,6 +72,15 @@ See proposal.md for motivation.
   - A link and image check for both sources.
 - **Review is part of the release.** The content bar is in the spec, and the
   lab checks include following the Quick Start on a lab controller.
+- **Release notes come from the changelog.** `CHANGELOG.md` is the one source
+  for what changed. Each pull request with an installer-visible change adds an
+  entry under `## Unreleased`, and a pull request that changes the drivers
+  without one fails unless labelled `skip-release-notes`.
+  `make changelog-release` moves the entries under the new revision's heading,
+  and `tools/release_notes.py` builds the release body from that section and the
+  Manuals section. The tag build and the release fail without a section, so no
+  release ships with empty notes. GitHub's generated list of pull requests
+  still follows the body.
 
 ## Risks / Trade-offs
 
