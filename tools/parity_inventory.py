@@ -18,6 +18,7 @@ With --family it also prints that family's open gaps and exits 1 when there are
 any, so a family is not qualified while one is open.
 """
 
+from datetime import date
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import NamedTuple
@@ -172,6 +173,15 @@ def match(key, item, suite):
     return found if found and not lacking(item, found) else None
 
 
+def accepted_on(value):
+    """The date the maintainer accepted leaving an item out, or None when the
+    value is not a real calendar date."""
+    try:
+        return date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
 def resolve(key, item, suite, equivalent):
     """(status, suite text) for one predecessor item."""
     if equivalent is None:
@@ -186,9 +196,7 @@ def resolve(key, item, suite, equivalent):
         if "not carried" in equivalent:
             # Leaving out a predecessor feature needs the maintainer's recorded
             # acceptance (AGENTS.md); until then it is an open gap.
-            if not re.fullmatch(
-                r"\d{4}-\d{2}-\d{2}", str(equivalent.get("accepted", ""))
-            ):
+            if not accepted_on(equivalent.get("accepted")):
                 return (
                     "open",
                     f"Not carried until accepted: {equivalent['not carried']}",
