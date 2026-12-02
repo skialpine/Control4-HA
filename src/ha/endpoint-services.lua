@@ -53,7 +53,7 @@ local enabled = {
     set_humidity = { humidity = percentage },
     set_mode = { mode = label },
   },
-  lock = { lock = credential, unlock = credential },
+  lock = { lock = credential, unlock = credential, open = credential },
   alarm_control_panel = {
     alarm_arm_home = credential,
     alarm_arm_away = credential,

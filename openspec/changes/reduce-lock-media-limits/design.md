@@ -53,9 +53,10 @@ See proposal.md for the motivation and specs/ for the behavior. The research beh
 | locking | unlock |
 | unlocking or opening | lock |
 | jammed | lock |
-| unknown | lock |
 
-**Why lock for jammed and unknown:** securing the door is the safer reading of an ambiguous request. A jam most often happens while locking, so a retry is what a homeowner expects.
+An unknown lock takes no commands. The suite treats every unknown device as not ready (`contract.reportsAvailable`, `operations.lua`), and the Lock keeps that shared rule.
+
+**Why lock for jammed:** securing the door is the safer reading of an ambiguous request. A jam most often happens while locking, so a retry is what a homeowner expects.
 
 **Alternative rejected:** doing nothing, which today leaves the button dead.
 
@@ -73,9 +74,9 @@ See proposal.md for the motivation and specs/ for the behavior. The research beh
 
 ### Open action and per-request codes
 **Decision:**
-- Open is a Programming command and a Composer action, shown through a conditional on the lock's supported features (`LockEntityFeature.OPEN`, bit 1). It calls `lock.open`.
+- Open is a choice in Set Lock State, whose list is built at run time, so it appears only when the lock reports `LockEntityFeature.OPEN` (bit 1). It calls `lock.open`. Composer command lists cannot be hidden per device, so a separate command would show on every lock.
 - The Lock proxy's own OPEN command keeps meaning unlock: it comes from a bound relay (Lock proxy reference `_6-OPEN.md`).
-- Set Lock State gains an optional `Code` parameter, typed as a password where Composer offers one.
+- Set Lock State gains an optional `Code` parameter. Command parameters have no password type in the DriverWorks XML reference, so the guide says the code is visible in Programming and saved with the project; the driver still never logs it.
 
 **Alternative rejected:** mapping the proxy's OPEN to unlatching. That would change what existing relay bindings do.
 

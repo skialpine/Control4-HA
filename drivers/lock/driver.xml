@@ -65,12 +65,11 @@
         <params>
           <param>
             <name>State</name>
-            <type>LIST</type>
-            <items>
-              <item>Lock</item>
-              <item>Unlock</item>
-              <item>Toggle</item>
-            </items>
+            <type>DYNAMIC_LIST</type>
+          </param>
+          <param>
+            <name>Code</name>
+            <type>STRING</type>
           </param>
         </params>
       </command>

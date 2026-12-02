@@ -47,11 +47,10 @@ T.eq(
 rig.requests[1].promise:resolve({})
 T.eq("acceptance does not publish locked state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
 rig.send("state", "locking")
-T.eq(
-  "transition maps to native unknown and explicit label",
+T.eq("a moving lock keeps its settled status and names the movement", {
+  notification("LOCK_STATUS_CHANGED").LOCK_STATUS,
   notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
-  "Locking"
-)
+}, { "unlocked", "Locking…" })
 rig.send("state", "jammed")
 T.eq("jam is a native fault", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "fault")
 T.eq("jam condition true", TestCondition("IS_JAMMED"), true)
@@ -86,7 +85,7 @@ Properties["Lock Code"] = nil
 table.remove(rig.requests)
 table.remove(rig.results)
 rig.send("state", "opening", { lock_battery = 50 })
-T.eq("opening remains unknown to the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+T.eq("opening keeps the settled status", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
 T.eq("50 percent is a battery warning", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "warning")
 rig.send("state", "open", { lock_battery = 51 })
 T.eq("open maps to a native unlocked Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
@@ -163,10 +162,111 @@ T.eq("it sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
 rig.send("state", "locked", { battery_level = 64 })
 T.truthy("Set Lock State Toggle flips a locked lock", ExecuteCommand("Set Lock State", { State = "Toggle" }))
 T.eq("the toggle unlocks", rig.requests[#rig.requests].rpc.service, "unlock")
-T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Open" }))
+T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Sideways" }))
 lock:destroy()
 T.eq("destroy removes the relay handler", RFP[10], nil)
 Properties["Lock state"], Properties["Battery level"] = nil, nil
+
+T.section("Toggle acts in every state, Open only on a lock that can unlatch, and a code can come with the request")
+lock = adapter("ha.lock-adapter", "lock.fixture")
+local function lastService()
+  return rig.requests[#rig.requests].rpc.service
+end
+for _, case in ipairs({
+  { "locked", "unlock" },
+  { "unlocked", "lock" },
+  { "open", "lock" },
+  { "locking", "unlock" },
+  { "unlocking", "lock" },
+  { "opening", "lock" },
+  { "jammed", "lock" },
+}) do
+  rig.send("snapshot", case[1])
+  local before = #rig.requests
+  ReceivedFromProxy(5001, "TOGGLE")
+  T.eq(
+    "Toggle on a " .. case[1] .. " lock sends " .. case[2],
+    { #rig.requests - before, lastService() },
+    { 1, case[2] }
+  )
+end
+rig.send("snapshot", "unknown")
+T.eq("a lock Home Assistant reports unknown shows unknown", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+local beforeUnknown = #rig.requests
+T.falsy("Toggle on an unknown lock is declined, as every unknown device is", ReceivedFromProxy(5001, "TOGGLE"))
+T.eq("and sends nothing", #rig.requests, beforeUnknown)
+
+rig.send("snapshot", "locked", { supported_features = 0 })
+T.eq("a lock that cannot unlatch offers no Open", GetCommandParamList("Set Lock State", "State"), {
+  "Lock",
+  "Unlock",
+  "Toggle",
+})
+local before = #rig.requests
+T.falsy("Open on a lock that cannot unlatch is declined", ExecuteCommand("Set Lock State", { State = "Open" }))
+T.eq("and sends nothing to Home Assistant", #rig.requests, before)
+T.eq(
+  "Last Command Result says why",
+  values:getValue("Last Command Result").value,
+  "This lock cannot unlatch, so Open does nothing."
+)
+rig.send("state", "locked", { supported_features = 1 })
+T.eq("a lock that can unlatch offers Open", GetCommandParamList("Set Lock State", "State"), {
+  "Lock",
+  "Unlock",
+  "Toggle",
+  "Open",
+})
+T.truthy("Open unlatches", ExecuteCommand("Set Lock State", { State = "Open" }))
+T.eq("through Home Assistant's open", lastService(), "open")
+
+Properties["Lock Code"] = "4821"
+T.truthy("a code given with the request", ExecuteCommand("Set Lock State", { State = "Unlock", Code = "7319" }))
+T.eq("is used instead of the saved Lock Code", rig.requests[#rig.requests].rpc.service_data, { code = "7319" })
+rig.requests[#rig.requests].promise:reject({ kind = "invalid_code" })
+T.eq(
+  "a rejected code from Programming points to that step, not to Lock Code",
+  values:getValue("Last Command Result").value,
+  "Home Assistant rejected the code given with Set Lock State. Check its Code."
+)
+T.truthy("an empty code", ExecuteCommand("Set Lock State", { State = "Lock", Code = "" }))
+T.eq("falls back to the saved Lock Code", rig.requests[#rig.requests].rpc.service_data, { code = "4821" })
+T.truthy("Set Lock State is never traced, since it may carry a code", EC.suppressDebug["Set Lock State"])
+do
+  local log = require("lib.logging")
+  log:setLogLevel("5 - Trace")
+  log:setLogMode("Print")
+  local debugPrint = DEBUGPRINT
+  DEBUGPRINT = true
+  local ok, err, output = T.capture(function()
+    ExecuteCommand("Set Lock State", { State = "Unlock", Code = "FAKE-CODE-5150" })
+    ExecuteCommand("Set Lock State", { State = "Lock" })
+  end)
+  DEBUGPRINT = debugPrint
+  log:setLogMode("")
+  T.truthy("the traced request runs", ok, err)
+  T.excludes("and the trace never shows the code", output, "FAKE-CODE-5150")
+  for name, value in pairs(Properties) do
+    T.falsy("no property shows the code: " .. name, tostring(value):find("FAKE-CODE-5150", 1, true))
+  end
+  T.falsy(
+    "nor Last Command Result",
+    tostring(values:getValue("Last Command Result").value):find("FAKE-CODE-5150", 1, true)
+  )
+end
+lock:destroy()
+
+T.section("A lock first seen moving after a reconnect shows unknown and names the movement")
+lock = adapter("ha.lock-adapter", "lock.fixture")
+rig.send("snapshot", "locking")
+T.eq("unknown status, with the movement as the last action", {
+  notification("LOCK_STATUS_CHANGED").LOCK_STATUS,
+  notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
+}, { "unknown", "Locking…" })
+rig.send("state", "locked")
+T.eq("then the settled status", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
+Properties["Lock Code"] = nil
+lock:destroy()
 
 T.section("A superseded security reply cannot replace the current result")
 lock = adapter("ha.lock-adapter", "lock.fixture")
