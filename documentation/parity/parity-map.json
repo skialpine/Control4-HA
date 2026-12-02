@@ -307,15 +307,6 @@
         },
         "connection:2000 *": "connection:2001 HDMI",
         "connection:4000 *": "connection:4001 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
-        "connection:2001 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA": {
-          "not carried": "The player's video output offers HDMI only, not COMPONENT, COMPOSITE, SVIDEO or VGA. Awaits the user's review in task 10.15."
-        },
-        "connection:4001 DIGITAL_COAX,DIGITAL_OPTICAL,MULTI_STEREO,STEREO": {
-          "not carried": "The player's audio output offers STEREO, DIGITAL_COAX and DIGITAL_OPTICAL, not MULTI_STEREO. Awaits the user's review in task 10.15."
-        },
-        "connection:7000 AUDIO_SELECTION,AUDIO_VOLUME,VIDEO_SELECTION": {
-          "not carried": "The player's Room Audio offers AUDIO_SELECTION and HA Media Apps' Room Selection adds VIDEO_SELECTION; neither offers AUDIO_VOLUME, and no one connection offers all three. Awaits the user's review in task 10.15."
-        },
         "connection:32* RF_HOMEASSISTANT_APP": "The App inputs 3101 to 3125 on HA Media Apps",
         "connection:5001 MEDIA_PLAYER": "connection:5001 MediaService",
         "connection:5002 MediaService": "Media Apps added from the player's Device Setup, one driver per app, and the Launch App command",
@@ -388,9 +379,6 @@
       ],
       "bp": [],
       "equivalents": {
-        "connection:7000 TEMPERATURE,TEMPERATURE_CONTROL": {
-          "not carried": "The Room Temperature Control connection offers TEMPERATURE_CONTROL, not TEMPERATURE. Awaits the user's review in task 10.15."
-        },
         "property:Available Modes": "The Thermostat proxy shows them",
         "property:Current *": "The Thermostat proxy shows it",
         "property:Maximum Humidity": "The Thermostat proxy shows the range",
