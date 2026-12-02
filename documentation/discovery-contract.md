@@ -64,10 +64,9 @@ When the companion supplies both revision proofs, its exact physical switch
 choice can supply the eligibility and registry identity already guaranteed for
 the same native switch on the same device. The Coordinator still reads the
 native projection and keeps that switch as a possible wrapper target. Lights,
-groups, missing projected color modes, mismatched identities, and native-only
-or hidden migration rows still receive their own registry checks. The
-Coordinator confirms both revisions after supplementation before publishing
-the result.
+groups, missing projected color modes, mismatched identities, and native-only or
+hidden migration rows still receive their own registry checks. The Coordinator
+confirms both revisions after supplementation before publishing the result.
 
 ## Bounded consumer pages
 
