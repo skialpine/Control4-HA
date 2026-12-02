@@ -124,8 +124,8 @@ function M.destinationIssue(cp, replacement, undo)
   for _, edge in ipairs(connections(cp)) do
     local device = undo and cp.source.id or M.target(edge, replacement)
     local port = undo and edge.from or edge.to
-    local destination = device and GetDeviceBindings(device, nil, true, nil, edge.class)[port]
     -- An output lands on a provider port, an input on a consumer port.
+    local destination = device and GetDeviceBindings(device, nil, not edge.input, nil, edge.class)[port]
     if not destination or tonumber(destination.deviceid) ~= device or destination.provider ~= not edge.input then
       return undo and "An original driver connection port could not be verified."
         or "A replacement connection port could not be verified."
