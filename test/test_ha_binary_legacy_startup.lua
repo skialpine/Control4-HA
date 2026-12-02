@@ -132,9 +132,12 @@ function Setup:bindingsChanged(id)
   rebound[#rebound + 1] = id
   return bindingsChanged(self, id)
 end
-OnBindingChanged(1, "CONTACT_SENSOR", true, 30, 1)
-OnBindingChanged(999, ids.legacyCoordinatorClass, true, coordinator, 1)
+local ok, err = pcall(function()
+  OnBindingChanged(1, "CONTACT_SENSOR", true, 30, 1)
+  OnBindingChanged(999, ids.legacyCoordinatorClass, true, coordinator, 1)
+end)
 Setup.bindingsChanged = bindingsChanged
+assert(ok, err)
 T.eq("a Contact binding change leaves setup alone; the Coordinator input does not", rebound, { 999 })
 T.eq("the retained native edge stays on binding 999", { contract.consumerBinding(sensor) }, { 999, coordinator })
 T.eq("the upgraded variable keeps its first native ID", values:getValue("ENTITY_ID").id, first)
