@@ -18,7 +18,8 @@ jobs:
     timeout-minutes: 75
 
     steps:
-      # Only the manual tool, which writes the notes' links to this release's PDFs.
+      # Only the manual tool, which names the manual PDFs to attach and writes the
+      # notes' links to them.
       - name: Checkout the release notes tool
         uses: actions/checkout@v6
         with:
@@ -71,13 +72,15 @@ jobs:
           }
 
           release=$(read_release)
-          manuals=$(python3 tools/manuals.py pdf-names)
+          # Captured before the split, so a failure of the tool fails this step.
+          pdf_names=$(python3 tools/manuals.py pdf-names)
+          mapfile -t manuals <<< "$pdf_names"
           shopt -s nullglob
           assets=(
             dist/oss/c4z/*.c4z
             dist/oss/{control4-ha-drivers.zip,control4-ha-setup.zip,inventory.json,inventory.sha256,ha-suite-release.json}
           )
-          for manual in $manuals; do
+          for manual in "${manuals[@]}"; do
             assets+=("dist/oss/docs/$manual")
           done
           expected='{}'
