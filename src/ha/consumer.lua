@@ -247,7 +247,7 @@ function Consumer:request(operation, entity, arguments)
   end
   SetTimer(
     self.prefix .. id,
-    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or dataRead and 25000 or 15000,
+    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or dataRead and 40000 or 15000,
     function()
       if self.pending[id] == request then
         self.pending[id] = nil

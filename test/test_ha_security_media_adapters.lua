@@ -1105,7 +1105,8 @@ local function folder(children)
   for i, child in ipairs(children) do
     children[i] = codec.object(child)
   end
-  return { title = "Library", children = codec.array(children) }
+  -- A page from the Coordinator: the rows from the start, with the folder's length.
+  return { title = "Library", children = codec.array(children), children_total = #children, start = 0 }
 end
 local root = folder({
   { title = "Favorites", media_content_id = "fav", media_content_type = "favorites", can_expand = true },
@@ -1235,6 +1236,46 @@ T.eq("an unlisted source is refused without a request", { #rig.requests - before
   0,
   "That source is not available on this player.",
 })
+local longRows = {}
+for i = 1, 50 do
+  longRows[i] = { title = "Row " .. i, media_content_id = "r" .. i, media_content_type = "music" }
+end
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "0", count = "50" })
+local firstAsk = rig.requests[#rig.requests].arguments.parameters
+local longPage = folder(longRows)
+longPage.children_total = 120
+rig.requests[#rig.requests].promise:resolve(longPage)
+list = answer()
+T.eq("a long folder's first page asks the Coordinator for those rows only, and says how long it is", {
+  firstAsk.start,
+  firstAsk.count,
+  list.DATA:match('^<List length="(%d+)">'),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 0, 50, "120", 50 })
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "50", count = "50" })
+local nextAsk = rig.requests[#rig.requests].arguments.parameters
+T.eq("scrolling asks for the next rows", { nextAsk.start, nextAsk.count }, { 50, 50 })
+local more = {}
+for i = 51, 100 do
+  more[#more + 1] = { title = "Row " .. i, media_content_id = "r" .. i, media_content_type = "music" }
+end
+local nextPage = folder(more)
+nextPage.children_total, nextPage.start = 120, 50
+rig.requests[#rig.requests].promise:resolve(nextPage)
+T.eq("and lists them", answer().DATA:match("<title>(.-)</title>"), "Row 51")
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "40", count = "50" })
+T.eq("rows the touch screen already has come without asking", {
+  #rig.requests - before,
+  answer().DATA:match("<title>(.-)</title>"),
+}, { 0, "Row 41" })
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "90", count = "50" })
+local overlap = rig.requests[#rig.requests].arguments.parameters
+T.eq("and only the missing rows are asked for, up to the folder's end", {
+  #rig.requests - before,
+  overlap.start,
+  overlap.count,
+}, { 1, 100, 20 })
 local LOCAL_ID, LATER_ID = string.rep("a", 32), string.rep("b", 32)
 local THUMB = "controller://driver/HA.Coordinator/thumb-1-local.png"
 ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
@@ -1342,10 +1383,15 @@ T.eq("and its list refuses", answer().ERROR, "This player cannot browse its medi
 media:destroy()
 
 T.section("The Coordinator keeps only what the lists use from a browse reply")
-local browseRead = require("ha.data-reads").build("media_player.fixture", codec.object({ read = "browse_media" }))
+local dataReads = require("ha.data-reads")
+local browseRead = dataReads.build("media_player.fixture", codec.object({ read = "browse_media" }))
+local function browsed(reply, context, read)
+  read = read or browseRead
+  return read.slice(read.keep(reply), context)
+end
 T.eq(
   "a browse reply is trimmed to the listed fields",
-  browseRead.result(codec.object({
+  browsed(codec.object({
     title = "Top",
     can_search = false,
     children_media_class = "app",
@@ -1363,8 +1409,57 @@ T.eq(
   {
     title = "Top",
     children = { { title = "A", media_content_id = "a", media_content_type = "app", can_expand = true } },
+    children_total = 1,
+    start = 0,
   }
 )
+local rows = {}
+for i = 1, 450 do
+  rows[i] = codec.object({ title = "Station " .. i, media_content_id = "s" .. i, media_content_type = "music" })
+end
+local paged = dataReads.build(
+  "media_player.fixture",
+  codec.object({ read = "browse_media", parameters = codec.object({ start = 200, count = 50 }) })
+)
+local slice = browsed(codec.object({ title = "Germany", children = codec.array(rows) }), {}, paged)
+T.eq("a page holds only the rows asked for, with the folder's length", {
+  #slice.children,
+  slice.children[1].title,
+  slice.children[50].title,
+  slice.children_total,
+  slice.start,
+}, { 50, "Station 201", "Station 250", 450, 200 })
+T.truthy("the first page is read fresh, a later one from the kept folder", browseRead.fresh and not paged.fresh)
+T.eq("the same folder has the same key whatever the page", paged.key, browseRead.key)
+for _, refused in ipairs({ { count = 201 }, { start = -1 }, { start = 1.5 }, { count = "50" } }) do
+  T.eq(
+    "a page outside the limits is refused",
+    dataReads.build("media_player.fixture", codec.object({ read = "browse_media", parameters = codec.object(refused) })),
+    nil
+  )
+end
+local kept = dataReads.folders()
+local big = { children = {} }
+for i = 1, 30000 do
+  big.children[i] = {}
+end
+kept.put("a", big)
+kept.put("b", big)
+T.eq("kept folders stay within the row limit, dropping the oldest", { kept.get("a"), kept.get("b") == big }, {
+  nil,
+  true,
+})
+kept.put("c", { children = {} })
+for i = 1, 8 do
+  kept.put("f" .. i, { children = {} })
+end
+T.eq("and within the folder limit", { kept.get("b"), kept.get("f8") ~= nil }, { nil, true })
+kept.put("huge", { children = setmetatable({}, {
+  __len = function()
+    return 60000
+  end,
+}) })
+T.truthy("the newest folder is kept even when it alone is over the limit", kept.get("huge") ~= nil)
 
 local images = {}
 local context = {
@@ -1377,7 +1472,7 @@ local context = {
   },
 }
 local function shownAs(thumbnail)
-  local item = browseRead.result(
+  local item = browsed(
     codec.object({ children = codec.array({ codec.object({ title = "T", thumbnail = thumbnail }) }) }),
     context
   ).children[1]

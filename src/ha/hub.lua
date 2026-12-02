@@ -52,6 +52,7 @@ function Hub.new(connection, emit)
   }, Hub)
   -- A player's picture, once read, goes again to the drivers showing it.
   self.images = Images.new(connection)
+  self.folders, self.browsing = dataReads.folders(), {}
   self.artwork = Artwork.new(connection, function(entity)
     local entry = self.entities[entity]
     if not self.destroyed and entry and entry.state then
@@ -918,6 +919,10 @@ function Hub:_callService(consumer, message, reply, rpc)
   end, message.operation == "prepare" and 30000 or 10000, operations.timingName(rpc))
 end
 
+-- A read Home Assistant must answer within: a large Radio Browser folder took
+-- 11 s in the lab.
+local DATA_READ_MS = 30000
+
 -- Run a read that returns data and send its result to the child in pages.
 function Hub:_readData(consumer, message, reply, read)
   local context = { images = self.images, origin = self.connection.config and self.connection.config.origin }
@@ -951,6 +956,9 @@ function Hub:_readData(consumer, message, reply, read)
       end
     end)
   end
+  if read.keep then
+    return self:_readFolder(consumer, read, context, deliver, reply)
+  end
   local id
   self:_request(read.rpc, function(ok, result)
     consumer.requests[id] = nil
@@ -964,7 +972,49 @@ function Hub:_readData(consumer, message, reply, read)
   end, function(request)
     id = request
     consumer.requests[id] = true
-  end, 20000, "data.read")
+  end, DATA_READ_MS, "data.read")
+end
+
+-- A page of a browsed folder: from the kept folder, or from one Home Assistant
+-- read that every child asking for the same folder meanwhile shares.
+function Hub:_readFolder(consumer, read, context, deliver, reply)
+  local kept = not read.fresh and self.folders.get(read.key)
+  if kept then
+    return deliver(read.slice(kept, context))
+  end
+  local function answer(folder, failure)
+    if self.consumers[consumer.device] ~= consumer then
+      return
+    end
+    if folder then
+      deliver(read.slice(folder, context))
+    else
+      reply(failure)
+    end
+  end
+  local waiting = self.browsing[read.key]
+  if waiting then
+    waiting[#waiting + 1] = answer
+    return
+  end
+  waiting = { answer }
+  self.browsing[read.key] = waiting
+  local id
+  self:_request(read.rpc, function(ok, result)
+    consumer.requests[id] = nil
+    self.browsing[read.key] = nil
+    local folder = ok and read.keep(result) or nil
+    if folder then
+      self.folders.put(read.key, folder)
+    end
+    local failure = not ok and (result.kind or "rejected") or "invalid_response"
+    for _, each in ipairs(waiting) do
+      each(folder, failure)
+    end
+  end, function(request)
+    id = request
+    consumer.requests[id] = true
+  end, DATA_READ_MS, "data.read")
 end
 
 -- Each operation checks its arguments, then runs. Setup operations may name an
@@ -1302,6 +1352,7 @@ function Hub:_transport(online)
   if not online then
     self.transfer:cancel()
     self.artwork:clear()
+    self.folders.clear()
   end
   if self.destroyed or self.online == online then
     return

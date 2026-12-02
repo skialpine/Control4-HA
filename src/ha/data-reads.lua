@@ -46,17 +46,35 @@ local function thumbnail(value, entity, context)
 end
 
 -- The parts of a browsed item the room's lists use. Home Assistant also sends
--- search and child-class hints; leaving them out lets larger folders fit.
-local BROWSE_KEYS = { "title", "media_class", "media_content_id", "media_content_type", "can_play", "can_expand" }
-local function browseItem(node, entity, context)
+-- search and child-class hints; the Coordinator keeps only these.
+local BROWSE_KEYS =
+  { "title", "media_class", "media_content_id", "media_content_type", "can_play", "can_expand", "thumbnail" }
+local function keptItem(node)
   local item = {}
   for _, key in ipairs(BROWSE_KEYS) do
     if node[key] ~= codec.null then
       item[key] = node[key]
     end
   end
-  item.image, item.image_id = thumbnail(node.thumbnail, entity, context)
+  return item
+end
+
+-- An item as the room gets it: its thumbnail as a public address or an ID.
+local function browseItem(kept, entity, context)
+  local item = {}
+  for key, value in pairs(kept) do
+    if key ~= "thumbnail" then
+      item[key] = value
+    end
+  end
+  item.image, item.image_id = thumbnail(kept.thumbnail, entity, context)
   return codec.object(item)
+end
+
+-- The most rows a child asks for at once.
+local PAGE_MAX = 200
+local function position(value, most)
+  return value == nil or (type(value) == "number" and value == math.floor(value) and value >= 0 and value <= most)
 end
 
 local function imageIds(ids)
@@ -74,12 +92,17 @@ end
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
 local READS = {
-  -- A media player's library, one level at a time.
+  -- A media player's library, one level at a time. Home Assistant returns a
+  -- whole folder, which the Coordinator keeps (see M.folders); the child gets
+  -- the page of rows from `start`, at most `count`, with the folder's length.
   browse_media = {
     domain = "media_player",
-    keys = { media_content_id = true, media_content_type = true },
+    keys = { media_content_id = true, media_content_type = true, start = true, count = true },
     valid = function(p)
-      return text(p.media_content_id, 4096) and text(p.media_content_type, 255)
+      return text(p.media_content_id, 4096)
+        and text(p.media_content_type, 255)
+        and position(p.start, 1000000)
+        and position(p.count, PAGE_MAX)
     end,
     request = function(entity, p)
       return {
@@ -89,19 +112,38 @@ local READS = {
         media_content_type = p.media_content_type,
       }
     end,
-    result = function(reply, entity, context)
+    key = function(entity, p)
+      return table.concat({ entity, p.media_content_id or "", p.media_content_type or "" }, "\0")
+    end,
+    -- A touch screen opening a folder sees it as Home Assistant has it now;
+    -- its later pages come from the kept folder.
+    fresh = function(p)
+      return (p.start or 0) == 0
+    end,
+    keep = function(reply)
       if not codec.isObject(reply) then
         return nil
       end
-      local folder = browseItem(reply, entity, context)
-      local children = {}
+      local folder, children = keptItem(reply), {}
       for _, child in ipairs(codec.isArray(reply.children) and reply.children or {}) do
         if codec.isObject(child) then
-          children[#children + 1] = browseItem(child, entity, context)
+          children[#children + 1] = keptItem(child)
         end
       end
-      folder.children = codec.array(children)
+      folder.children = children
       return folder
+    end,
+    slice = function(folder, entity, p, context)
+      local page = browseItem(folder, entity, context)
+      local start = p.start or 0
+      local rows = {}
+      for i = start + 1, math.min(#folder.children, start + (p.count or PAGE_MAX)) do
+        rows[#rows + 1] = browseItem(folder.children[i], entity, context)
+      end
+      page.children = codec.array(rows)
+      page.children_total = #folder.children
+      page.start = start
+      return page
     end,
   },
   -- The controller addresses of browse thumbnails, by the IDs browsing gave.
@@ -171,12 +213,61 @@ function M.build(entity, arguments)
       end,
     }
   end
+  if read.keep then
+    return {
+      rpc = read.request(entity, parameters),
+      key = read.key(entity, parameters),
+      fresh = read.fresh(parameters),
+      keep = read.keep,
+      slice = function(folder, context)
+        return read.slice(folder, entity, parameters, context or {})
+      end,
+    }
+  end
   return {
     rpc = read.request(entity, parameters),
     result = function(reply, context)
       return read.result(reply, entity, context or {})
     end,
   }
+end
+
+-- The folders the Coordinator keeps for paging: the most recent few, and no
+-- more rows than a large library's biggest folders hold.
+local KEEP_FOLDERS, KEEP_ROWS = 8, 50000
+function M.folders()
+  local kept, order, rows = {}, {}, 0
+  local store = {}
+  local function drop(index)
+    local key = table.remove(order, index)
+    rows = rows - #kept[key].children
+    kept[key] = nil
+  end
+  function store.get(key)
+    local folder = kept[key]
+    if folder then
+      store.put(key, folder)
+    end
+    return folder
+  end
+  function store.put(key, folder)
+    for index, known in ipairs(order) do
+      if known == key then
+        drop(index)
+        break
+      end
+    end
+    kept[key] = folder
+    order[#order + 1] = key
+    rows = rows + #folder.children
+    while #order > 1 and (#order > KEEP_FOLDERS or rows > KEEP_ROWS) do
+      drop(1)
+    end
+  end
+  function store.clear()
+    kept, order, rows = {}, {}, 0
+  end
+  return store
 end
 
 -- The pages of an encoded result, split between UTF-8 characters, or nil and

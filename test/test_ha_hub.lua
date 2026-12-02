@@ -2370,20 +2370,51 @@ do
   for i = 1, 400 do
     children[i] = { title = "Café album " .. i, media_content_id = string.rep("x", 80) .. i }
   end
-  local large, largeSent = read("media_player.lab", { read = "browse_media" })
+  local large, largeSent = read("media_player.lab", { read = "browse_media", parameters = { start = 0, count = 200 } })
   f.ack(largeSent.id, true, { title = "Albums", children = children })
-  T.truthy("a larger result comes in several pages", pages() > 2)
-  T.eq("and is put back together whole", large.value and #large.value.children, 400)
-  T.eq("characters split across pages survive", large.value and large.value.children[400].title, "Café album 400")
+  T.truthy("a larger page comes in several pages", pages() > 2)
+  T.eq("and is put back together: the rows asked for, with the folder's length", {
+    large.value and #large.value.children,
+    large.value and large.value.children_total,
+  }, { 200, 400 })
+  T.eq("characters split across pages survive", large.value and large.value.children[200].title, "Café album 200")
+  local sentBeforePage = #f.connection.sent
+  local nextPage = read("media_player.lab", { read = "browse_media", parameters = { start = 200, count = 200 } })
+  T.eq("a later page comes from the kept folder, without asking Home Assistant", {
+    #f.connection.sent - sentBeforePage,
+    nextPage.value and nextPage.value.children[200].title,
+  }, { 0, "Café album 400" })
+  local reopened = read("media_player.lab", { read = "browse_media", parameters = { start = 0, count = 50 } })
+  T.eq("opening the folder again reads it fresh", #f.connection.sent - sentBeforePage, 1)
+  local alsoOpening = read("media_player.lab", { read = "browse_media", parameters = { start = 50, count = 50 } })
+  T.eq("a page asked for meanwhile shares that read", #f.connection.sent - sentBeforePage, 1)
+  f.ack(f.connection.sent[#f.connection.sent].id, true, { title = "Albums", children = children })
+  T.eq("and both get their rows", {
+    reopened.value and reopened.value.children[1].title,
+    alsoOpening.value and alsoOpening.value.children[1].title,
+  }, { "Café album 1", "Café album 51" })
 
   local huge = {}
-  for i = 1, 3000 do
-    huge[i] = { title = string.rep("y", 100) .. i }
+  for i = 1, 12000 do
+    huge[i] = { title = "Station " .. i, media_content_id = "https://radio.example/" .. i }
+  end
+  local country, countrySent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "country/US" } })
+  f.ack(countrySent.id, true, { title = "United States", children = huge })
+  T.eq("a folder of thousands of stations is served a page at a time", {
+    country.value and #country.value.children,
+    country.value and country.value.children_total,
+  }, { 200, 12000 })
+
+  local long = {}
+  for i = 1, 200 do
+    long[i] = { title = string.rep("y", 2000) .. i }
   end
   local before = pages()
-  local oversized, oversizedSent = read("media_player.lab", { read = "browse_media" })
-  f.ack(oversizedSent.id, true, { children = huge })
-  T.eq("a result over the limit is refused", oversized.failure, "too_large")
+  local oversized, oversizedSent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "long" } })
+  f.ack(oversizedSent.id, true, { children = long })
+  T.eq("a page over the limit is refused", oversized.failure, "too_large")
   T.eq("and sends no pages", pages(), before)
 
   local missing, missingSent =
@@ -2396,7 +2427,7 @@ do
   T.eq("a Home Assistant error reaches the child", missing.failure, "not_found")
 
   local slow = read("media_player.lab", { read = "browse_media" })
-  clock.run(20000)
+  clock.run(30000)
   T.eq("a read Home Assistant does not answer times out", slow.failure, "timeout")
 
   local queue, queueSent = read("media_player.lab", { read = "get_queue" })
