@@ -19,7 +19,7 @@ package XML; each family's tests cover them. Regenerate with
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
 | [Sensor](#sensor) | 29 | 10 | 13 | 6 | 0 |
 | [Blinds](#blinds) | 36 | 7 | 24 | 5 | 0 |
-| [Garage Door](#garage-door) | 10 | 3 | 7 | 0 | 0 |
+| [Garage Door](#garage-door) | 10 | 9 | 1 | 0 | 0 |
 | [Thermostat](#thermostat) | 49 | 17 | 26 | 6 | 0 |
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
@@ -285,16 +285,16 @@ package XML; each family's tests cover them. Regenerate with
 
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
-| connection | 1 Relay (RELAY) | BP | Equivalent | 4 Garage Door Relay (RELAY) |
-| connection | 2 CLOSED Sensor (CONTACT_SENSOR) | BP | Same | 2 Closed Limit Contact (CONTACT_SENSOR) |
-| connection | 200 Top Button Link (BUTTON_LINK) | BP | Equivalent | The Open link on the door's blind proxy |
-| connection | 201 Bottom Button Link (BUTTON_LINK) | BP | Equivalent | The Closed link on the door's blind proxy |
-| connection | 202 Toggle Button Link (BUTTON_LINK) | BP | Equivalent | The Toggle link on the door's blind proxy |
-| connection | 3 OPEN Sensor (CONTACT_SENSOR) | BP | Same | 3 Open Limit Contact (CONTACT_SENSOR) |
-| connection | 999 Device Link (HA_DEVICE) | BP | Equivalent | 1 HA Suite Coordinator (SKIALPINE_HA_SUITE_V1) |
+| connection | 1 Relay (RELAY) | BP | Same | 1 Relay (RELAY) |
+| connection | 2 CLOSED Sensor (CONTACT_SENSOR) | BP | Same | 2 Closed Contact (CONTACT_SENSOR) |
+| connection | 200 Top Button Link (BUTTON_LINK) | BP | Same | 200 Close Button Link (BUTTON_LINK) |
+| connection | 201 Bottom Button Link (BUTTON_LINK) | BP | Same | 201 Open Button Link (BUTTON_LINK) |
+| connection | 202 Toggle Button Link (BUTTON_LINK) | BP | Same | 202 Toggle Button Link (BUTTON_LINK) |
+| connection | 3 OPEN Sensor (CONTACT_SENSOR) | BP | Same | 3 Opened Contact (CONTACT_SENSOR) |
+| connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | property | Debug Mode | BP | Equivalent | Log Mode |
 | property | Driver Version | BP | Same | Driver Version |
-| property | Entity ID | BP | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
+| property | Entity ID | BP | Same | Entity ID |
 
 ## Thermostat
 

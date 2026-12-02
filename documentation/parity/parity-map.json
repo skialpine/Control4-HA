@@ -162,19 +162,12 @@
     {
       "name": "Garage Door",
       "suite": [
-        "Control4.HA.GarageDoor.c4z"
+        "HA.Garage.Door.c4z"
       ],
       "legacy": [],
       "bp": [
         "Garage-Door.xml"
-      ],
-      "equivalents": {
-        "connection:1 RELAY": "connection:4 RELAY",
-        "connection:200 BUTTON_LINK": "The Open link on the door's blind proxy",
-        "connection:201 BUTTON_LINK": "The Closed link on the door's blind proxy",
-        "connection:202 BUTTON_LINK": "The Toggle link on the door's blind proxy",
-        "connection:999 HA_DEVICE": "connection:1 SKIALPINE_HA_SUITE_V1"
-      }
+      ]
     },
     {
       "name": "Thermostat",
