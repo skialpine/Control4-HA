@@ -86,10 +86,10 @@
       var family = familyName(legacy[1]);
       if (!family) return "";
       if (legacy[2] === "unconfirmed") {
-        return "In Composer, check which Home Assistant device the legacy " + family.toLowerCase()
+        return "In Composer, check which Home Assistant device the older " + family.toLowerCase()
           + " driver uses in Properties. Choose Back to edit, then uncheck this device to continue with the others.";
       }
-      return "This Home Assistant device already has a legacy " + family.toLowerCase()
+      return "This Home Assistant device already has an older " + family.toLowerCase()
         + " driver. Keep it connected while you review its " + features[legacy[1]]
         + " in Composer. Choose Back to edit, then uncheck this device to continue with the others.";
     }

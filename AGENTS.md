@@ -36,6 +36,11 @@ diff against its base, as one unit. Commit audits do not replace it. Fix what it
 finds, or say why a finding is deferred, and re-audit the paths those fixes
 touch before merging.
 
+After every merge, clean up stale branches. GitHub deletes a merged pull
+request's head branch; delete the local branch too, remove any worktree and
+branch made for the work (including agents' worktrees), and run
+`git fetch --prune`. Keep a branch that is still open in a pull request.
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact
