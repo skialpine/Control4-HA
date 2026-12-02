@@ -6,7 +6,7 @@ local codec = require("ha.codec")
 local ids = require("ha.identities")
 local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
-local Connection = require("ha.connection")
+local haUrl = require("ha.ha-url")
 local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
 local ORIGIN = states.origin
@@ -492,7 +492,7 @@ function M.networkAddresses()
 end
 
 function M.canonicalOrigin(url)
-  local authority, scheme = Connection.authority(url)
+  local authority, scheme = haUrl.authority(url)
   if authority then
     local host, port = authority:match("^([^:]+):(%d+)$")
     return scheme
