@@ -2,7 +2,8 @@
 
 Choose a player in Device Setup. In Composer, assign the player's **Room Audio**
 connection for room selection or connect its audio or video output to the
-corresponding input in the room's audio path.
+corresponding input in the room's audio path. To control the player's volume
+from the room, also connect **Room Audio** to the room's **Audio Volume**.
 
 Open the room's media controls for playback and Now Playing information. The
 transport controls reflect the selected player's capabilities. Volume, mute,

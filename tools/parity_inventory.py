@@ -177,7 +177,9 @@ def accepted_on(value):
     """The date the maintainer accepted leaving an item out, or None when the
     value is not a real calendar date."""
     try:
-        return date.fromisoformat(value) if isinstance(value, str) else None
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            return None
+        return date.fromisoformat(value)
     except ValueError:
         return None
 
