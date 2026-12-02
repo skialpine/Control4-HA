@@ -1132,6 +1132,36 @@ C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()
 ShimResetBindings()
 
+T.section("HA Media Apps passes through every class the player's outputs offer")
+do
+  local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)test/[^/]+$") or "../"
+  local function classes(file, id)
+    local handle = assert(io.open(root .. "drivers/" .. file .. "/driver.xml"))
+    local xml = handle:read("*a")
+    handle:close()
+    local connection = assert(xml:match("<id>" .. id .. "</id>(.-)</connection>"), file .. " " .. id)
+    local set = {}
+    for name in connection:gmatch("<classname>(.-)</classname>") do
+      set[name] = true
+    end
+    return set
+  end
+  for _, pair in ipairs({ { 2001, 2100, 2110 }, { 4001, 4100, 4110 } }) do
+    local player = classes("media-player", pair[1])
+    for _, id in ipairs({ pair[2], pair[3] }) do
+      local missing = {}
+      local switcher = classes("media-apps", id)
+      for name in pairs(player) do
+        if not switcher[name] then
+          missing[#missing + 1] = name
+        end
+      end
+      table.sort(missing)
+      T.eq(("HA Media Apps %d takes every class the player's %d offers"):format(id, pair[1]), missing, {})
+    end
+  end
+end
+
 T.section("Every button action and auto-off delay in driver.xml has a meaning in the driver")
 do
   local launch, rooms = require("ha.media-launch"), require("ha.media-rooms")

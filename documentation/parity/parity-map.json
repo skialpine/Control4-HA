@@ -296,22 +296,22 @@
         "Media-Player.xml"
       ],
       "equivalents": {
-        "connection:1001 *": "connection:2100 HDMI",
-        "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
+        "connection:1001 *": "connection:2100 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA",
+        "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,MULTI_STEREO,STEREO",
         "connection:1002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7).",
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
           "accepted": "2026-12-02"
         },
         "connection:2002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7).",
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
           "accepted": "2026-12-02"
         },
         "connection:3002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7).",
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
           "accepted": "2026-12-02"
         },
         "connection:4002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7).",
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
           "accepted": "2026-12-02"
         },
         "connection:2000 *": "connection:2001 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA",

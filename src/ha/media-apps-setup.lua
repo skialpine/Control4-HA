@@ -157,8 +157,15 @@ local function bindSwitcher(switcher)
     undo[#undo + 1] = endpoint
   end
   for _, wiring in ipairs({
-    { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI" } },
-    { M.PLAYER_AUDIO, M.AUDIO_IN, M.SWITCH_AUDIO, { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL" } },
+    -- The same classes the player's outputs offer, so any input it fed can be
+    -- fed from HA Media Apps instead.
+    { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI", "COMPONENT", "COMPOSITE", "SVIDEO", "VGA" } },
+    {
+      M.PLAYER_AUDIO,
+      M.AUDIO_IN,
+      M.SWITCH_AUDIO,
+      { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL", "MULTI_STEREO" },
+    },
   }) do
     local back = moveOutput(player, switcher, unpack(wiring))
     if not back then

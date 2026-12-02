@@ -483,14 +483,14 @@ Regenerate with `make parity-inventory` before qualifying a family.
 
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
-| connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (HDMI) |
-| connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7). |
+| connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
+| connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
 | connection | 2000 OUTPUT (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
 | connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Same | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
 | connection | 2001 AV Out (HDMI) | BP | Same | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
-| connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7). |
-| connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 3002 Virtual Amp Audio from App (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7). |
+| connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
+| connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
+| connection | 3002 Virtual Amp Audio from App (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
 | connection | 3201 Mini App 1 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3202 Mini App 2 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3203 Mini App 3 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
@@ -519,7 +519,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | connection | 4000 OUTPUT (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | Legacy (2 of 3) | Equivalent | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
 | connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
 | connection | 4001 AV Out (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | BP | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
-| connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections move with the Android TV and Apple TV migration (task 9.7). |
+| connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy (2 of 3) | Equivalent | The Home Assistant connection to the Coordinator |
 | connection | 5001 OSD (MEDIA_PLAYER) | Legacy (2 of 3) | Equivalent | 5001 Media (MediaService) |
 | connection | 5001 Media (MediaService) | BP | Same | 5001 Media (MediaService) |
