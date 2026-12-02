@@ -1314,8 +1314,8 @@
         {
           "path": "tools/release_version.py",
           "source_path": "tools/release_version.py",
-          "sha256": "7dc35abb937ffa36b551eb4e1a5f8da3f8d9a2c388b8c3a9c61812e4e6c9f553",
-          "changes": "Share the version reader with the builder and reject preview tags longer than the Coordinator accepts."
+          "sha256": "0839f1f67bd244ffc1644e1547daa6363835a53a4f397e0063d01dc8b72ed12a",
+          "changes": "Share the version reader with the builder, reject preview tags longer than the Coordinator accepts, and expose a tag's numeric revision for the release notes."
         },
         {
           "path": "tools/test_release_version.py",
