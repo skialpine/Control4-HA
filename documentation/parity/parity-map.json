@@ -428,7 +428,6 @@
   ],
   "common": {
     "connection:5 HOMEASSISTANT_DEVICES": "The Home Assistant connection to the Coordinator",
-    "connection:999 HA_DEVICE": "The Home Assistant connection to the Coordinator",
     "property:Cloud Status": {
       "not carried": "Reports the predecessor vendor's licence; the suite needs no licence or cloud account."
     },

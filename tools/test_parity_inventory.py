@@ -160,12 +160,35 @@ class InventoryTest(unittest.TestCase):
 
     def test_the_map_rejects_unused_common_entries_and_unknown_kinds(self):
         self.map["common"]["property:Gone"] = "Something"
-        with self.assertRaisesRegex(SystemExit, "common section names undeclared"):
+        with self.assertRaisesRegex(
+            SystemExit, "common section names items no family looks up"
+        ):
             self.run_inventory()
         del self.map["common"]["property:Gone"]
         self.map["families"][0]["equivalents"]["property:Mystery"] = "evnt:Nothing"
         with self.assertRaisesRegex(SystemExit, "evnt is not one of"):
             self.run_inventory()
+
+    def test_a_common_entry_for_an_item_the_family_resolves_is_unused(self):
+        # The suite declares Entity ID itself, so common is never consulted.
+        self.map["common"]["property:Entity ID"] = "Something"
+        with self.assertRaisesRegex(
+            SystemExit, "common section names items no family looks up"
+        ):
+            self.run_inventory()
+
+    def test_a_note_or_url_after_a_colon_is_free_text(self):
+        equivalents = self.map["families"][0]["equivalents"]
+        equivalents["property:Mystery"] = "https://example.com/setup"
+        _, text, _ = self.run_inventory()
+        self.assertIn(
+            "| Equivalent | https://example.com/setup |", self.row(text, "Mystery")
+        )
+        equivalents["property:Mystery"] = "note: set on the Coordinator"
+        _, text, _ = self.run_inventory()
+        self.assertIn(
+            "| Equivalent | note: set on the Coordinator |", self.row(text, "Mystery")
+        )
 
     def test_every_package_a_family_lists_must_exist(self):
         self.map["families"][0]["suite"].append("Absent.c4z")
@@ -184,7 +207,12 @@ class InventoryTest(unittest.TestCase):
         _, text, _ = self.run_inventory()
         self.assertIn("| Open gap | Mode lacks C |", self.row(text, "Mode"))
 
+        # Choices split across suite packages leave every device short of one.
         self.add("suite", "More.c4z", driver(properties=[("Mode", "LIST", "C")]))
+        _, text, _ = self.run_inventory()
+        self.assertIn("| Open gap | Mode lacks C |", self.row(text, "Mode"))
+
+        self.add("suite", "All.c4z", driver(properties=[("Mode", "LIST", "ABC")]))
         _, text, _ = self.run_inventory()
         self.assertIn("| Same | Mode |", self.row(text, "Mode"))
 

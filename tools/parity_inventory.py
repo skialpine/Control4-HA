@@ -6,10 +6,11 @@ is not carried, or an open gap. Predecessors are the legacy HA packages and the
 BP driver XML; the suite is this build's packages. An item the suite declares
 under the same kind and name matches by itself: a connection needs the same ID
 and every class the predecessor gives it, and a list property every choice any
-predecessor package offers, unless the suite fills its list at runtime. Every
-other item is resolved in the parity map, family by family or, for the settings
-every legacy driver shares, once under "common". A map key may use * to cover
-numbered items.
+predecessor package offers, unless the suite fills its list at runtime. One
+suite package must offer the whole item: the suite's packages are not merged.
+Every other item is resolved in the parity map, family by family or, for the
+settings every legacy driver shares, once under "common". A map key may use * to
+cover numbered items.
 
 Usage: parity_inventory.py MAP LEGACY_DIR BP_DIR SUITE_DIR OUT [--family NAME]
 
@@ -98,15 +99,24 @@ def declared(xml):
     return items
 
 
-def collect(directory, files):
-    """The union of the named packages' items, and how many declare each. An
-    item several packages declare carries every class or choice they list."""
-    items, count = {}, {}
+def package_items(directory, files):
+    """Each named package's items, in order: [{"kind:name": Item}]."""
+    packages = []
     for name in files:
         path = Path(directory) / name
         if not path.exists():
             raise SystemExit(f"Missing package {path}")
-        for key, value in declared(driver_xml(path)).items():
+        packages.append(declared(driver_xml(path)))
+    return packages
+
+
+def collect(directory, files):
+    """The union of the named predecessor packages' items, and how many declare
+    each. An item several packages declare carries every class or choice they
+    list, since an installation may use any of them."""
+    items, count = {}, {}
+    for package in package_items(directory, files):
+        for key, value in package.items():
             if key in items:
                 first = items[key]
                 value = first._replace(
@@ -118,36 +128,48 @@ def collect(directory, files):
     return items, count
 
 
+def collect_suite(directory, files):
+    """Each item the suite packages declare, with every package's own copy:
+    {"kind:name": [Item]}. They are kept apart so that a predecessor item
+    matches only a package that offers all of it."""
+    items = {}
+    for package in package_items(directory, files):
+        for key, value in package.items():
+            items.setdefault(key, []).append(value)
+    return items
+
+
 def lacking(item, other):
     """The predecessor item's classes or choices that the suite item lacks."""
     return frozenset() if other.dynamic else item.values - other.values
 
 
 def counterpart(key, item, suite):
-    """The suite key under the same kind and name, or for a connection the same
+    """The suite item under the same kind and name, or for a connection the same
     ID: one lacking none of the item's classes or choices if any does, since
-    two suite packages can declare the same connection ID."""
+    several suite packages can declare it."""
     if not key.startswith("connection:"):
-        candidates = [key] if key in suite else []
+        candidates = suite.get(key, [])
     else:
         ident = key.split(":", 1)[1].split(" ")[0]
         candidates = [
-            other
-            for other in suite
+            suite_item
+            for other, copies in suite.items()
             if other.startswith("connection:")
             and other.split(":", 1)[1].split(" ")[0] == ident
+            for suite_item in copies
         ]
     return next(
-        (other for other in candidates if not lacking(item, suite[other])),
+        (other for other in candidates if not lacking(item, other)),
         candidates[0] if candidates else None,
     )
 
 
 def match(key, item, suite):
-    """The suite key declaring the same item, lacking none of its classes or
+    """The suite item declaring the same item, lacking none of its classes or
     choices."""
     found = counterpart(key, item, suite)
-    return found if found and not lacking(item, suite[found]) else None
+    return found if found and not lacking(item, found) else None
 
 
 def resolve(key, item, suite, equivalent):
@@ -156,10 +178,10 @@ def resolve(key, item, suite, equivalent):
         found = counterpart(key, item, suite)
         if found is None:
             return "open", ""
-        lacks = lacking(item, suite[found])
+        lacks = lacking(item, found)
         if lacks:
-            return "open", f"{suite[found].label} lacks {', '.join(sorted(lacks))}"
-        return "same", suite[found].label
+            return "open", f"{found.label} lacks {', '.join(sorted(lacks))}"
+        return "same", found.label
     if isinstance(equivalent, dict):
         if "not carried" in equivalent:
             return "not carried", equivalent["not carried"]
@@ -170,8 +192,9 @@ def resolve(key, item, suite, equivalent):
             raise SystemExit(
                 f"Parity map names {equivalent} for {key}; the suite does not declare it"
             )
-        return "equivalent", suite[equivalent].label
-    if named and re.fullmatch(r"[a-z]+", prefix):
+        return "equivalent", suite[equivalent][0].label
+    # A misspelt kind reads like one ("evnt:Name"); a URL or a note does not.
+    if re.match(r"[a-z]+:(?!//|\s)", equivalent):
         raise SystemExit(
             f"Parity map names {equivalent} for {key}; {prefix} is not one of {', '.join(KINDS)}"
         )
@@ -194,9 +217,11 @@ def unused(equivalents, keys):
 
 
 def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
+    """The family's inventory rows, and the predecessor keys it looked up in the
+    common section."""
     legacy, legacy_count = collect(legacy_dir, family.get("legacy", []))
     bp, bp_count = collect(bp_dir, family.get("bp", []))
-    suite, _ = collect(suite_dir, family["suite"])
+    suite = collect_suite(suite_dir, family["suite"])
     if family.get("packages"):
         for name in family["legacy"]:
             legacy[f"package:{name}"] = Item(name)
@@ -207,7 +232,7 @@ def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
             f"Parity map for {family['name']} names undeclared items: {stale}"
         )
     packages = len(family.get("legacy", [])) + len(family.get("bp", []))
-    rows = []
+    rows, consulted = [], set()
     for key in sorted(
         set(legacy) | set(bp), key=lambda k: (KINDS.index(k.split(":")[0]), k.lower())
     ):
@@ -224,6 +249,7 @@ def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
             origin += f" ({declaring} of {packages})"
         equivalent = lookup(own, key)
         if equivalent is None and not match(key, item, suite):
+            consulted.add(key)
             equivalent = lookup(common, key)
         status, suite_text = resolve(key, item, suite, equivalent)
         rows.append(
@@ -236,7 +262,7 @@ def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
                 "suite": suite_text,
             }
         )
-    return rows
+    return rows, consulted
 
 
 def anchor(name):
@@ -295,13 +321,18 @@ def main(argv):
     map_path, legacy_dir, bp_dir, suite_dir, out_path = argv
     parity = json.loads(Path(map_path).read_text())
     families, common = parity["families"], parity.get("common", {})
-    rows = {
-        f["name"]: family_rows(f, common, legacy_dir, bp_dir, suite_dir)
-        for f in families
-    }
-    stale = unused(common, {r["key"] for family in rows.values() for r in family})
+    rows, consulted = {}, set()
+    for family in families:
+        rows[family["name"]], looked_up = family_rows(
+            family, common, legacy_dir, bp_dir, suite_dir
+        )
+        consulted |= looked_up
+    # An entry only for items each family resolves on its own is never used.
+    stale = unused(common, consulted)
     if stale:
-        raise SystemExit(f"Parity map's common section names undeclared items: {stale}")
+        raise SystemExit(
+            f"Parity map's common section names items no family looks up there: {stale}"
+        )
     Path(out_path).write_text(render(families, rows))
     if family_filter is None:
         return 0
