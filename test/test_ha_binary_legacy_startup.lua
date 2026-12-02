@@ -119,8 +119,23 @@ Properties = {
 }
 local _, first = C4:AddVariable("ENTITY_ID", target, "STRING")
 assert(loadfile(drivers .. "binary-sensor/driver.lua"))()
+T.eq(
+  "only the Coordinator input reaches setup, not the Contact output on binding 1",
+  { OBC[1] == nil, type(OBC[999]) },
+  { true, "function" }
+)
 OnDriverInit()
 OnDriverLateInit()
+local Setup = require("ha.setup")
+local rebound, bindingsChanged = {}, Setup.bindingsChanged
+function Setup:bindingsChanged(id)
+  rebound[#rebound + 1] = id
+  return bindingsChanged(self, id)
+end
+OnBindingChanged(1, "CONTACT_SENSOR", true, 30, 1)
+OnBindingChanged(999, ids.legacyCoordinatorClass, true, coordinator, 1)
+Setup.bindingsChanged = bindingsChanged
+T.eq("a Contact binding change leaves setup alone; the Coordinator input does not", rebound, { 999 })
 T.eq("the retained native edge stays on binding 999", { contract.consumerBinding(sensor) }, { 999, coordinator })
 T.eq("the upgraded variable keeps its first native ID", values:getValue("ENTITY_ID").id, first)
 T.eq(
@@ -268,4 +283,9 @@ T.eq("its variable values wait for one deferred write, as every family's do", st
 OnDriverDestroyed()
 T.truthy("stopping the driver writes them", table.concat(stored, " "):find("Values", 1, true))
 PersistSetValue = persistSet
+
+T.section("Climate's Temperature input on binding 1 is not treated as its Coordinator")
+OBC[1], OBC[999] = nil, nil
+assert(loadfile(drivers .. "climate/driver.lua"))()
+T.eq("Climate registers setup on its Coordinator input only", { OBC[1] == nil, type(OBC[999]) }, { true, "function" })
 T.finish()

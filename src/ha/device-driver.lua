@@ -510,10 +510,9 @@ local function installBindings(driver)
       driver.setup:propertyChanged(true)
     end
   end
-  OBC[ids.coordinatorBinding] = onBinding
-  if driver.retainedInput then
-    OBC[ids.lightCoordinatorBinding] = onBinding
-  end
+  -- Only this family's Coordinator input: on Climate, Garage and Binary Sensor
+  -- binding 1 is a device connection, not the Coordinator.
+  OBC[ids.coordinatorInput(driver.family)] = onBinding
   if driver.endpoint and driver.retainedInput then
     OPC.Entity_ID = entityChanged
   end
