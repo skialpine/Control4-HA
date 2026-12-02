@@ -47,7 +47,7 @@
       </property>
       <property>
         <name>HA Host</name>
-        <tooltip>Enter the Home Assistant hostname or IP address, such as homeassistant.local.</tooltip>
+        <tooltip>Enter the Home Assistant host name or IPv4 address, such as homeassistant.local.</tooltip>
         <type>STRING</type>
         <default />
       </property>

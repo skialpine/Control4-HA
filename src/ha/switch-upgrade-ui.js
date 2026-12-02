@@ -877,7 +877,7 @@ var SwitchUpgradePage = (function () {
         return;
       }
       if (panel.hidden) {
-        display("Migrate drivers", "Checking this project for older Home Assistant drivers…", [], false, false);
+        display("Migrate older drivers", "Checking this project for older Home Assistant drivers…", [], false, false);
         [next, back, refresh, cleanup, el("backup-label")].forEach(function (element) { button(element, false); });
       }
       panel.hidden = false;

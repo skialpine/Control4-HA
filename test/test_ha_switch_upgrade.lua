@@ -14,7 +14,7 @@ local keypad = 81
 local revision = 2026111901
 local entity = "switch.ac"
 local oldLink, newLink, relayOwner, relayPort, selection, writes, programs, rejectTransfer
-local attachedPrograms, powerPrograms, destinationOn, destinationNamedOn, destinationOff
+local attachedPrograms, powerPrograms, destinationOn, destinationNamedOn, destinationOff, destinationUnreadable
 local oldName, visibleName, retired, rejectRename
 local sourceVersion, sourceMode, sourceEntity, olderPresent
 local stagedName, replacementPresent, duplicatePrepared, replacementRoom
@@ -37,7 +37,7 @@ local function fixture()
   oldLink, newLink, relayOwner, relayPort, selection = coordinator, coordinator, source, 1, "reserved"
   writes, programs, rejectTransfer = 0, false, false
   attachedPrograms = false
-  powerPrograms, destinationOn, destinationNamedOn, destinationOff = false, 0, 0, 0
+  powerPrograms, destinationOn, destinationNamedOn, destinationOff, destinationUnreadable = false, 0, 0, 0, false
   oldName, visibleName, retired, rejectRename = "Hall switch", "Rehearsal replacement", false, false
   sourceVersion, sourceMode, sourceEntity, olderPresent = "106", nil, entity, false
   stagedName, replacementPresent, duplicatePrepared = "Home Assistant Switch", true, false
@@ -99,7 +99,7 @@ end
 assess.assess = report
 function assess.deviceProgramming()
   return {
-    readable = true,
+    readable = not destinationUnreadable,
     incoming = {
       { device = 95, event = 5100, commands = { TurnOn = destinationOn, ["Turn On"] = destinationNamedOn } },
       { device = 95, event = 5101, commands = { ["Turn Off"] = destinationOff } },
@@ -1664,6 +1664,20 @@ T.eq(
 )
 T.eq("the original remains connected while a move is unverified", topology(), { 42, 42, 51, 1, "reserved" })
 T.eq("a missing mapped action does not ask for a manual confirmation", wizard():state().rows[1].confirmProgramming, nil)
+T.eq(
+  "the message names the button that checks again",
+  wizard():state().rows[1].message,
+  "Add the missing actions below, then choose Check Composer changes."
+)
+destinationUnreadable = true
+local unread = wizard():resume().rows[1]
+T.eq("a new driver whose programming cannot be read keeps the review", unread.state, "review")
+T.eq(
+  "and asks for a Composer check, which the Check Composer changes button runs",
+  { unread.programming, unread.message },
+  { "check", "Control4 could not read the new driver’s programming. Choose Check Composer changes." }
+)
+destinationUnreadable = false
 destinationNamedOn = 1
 T.eq(
   "adding the named action satisfies the plan alongside the saved compact action",
