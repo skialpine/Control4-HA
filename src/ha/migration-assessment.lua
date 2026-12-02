@@ -761,7 +761,7 @@ function M.switchMigrationModeIssue(source)
     return nil
   end
   if source.mode == "bridge" or source.mode == "buttons" then
-    return "This switch uses button events. Open Quick Setup on Home Assistant Connection and choose Migrate switch drivers."
+    return "This switch uses button events. Open Quick Setup on Home Assistant Connection and choose Migrate older drivers."
   end
   return "Check Operation Mode in the original switch’s Properties in Composer, then refresh or reopen this review."
 end
