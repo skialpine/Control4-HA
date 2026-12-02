@@ -22,6 +22,10 @@ Switch and the older Home Assistant driver suite move through a guided migration
 in Quick Setup that keeps rooms, connections and Programming; a few older-suite
 drivers move in a later release.
 
+If these drivers help you, you can support the project:
+
+[![Buy me a coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=Jeff.Heller&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff)](https://buymeacoffee.com/jeff.heller)
+
 # <span style="color:#109EFF">Index</span>
 
 <div style="font-size: small">
@@ -405,10 +409,6 @@ If you have questions or issues integrating these drivers with Control4 or Home
 Assistant, file an issue on GitHub:
 
 https://github.com/skialpine/Control4-HA/issues/new
-
-If these drivers help you, you can support the project:
-
-[![Buy me a coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=Jeff.Heller&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff)](https://buymeacoffee.com/jeff.heller)
 
 # <span style="color:#109EFF">Changelog</span>
 
