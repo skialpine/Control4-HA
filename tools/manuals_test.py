@@ -128,6 +128,37 @@ class AssemblyTest(InFakeRepository):
             "[Guide](#chapter-documentation-shared-md)", manuals.assemble(self.manual)
         )
 
+    def test_a_link_to_a_section_of_another_chapter_keeps_the_section(self):
+        self.write(
+            "# Manual\n\n<!-- #chapter documentation/shared.md -->\n\n"
+            "[Here](../shared.md#shared) and "
+            f"[there]({manuals.REPOSITORY}/blob/main/documentation/shared.md#shared)\n"
+        )
+        text = manuals.assemble(self.manual)
+        self.assertIn("[Here](#shared)", text)
+        self.assertIn("[there](#shared)", text)
+        self.assertEqual(manuals.check_links(self.manual), [])
+
+    def test_a_section_named_twice_or_missing_links_the_chapter_and_fails_the_check(
+        self,
+    ):
+        light = self.root / "drivers" / "light" / "www" / "documentation" / "index.md"
+        light.write_text("# Light\n\n## Shared\n\nAgain.\n")
+        self.write(
+            "# Manual\n\n<!-- #chapter documentation/shared.md -->\n\n"
+            "<!-- #chapter drivers/light/www/documentation/index.md -->\n\n"
+            "[Twice](../shared.md#shared) [Gone](../shared.md#gone)\n"
+        )
+        self.assertIn(
+            "[Twice](#chapter-documentation-shared-md) "
+            "[Gone](#chapter-documentation-shared-md)",
+            manuals.assemble(self.manual),
+        )
+        problems = "\n".join(manuals.check_links(self.manual))
+        self.assertIn("section #shared linked in", problems)
+        self.assertIn("not the only one by that name", problems)
+        self.assertIn("section #gone linked in", problems)
+
     def test_a_link_outside_the_manual_points_at_the_repository(self):
         self.write("# Manual\n\n[Guide](../shared.md#shared)\n")
         self.assertIn(
