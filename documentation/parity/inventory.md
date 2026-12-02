@@ -24,9 +24,9 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
-| [Media Player](#media-player) | 140 | 28 | 98 | 11 | 3 |
+| [Media Player](#media-player) | 140 | 30 | 98 | 12 | 0 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
-| [Humidifier](#humidifier) | 28 | 2 | 20 | 5 | 1 |
+| [Humidifier](#humidifier) | 28 | 2 | 20 | 6 | 0 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
 | [Select](#select) | 21 | 2 | 14 | 5 | 0 |
 
@@ -60,7 +60,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Information | Legacy | Not carried | A heading in the property list. |
 | property | Driver Version | Both | Same | Driver Version |
 | property | Email Address | Legacy | Equivalent | Notification email |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | HA Version | BP | Same | HA Version |
 | property | Home Assistant URL | BP | Same | Home Assistant URL |
 | property | Home Assistant Version | Legacy | Equivalent | HA Version |
@@ -123,7 +123,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Light Type | Legacy | Equivalent | Migration carries it as a compatibility override; Selected Capabilities shows the result |
 | property | Preferred Color Mode | Legacy | Equivalent | Migration carries it as a compatibility override; Selected Capabilities shows the result |
@@ -162,7 +162,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
 | property | Switch State | Legacy | Equivalent | The State variable and the Switch Experience proxy |
@@ -194,7 +194,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Email Address | Legacy | Equivalent | Notification email |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Notify On Sensor State Breach | Legacy | Equivalent | Notify when active |
 | property | Notify On Sensor State Reset | Legacy | Equivalent | Notify when inactive |
@@ -225,7 +225,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Last Updated | BP | Same | Last Updated |
 | property | Poll Timer | BP | Not carried | Home Assistant sends every change to the Coordinator, so the sensor needs no polling. |
@@ -268,7 +268,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Position | Legacy | Equivalent | The Blind proxy shows the level |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
@@ -331,7 +331,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Hold Modes Enabled | BP | Same | Hold Modes Enabled |
 | property | Home Mode Selection | BP | Same | Home Mode Selection |
 | property | Last Message | Legacy | Equivalent | Driver Status |
@@ -379,7 +379,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy (5 of 6) | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy (5 of 6) | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy (5 of 6) | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Fan State | Legacy (5 of 6) | Equivalent | State |
 | property | Last Message | Legacy (5 of 6) | Equivalent | Driver Status |
 | property | Select Device From List | Legacy (5 of 6) | Equivalent | Selected Device |
@@ -416,7 +416,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Lock Code | BP | Same | Lock Code |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
@@ -458,7 +458,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
 | property | Entry Delay(seconds) | Legacy | Equivalent | Entry delay (seconds) |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Exit Delay(seconds) | Legacy | Equivalent | Exit delay (seconds) |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Notify On Alarm | Legacy | Equivalent | Notify when the alarm goes off |
@@ -483,14 +483,14 @@ Regenerate with `make parity-inventory` before qualifying a family.
 
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
-| connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (HDMI) |
-| connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
-| connection | 2000 OUTPUT (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2001 HDMI output (HDMI) |
-| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Open gap | 2001 HDMI output (HDMI) lacks COMPONENT, COMPOSITE, SVIDEO, VGA |
-| connection | 2001 AV Out (HDMI) | BP | Same | 2001 HDMI output (HDMI) |
-| connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
-| connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 3002 Virtual Amp Audio from App (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
+| connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
+| connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
+| connection | 2000 OUTPUT (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
+| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Same | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
+| connection | 2001 AV Out (HDMI) | BP | Same | 2001 Video output (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) |
+| connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
+| connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
+| connection | 3002 Virtual Amp Audio from App (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
 | connection | 3201 Mini App 1 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3202 Mini App 2 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3203 Mini App 3 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
@@ -516,17 +516,17 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | connection | 3223 Mini App 23 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3224 Mini App 24 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3225 Mini App 25 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
-| connection | 4000 OUTPUT (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | Legacy (2 of 3) | Equivalent | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Open gap | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) lacks MULTI_STEREO |
-| connection | 4001 AV Out (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | BP | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
+| connection | 4000 OUTPUT (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | Legacy (2 of 3) | Equivalent | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
+| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
+| connection | 4001 AV Out (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | BP | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) |
+| connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration. |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy (2 of 3) | Equivalent | The Home Assistant connection to the Coordinator |
 | connection | 5001 OSD (MEDIA_PLAYER) | Legacy (2 of 3) | Equivalent | 5001 Media (MediaService) |
 | connection | 5001 Media (MediaService) | BP | Same | 5001 Media (MediaService) |
 | connection | 5002 Apps MSP (MediaService) | Legacy (2 of 3) | Equivalent | Media Apps added from the player's Device Setup, one driver per app, and the Launch App command |
 | connection | 5003 AVSWITCH (AVSWITCH) | Legacy (2 of 3) | Equivalent | 5001 AVSWITCH (AVSWITCH) |
-| connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION) |
-| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Open gap | 7000 Room Audio (AUDIO_SELECTION) lacks AUDIO_VOLUME, VIDEO_SELECTION |
+| connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION, AUDIO_VOLUME) |
+| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Not carried | Room Audio offers audio selection and room volume; a room selects video through HA Media Apps or the display the player feeds, not the player itself. |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | command | Launch App | Legacy (2 of 3) | Same | Launch App |
 | property | App 1 Content ID | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
@@ -580,7 +580,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | App 9 Content ID | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | App 9 Name | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | Auto Power Rooms | Legacy (2 of 3) | Same | Auto Power Rooms |
-| property | Auto Rename Driver | Legacy (2 of 3) | Not carried | Quick Setup names each driver when it adds it and never renames it after. |
+| property | Auto Rename Driver | Legacy (2 of 3) | Not carried | Names stay as set: an in-place update or migration keeps the driver's current Control4 name, a new driver starts with the Home Assistant name, and no driver follows later Home Assistant renames. |
 | property | Automatic Updates | Legacy (2 of 3) | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Blue Button | Legacy (2 of 3) | Same | Blue Button |
 | property | ButtonMapHeader | Legacy (2 of 3) | Not carried | A heading in the property list. |
@@ -599,7 +599,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Both | Same | Driver Version |
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy (2 of 3) | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy (2 of 3) | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy (2 of 3) | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Green Button | Legacy (2 of 3) | Same | Green Button |
 | property | Guide Button | Legacy (2 of 3) | Same | Guide Button |
 | property | Home Button | Legacy | Same | Home Button |
@@ -649,7 +649,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | --- | --- | --- | --- | --- |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy | Equivalent | The Home Assistant connection to the Coordinator |
 | connection | 5001 Thermostat (THERMOSTAT) | Legacy | Same | 5001 Thermostat (THERMOSTAT) |
-| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Open gap | 7000 Room Temperature Control (TEMPERATURE_CONTROL) lacks TEMPERATURE |
+| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Not carried | A Home Assistant humidifier entity reports no temperature, so the room connection offers temperature control only. |
 | event | State Unavailable | Legacy | Equivalent | Device became unavailable |
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Available Modes | Legacy | Equivalent | The Thermostat proxy shows them |
@@ -665,7 +665,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Legacy | Same | Driver Version |
 | property | Entity ID | Legacy | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Maximum Humidity | Legacy | Equivalent | The Thermostat proxy shows the range |
 | property | Minimum Humidity | Legacy | Equivalent | The Thermostat proxy shows the range |
@@ -692,7 +692,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Legacy | Same | Driver Version |
 | property | Entity ID | Legacy | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Event Type | Legacy | Equivalent | State |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
@@ -719,7 +719,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Driver Version | Legacy | Same | Driver Version |
 | property | Entity ID | Legacy | Equivalent | Selected Device names the selected entity; Manual entity ID sets one |
 | property | Entity ID Selected | Legacy | Equivalent | Selected Device names the selected entity |
-| property | Error Reporting | Legacy | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
+| property | Error Reporting | Legacy | Not carried | A predecessor vendor support setting the suite has no use for. |
 | property | Last Message | Legacy | Equivalent | Driver Status |
 | property | Select Device From List | Legacy | Equivalent | Selected Device |
 | action | Display Diagnostics | Legacy | Equivalent | Print device diagnostics to Lua |

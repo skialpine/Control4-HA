@@ -1,8 +1,12 @@
 # Home Assistant Media Player
 
-Choose a player in Device Setup. In Composer, assign the player's **Room Audio**
-connection for room selection or connect its audio or HDMI output to the
-corresponding input in the room's audio path.
+Choose a player in Device Setup. In Composer, connect the player's **Room
+Audio** to the room's **Audio End-Point** so the room can listen to it. Connect
+its **Video output** to the TV or receiver's video input and its **Audio
+output** to the receiver's audio input. To have the room's volume and mute
+control the player itself, also connect **Room Audio** to the room's **Audio
+Volume**. Do this only when the player is the room's volume device: room volume
+then controls the player for every source, not the receiver or TV.
 
 Open the room's media controls for playback and Now Playing information. The
 transport controls reflect the selected player's capabilities. Volume, mute,
@@ -46,13 +50,12 @@ Apple TV's remote has no Info, Guide, mute, record or color key, so on an Apple
 TV those choices send nothing. Mute is Android TV's microphone mute key;
 Volume_Mute mutes the sound. Play and Media_Play, and Pause and Media_Pause,
 send the same key; Back sends Top_Menu's key on Android TV and Menu's on Apple
-TV.
+TV. The button map appears once **Remote Entity ID** is set.
 
 **Room Off** is what the player does when the room turns off: **Turn Off** turns
-it off, and each other choice sends that key through the remote set in **Remote
-Entity ID**. With **Do Nothing**, a key with no remote set, or **Turn Off** on a
-player that cannot turn off, the player stops, or turns off if it cannot stop.
-The button map appears once **Remote Entity ID** is set.
+it off, and a key choice sends that key through the remote in **Remote Entity
+ID**. **Do Nothing**, a key choice with no remote, or **Turn Off** on a player
+that cannot turn off just stops the player, or turns it off if it cannot stop.
 
 ## Automatic room on and off
 
@@ -73,3 +76,8 @@ connections and Programming are kept, and the saved entity remains selected. The
 audio and video connections and the now-playing variables are kept. After the
 update, open **Device Setup** to confirm the selected device and its current
 state.
+
+An updated player shows its newer connection types (analog video, multi-channel
+audio, and room volume on **Room Audio**) and the **Video output** name after
+the controller next restarts; until then Composer keeps the old ones. To see
+them now, restart the controller.

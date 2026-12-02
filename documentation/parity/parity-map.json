@@ -37,7 +37,8 @@
         "action:Display Extended Diagnostics": "action:Print connection diagnostics to Lua",
         "action:Display Related Diagnostics": "action:Print connection diagnostics to Lua",
         "action:Wipe Data": {
-          "not carried": "The Coordinator keeps no saved device list to clear; Quick Setup reads Home Assistant each time."
+          "not carried": "The Coordinator keeps no saved device list to clear; Quick Setup reads Home Assistant each time.",
+          "accepted": "2026-12-02"
         },
         "action:Connect to HA": "action:Connect to Home Assistant",
         "action:Disconnect from HA": "action:Disconnect from Home Assistant",
@@ -65,7 +66,8 @@
         "property:Color Mode": "The Light proxy shows the color",
         "property:White Temperature (K)": "The Light proxy shows the color temperature",
         "property:Colors": {
-          "not carried": "Color is set from the Light proxy, Navigator and Programming."
+          "not carried": "Color is set from the Light proxy, Navigator and Programming.",
+          "accepted": "2026-12-02"
         },
         "property:Light Type": "Migration carries it as a compatibility override; Selected Capabilities shows the result",
         "property:Preferred Color Mode": "Migration carries it as a compatibility override; Selected Capabilities shows the result",
@@ -132,7 +134,8 @@
       "equivalents": {
         "property:Unit of Measurement": "property:Reading",
         "property:Poll Timer": {
-          "not carried": "Home Assistant sends every change to the Coordinator, so the sensor needs no polling."
+          "not carried": "Home Assistant sends every change to the Coordinator, so the sensor needs no polling.",
+          "accepted": "2026-12-02"
         }
       }
     },
@@ -192,7 +195,8 @@
         "property:Setpoint Maximum": "The Thermostat proxy shows the setpoint range",
         "property:Setpoint Minimum": "The Thermostat proxy shows the setpoint range",
         "property:Poll Timer": {
-          "not carried": "Home Assistant sends every change to the Coordinator, so the thermostat needs no polling."
+          "not carried": "Home Assistant sends every change to the Coordinator, so the thermostat needs no polling.",
+          "accepted": "2026-12-02"
         }
       }
     },
@@ -268,7 +272,8 @@
         "property:PIN Code Authentication": "property:Alarm Code",
         "property:PIN Required to Arm": "property:Require code to arm",
         "property:Push Notifications": {
-          "not carried": "A heading in the property list."
+          "not carried": "A heading in the property list.",
+          "accepted": "2026-12-02"
         },
         "property:Supports Arm Away": "property:Offer arm away",
         "property:Supports Arm Custom Bypass": "property:Offer arm custom bypass",
@@ -291,22 +296,30 @@
         "Media-Player.xml"
       ],
       "equivalents": {
-        "connection:1001 *": "connection:2100 HDMI",
-        "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
+        "connection:7000 AUDIO_SELECTION,AUDIO_VOLUME,VIDEO_SELECTION": {
+          "not carried": "Room Audio offers audio selection and room volume; a room selects video through HA Media Apps or the display the player feeds, not the player itself.",
+          "accepted": "2026-12-02"
+        },
+        "connection:1001 *": "connection:2100 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA",
+        "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,MULTI_STEREO,STEREO",
         "connection:1002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
+          "accepted": "2026-12-02"
         },
         "connection:2002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
+          "accepted": "2026-12-02"
         },
         "connection:3002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
+          "accepted": "2026-12-02"
         },
         "connection:4002 *": {
-          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through."
+          "not carried": "Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. Existing connections will move with the Android TV and Apple TV migration.",
+          "accepted": "2026-12-02"
         },
-        "connection:2000 *": "connection:2001 HDMI",
-        "connection:4000 *": "connection:4001 DIGITAL_COAX,DIGITAL_OPTICAL,STEREO",
+        "connection:2000 *": "connection:2001 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA",
+        "connection:4000 *": "connection:4001 DIGITAL_COAX,DIGITAL_OPTICAL,MULTI_STEREO,STEREO",
         "connection:32* RF_HOMEASSISTANT_APP": "The App inputs 3101 to 3125 on HA Media Apps",
         "connection:5001 MEDIA_PLAYER": "connection:5001 MediaService",
         "connection:5002 MediaService": "Media Apps added from the player's Device Setup, one driver per app, and the Launch App command",
@@ -318,10 +331,12 @@
         "action:Setup Custom Apps List": "Media Apps added from the player's Device Setup, one driver per app",
         "action:Display Apps": "Device Setup lists the apps the player has",
         "property:Auto Rename Driver": {
-          "not carried": "Quick Setup names each driver when it adds it and never renames it after."
+          "not carried": "Names stay as set: an in-place update or migration keeps the driver's current Control4 name, a new driver starts with the Home Assistant name, and no driver follows later Home Assistant renames.",
+          "accepted": "2026-12-02"
         },
         "property:ButtonMapHeader": {
-          "not carried": "A heading in the property list."
+          "not carried": "A heading in the property list.",
+          "accepted": "2026-12-02"
         },
         "property:Media Player State": "The Media Service proxy's Now Playing"
       }
@@ -379,6 +394,10 @@
       ],
       "bp": [],
       "equivalents": {
+        "connection:7000 TEMPERATURE,TEMPERATURE_CONTROL": {
+          "not carried": "A Home Assistant humidifier entity reports no temperature, so the room connection offers temperature control only.",
+          "accepted": "2026-12-02"
+        },
         "property:Available Modes": "The Thermostat proxy shows them",
         "property:Current *": "The Thermostat proxy shows it",
         "property:Maximum Humidity": "The Thermostat proxy shows the range",
@@ -417,22 +436,28 @@
   "common": {
     "connection:5 HOMEASSISTANT_DEVICES": "The Home Assistant connection to the Coordinator",
     "property:Cloud Status": {
-      "not carried": "Reports the predecessor vendor's licence; the suite needs no licence or cloud account."
+      "not carried": "Reports the predecessor vendor's licence; the suite needs no licence or cloud account.",
+      "accepted": "2026-12-02"
     },
     "property:Control4 MAC Address": {
-      "not carried": "Identifies the controller for the predecessor vendor's licence."
+      "not carried": "Identifies the controller for the predecessor vendor's licence.",
+      "accepted": "2026-12-02"
     },
     "property:Error Reporting": {
-      "not carried": "Sends errors to the predecessor vendor; the suite reports nothing outside the project."
+      "not carried": "A predecessor vendor support setting the suite has no use for.",
+      "accepted": "2026-12-02"
     },
     "action:Submit Diagnostics": {
-      "not carried": "Uploads diagnostics to the predecessor vendor."
+      "not carried": "Uploads diagnostics to the predecessor vendor.",
+      "accepted": "2026-12-02"
     },
     "property:Driver Information": {
-      "not carried": "A heading in the property list."
+      "not carried": "A heading in the property list.",
+      "accepted": "2026-12-02"
     },
     "property:Driver Setup": {
-      "not carried": "A heading in the property list."
+      "not carried": "A heading in the property list.",
+      "accepted": "2026-12-02"
     },
     "property:Automatic Updates": "The Coordinator's Automatic Updates and Update channel, which update every suite driver",
     "property:Debug Mode": "property:Log Mode",

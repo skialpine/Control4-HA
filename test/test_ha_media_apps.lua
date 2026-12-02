@@ -1132,6 +1132,49 @@ C4.GetBindingsByDevice = savedBindings
 ShimResetDevices()
 ShimResetBindings()
 
+T.section("HA Media Apps passes through every class the player's outputs offer")
+do
+  local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)test/[^/]+$") or "../"
+  local function classes(file, id)
+    local handle = assert(io.open(root .. "drivers/" .. file .. "/driver.xml"))
+    local xml = handle:read("*a")
+    handle:close()
+    local connection = assert(xml:match("<id>" .. id .. "</id>(.-)</connection>"), file .. " " .. id)
+    local set = {}
+    for name in connection:gmatch("<classname>(.-)</classname>") do
+      set[name] = true
+    end
+    return set
+  end
+  local topology = require("ha.media-topology")
+  local function sorted(set)
+    local list = {}
+    for name in pairs(set) do
+      list[#list + 1] = name
+    end
+    table.sort(list)
+    return list
+  end
+  for _, wiring in ipairs({
+    { topology.PLAYER_VIDEO, topology.VIDEO_IN, topology.SWITCH_VIDEO, topology.VIDEO_CLASSES },
+    { topology.PLAYER_AUDIO, topology.AUDIO_IN, topology.SWITCH_AUDIO, topology.AUDIO_CLASSES },
+  }) do
+    local expected = {}
+    for _, name in ipairs(wiring[4]) do
+      expected[name] = true
+    end
+    expected = sorted(expected)
+    T.eq(
+      ("the player's %d offers the classes setup moves"):format(wiring[1]),
+      sorted(classes("media-player", wiring[1])),
+      expected
+    )
+    for _, id in ipairs({ wiring[2], wiring[3] }) do
+      T.eq(("HA Media Apps %d offers the same classes"):format(id), sorted(classes("media-apps", id)), expected)
+    end
+  end
+end
+
 T.section("Every button action and auto-off delay in driver.xml has a meaning in the driver")
 do
   local launch, rooms = require("ha.media-launch"), require("ha.media-rooms")

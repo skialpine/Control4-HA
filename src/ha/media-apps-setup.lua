@@ -157,8 +157,8 @@ local function bindSwitcher(switcher)
     undo[#undo + 1] = endpoint
   end
   for _, wiring in ipairs({
-    { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, { "HDMI" } },
-    { M.PLAYER_AUDIO, M.AUDIO_IN, M.SWITCH_AUDIO, { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL" } },
+    { M.PLAYER_VIDEO, M.VIDEO_IN, M.SWITCH_VIDEO, M.VIDEO_CLASSES },
+    { M.PLAYER_AUDIO, M.AUDIO_IN, M.SWITCH_AUDIO, M.AUDIO_CLASSES },
   }) do
     local back = moveOutput(player, switcher, unpack(wiring))
     if not back then

@@ -85,7 +85,10 @@ class InventoryTest(unittest.TestCase):
         self.map = {
             "common": {
                 "connection:5 HOMEASSISTANT_DEVICES": "The Coordinator link",
-                "property:Cloud Status": {"not carried": "Vendor licence."},
+                "property:Cloud Status": {
+                    "not carried": "Vendor licence.",
+                    "accepted": "2026-12-02",
+                },
                 "event:State Unavailable": "event:Device became unavailable",
             },
             "families": [
@@ -147,7 +150,35 @@ class InventoryTest(unittest.TestCase):
         self.map["families"][0]["equivalents"]["property:Mystery"] = {
             "not carried": "Unused."
         }
+        # Not carried without the maintainer's acceptance is still a gap.
+        code, text, _ = self.run_inventory("Thing")
+        self.assertEqual(code, 1)
+        self.assertIn(
+            "| Open gap | Not carried until accepted: Unused. |",
+            self.row(text, "Mystery"),
+        )
+        mystery = self.map["families"][0]["equivalents"]["property:Mystery"]
+        # Acceptance is a date, not any text.
+        for value in (
+            "yes",
+            "2026-13-40",
+            "2026-02-30",
+            "20261202",
+            "2026-W48-3",
+            "9999-12-31",
+        ):
+            mystery["accepted"] = value
+            self.assertEqual(self.run_inventory("Thing")[0], 1, value)
+        mystery["accepted"] = "2026-12-02"
         self.assertEqual(self.run_inventory("Thing")[0], 0)
+
+    def test_acceptance_needs_a_not_carried_item(self):
+        self.map["families"][0]["equivalents"]["property:Mystery"] = {
+            "open": "Later.",
+            "accepted": "2026-12-02",
+        }
+        with self.assertRaisesRegex(SystemExit, "does not mark not carried"):
+            self.run_inventory()
 
     def test_the_map_cannot_name_what_the_suite_or_predecessor_lacks(self):
         self.map["families"][0]["equivalents"]["property:Mystery"] = "property:Nothing"
