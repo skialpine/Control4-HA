@@ -1269,4 +1269,39 @@ do
   T.eq("opening setup again never repeats the add", addCount, 1)
 end
 
+T.section("A Garage Door that Director adds after the add timed out still receives the requested name")
+do
+  start()
+  local garageFile = ids.packages.garage.file
+  local packageName = "Home Assistant Garage Door"
+  model[garageFile] = ids.packages.garage.model
+  ShimFiles("C4Z_ROOT")[garageFile] = "Existing garage archive"
+  endpoint("cover.side_garage", "garage", "Side Garage")
+  local read, add = C4.GetDeviceData, C4.AddDevice
+  function C4:GetDeviceData(id, key)
+    if key == "name" and read(self, id, "model") == model[garageFile] then
+      return packageName
+    end
+    return read(self, id, key)
+  end
+  function C4:AddDevice(file, room, _, answer)
+    return add(self, file, room, packageName, answer)
+  end
+  commissioning = Commissioning.new(catalog, configure)
+  local draft = request({ choice_id = "cover.side_garage", family = "garage", room_id = 10, name = "Side Garage" })
+  local plan = assert(await(commissioning:preview(draft)).value)
+  local running = await(commissioning:execute(plan.id))
+  clock.run(30000)
+  T.eq("the add times out unconfirmed", running.value.items[1].reason, "add_unconfirmed")
+  ShimAnswerAdds()
+  C4.GetDeviceData, C4.AddDevice = read, add
+  local garages = {}
+  for _, device in ipairs(require("ha.commissioning-project").inventory()) do
+    if device.file == garageFile then
+      garages[#garages + 1] = { device.name, device.room_id }
+    end
+  end
+  T.eq("the late Garage Door carries the requested name in its room", garages, { { "Side Garage", 10 } })
+end
+
 T.finish()
