@@ -70,6 +70,46 @@ local unknown = assessment.assess(91, { skipPrograms = true })
 T.eq("an unrecognized saved setting is not guessed", { unknown.settings, unknown.settingsMapped }, { nil, false })
 properties["Blind Type"] = "Non-Positional"
 
+T.section("A legacy Blind on a garage door moves to Garage Door")
+properties["Entity ID"] = "cover.garage_door"
+assessment.setFamilyCheck(function(entity, family)
+  return family == "garage" and entity == "cover.garage_door"
+end)
+local door = assessment.assess(91, { skipPrograms = true })
+T.eq("its garage door selects the Garage Door family", { door.family, door.entity }, {
+  "garage",
+  "cover.garage_door",
+})
+T.truthy("its connections and blind proxy are still recognized", door.interfaces)
+T.eq("step-by-step, relay and both contacts land on the Garage Door ports", {
+  assessment.destination(90, door).new,
+  assessment.destination(91, door).new,
+  assessment.destination(92, door).new,
+  assessment.destination(93, door).new,
+}, { 203, 1, 2, 3 })
+T.eq("blind settings do not apply to a garage door", { door.settings, door.settingsMapped }, { nil, true })
+local source = { id = 90, origin = blind.origin, file = file, family = "garage", proxies = { { id = 91 } } }
+T.eq("the blind proxy's open, closed, opening and closing events move to the door events", {
+  legacyProfile.replacementEvent(source, { device = 91, event = 1 }),
+  legacyProfile.replacementEvent(source, { device = 91, event = 2 }),
+  legacyProfile.replacementEvent(source, { device = 91, event = 8 }),
+  legacyProfile.replacementEvent(source, { device = 91, event = 9 }),
+}, { { event = 1000 }, { event = 1001 }, { event = 1002 }, { event = 1003 } })
+T.eq(
+  "a blind event with no door equivalent has no target",
+  legacyProfile.replacementEvent(source, { device = 91, event = 6 }),
+  nil
+)
+T.eq(
+  "State Unavailable moves to Door became unavailable",
+  legacyProfile.replacementEvent(source, { device = 90, event = 1 }),
+  { event = 1004 }
+)
+T.eq("a legacy Blind can move to Blinds or Garage Door", legacyProfile.families(blind), { "blinds", "garage" })
+assessment.setFamilyCheck(nil)
+properties["Entity ID"] = "cover.study"
+T.eq("without a garage door it stays a Blind", assessment.assess(91, { skipPrograms = true }).family, "blinds")
+
 T.section("Anything the profile does not declare blocks automatic migration")
 bindings[94] = { "BUTTON_LINK", true }
 T.falsy(

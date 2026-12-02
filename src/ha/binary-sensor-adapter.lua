@@ -21,6 +21,15 @@ local roles = {
 }
 local generic = { "Active", "Inactive" }
 local definition = { family = "binary_sensor" }
+-- A legacy Binary Sensor's alerts and address carry over during migration.
+definition.migrationSettings = {
+  domain = "binary_sensor",
+  properties = notifications.migrationProperties({
+    "Notify when active",
+    "Notify when inactive",
+    "Notify when unavailable",
+  }),
+}
 
 function definition.supports(entity)
   return contract.entityDomain(entity) == "binary_sensor"

@@ -285,7 +285,9 @@ def manual(app):
         "player's HA Media Apps driver. To connect one by hand, connect its **App**\n"
         "output to a free **App** input on HA Media Apps.\n\n"
         "In the room, the transport, navigation and menu buttons control the\n"
-        "player. **Connected Players** shows the players the app is connected to.\n"
+        "player. **Connected Players** shows the players the app is connected to.\n\n"
+        "A Media App has no Programming of its own. To open it from Programming,\n"
+        "use **Launch App** on the Media Player.\n"
     )
 
 

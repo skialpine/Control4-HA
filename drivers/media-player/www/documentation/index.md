@@ -9,6 +9,11 @@ transport controls reflect the selected player's capabilities. Volume, mute,
 shuffle and repeat depend on support from the player. Use **Select Source** in
 Programming with a source name from the selected player in Home Assistant.
 
+Now Playing shows the cover or picture Home Assistant has for what is playing.
+The Coordinator reads it from Home Assistant and the controller serves it, so it
+appears on every touch screen and app, at home or away. The picture is deleted
+once playback stops.
+
 ## Apps
 
 Under **Apps** in **Device Setup**, choose the apps to show in the room, such as

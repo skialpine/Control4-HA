@@ -39,8 +39,15 @@ Programming and scenes are kept, and the saved cover remains selected. After the
 update, open **Device Setup** to confirm the selected cover and its current
 state.
 
+BP Blinds 102 sends every command to the slats when a cover reports any tilt
+feature, so it cannot set the lift position of a cover that has both lift and
+tilt. After the update, open, close and level move the lift and **Set Tilt**
+moves the slats.
+
 Quick Setup can replace a legacy Blind driver. It moves the Step-by-Step link,
 relay, and both contacts to this driver's connections and carries **Control
 Method** and **Blind Type** over as **Control method** and **Position control**.
 The review shows both sets of settings before you continue. A saved setting
-without a matching choice keeps the original in place until you change it.
+without a matching choice keeps the original in place until you change it. A
+legacy Blind that controls a garage door moves to Home Assistant Garage Door
+instead.

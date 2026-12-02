@@ -114,6 +114,10 @@ function M.command(adapter, action, value)
       action = "close_cover"
     elseif state.status == "closed" then
       action = "open_cover"
+    elseif adapter.definition.toggleReverses and state.status == "opening" then
+      action = "close_cover"
+    elseif adapter.definition.toggleReverses and state.status == "closing" then
+      action = "open_cover"
     else
       return false
     end
@@ -150,6 +154,9 @@ local function step(adapter, axis)
   local state = adapter:confirmed()
   if not state then
     return false
+  elseif adapter.definition.toggleReverses then
+    -- A door stops if it can, and otherwise acts like Toggle.
+    return M.command(adapter, movement(state, axis) and M.has(state, axis.stop) and axis.stop or "toggle")
   elseif movement(state, axis) then
     return M.command(adapter, axis.stop)
   end
@@ -280,8 +287,10 @@ function M.keypad(adapter, bindings, buttonActions, allowTilt)
 end
 
 -- Relay and limit contacts for Control4 relay-controller drivers. The relay
--- accepts the controller's open, close and toggle requests; each contact is
--- asserted only on its confirmed limit.
+-- accepts the controller's open, close and toggle requests. By default each
+-- contact is asserted only on its confirmed limit; a driver can pass its own
+-- rule, `asserted(state, role)`, where `state` is nil while there is none,
+-- and pass no relay to handle its relays itself.
 local relayActions =
   { OPEN = "open_cover", CLOSE = "close_cover", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
 
@@ -297,14 +306,20 @@ function M.limit(state, result)
   end
 end
 
-function M.installRelay(adapter, relay, contacts)
-  adapter:handle(RFP, relay, function(_, action)
-    return M.command(adapter, relayActions[action])
-  end)
+local function atLimit(state, role)
+  return state ~= nil and state.limit == role
+end
+
+function M.installRelay(adapter, relay, contacts, asserted)
+  asserted = asserted or atLimit
+  if relay then
+    adapter:handle(RFP, relay, function(_, action)
+      return M.command(adapter, relayActions[action])
+    end)
+  end
   local function initializeContact(id, _, connected)
     if connected then
-      local state = adapter:confirmed()
-      publishContact(id, state and state.limit == contacts[id], false)
+      publishContact(id, asserted(adapter:confirmed(), contacts[id]), false)
     end
   end
   for id in pairs(contacts) do
@@ -312,12 +327,12 @@ function M.installRelay(adapter, relay, contacts)
   end
 end
 
-function M.publishContacts(contacts, state, previous, transition)
-  local limit, oldLimit = state and state.limit, previous and previous.limit
-  for id, active in pairs(contacts) do
-    local asserted, wasAsserted = limit == active, oldLimit == active
-    if not transition or asserted ~= wasAsserted then
-      publishContact(id, asserted, transition)
+function M.publishContacts(contacts, state, previous, transition, asserted)
+  asserted = asserted or atLimit
+  for id, role in pairs(contacts) do
+    local now, was = asserted(state, role), asserted(previous, role)
+    if not transition or now ~= was then
+      publishContact(id, now, transition)
     end
   end
 end

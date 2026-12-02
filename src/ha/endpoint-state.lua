@@ -123,7 +123,9 @@ local function projectEvent(state)
   })
 end
 
-function M.project(state, domain)
+-- `artwork(entityId, picture)` gives a media player's Now Playing picture
+-- address; a stopped player passes no picture, so its file is deleted.
+function M.project(state, domain, artwork)
   -- A Gesture Bridge event is a Light or Switch's buttons and crosses whole, as before.
   if domain == "event" and state.attributes.bridge_contract_version == nil then
     return projectEvent(state)
@@ -173,6 +175,13 @@ function M.project(state, domain)
       end
     end
     projected.source_list = choices
+  end
+  if domain == "media_player" and artwork then
+    local active = state.state == "playing"
+      or state.state == "paused"
+      or state.state == "buffering"
+      or state.state == "on"
+    projected.artwork = artwork(state.entity_id, active and source.entity_picture or nil)
   end
   local label = (nativeStates[domain][state.state] or state.state == "unavailable") and state.state or "unknown"
   return codec.object({ entity_id = state.entity_id, state = label, attributes = projected })

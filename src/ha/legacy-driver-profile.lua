@@ -117,6 +117,28 @@ profiles[identity.file("blind")] = {
   }),
 }
 
+-- A legacy Blind on a garage door moves to Garage Door, which keeps its
+-- relay, contacts and Step-by-Step link but has no blind proxy. The proxy's
+-- open, closed, opening and closing events move to the driver's door events.
+local blind = profiles[identity.file("blind")]
+blind.variants = {
+  garage = setmetatable({
+    family = "garage",
+    bindings = {
+      [5] = input,
+      [5001] = { class = "BLIND", name = "Blind", provider = true },
+      [90] = { class = "BUTTON_LINK", name = "Step-by-step", provider = true, new = 203 },
+      [91] = { class = "RELAY", name = "Relay", provider = true, new = 1 },
+      [92] = { class = "CONTACT_SENSOR", name = "Closed contact", provider = true, new = 2 },
+      [93] = { class = "CONTACT_SENSOR", name = "Opened contact", provider = true, new = 3 },
+    },
+    events = { [1] = 1004 },
+    proxyEventMap = { [1] = 1000, [2] = 1001, [8] = 1002, [9] = 1003 },
+    proxyEvents = false,
+    settings = false,
+  }, { __index = blind }),
+}
+
 -- The legacy sensor has no proxy and no settings beyond its selection.
 profiles[identity.file("sensor")] = {
   family = "sensor",
@@ -180,41 +202,6 @@ for count = 2, 6 do
   }
 end
 
--- Original BP drivers reach Home Assistant through the suite Coordinator.
-local coordinatorLink =
-  { input = 999, class = "HA_DEVICE", port = ids.coordinatorBinding, files = { ids.packages.coordinator.file } }
-local coordinatorInput = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false }
--- Keypad links land on the suite driver's own links, or with onProxy on the
--- native Open, Closed and Toggle links of the replacement's cover proxy.
-local function buttonLinks(roles, open, close, ports, onProxy)
-  ports = ports or { 200, 201, 202 }
-  roles[200] = { class = "BUTTON_LINK", name = open .. " button", provider = true, new = ports[1], onProxy = onProxy }
-  roles[201] = { class = "BUTTON_LINK", name = close .. " button", provider = true, new = ports[2], onProxy = onProxy }
-  roles[202] = { class = "BUTTON_LINK", name = "Toggle button", provider = true, new = ports[3], onProxy = onProxy }
-  return roles
-end
-
--- An original BP family migrates only when its suite driver needs a proxy the
--- original never had. Garage Door gains the blind proxy; every other BP family
--- keeps its package and updates in place.
-profiles["HA.Garage.Door.c4z"] = {
-  family = "garage",
-  model = "HA Garage Door",
-  manufacturer = "BP",
-  versions = { ["101"] = true },
-  proxies = {},
-  gateway = coordinatorLink,
-  selectionProperty = "Entity ID",
-  bindings = buttonLinks({
-    [999] = coordinatorInput,
-    [1] = { class = "RELAY", name = "Relay", provider = true, new = 4 },
-    [2] = { class = "CONTACT_SENSOR", name = "Closed sensor", provider = true, new = 2 },
-    [3] = { class = "CONTACT_SENSOR", name = "Open sensor", provider = true, new = 3 },
-  }, "Top", "Bottom", { 300, 301, 302 }, true),
-  events = {},
-  domains = { cover = true },
-}
-
 -- The legacy Event and Select add one event per event type or option, in the
 -- order Home Assistant lists them: event n is the name in variable
 -- `eventVariable .. n`. The suite drivers name their events the same way, so
@@ -268,9 +255,126 @@ profiles[identity.file("humidifier")] = {
   domains = { humidifier = true },
 }
 
+-- The legacy Binary Sensor's alerts land on the suite's notification settings,
+-- and its email address on Notification email. Its master switch turned every
+-- alert off, so the alerts carry over only while it is on.
+local NOTIFICATIONS = "Automatic Notifications (4Sight Required)"
+local alertChoices = { Off = "Off", ["Push Only"] = "Push", ["Email Only"] = "Email", Both = "Push and email" }
+local binaryAlerts = choices({
+  ["Notify On Sensor State Breach"] = { property = "Notify when active", default = "Off", values = alertChoices },
+  ["Notify On Sensor State Reset"] = { property = "Notify when inactive", default = "Off", values = alertChoices },
+  ["Notify On Sensor State Unavailable"] = {
+    property = "Notify when unavailable",
+    default = "Off",
+    values = alertChoices,
+  },
+})
+profiles[identity.file("binarysensor")] = {
+  family = "binary_sensor",
+  model = "Home Assistant Binary Sensor",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input, [10] = { class = "CONTACT_SENSOR", name = "Sensor", provider = true, new = 1 } },
+  events = { [1] = 1000, [2] = 1001, [3] = 1002 },
+  domains = { binary_sensor = true },
+  settings = function(properties)
+    local enabled = properties[NOTIFICATIONS]
+    if enabled ~= nil and enabled ~= "On" and enabled ~= "Off" then
+      return nil, false
+    end
+    local settings, mapped, original
+    if enabled == "Off" then
+      mapped, original = true, { [NOTIFICATIONS] = enabled }
+    else
+      settings, mapped, original = binaryAlerts(properties)
+    end
+    if not mapped then
+      return nil, false
+    end
+    local email = properties["Email Address"]
+    if email == nil or email == "" then
+      return settings, true, original
+    end
+    if type(email) ~= "string" or #email > 254 or email:find("%c") then
+      return nil, false
+    end
+    settings, original = settings or {}, original or {}
+    settings["Notification email"], original["Email Address"] = email, email
+    return settings, true, original
+  end,
+}
+
+-- The legacy Lock has no proxy; the suite Lock adds one and keeps its relay.
+profiles[identity.file("lock")] = {
+  family = "lock",
+  model = "Home Assistant Lock",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input, [10] = { class = "RELAY", name = "Lock state", provider = true, new = 10 } },
+  events = { [1] = 1002 },
+  domains = { lock = true },
+}
+
+-- The legacy Climate keeps its thermostat proxy and custom setpoint limits; a
+-- temperature sensor on its Temperature In moves to the suite's input.
+local customLimits = { True = "On", False = "Off" }
+profiles[identity.file("climate")] = {
+  family = "climate",
+  model = "Home Assistant Climate",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = { "thermostatV2.c4i" },
+  gateway = legacyGateway,
+  bindings = {
+    [5] = input,
+    [500] = { class = "TEMPERATURE_VALUE", name = "Temperature in", provider = false, new = 1 },
+    [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true },
+  },
+  events = { [1] = 1002 },
+  domains = { climate = true },
+  settings = function(properties)
+    local enabled = customLimits[properties["Custom Minimum/Maximum Setpoint"] or "False"]
+    local function limit(name)
+      local value = tonumber(properties[name] or "0")
+      return value and value == math.floor(value) and value >= 0 and value <= 230 and tostring(value) or nil
+    end
+    local low, high = limit("Custom Setpoint Minimum"), limit("Custom Setpoint Maximum")
+    if not enabled or not low or not high then
+      return nil, false
+    end
+    if enabled == "Off" and low == "0" and high == "0" then
+      return nil, true
+    end
+    return {
+      ["Custom setpoint limits"] = enabled,
+      ["Custom setpoint minimum"] = low,
+      ["Custom setpoint maximum"] = high,
+    },
+      true,
+      {
+        ["Custom Minimum/Maximum Setpoint"] = properties["Custom Minimum/Maximum Setpoint"],
+        ["Custom Setpoint Minimum"] = properties["Custom Setpoint Minimum"],
+        ["Custom Setpoint Maximum"] = properties["Custom Setpoint Maximum"],
+      }
+  end,
+}
+
 -- These replacements use the original's proxy type, which reports the same
 -- events for the same states.
-for _, kind in ipairs({ "light", "blind", "fan_2_speed", "fan_3_speed", "fan_4_speed", "fan_5_speed", "fan_6_speed" }) do
+for _, kind in ipairs({
+  "light",
+  "blind",
+  "climate",
+  "fan_2_speed",
+  "fan_3_speed",
+  "fan_4_speed",
+  "fan_5_speed",
+  "fan_6_speed",
+}) do
   profiles[identity.file(kind)].proxyEvents = true
 end
 
@@ -281,7 +385,19 @@ function M.contains(filename)
 end
 
 function M.forSource(source)
-  return source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  return profile and profile.variants and profile.variants[source.family] or profile
+end
+
+-- Every family a legacy driver can move to: its own, and one per variant, such
+-- as Garage Door for a legacy Blind on a garage door.
+function M.families(source)
+  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local result = { source and source.family }
+  for family in pairs(profile and profile.variants or {}) do
+    result[#result + 1] = family
+  end
+  return result
 end
 
 -- Where Programming on one of the original's events belongs on the
@@ -301,8 +417,14 @@ function M.replacementEvent(source, reference, name)
     return profile.eventVariable and type(name) == "string" and { name = name } or nil
   end
   local proxy = source.proxies and source.proxies[1]
-  if profile.proxyEvents and proxy and reference.device == proxy.id then
-    return { event = reference.event, onProxy = true }
+  if proxy and reference.device == proxy.id then
+    if profile.proxyEventMap then
+      local mapped = profile.proxyEventMap[reference.event]
+      return mapped and { event = mapped } or nil
+    end
+    if profile.proxyEvents then
+      return { event = reference.event, onProxy = true }
+    end
   end
 end
 
@@ -407,6 +529,10 @@ function M.identify(filename, model, manufacturer, version)
   then
     return profile
   end
+end
+
+function M.byFile(filename)
+  return profiles[filename]
 end
 
 function M.files()

@@ -152,7 +152,7 @@ persist:delete("Values")
 persist:delete("HA.DeviceSelection")
 model, file, target = "HA Generic Sensor", "HA.Generic.Sensor.c4z", "sensor.lab_temperature"
 Properties["Entity ID"], Properties["Manual entity ID"] = target, ""
-Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] = "Temperature", "Celsius", "On"
+Properties["Sensor Type"], Properties["Unit Fallback"] = "Temperature", "Celsius"
 local oldVariables = {
   { "SENSOR_STATE", "STRING", "12.5" },
   { "SENSOR_STATE_INT", "INT", "13" },
@@ -192,8 +192,8 @@ T.eq("old variable IDs, types, access and values are retained", readVariables(),
 T.eq("exact saved sensor subscribes", chosen[#chosen].entities, { target })
 T.eq(
   "saved overrides remain readable",
-  { Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] },
-  { "Temperature", "Celsius", "On" }
+  { Properties["Sensor Type"], Properties["Unit Fallback"] },
+  { "Temperature", "Celsius" }
 )
 OnDriverDestroyed()
 ShimRestartDirector()
@@ -253,5 +253,19 @@ T.eq("power is sent to the restored exact target", { lastMessage.operation, last
   "service",
   target,
 })
+local stored, persistSet = {}, PersistSetValue
+PersistSetValue = function(key, ...)
+  stored[#stored + 1] = key
+  return persistSet(key, ...)
+end
+deliver(
+  lastMessage,
+  "state",
+  { entity_id = target, state = "on", attributes = codec.object({ supported_features = 48 }) }
+)
+T.eq("the Fan shows the new state", Variables["State"], "On")
+T.eq("its variable values wait for one deferred write, as every family's do", stored, {})
 OnDriverDestroyed()
+T.truthy("stopping the driver writes them", table.concat(stored, " "):find("Values", 1, true))
+PersistSetValue = persistSet
 T.finish()

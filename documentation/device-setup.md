@@ -27,10 +27,6 @@ remotes. When you choose a compatible device, the helper finds its buttons, any
 configured indicator lights and its linked load. Devices with several
 independent outputs can have more than one choice. Select the output you want.
 
-New drivers cover lighting, switches and compatible button devices. Existing BP
-sensor drivers have their own connection and upgrade rules.
-[Compatibility](compatibility.md)
-
 ### When the wall control and the light have different names
 
 The selected name identifies the wall control. **Controls** identifies the
@@ -59,9 +55,9 @@ not appear.
 ### Replace a legacy Home Assistant driver
 
 In **System Design**, select the Home Assistant Connection, open **Quick Setup**
-and review the drivers listed under **Migrate drivers**. The review identifies
-each driver by its project name and room and shows the Home Assistant device it
-will control. A Light used for an on/off load keeps its Light role.
+and review the drivers listed under **Migrate older drivers**. The review
+identifies each driver by its project name and room and shows the Home Assistant
+device it will control. A Light used for an on/off load keeps its Light role.
 
 1. Save a backup of the Control4 project. Select **Start migration** after you
    confirm the backup, then acknowledge the prompt to return to Quick Setup.
@@ -119,6 +115,12 @@ the Composer Lua tab, **Log** writes them to the controller log, and **Print and
 Log** does both. Logging turns off after three hours and returns **Log Level**
 to **Info**. Changing the output mode or restarting the driver while logging is
 on starts a new timer. The Coordinator has the same options in **Properties**.
+
+Each device driver has these **Actions**. **Print device diagnostics to Lua**
+shows its status, how many button events it has received and its last command
+result in the Lua tab. **Print timing summary to Lua** shows how long its
+commands and reports took, and **Reset timing samples** starts those
+measurements again.
 
 If Home Assistant's reply or state update is missing, the Light driver checks
 the selected device once. If the check fails, choose **Refresh Home Assistant

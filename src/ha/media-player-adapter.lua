@@ -4,6 +4,7 @@ local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local launch = require("ha.media-launch")
+local log = require("lib.logging")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
@@ -133,6 +134,8 @@ local function decode(state, attrs)
     artist = active and displayText(attrs.media_artist) or "",
     album = active and displayText(attrs.media_album_name) or "",
     app = active and displayText(attrs.app_name) or "",
+    -- The Coordinator supplies only Home Assistant's own picture address.
+    artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,
     volume = selectedVolume and math.floor(selectedVolume * 100 + 0.5) or nil,
@@ -235,13 +238,27 @@ local function publish(current, previous)
   values:update("MEDIA_ALBUM", state.album or "", "STRING")
   values:update("MEDIA_APP_NAME", state.app or "", "STRING")
   values:update("Media source", state.source or "", "STRING")
+  local title, image = state.title ~= "" and state.title or state.app or "", state.artwork or ""
+  -- A device's Now Playing image address must be Base64, or Navigator shows its icon.
   C4:SendToProxy(PROXY, "UPDATE_MEDIA_INFO", {
     STATE = state.state or "offline",
-    TITLE = state.title ~= "" and state.title or state.app or "",
+    TITLE = title,
     ARTIST = state.artist or "",
     ALBUM = state.album or "",
-    IMAGEURL = "",
+    IMAGEURL = image ~= "" and C4:Base64Encode(image) or "",
   }, "COMMAND", true)
+  if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
+    -- What was sent, never the title or the picture's address: the title is
+    -- entity state, and the address's unguessable name is what protects it.
+    pcall(
+      log.debug,
+      log,
+      "Now Playing sent: %s, %s, %s",
+      state.state or "offline",
+      title ~= "" and "with a title" or "no title",
+      image ~= "" and "with artwork" or "no artwork"
+    )
+  end
   for name in pairs(roomControls) do
     local now = offers(current, name)
     if not previous or now ~= offers(previous, name) then
@@ -262,6 +279,9 @@ end
 
 local function install(owner)
   local function send(state, action, params)
+    if not state then
+      return owner:unready()
+    end
     return has(state, action) and owner:command(action, params or {}) or false
   end
   local function proxy(_, command, params)
@@ -315,7 +335,15 @@ local function install(owner)
       return state ~= nil and send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
     elseif command == "SELECT_SOURCE" then
       local source = params.Source
-      return state ~= nil and state.sources[source] == true and send(state, "select_source", { source = source })
+      if state and not state.sources[source] then
+        values:update(
+          "Last Command Result",
+          "Use a source name exactly as Home Assistant lists it for this player.",
+          "STRING"
+        )
+        return false
+      end
+      return send(state, "select_source", { source = source })
     end
   end
   owner:handle(RFP, PROXY, proxy)

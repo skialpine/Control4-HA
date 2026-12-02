@@ -491,6 +491,13 @@ T.eq(
   reviewRemoval(upgrade, true, true).rows[1].message,
   "Removed from Control4."
 )
+programs = true
+T.eq(
+  "a deleted old driver reads as removed even while a replacement check still fails",
+  reviewRemoval(upgrade, true, true).rows[1].state,
+  "removed"
+)
+programs = false
 T.eq("the entry clears when the retired driver is gone", wizard():availability(), { count = 0, pending = false })
 
 T.section("a subsequent batch preserves outstanding removal review")

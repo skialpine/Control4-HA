@@ -14,15 +14,17 @@ its last value. Check **Sensor is available** before relying on a reading.
 Reconnecting initializes the contact from the current state.
 
 To be told about the sensor without Programming, set **Notify when active**,
-**Notify when inactive** or **Notify when unavailable** in Properties. Each
-choice is **Off**, **Push**, **Email** or **Push and email**. Email goes to
-**Notification email**. **Notification status** shows whether the chosen
-notifications can be delivered, or what to fix. Notifications go through the
-project's Push Notification and Email Notification agents, need no Programming,
-and need a 4Sight or Connect subscription to be delivered. A notification names
-the sensor and its new signal, such as Wet or Open. Losing the connection to
-Home Assistant does not count as the sensor becoming unavailable; the Home
-Assistant Connection can notify about that.
+**Notify when inactive** or **Notify when unavailable** in Properties.
+
+<!-- #embed ../../../../documentation/notifications.md -->
+
+A notification names the sensor and its new signal, such as Wet or Open. Losing
+the connection to Home Assistant does not count as the sensor becoming
+unavailable; the Home Assistant Connection can notify about that.
+
+A guided migration from an older Home Assistant Binary Sensor driver carries its
+notification choices and email address to these settings. If its automatic
+notifications were turned off, the Notify settings stay Off.
 
 The package retains the legacy HA Binary Sensor identity and contact output for
 an in-place update. Verify the selected sensor and the connected contact after

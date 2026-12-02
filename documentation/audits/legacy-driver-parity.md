@@ -3,7 +3,9 @@
 The 29 legacy packages inspected declare a later build. The inventory comes
 from package XML and the installation manual. XML establishes which controls,
 connections and events the packages declare. Verify runtime and saved-project
-behavior on the installed baseline and replacement.
+behavior on the installed baseline and replacement. The item-by-item
+[parity inventory](../parity/inventory.md) lists every declared connection,
+event, command, setting and action with its suite equivalent or open gap.
 
 | Family                | Task                                                                                                                                                           | Suite path and remaining checks                                                                                                                                                                                                                                                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

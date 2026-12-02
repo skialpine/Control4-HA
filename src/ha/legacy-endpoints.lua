@@ -38,9 +38,6 @@ local function external(suffix, family, model, manufacturer)
   }
 end
 external("alarm", "alarm_control_panel", "Home Assistant Alarm Control Panel", identity.vendor)
-external("binarysensor", "binary_sensor", "Home Assistant Binary Sensor")
-external("climate", "climate", "Home Assistant Climate")
-external("lock", "lock", "Home Assistant Lock")
 external("media_player_androidtv", "media_player", "Home Assistant Media Player - AndroidTV", identity.vendor)
 external("media_player_appletv", "media_player", "Home Assistant Media Player - AppleTV", identity.vendor)
 

@@ -52,7 +52,7 @@ compatible wall controls, remotes and their linked devices. If you use it, add
 **HA Gesture Bridge** in Home Assistant under **Settings → Devices & services**.
 Return to Quick Setup and refresh the list.
 
-## Migrate older switch drivers
+## Migrate older drivers
 
 Open **Quick Setup** on Home Assistant Connection. When there are older switch
 drivers that use a different Control4 driver type from the new version, the
@@ -113,12 +113,12 @@ driver stays connected.
 
 ### Migrate a switch with button events
 
-1. Save a project backup. In **Quick Setup → Migrate switch drivers**, review
-   the Home Assistant device and connections, then select **Start migration**.
-   Read the return instructions and select **Continue migration**. Quick Setup
-   adds a replacement in the same room with a temporary name and copies
-   supported button and LED settings. If Composer selects the replacement, go
-   back to the Coordinator’s **Quick Setup** to continue.
+1. Save a project backup. In **Quick Setup → Migrate older drivers**, review the
+   Home Assistant device and connections, then select **Start migration**. Read
+   the return instructions and select **Continue migration**. Quick Setup adds a
+   replacement in the same room with a temporary name and copies supported
+   button and LED settings. If Composer selects the replacement, go back to the
+   Coordinator’s **Quick Setup** to continue.
 1. Follow the next step shown for that switch. If a connected device also needs
    to migrate, handle it first and select **Recheck connections**. Move any
    listed programming before proceeding. Use **Tools → Detective Suite →
@@ -138,9 +138,8 @@ driver stays connected.
 1. Test the new driver. Try the buttons you use and any on/off control,
    programming or scenes you changed. If you finished the transfer manually,
    select **Confirm testing** or **Apply original name**, as shown.
-1. Choose **Review old drivers for removal** after you confirm testing. Quick
-   Setup checks the replacement again and lists the originals ready to delete in
-   Composer.
+1. Choose **Check old drivers** after you confirm testing. Quick Setup checks
+   the replacement again and lists the originals ready to delete in Composer.
 
 If Quick Setup shows **Restore the project backup**, restore it before
 continuing with any switch in the batch. Return to Quick Setup and choose
@@ -150,12 +149,9 @@ continuing with any switch in the batch. Return to Quick Setup and choose
 
 Set **Notify when disconnected** and **Notify when reconnected** in Properties
 to be told when the connection to Home Assistant is lost and when it comes back.
-The first connection after the driver starts is not announced. Each choice is
-**Off**, **Push**, **Email** or **Push and email**. Email goes to **Notification
-email**. **Notification status** shows whether the chosen notifications can be
-delivered, or what to fix. Notifications go through the project's Push
-Notification and Email Notification agents, need no Programming, and need a
-4Sight or Connect subscription to be delivered.
+The first connection after the driver starts is not announced.
+
+<!-- #embed ../../../../documentation/notifications.md -->
 
 ## Run a Home Assistant action from Programming
 
@@ -169,6 +165,14 @@ To use a Control4 variable for the brightness, enter
 same rule applies to **${VAR2}** and **${VAR3}**. Put quotes around a
 placeholder for text, for example `{"message":"${VAR1}"}`. If the action fails,
 **Last action** in Properties explains what to check.
+
+To find an action, open **Actions** and choose **Print Home Assistant services
+to Lua**. The **Lua** tab lists every action Home Assistant offers, one per
+line: its Service name, **[Entity ID]** when it acts on a device, and the fields
+its Data can carry, with the required ones marked. To try one before writing
+Programming, choose **Run a Home Assistant service** and enter Service, Entity
+ID and Data as you would for Call Service. It runs at once, so it operates the
+device; the **Lua** tab says whether Home Assistant ran it or what to check.
 
 ## Connection details
 
@@ -186,15 +190,15 @@ next start. Paths are relative to the driver's folder; files kept in that folder
 are replaced by a driver update. Use HTTPS when possible. Use HTTP only on a
 trusted network.
 
-The Home Assistant address must support WebSocket upgrades at `/api/websocket`.
-Redirects are refused. Use a DNS name or IPv4 address; IPv6 literals are not
-supported by the pinned helper. A rejected token stops retries until
-configuration is applied again. Connection failures retry with a delay capped at
-thirty seconds after socket cleanup. **Retry linked device connections**
-requests another connection check for existing linked devices. **Last action**
-in Properties shows whether the request was sent. Open a linked device’s
-**Device Setup** tab to check its status. **Print timing summary to Lua** writes
-the diagnostic report to Lua output and the Latency Report variable.
+Home Assistant must accept connections at its usual address; the driver does not
+follow redirects. Use a host name or IPv4 address, not an IPv6 address. If Home
+Assistant rejects the token, the driver stops trying until you enter a new one.
+Other connection failures are retried, at least every thirty seconds. **Retry
+linked device connections** asks every linked driver to check its connection
+again; **Last action** in Properties shows whether the request was sent. Open a
+linked driver's **Device Setup** tab to check its status. **Print timing summary
+to Lua** writes timing measurements to the Lua tab and the Latency Report
+variable.
 
 For troubleshooting, open **Actions**. **Print connection diagnostics to Lua**
 shows connection status, pending requests, subscription and device counts.
@@ -203,9 +207,8 @@ drivers. Use the **Lua** tab to read either report.
 
 For detailed Coordinator diagnostics, select **5 - Trace** under **Log Level**
 in **Properties**. Set **Log Mode** to **Print** for the **Lua** tab, **Log**
-for the controller log, or **Print and Log** for both. Trace reports request and
-response outcomes, including scene migration requests and verification. Raw
-network dumps stay disabled. Logs can contain local project information. Logging
-turns off after three hours.
+for the controller log, or **Print and Log** for both. Logs never include the
+access token or the contents of Home Assistant messages, but can include names
+from the project. Logging turns off after three hours.
 
 Source and notices: <https://github.com/skialpine/Control4-HA>.

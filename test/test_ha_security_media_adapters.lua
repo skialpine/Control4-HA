@@ -98,7 +98,12 @@ T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATU
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 rig.requests[3].promise:reject({ kind = "timeout" })
-T.eq("connection loss retires pending lock outcomes", rig.results, { "accepted", "invalid_code" })
+-- The commands sent before feedback and while unavailable each said why.
+T.eq(
+  "connection loss retires pending lock outcomes",
+  rig.results,
+  { "disconnected", "accepted", "unavailable", "invalid_code" }
+)
 T.eq("connection loss marks the lock unavailable", values:getValue("Available").value, false)
 T.eq("lock commands pause until fresh feedback", ReceivedFromProxy(5001, "LOCK"), false)
 rig.send("snapshot", "jammed")
@@ -273,6 +278,10 @@ T.section("Alarm modes and connection recovery follow native partition feedback"
 alarm = adapter("ha.alarm-adapter", "alarm_control_panel.fixture")
 T.eq("the panel initializes its native partition", notification("PARTITION_ENABLED").ENABLED, "true")
 T.eq("offline partition cannot arm", ReceivedFromProxy(5002, "PARTITION_ARM", { ArmType = "Home" }), false)
+T.truthy("the keypad hears that arming failed", rig.lastNote("ARM_FAILED"))
+T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
+ReceivedFromProxy(5002, "PARTITION_DISARM", { UserCode = "1234" })
+T.truthy("a disarm then fails the same way", notification("DISARM_FAILED"))
 local modes = {
   { "Home", "home", 1 },
   { "Away", "away", 2 },
@@ -467,8 +476,26 @@ T.eq("shuffle uses reported false", ReceivedFromProxy(5001, "ToggleShuffle"), tr
 T.eq("shuffle payload", rig.requests[4].rpc.service_data, { shuffle = true })
 T.eq("repeat one supported", ReceivedFromProxy(5001, "ToggleRepeatOne"), true)
 T.eq("repeat payload", rig.requests[5].rpc.service_data, { ["repeat"] = "one" })
+local asked = {}
+rig.artwork = function(id, picture)
+  asked[#asked + 1] = { id, picture }
+  return picture and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+end
+rig.send("state", "playing", {
+  supported_features = 1 + 2048,
+  media_title = "Fixture Track",
+  entity_picture = "/api/media_player_proxy/media_player.fixture?token=0a1b",
+})
+T.eq(
+  "Now Playing shows the artwork the Coordinator supplies, Base64 encoded as a device requires",
+  notification("UPDATE_MEDIA_INFO").IMAGEURL,
+  C4:Base64Encode("controller://driver/HA.Coordinator/artwork-1.jpg")
+)
 rig.send("state", "idle", { media_title = "Stale title" })
 T.eq("idle clears stale Now Playing", notification("UPDATE_MEDIA_INFO").TITLE, "")
+T.eq("and its artwork", notification("UPDATE_MEDIA_INFO").IMAGEURL, "")
+T.eq("a stopped player asks for no picture, so its file goes", asked[#asked][2], nil)
+rig.artwork = nil
 T.eq("capability loss drops source choices", ExecuteCommand("Select Source", { Source = "Radio" }), false)
 media:destroy()
 
@@ -606,6 +633,11 @@ T.eq("room audio does not handle player transport commands", ReceivedFromProxy(7
 T.eq("service acceptance does not replace buffering feedback", values:getValue("State").value, "Buffering")
 T.eq("service acceptance does not replace confirmed mute", notification("MUTE_CHANGED").MUTE, true)
 T.eq("source preview exact-match rejects different case", ExecuteCommand("Select Source", { Source = "radio" }), false)
+T.eq(
+  "and Last Command Result says to use the listed name",
+  values:getValue("Last Command Result").value,
+  "Use a source name exactly as Home Assistant lists it for this player."
+)
 T.eq("foreign player state cannot change Now Playing", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
 rig.send("state", "playing", { app_name = "Foreign App" }, "media_player.foreign")
 T.eq("the local player still owns the current track", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
@@ -613,6 +645,7 @@ media:message("readiness", { entity_id = "media_player.fixture", transport = fal
 T.eq("loss clears Now Playing", notification("UPDATE_MEDIA_INFO").STATE, "offline")
 T.eq("loss removes room volume", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), nil)
 T.eq("loss blocks Play", ReceivedFromProxy(5001, "PLAY"), false)
+T.eq("and Last Command Result says why", rig.results[#rig.results], "disconnected")
 T.eq("loss clears active source", values:getValue("Media source").value, "")
 rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)

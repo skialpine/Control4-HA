@@ -9,8 +9,8 @@ Control4 displays the state reported by Home Assistant, including arming, armed,
 disarmed, entry delay, and triggered.
 
 Use **Quick Setup** on the Home Assistant Connection to add the driver in a
-room. The installer verifies room selection and the code prompt using a test
-panel before configuring a live alarm.
+room. Check the room's security controls and the code prompt before relying on
+the alarm.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
 Under **Properties**, **Alarm zones** selects Home Assistant Binary Sensor
@@ -20,9 +20,10 @@ while the alarm arms and before it sounds, since Home Assistant does not report
 them. The **Offer arm** settings turn off arm modes you do not want used; they
 cannot add a mode Home Assistant does not support. Control4's keypad always
 lists every arm mode; choosing one that is off or unsupported fails, and the
-keypad says arming failed. **Require code to arm** can follow Home Assistant or
-always or never ask for a code, and an optional **Alarm Code** is sent when the
-keypad sends none.
+keypad says arming failed. **Last Command Result** says why a request failed,
+such as a mode that is off, a missing or rejected code, or a lost connection.
+**Require code to arm** can follow Home Assistant or always or never ask for a
+code, and an optional **Alarm Code** is sent when the keypad sends none.
 
 In Programming, **Exit delay started**, **Exit delay ended**, **Entry delay
 started** and **Entry delay ended** follow the alarm's delays, and **Device
@@ -31,12 +32,9 @@ Emergency buttons are accepted but do not trigger the alarm.
 
 To be told about the alarm without Programming, set **Notify when armed**,
 **Notify when disarmed**, **Notify when the alarm goes off** or **Notify when
-unavailable** in Properties. Armed notifies once the exit delay ends. Each
-choice is **Off**, **Push**, **Email** or **Push and email**. Email goes to
-**Notification email**. **Notification status** shows whether the chosen
-notifications can be delivered, or what to fix. Notifications go through the
-project's Push Notification and Email Notification agents, need no Programming,
-and need a 4Sight or Connect subscription to be delivered.
+unavailable** in Properties. Armed notifies once the exit delay ends.
+
+<!-- #embed ../../../../documentation/notifications.md -->
 
 ## Updating a BP Alarm Panel
 

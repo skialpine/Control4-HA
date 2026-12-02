@@ -107,6 +107,22 @@ function M.status()
   return on and "Ready" or "Off"
 end
 
+-- The Notify settings and address a migrating driver's alerts may set, as
+-- endpoint migrationSettings properties.
+function M.migrationProperties(names)
+  local choices = { Off = true, Push = true, Email = true, ["Push and email"] = true }
+  local properties = {
+    -- The legacy drivers took any address; the status check flags a bad one.
+    [M.EMAIL] = function(value)
+      return type(value) == "string" and #value <= 254 and not value:find("%c")
+    end,
+  }
+  for _, name in ipairs(names) do
+    properties[name] = choices
+  end
+  return properties
+end
+
 function M.refresh()
   if Properties[M.STATUS] ~= nil then
     UpdateProperty(M.STATUS, M.status())

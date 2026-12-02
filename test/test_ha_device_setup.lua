@@ -952,10 +952,13 @@ do
 end
 
 T.section("Manual cover selection keeps the verified device when the new class is wrong")
--- Each driver has its own storage on a controller. Blinds keeps the BP
--- ENTITY_ID variable, so keep it out of the Light fixtures that follow.
+-- Each driver has its own storage on a controller. Garage Door and Blinds
+-- keep the BP ENTITY_ID variable, so each starts clean and the Light
+-- fixtures that follow get the prior values back.
 local priorValues, priorEntity = persist:get("Values"), Variables.ENTITY_ID
 for _, familyName in ipairs({ "garage", "blinds" }) do
+  persist:delete("Values")
+  Variables.ENTITY_ID = nil
   local c = fixture(familyName)
   local garage = familyName == "garage"
   setProperty("Manual entity ID", "cover.original")

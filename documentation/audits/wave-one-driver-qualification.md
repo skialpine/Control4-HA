@@ -61,11 +61,10 @@ readback in the same migration.
 The Binary Sensor and Generic Sensor candidates retain their exact legacy
 package identities and native connections. The startup simulator verifies
 existing entity selections and Programming variable IDs. For Generic Sensor it
-also checks the four reading aliases and saved type, unit fallback and poll
+also checks the four reading aliases and saved type and unit fallback
 settings through an update and a cold restart. The legacy **Refresh Sensor**
-action requests only the selected sensor. A previously enabled **Poll Timer**
-keeps that request on its previous 30-second interval. Fresh sensors use pushed
-updates. Fan variants use a different package identity.
+action requests only the selected sensor. Sensors use pushed updates; the BP
+**Poll Timer** is not carried (revised 2026-12-01). Fan variants use a different package identity.
 
 Native in-place updates, replacement verification, the controller latency and
 installer-observed surfaces require their respective qualification runs.

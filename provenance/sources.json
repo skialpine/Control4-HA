@@ -239,8 +239,8 @@
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "7ed55541babc19fd1430a1c65921cb8e5e2bf315c22c923b57a6cb6943be1150",
-          "changes": "Validate stamped versions, delegate tag-version and resolve the published archive name from its driver.c4zproj"
+          "sha256": "26b1e4a51fba324bb62f17f5bd252ac5799d431b915b75fc6edf5a7534bf81d0",
+          "changes": "Validate stamped versions, delegate tag-version and resolve the published archive name from its driver.c4zproj, and take check-size from template v0.9.127"
         },
         {
           "path": "tools/light-caps.lua",
@@ -257,8 +257,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "390ba951f5e854d3cc835721f9e01b864f81e0892aac3c6cf6383954a53b2b72",
-          "changes": "Verify the shared release version entry point and archive names distinct from their source folder"
+          "sha256": "742b4d73e8ed7b2ab0cc379a62bd44743ac528d5b5ee6568c711890a120c9ae1",
+          "changes": "Verify the shared release version entry point and archive names distinct from their source folder, and take the check-size tests from template v0.9.127"
         },
         {
           "path": "tools/test_support_code.py",
@@ -479,8 +479,8 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "f55a33747a11944558cfa9c1c9f73693653aef85c033802e5fc5db44050af977",
-          "changes": "Let C4:AddDevice add a file already in the driver store, and add C4:GetDeviceVariable for another device's variable, as a controller does"
+          "sha256": "229546fa26ad2219b97381871ca95c4f9a8c4b94a59fdca30217618b45d6e102",
+          "changes": "Let C4:AddDevice add a file already in the driver store, and add C4:GetDeviceVariable for another device's variable and C4:FileList for the current folder, as a controller does"
         },
         {
           "path": "test/test_update_property.lua",
@@ -1007,14 +1007,14 @@
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "a4f182ace960a650291820928a1e0d5430a76939f319a7b103052ce104bc1e6d",
-          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion."
+          "sha256": "a878ec4a0c6906d940b36cd530798679cc700b5053ab7f548727e87dc4c2efe2",
+          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion, and attach both installer manual PDFs, verified by digest, with notes linking them."
         },
         {
           "path": ".github/workflows/build.yml",
           "source_path": "template/.github/workflows/build.yml.jinja",
-          "sha256": "f987ceea4061e41607d587621945842616eac3941acc0380dc4cd4fbce15e028",
-          "changes": "Verify suite packages and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering."
+          "sha256": "1007dea9af1aa0d1f79c43d6fd2c5e37533989840f173ee3b66493afe62a0274",
+          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering."
         },
         {
           "path": ".github/workflows/label-release-pr.yml",

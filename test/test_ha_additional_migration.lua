@@ -435,47 +435,6 @@ T.eq(
   "Check the old and new driver names in Composer, then finish naming again."
 )
 
-T.section("An original BP Garage Door without a proxy migrates the same way")
-f = fixture("garage", {
-  file = "HA.Garage.Door.c4z",
-  version = "101",
-  entity = "cover.garage_door",
-  gateway = coordinator,
-  proxies = {},
-})
-f.wizard:applyAdditional(f.record, 61)
-T.eq("a driver without a proxy follows the same safe order", f.calls, {
-  "read HA",
-  "bind replacement",
-  "release old",
-  "select",
-  "read feedback",
-  "verify names",
-})
-T.eq("the garage door reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
-T.eq("its Coordinator connection is released from input 999", f.releasedInput, 999)
-f.original.edges = {
-  { owner = 51, binding = 999, direction = "input", device = coordinator, port = ids.coordinatorBinding },
-  { owner = 51, binding = 1, direction = "output", device = 77, port = 1, class = "RELAY" },
-  { owner = 51, binding = 200, direction = "output", device = 78, port = 1, class = "BUTTON_LINK" },
-}
-f.wizard.hub.catalog.exactLoadChoice = function() end
-T.eq(
-  "review maps its relay, puts its keypad link on the blind proxy and leaves the Coordinator connection to the cutover",
-  f.wizard:additionalRecord({}, f.original).mappedConnections,
-  {
-    { from = 1, to = 4, device = 77, port = 1, class = "RELAY" },
-    { from = 200, to = 300, device = 78, port = 1, class = "BUTTON_LINK", proxy = true },
-  }
-)
-f.link, f.replacement.provider = 0, coordinator
-f.wizard:restoreControl(f.record)
-T.eq(
-  "recovery reconnects it to the Coordinator on input 999",
-  f.restoredBinding,
-  { coordinator, ids.coordinatorBinding, 51, 999 }
-)
-
 T.section("A legacy Blind stages its reviewed settings under its own family before release")
 local function legacyBlind()
   local scenario = fixture(
@@ -559,6 +518,81 @@ T.eq("the legacy gateway is released only after the replacement is bound", f.cal
   "verify names",
 })
 T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+
+T.section("A legacy Binary Sensor, Lock and Climate migrate through the same staged cutover")
+for _, case in ipairs({
+  { "binary_sensor", "binarysensor", "binary_sensor.door", {} },
+  { "lock", "lock", "lock.front_door", {} },
+  { "climate", "climate", "climate.hall", { { id = 52 } } },
+}) do
+  local family, kind, entity, proxies = unpack(case)
+  f = fixture(family, { file = require("ha.legacy-identity").file(kind), entity = entity, proxies = proxies })
+  f.wizard:applyAdditional(f.record, 61)
+  T.eq("the " .. family .. " reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
+end
+f = fixture("binary_sensor", { file = require("ha.legacy-identity").file("binarysensor"), proxies = {} })
+f.original.edges = {
+  { owner = 51, binding = 10, direction = "output", device = 77, port = 3, class = "CONTACT_SENSOR" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+T.eq(
+  "review moves the Binary Sensor's contact to the suite output",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  { { from = 10, to = 1, device = 77, port = 3, class = "CONTACT_SENSOR" } }
+)
+f = fixture("climate", { file = require("ha.legacy-identity").file("climate"), proxies = { { id = 52 } } })
+f.original.edges = {
+  { owner = 51, binding = 500, direction = "input", device = 77, port = 1, class = "TEMPERATURE_VALUE" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+T.eq(
+  "review moves a temperature sensor on the Climate's input to the suite's input",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  { { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true } }
+)
+do
+  -- The sensor 77 provides the temperature: its edge moves from input 500 on
+  -- the original 51 to input 1 on the replacement 61.
+  local relays = require("ha.migration-relays")
+  local providerOf = { ["51.500"] = { 77, 1 } }
+  local saved = { relays.provider, C4.Unbind, Bind, GetDeviceBindings }
+  local calls = {}
+  relays.provider = function(device, port)
+    local p = providerOf[device .. "." .. port]
+    return p and p[1] or 0, p and p[2] or 0
+  end
+  C4.Unbind = function(_, device, port)
+    calls[#calls + 1] = "unbind " .. device .. "." .. port
+    providerOf[device .. "." .. port] = nil
+  end
+  Bind = function(provider, providerPort, consumer, consumerPort)
+    calls[#calls + 1] = ("bind %d.%d -> %d.%d"):format(provider, providerPort, consumer, consumerPort)
+    providerOf[consumer .. "." .. consumerPort] = { provider, providerPort }
+  end
+  GetDeviceBindings = function(device)
+    if device == 61 then
+      return {
+        [ids.coordinatorInput("climate")] = { deviceid = 61, provider = false },
+        [1] = { deviceid = 61, provider = false },
+      }
+    end
+    return {}
+  end
+  local plan = {
+    source = { id = 51, family = "climate" },
+    mappedConnections = {
+      { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true },
+    },
+  }
+  T.eq("the move succeeds", relays.move(plan, 61, false, function() end), {})
+  T.eq("it disconnects the original input, then connects the sensor to the replacement", calls, {
+    "unbind 51.500",
+    "bind 77.1 -> 61.1",
+  })
+  T.truthy("the moved input verifies", relays.transferred(plan, 61))
+  T.truthy("and could be put back", relays.canRestore(plan, 61, { edges = {} }))
+  relays.provider, C4.Unbind, Bind, GetDeviceBindings = unpack(saved)
+end
 
 T.section("A legacy Event's programming moves to the replacement's event of the same name")
 do
@@ -661,7 +695,7 @@ do
       gateway,
     }
   )
-  T.contains("the installer is told what failed", f.record.message, "could not add the original driver’s events")
+  T.contains("the installer is told what failed", f.record.message, "did not keep the original’s event names")
   assess.legacyEventNames, assess.replacementEvents = legacyNames, replacementEvents
 end
 
@@ -827,7 +861,7 @@ T.eq(
     gateway,
   }
 )
-T.contains("the rejection explains the next action", f.record.message, "Check the new driver’s settings")
+T.contains("the rejection explains the next action", f.record.message, "Check these in its Composer Properties")
 
 f = colorLight()
 f.wizard:applyAdditional(f.record, 61)
@@ -2172,7 +2206,9 @@ T.eq(
   "ready"
 )
 f.settings = settings(62, 500)
-T.eq("scene edit invalidates existing removal approval", reviewRemoval(f.wizard).rows[1].state, "blocked")
+local edited = reviewRemoval(f.wizard).rows[1]
+T.eq("scene edit invalidates existing removal approval", edited.state, "blocked")
+T.contains("the row says what to check instead of a general warning", edited.message, "Advanced Lighting scenes")
 f.settings, f.oldRemoved = settings(62, 750), true
 T.eq("actual removal is reported only after readback", reviewRemoval(f.wizard).rows[1].state, "removed")
 
@@ -2407,6 +2443,58 @@ elseif arg[1] == "--benchmark-readiness" then
     monitored(true)
   end
   print(codec.encode(metrics:report()))
+end
+
+T.section("A replacement deleted before anything moved to it is added again")
+do
+  local f = fixture()
+  f.record.phase = "attention"
+  f.wizard.batch.token = f.wizard.batch.token or "batch"
+  local devices, data = C4.GetDevices, C4.GetDeviceData
+  function C4:GetDevices(filter)
+    if filter and filter.DeviceIds == "61" then
+      return {}
+    end
+    return devices(self, filter)
+  end
+  function C4:GetDeviceData(id, key)
+    if tonumber(id) == 61 then
+      return nil
+    end
+    return data(self, id, key)
+  end
+  f.wizard:destination(f.record)
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq("the deleted replacement is forgotten", f.record.destination, nil)
+  T.truthy("a new add is attempted", (f.record.addAttempt or 0) >= 1 or f.record.phase ~= "attention")
+
+  local kept = fixture()
+  kept.record.phase, kept.record.relayStarted = "attention", true
+  function C4:GetDevices()
+    return {}
+  end
+  function C4:GetDeviceData()
+    return nil
+  end
+  kept.wizard:destination(kept.record)
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq("one with connections already moved is kept for recovery", kept.record.destination, 61)
+
+  local updated = fixture()
+  updated.record.phase = "attention"
+  function C4:GetDevices()
+    return {}
+  end
+  function C4:GetDeviceData()
+    return nil
+  end
+  local issue = updated.wizard:legacyStageIssue(updated.record, "2026120199")
+  C4.GetDevices, C4.GetDeviceData = devices, data
+  T.eq(
+    "after a release update, a deleted replacement leaves nothing to recheck",
+    { issue, updated.record.destination },
+    { nil, nil }
+  )
 end
 
 T.finish()

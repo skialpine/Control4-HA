@@ -576,6 +576,16 @@ function C4:FileSetDir(dir, subdir)
   file_dir = subdir and (dir .. "/" .. subdir) or dir
 end
 
+-- The names in the current FileSetDir folder, or nil when it holds none.
+function C4:FileList()
+  local names = {}
+  for name in pairs(ShimFiles(file_dir)) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return #names > 0 and names or nil
+end
+
 function C4:FileExists(name)
   return ShimFiles(file_dir)[name] ~= nil
 end

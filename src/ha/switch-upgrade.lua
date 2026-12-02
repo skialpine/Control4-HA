@@ -664,6 +664,10 @@ local function view(record, preview)
 end
 
 function Upgrade.new(hub, notify)
+  assess.setFamilyCheck(function(entity, family)
+    local catalog = hub:catalogFor(family)
+    return catalog ~= nil and catalog:exactLoadChoice(entity, family) ~= nil
+  end)
   return setmetatable({
     hub = hub,
     notify = notify,
@@ -1112,7 +1116,28 @@ function switchFlow.shortReplacementName(record)
   return record.buttonBehavior
 end
 
+-- A replacement deleted in Composer before anything moved to it is forgotten,
+-- so a retry adds a new one: a bad add is recovered by deleting it. Returns
+-- whether it was forgotten.
+function Upgrade:forgetDeletedReplacement(record)
+  local id = record.destination
+  if
+    id
+    and not record.relayStarted
+    and (record.phase == PHASE.attention or record.phase == PHASE.prepared or record.phase == PHASE.pending)
+    and not next(C4:GetDevices({ DeviceIds = tostring(id) }) or {})
+    and (C4:GetDeviceData(id, "name") or "") == ""
+  then
+    flowOf(record).trace("replacement %s is no longer in the project; adding another", id)
+    record.destination, record.addReceipt = nil, nil
+    self:save()
+    return true
+  end
+  return false
+end
+
 function Upgrade:destination(record)
+  self:forgetDeletedReplacement(record)
   local id = record.destination
   if id then
     local ready = deferred.new()
@@ -1174,8 +1199,8 @@ function Upgrade:destination(record)
       end
     end
   end
-  return companions
-    :addSelected({
+  return project
+    .addNamed({
       file = ids.packages[record.source.family].file,
       room = record.source.room_id,
       name = record.name,
@@ -1659,15 +1684,23 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       local source = record.source
       local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
       local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
-      local new, proxy = self:checkReplacement(record, true, evidence, true)
-      local original = assess.assess(source.id)
-      if not new or C4:GetDeviceDisplayName(proxy) ~= source.name or type(rowsById) ~= "table" then
-        row.message = "Keep this driver until its replacement and project details are verified."
-      elseif not (rowsById[source.id] or rowsById[tostring(source.id)]) then
+      -- Once the installer has deleted the old driver, its replacement checks no longer decide anything.
+      if type(rowsById) == "table" and not (rowsById[source.id] or rowsById[tostring(source.id)]) then
         row.state = "removed"
         row.message = "Removed from Control4."
       else
-        row.state, row.message = flowOf(record).removalReview(self, record, source, original, new)
+        local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
+        if not new then
+          row.message = issue or "Keep this driver until its replacement and project details are verified."
+        elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
+          row.message = "Rename the new driver back to “"
+            .. tostring(source.name)
+            .. "” in Composer, then choose Check removal."
+        elseif type(rowsById) ~= "table" then
+          row.message = "Keep this driver until its replacement and project details are verified."
+        else
+          row.state, row.message = flowOf(record).removalReview(self, record, source, assess.assess(source.id), new)
+        end
       end
       flowOf(record).trace("old driver removal review: %s", row.state)
       rows[#rows + 1] = row

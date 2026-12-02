@@ -3,6 +3,8 @@ local contract = require("ha.contract")
 local events = require("lib.events")
 local loadCommand = require("ha.load-command")
 local metrics = require("ha.performance").shared
+local notifications = require("ha.notifications")
+local persist = require("lib.persist")
 local values = require("lib.values")
 
 local Adapter = {}
@@ -84,9 +86,20 @@ local function settingsHooks(owner, declared)
     end
     return true
   end
+  -- The settings this driver did not take, by name, for the Coordinator to show.
+  local function rejected(entity, settings, check)
+    local names = {}
+    for name, value in pairs(type(settings) == "table" and settings or {}) do
+      if not check(entity, { [name] = value }) then
+        names[#names + 1] = tostring(name)
+      end
+    end
+    table.sort(names)
+    return names
+  end
   function owner.stageMigrationSettings(entity, settings, done)
     if not valid(entity, settings) then
-      return done(false)
+      return done(false, rejected(entity, settings, valid))
     end
     for name, value in pairs(settings) do
       if name == PROGRAMMING_EVENTS then
@@ -97,7 +110,12 @@ local function settingsHooks(owner, declared)
         UpdateProperty(name, value)
       end
     end
-    return done(owner.verifyMigrationSettings(entity, settings))
+    -- A driver's own property writes do not reach its change handlers.
+    notifications.refresh()
+    if owner.verifyMigrationSettings(entity, settings) then
+      return done(true)
+    end
+    return done(false, rejected(entity, settings, owner.verifyMigrationSettings))
   end
 end
 
@@ -122,13 +140,17 @@ function Adapter:start()
   self:publish(nil, nil, "initial")
 end
 
+-- Inside persist:defer, so the variable values one report changes reach
+-- storage together under the write-behind the driver lifecycle turns on.
 function Adapter:publish(state, previous, kind)
-  local span = metrics:start(self.definition.family .. ".feedback")
-  values:update("Available", state ~= nil, "BOOL")
-  values:update("State", state and state.label or "Unavailable", "STRING")
-  self.definition.publish(state, previous, kind, self)
-  self:refreshProperties()
-  metrics:finish(span, state and "ok" or "unavailable")
+  persist:defer(function()
+    local span = metrics:start(self.definition.family .. ".feedback")
+    values:update("Available", state ~= nil, "BOOL")
+    values:update("State", state and state.label or "Unavailable", "STRING")
+    self.definition.publish(state, previous, kind, self)
+    self:refreshProperties()
+    metrics:finish(span, state and "ok" or "unavailable")
+  end)
 end
 
 -- Shows or hides the family's managed settings after a report or a setting change.
@@ -283,9 +305,19 @@ function Adapter:confirmed()
   end
 end
 
+-- Declines a command the device cannot take now, saying why in Last Command
+-- Result: Home Assistant reports it unavailable, or the connection is down.
+-- Returns false, as a declined command does.
+function Adapter:unready()
+  if self.onResult and not self.destroyed then
+    self.onResult(self.reportedUnavailable and "unavailable" or "disconnected")
+  end
+  return false
+end
+
 function Adapter:command(action, parameters, onResult)
   if not self:confirmed() then
-    return false
+    return self:unready()
   end
   local generation = self.generation
   self.commandSequence = (self.commandSequence or 0) + 1

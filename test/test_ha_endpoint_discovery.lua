@@ -186,4 +186,47 @@ T.eq(
   { question.attributes.media_title, question.attributes.media_artist },
   { "Where is my track?" }
 )
+local requests = {}
+local function picture(path, state)
+  return State.project(
+    codec.object({
+      entity_id = "media_player.lab",
+      state = state or "playing",
+      attributes = codec.object({ entity_picture = path }),
+    }),
+    "media_player",
+    function(id, value)
+      requests[#requests + 1] = { id, value }
+      return value and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+    end
+  ).attributes.artwork
+end
+T.eq(
+  "a playing player's picture is the address the Coordinator serves",
+  picture("/api/media_player_proxy/media_player.lab?token=0a1b"),
+  "controller://driver/HA.Coordinator/artwork-1.jpg"
+)
+T.eq("the player and its picture field are what is asked for", requests[1], {
+  "media_player.lab",
+  "/api/media_player_proxy/media_player.lab?token=0a1b",
+})
+T.eq(
+  "an outside picture is asked for the same way",
+  picture("https://cdn.example/art.jpg"),
+  "controller://driver/HA.Coordinator/artwork-1.jpg"
+)
+T.eq("an idle player has no picture", picture("/api/media_player_proxy/media_player.lab?token=0a1b", "idle"), nil)
+T.eq("and asks for none, so its file goes", requests[#requests], { "media_player.lab" })
+T.eq(
+  "without a resolver no picture crosses",
+  State.project(
+    codec.object({
+      entity_id = "media_player.lab",
+      state = "playing",
+      attributes = codec.object({ entity_picture = "/api/media_player_proxy/media_player.lab?token=0a1b" }),
+    }),
+    "media_player"
+  ).attributes.artwork,
+  nil
+)
 T.finish()

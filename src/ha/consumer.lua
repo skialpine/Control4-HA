@@ -355,10 +355,16 @@ function Consumer:_receiveReset(message)
   return self:select(codec.array(self.entities))
 end
 
+-- A Coordinator's epoch counts its connections to Home Assistant: 0 until the
+-- first, so a device that registers before then is answered with 0.
+local function epoch(value)
+  return value == 0 or contract.integer(value)
+end
+
 function Consumer:_receiveSelected(message)
   if
     message.boot < self.bootFloor
-    or not contract.integer(message.epoch)
+    or not epoch(message.epoch)
     or (message.boot == self.boot and message.epoch < self.epoch)
   then
     return false
@@ -375,7 +381,7 @@ end
 
 -- Accept a message from the current boot, retiring older work on a new epoch.
 function Consumer:_advanceEpoch(message)
-  if message.boot ~= self.boot or not contract.integer(message.epoch) or message.epoch < self.epoch then
+  if message.boot ~= self.boot or not epoch(message.epoch) or message.epoch < self.epoch then
     return false
   end
   if message.epoch > self.epoch then
@@ -385,17 +391,23 @@ function Consumer:_advanceEpoch(message)
   return true
 end
 
-function Consumer:_commissionAck(ticket, applied)
-  return self:_send("commission_ack", { request_id = ticket, arguments = { applied = applied == true } })
+function Consumer:_commissionAck(ticket, applied, rejected)
+  return self:_send(
+    "commission_ack",
+    { request_id = ticket, arguments = { applied = applied == true, rejected = not applied and rejected or nil } }
+  )
 end
 
 function Consumer:_receiveCommissionOffer(data)
   local stage = data.stage_settings == true
-  local accept = (not stage or self.options.stageSettings ~= nil) and self.options.mayCommission(data.family, data.key)
+  local reason = stage and self.options.stageSettings == nil and "settings_unsupported"
+    or not self.options.mayCommission(data.family, data.key) and "target_refused"
+    or nil
+  local accept = reason == nil
   self.commissionOffer = accept
       and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
     or nil
-  return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept } })
+  return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept, reason = reason } })
 end
 
 function Consumer:_receiveCommissionApply(message)
@@ -415,14 +427,18 @@ function Consumer:_receiveCommissionApply(message)
     return self:_commissionAck(data.ticket, false)
   end
   if offer.stageSettings then
-    return self.options.stageSettings(offer.choice_id, settings, function(applied)
+    return self.options.stageSettings(offer.choice_id, settings, function(applied, rejected)
       if
         self.selection == message.selection
         and self.boot == message.boot
         and self.epoch == message.epoch
         and self:_current()
       then
-        return self:_commissionAck(data.ticket, applied and self.options.mayCommission(offer.family, offer.choice_id))
+        return self:_commissionAck(
+          data.ticket,
+          applied and self.options.mayCommission(offer.family, offer.choice_id),
+          rejected
+        )
       end
     end)
   end
@@ -596,31 +612,57 @@ end
 
 -- Direct calls use decoded test/transport data. The driver passes its wire string
 -- so binding and pending property changes are checked once, before decoding.
+-- Why a Coordinator message was not taken, at Debug, with the counters that
+-- decide it; never the payload, which can carry state.
+function Consumer:_dropped(reason, message)
+  if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
+    local m = type(message) == "table" and message or {}
+    pcall(
+      log.debug,
+      log,
+      "Coordinator message dropped (%s): kind %s, coordinator %s/%s, boot %s/%s, epoch %s/%s, session %s/%s, selection %s/%s",
+      reason,
+      tostring(m.kind),
+      tostring(m.coordinator),
+      tostring(self.provider),
+      tostring(m.boot),
+      tostring(self.boot),
+      tostring(m.epoch),
+      tostring(self.epoch),
+      tostring(m.session),
+      tostring(self.session),
+      tostring(m.selection),
+      tostring(self.selection)
+    )
+  end
+  return false
+end
+
 function Consumer:receive(message)
   if not self:_current() then
-    return false
+    return self:_dropped(self.destroyed and "destroyed" or "not current")
   end
   if type(message) == "string" then
     local ok, decoded = decodeWire(message)
     if not ok then
-      return false
+      return self:_dropped("undecodable")
     end
     message = decoded
   end
   if not self:_fromProvider(message) then
-    return false
+    return self:_dropped("not from the bound Coordinator", message)
   end
   if message.kind == "reset" then
-    return self:_receiveReset(message)
+    return self:_receiveReset(message) or self:_dropped("reset not needed", message)
   end
   if not self:_forSelection(message) then
-    return false
+    return self:_dropped(self.wanted and "another selection" or "nothing selected", message)
   end
   if message.kind == "selected" then
-    return self:_receiveSelected(message)
+    return self:_receiveSelected(message) or self:_dropped("stale selected", message)
   end
   if not self:_advanceEpoch(message) then
-    return false
+    return self:_dropped("stale boot or epoch", message)
   end
   if message.kind == "commission_offer" or message.kind == "commission_apply" then
     return self:_receiveCommission(message)

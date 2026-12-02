@@ -93,7 +93,7 @@ end
 local function control(owner, action)
   local state = owner:confirmed()
   if not state then
-    return false
+    return owner:unready()
   end
   -- The Lock proxy has no per-action PIN field. Use the saved Lock Code, or let
   -- Home Assistant apply the default code configured on that entity.

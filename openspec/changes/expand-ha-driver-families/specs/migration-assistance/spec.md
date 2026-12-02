@@ -48,7 +48,7 @@ Loading the suite SHALL update every predecessor that shares a suite file name i
 - **THEN** Director updates each of them in place with the suite package, keeping its room, connections, Programming, schedule and settings
 
 #### Scenario: An original that needs a replacement must be migrated
-- **WHEN** the project has a predecessor that only a migration can replace, such as a BP Switch or Garage Door or a legacy-suite driver
+- **WHEN** the project has a predecessor that only a migration can replace, such as a BP Switch or a legacy-suite driver
 - **THEN** the installer is told that it must be migrated to keep working with the suite
 - **AND** the migration starts from the installer's request
 
@@ -56,7 +56,7 @@ Loading the suite SHALL update every predecessor that shares a suite file name i
 Each original BP driver SHALL update in place, keeping its file name, model, proxy type, connection IDs, property names and Programming IDs. A replacement SHALL be used only when a functional change cannot be made to the existing device, such as a different proxy type, and SHALL record that reason. Package independence SHALL NOT justify a replacement.
 
 #### Scenario: A BP driver whose proxy is unchanged
-- **WHEN** an installer imports the suite package for BP Fan, Blinds, Lock, Alarm Panel or Media Player
+- **WHEN** an installer imports the suite package for BP Fan, Blinds, Garage Door, Lock, Alarm Panel or Media Player
 - **THEN** the existing device updates in place and keeps its ID, room, bindings, scenes and Programming without a migration
 
 #### Scenario: A BP Fan speed variant
@@ -64,7 +64,7 @@ Each original BP driver SHALL update in place, keeping its file name, model, pro
 - **THEN** the package with the same file name updates the device in place and keeps the variant's speed count, so saved speed Programming sets the same percentage
 
 #### Scenario: A BP driver needs a new proxy for native control
-- **WHEN** the suite driver needs a proxy the original never had, as for BP Switch and Garage Door
+- **WHEN** the suite driver needs a proxy the original never had, as for BP Switch
 - **THEN** the original is replaced through the staged migration, and the record names the proxy change as the reason
 
 ### Requirement: One feature set per driver

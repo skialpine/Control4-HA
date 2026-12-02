@@ -14,6 +14,7 @@ local Selection = require("ha.selection")
 local Transfer = require("ha.commission-transfer")
 local Installation = require("ha.installation-scope")
 local SnapshotQueue = require("ha.snapshot-queue")
+local Artwork = require("ha.media-artwork")
 local endpointState = require("ha.endpoint-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
@@ -47,6 +48,18 @@ function Hub.new(connection, emit)
     online = false,
     boot = lifetime.next("HA.Hub.Session"),
   }, Hub)
+  -- A player's picture, once read, goes again to the drivers showing it.
+  self.artwork = Artwork.new(connection, function(entity)
+    local entry = self.entities[entity]
+    if not self.destroyed and entry and entry.state then
+      for device in pairs(entry.members) do
+        local consumer = self.consumers[device]
+        if consumer then
+          self:_emit(consumer, "state", entry.state)
+        end
+      end
+    end
+  end)
   self.transfer = Transfer.new(self)
   self.installation = Installation.new(self)
   local function catalogRequest(message, callback)
@@ -101,7 +114,9 @@ function Hub:_consumerState(state)
   if domain == "climate" then
     return self.connection:addClimateScale(state)
   end
-  return endpointState.project(state, domain or contract.auxiliaryDomain(state.entity_id))
+  return endpointState.project(state, domain or contract.auxiliaryDomain(state.entity_id), function(id, picture)
+    return self.artwork:address(id, picture)
+  end)
 end
 
 function Hub:_emit(consumer, kind, data)
@@ -251,6 +266,21 @@ function Hub:programmedService(params, done)
       complete(ok and "accepted" or result.kind)
     end)
   end
+end
+
+-- Home Assistant's services, one line each, for the installer to find what a
+-- Call Service command takes. done(lines) or done(nil, problem).
+function Hub:services(done)
+  if self.destroyed or not self.online then
+    return done(nil, "Connect to Home Assistant, then print its services again.")
+  end
+  self:_request({ type = "get_services" }, function(ok, result)
+    if ok and type(result) == "table" then
+      done(programmedService.describe(result))
+    else
+      done(nil, "Home Assistant did not list its services. Try again once it is connected.")
+    end
+  end, nil, nil, "services.list")
 end
 
 -- BP service packets have no request ID or response callback. Use the same
@@ -436,6 +466,7 @@ end
 
 function Hub:_stop(entry)
   self.entities[entry.entity] = nil
+  self.artwork:forget(entry.entity)
   pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
   pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)
   if entry.subscription then
@@ -1191,6 +1222,7 @@ end
 function Hub:_transport(online)
   if not online then
     self.transfer:cancel()
+    self.artwork:clear()
   end
   if self.destroyed or self.online == online then
     return
@@ -1339,6 +1371,7 @@ function Hub:destroy()
   end
   self:_transport(false)
   self.destroyed = true
+  self.artwork:destroy()
   for _, entry in pairs(self.entities) do
     pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
     pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)

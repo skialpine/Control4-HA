@@ -323,51 +323,17 @@ do
   T.eq("a Switch profile accepts its declared domains", legacy.selection(manual, switchProfile), "input_boolean.guest")
 end
 
-T.section("Only an original BP family that needs a new proxy declares a migration")
+T.section("Original BP families update in place, so none declares a migration")
 do
   local legacy = require("ha.legacy-driver-profile")
-  local garage = legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", 101)
-  T.eq("the Garage Door identifies by model, manufacturer and version", garage.family, "garage")
   T.eq(
-    "an unlisted version is not identified",
-    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", "102"),
+    "the BP Garage Door is not identified for migration",
+    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "BP", 101),
     nil
   )
-  T.eq(
-    "another manufacturer is not identified",
-    legacy.identify("HA.Garage.Door.c4z", "HA Garage Door", "Other", "101"),
-    nil
-  )
-  T.eq(
-    "it reaches Home Assistant through the suite Coordinator",
-    { garage.gateway.input, garage.gateway.class, garage.gateway.port },
-    { 999, "HA_DEVICE", 1 }
-  )
-  T.eq("the original has no proxy", garage.proxies, {})
-  T.eq("the garage relay and limit contacts land on the suite ports", {
-    garage.bindings[1].new,
-    garage.bindings[2].new,
-    garage.bindings[3].new,
-  }, { 4, 2, 3 })
-  T.eq("keypad links land on the replacement proxy's Open, Closed and Toggle links", {
-    garage.bindings[200].new,
-    garage.bindings[201].new,
-    garage.bindings[202].new,
-    garage.bindings[200].onProxy,
-  }, { 300, 301, 302, true })
-  T.eq(
-    "the saved Entity ID is the selection",
-    legacy.selection({ ["Entity ID"] = "cover.garage_door" }, garage),
-    "cover.garage_door"
-  )
-  T.eq(
-    "a target outside the cover domain is refused",
-    legacy.selection({ ["Entity ID"] = "light.kitchen" }, garage),
-    nil
-  )
-  T.eq("an empty Entity ID selects nothing", legacy.selection({ ["Entity ID"] = "" }, garage), nil)
   local inPlace = {}
   for _, file in ipairs({
+    "HA.Garage.Door.c4z",
     "HA.Thermostat.c4z",
     "HA.Binary.Sensor.c4z",
     "HA.Fan.c4z",
@@ -379,7 +345,8 @@ do
   }) do
     inPlace[#inPlace + 1] = legacy.contains(file)
   end
-  T.eq("families that keep their proxy have no migration profile", inPlace, {
+  T.eq("families that update in place have no migration profile", inPlace, {
+    false,
     false,
     false,
     false,
@@ -564,5 +531,72 @@ T.eq(
   { profiles.familySettings(colorProperties, lightProfile, "switch.lamp") },
   { nil, true, { kind = "On/off" } }
 )
+
+T.section("Legacy Binary Sensor, Lock and Climate profiles map connections, events and settings")
+do
+  local legacy = require("ha.legacy-driver-profile")
+  local file = require("ha.legacy-identity").file
+  local binary = legacy.identify(file("binarysensor"), "Home Assistant Binary Sensor", "Home Assistant", "20261008")
+  T.truthy("a legacy Binary Sensor is recognized", binary)
+  T.eq("its contact moves to the suite contact output", binary.bindings[10].new, 1)
+  T.eq("On, Off and Unavailable keep their Programming", binary.events, { [1] = 1000, [2] = 1001, [3] = 1002 })
+  local mapped, ok = binary.settings({
+    ["Notify On Sensor State Breach"] = "Both",
+    ["Notify On Sensor State Reset"] = "Off",
+    ["Notify On Sensor State Unavailable"] = "Push Only",
+    ["Email Address"] = "owner@example.com",
+  })
+  T.eq("its alerts and email move to the suite notification settings", { mapped, ok }, {
+    {
+      ["Notify when active"] = "Push and email",
+      ["Notify when inactive"] = "Off",
+      ["Notify when unavailable"] = "Push",
+      ["Notification email"] = "owner@example.com",
+    },
+    true,
+  })
+  T.eq("alerts left off need no settings", { binary.settings({}) }, { nil, true })
+  T.eq("alerts behind the master switch stay off when it is off", (binary.settings({
+    ["Automatic Notifications (4Sight Required)"] = "Off",
+    ["Notify On Sensor State Breach"] = "Both",
+    ["Email Address"] = "owner@example.com",
+  })), { ["Notification email"] = "owner@example.com" })
+  T.eq(
+    "an alert choice with no equivalent keeps the original for review",
+    select(2, binary.settings({ ["Notify On Sensor State Breach"] = "Pager" })),
+    false
+  )
+
+  local lock = legacy.identify(file("lock"), "Home Assistant Lock", "Home Assistant", "20261008")
+  T.truthy("a legacy Lock is recognized", lock)
+  T.eq("its lock state relay keeps its connection", lock.bindings[10].new, 10)
+  T.eq("its unavailable event keeps its Programming", lock.events, { [1] = 1002 })
+
+  local climate = legacy.identify(file("climate"), "Home Assistant Climate ", "Home Assistant", "20261008")
+  T.truthy("a legacy Climate is recognized despite its trailing model space", climate)
+  T.eq("its thermostat proxy reports the same events", climate.proxyEvents, true)
+  T.eq("its temperature input moves to the suite's input", climate.bindings[500].new, 1)
+  T.eq("custom setpoint limits carry over", {
+    climate.settings({
+      ["Custom Minimum/Maximum Setpoint"] = "True",
+      ["Custom Setpoint Minimum"] = "18",
+      ["Custom Setpoint Maximum"] = "30",
+    }),
+  }, {
+    { ["Custom setpoint limits"] = "On", ["Custom setpoint minimum"] = "18", ["Custom setpoint maximum"] = "30" },
+    true,
+    {
+      ["Custom Minimum/Maximum Setpoint"] = "True",
+      ["Custom Setpoint Minimum"] = "18",
+      ["Custom Setpoint Maximum"] = "30",
+    },
+  })
+  T.eq("default limits need no settings", { climate.settings({}) }, { nil, true })
+  T.eq(
+    "a limit out of range keeps the original for review",
+    select(2, climate.settings({ ["Custom Setpoint Maximum"] = "300" })),
+    false
+  )
+end
 
 T.finish()

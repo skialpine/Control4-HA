@@ -64,6 +64,50 @@ local function readMigrationLoad(connection, entity)
   end)
 end
 
+-- Why a new driver did not take the old driver's settings, naming the cause and
+-- the settings involved so the installer knows what to check before `button`.
+local function settingsTransferIssue(failure, settings, button)
+  failure = type(failure) == "table" and failure or {}
+  local function describe(names)
+    local parts = {}
+    for _, name in ipairs(names) do
+      parts[#parts + 1] = name == contract.programmingEvents and "the original’s event names"
+        or ("%s (%s)"):format(name, tostring(settings[name]))
+    end
+    return table.concat(parts, ", ")
+  end
+  local all = {}
+  for name in pairs(type(settings) == "table" and settings or {}) do
+    all[#all + 1] = tostring(name)
+  end
+  table.sort(all)
+  local rejected = type(failure.rejected) == "table" and #failure.rejected > 0 and failure.rejected or all
+  local next = " The original stays connected. Then choose " .. button .. "."
+  if failure.reason == "settings_unsupported" then
+    return "The new driver’s release cannot take settings from an older driver ("
+      .. describe(all)
+      .. "). Update the new driver to this suite’s release in Composer."
+      .. next
+  elseif failure.reason == "target_refused" then
+    return "The new driver already has a Home Assistant device or Entity ID, or is still applying one."
+      .. " Clear its Entity ID in Composer Properties."
+      .. next
+  elseif failure.kind == "timeout" then
+    return "The new driver did not answer within 45 seconds."
+      .. " In Composer, check that it shows Connected and that its Home Assistant input is connected to the Coordinator."
+      .. next
+  elseif failure.step == "offline" then
+    return "Home Assistant was disconnected. Wait for the Coordinator to show Connected." .. next
+  elseif failure.step == "unverified_binding" then
+    return "The new driver is not connected to this Coordinator."
+      .. " In Composer Connections, connect its Home Assistant input to the Coordinator."
+      .. next
+  elseif failure.step == "busy" then
+    return "Quick Setup was still setting up another driver. Wait a moment." .. next
+  end
+  return "The new driver did not keep " .. describe(rejected) .. ". Check these in its Composer Properties." .. next
+end
+
 local sceneRecoveryMessage =
   "Quick Setup could not finish moving the lighting scenes and switching control to the new driver. Restore the project backup before continuing."
 local restoredControlRecovery =
@@ -226,7 +270,7 @@ local function blankStage(record, device, coordinator)
   if record.source.origin == ORIGIN.legacy then
     local selection = device
       and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
-    return sameStage(record, device)
+    local passed = sameStage(record, device)
       and (device.provider == 0 or device.provider == coordinator)
       and selection
       and selection.stable
@@ -234,6 +278,21 @@ local function blankStage(record, device, coordinator)
         selection.key == ""
         or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
       )
+    if not passed then
+      -- Which part failed, without names or selections.
+      traceLegacy(
+        "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
+        device ~= nil,
+        device ~= nil and device.family == record.source.family,
+        device ~= nil and device.room_id == record.source.room_id,
+        device ~= nil and device.name == record.name,
+        device ~= nil and (device.provider == 0 or device.provider == coordinator),
+        selection ~= nil,
+        selection ~= nil and selection.stable,
+        selection ~= nil and selection.key == ""
+      )
+    end
+    return passed
   end
   return sameStage(record, device)
     and device.selected == ""
@@ -305,6 +364,7 @@ M.blankStage = blankStage
 M.copyScriptStep = copyScriptStep
 M.hasProgrammingWork = hasProgrammingWork
 M.loadRetryMessages = loadRetryMessages
+M.settingsTransferIssue = settingsTransferIssue
 M.migrationCheck = migrationCheck
 M.movedScenesNeedRecheck = movedScenesNeedRecheck
 M.oldDriverName = oldDriverName

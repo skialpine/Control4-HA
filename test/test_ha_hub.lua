@@ -410,6 +410,29 @@ do
   f.close()
 end
 
+T.section("a device registered before the Coordinator's first connection gets its state once it connects")
+do
+  local f = fixture()
+  -- A Coordinator that starts without reaching Home Assistant, as after an
+  -- update with a wrong address or before a token is entered.
+  f.connection.state = "retrying"
+  f.reload(true)
+  T.eq("its epoch is 0 until the first connection", f.hub.epoch, 0)
+  local c = f.consumer(21)
+  T.truthy(
+    "the device registers with the offline Coordinator",
+    at(21, function()
+      return c:select(codec.array({ "binary_sensor.wet" }))
+    end)
+  )
+  T.eq("and takes its reply", c.boot, f.hub.boot)
+  f.connection.onState("connected")
+  f.ack(f.connection.sent[1].id)
+  f.connection.reads[1].promise:resolve(state("binary_sensor.wet", "on"))
+  T.truthy("and takes the first snapshot", c.readiness:view("binary_sensor.wet").snapshot)
+  f.close()
+end
+
 T.section("binding ownership and strict wire shapes gate registrations and delivery")
 do
   local f = fixture()
@@ -2227,7 +2250,9 @@ do
   T.eq("every retained-input family may keep its predecessor's wire", contract.provider(21), 10)
   installed[21] = { driverFileName = "HA.Fan.4-speed.c4z", model = "HA Fan" }
   T.eq("a BP Fan speed variant keeps its predecessor's wire", contract.provider(21), 10)
-  installed[21] = { driverFileName = "Control4.HA.GarageDoor.c4z", model = "Control4.HA.GarageDoor" }
+  installed[21] = { driverFileName = "HA.Garage.Door.c4z", model = "HA Garage Door" }
+  T.eq("a BP Garage Door keeps its predecessor's wire", contract.provider(21), 10)
+  installed[21] = { driverFileName = "Control4.HA.Humidifier.c4z", model = "Control4.HA.Humidifier" }
   T.eq("a family without a retained input cannot use the legacy wire", contract.provider(21), nil)
   f.close()
 end

@@ -23,3 +23,6 @@ to the **App** inputs. Each one opens the app named by its name.
   selects the player in the room once the app opens.
 - **Media Player** shows the connected player.
 - **Last App** shows the most recently opened app.
+
+HA Media Apps has no Programming of its own. To open an app from Programming,
+use **Launch App** on the Media Player.

@@ -103,3 +103,23 @@ command-to-HA-acceptance time was 27.37/29.92 ms. Command-to-confirmed-HA-state
 was 26.67/28.62 ms, and command-to-family-consumption was 38.31/49.77 ms.
 Feedback and service results arrive independently. The test measures software
 delivery.
+
+## Connected lighting tests
+
+The shared Light engine and driver setup run in
+`test/test_ha_connected_light.lua`. It exercises an ordinary target, a group
+protocol binding resolved to its proxy, binary/dimmer capabilities, distinct
+paddle links, missing and retired targets, device preset ownership and native
+feedback. The fake proxy models the app's named On and its Dim-to-Warm color
+follow-up. Both leave the target's preset in control, while explicit brightness
+and color remain available. The test also covers app commands without a
+Coordinator and forced synchronization with unchanged state. The scene harness
+covers saved prototype scenes, packed scene elements, separate color and
+brightness rates, timed steps, flash, explicit stop and target replacement.
+Confirm a same-instance upgrade and run the existing scene from Composer or
+Navigator with the real linked light and group.
+
+Opt-in timing spans cover connected power, level, ramp, stop, color, paddle
+dispatch and watched feedback. The tests verify coverage through the C4 shim.
+Native Director routing, group membership behavior and controller/hardware
+latency still need measurement in the Control4 lab.

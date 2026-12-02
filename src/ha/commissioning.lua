@@ -578,7 +578,7 @@ function Commissioning:_deploy(item, operation)
     return bind(item.device_id)
   end
   local span = metrics:start("commissioning.add")
-  local ok, work = pcall(companions.addSelected, companions, need, function(added)
+  local ok, work = pcall(project.addNamed, need, function(added)
     -- A late receipt only records evidence. A retired operation never binds
     -- or initializes that device; the next approved preview reconciles it.
     pcall(remember, added)
@@ -595,22 +595,6 @@ function Commissioning:_deploy(item, operation)
     end
     if self.destroyed then
       return attention("retired")
-    end
-    -- A relay/contact-only Garage Door can keep its package name after AddDevice.
-    if item.family == "garage" then
-      local device = project.device(added.id)
-      if
-        device
-        and device.file == need.file
-        and device.room_id == need.room
-        and device.selected == ""
-        and (device.provider == 0 or device.provider == tonumber(C4:GetDeviceID()))
-        and type(device.name) == "string"
-        and device.name ~= need.name
-        and device.name == C4:GetDeviceData(added.id, "name")
-      then
-        RenameDevice(added.id, need.name)
-      end
     end
     return bind(added.id):next(function(result)
       if result.reason then

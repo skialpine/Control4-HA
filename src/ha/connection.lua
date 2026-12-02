@@ -288,6 +288,10 @@ function Connection:_open()
       self:_fail("Invalid HA protocol message", true)
       return
     end
+    -- Each message's kind at Trace. Its content is entity state and is never logged.
+    if log:isEnabled() and log:getLogLevel() >= log.LogLevel.TRACE then
+      pcall(log.trace, log, "HA message received: %s %s", message.type, tostring(message.id))
+    end
     if phase == "required" and message.type == "auth_required" then
       if config.probe then
         self:_stop("verified", "Home Assistant authentication prompt detected")
@@ -458,6 +462,17 @@ function Connection:readCatalogNames(sensor)
     result:reject(err)
   end)
   return result
+end
+
+-- A media player's current picture, read with this connection's token, so a
+-- picture Home Assistant takes from elsewhere still comes only from it.
+function Connection:readMediaImage(entityId, maxBytes)
+  if type(entityId) ~= "string" or not entityId:match("^media_player%.[%w_]+$") then
+    local result = deferred.new()
+    result:reject({ kind = "invalid_entity" })
+    return result
+  end
+  return (self:_privateRead("/api/media_player_proxy/" .. entityId, nil, maxBytes, "artwork.http"))
 end
 
 function Connection:climateScale()

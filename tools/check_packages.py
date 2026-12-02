@@ -303,17 +303,10 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 for tab in tabs
             ):
                 raise ValueError(f"{name}: expected a {title} tab for html/index.html")
-            if name == "Control4.HA.GarageDoor.c4z":
-                proxy = xml.find("proxies/proxy")
+            if name == "HA.Garage.Door.c4z":
                 for tag, size in (("small", 16), ("large", 32)):
                     icon = xml.find(tag)
-                    if (
-                        icon is None
-                        or icon.get("image_source") != "c4z"
-                        or proxy is None
-                        or proxy.get("image_source") != "c4z"
-                        or proxy.get(f"{tag}_image") != icon.text
-                    ):
+                    if icon is None or icon.get("image_source") != "c4z":
                         raise ValueError(
                             f"{name}: missing {tag} Composer icon declaration"
                         )
@@ -331,15 +324,20 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     for node in xml.findall("connections/connection")
                     if (node.findtext("consumer") or "").lower() == "false"
                 }
+                # The BP Garage Door's relay, contacts and keypad links, the
+                # legacy Blind's Step-by-Step link, and the Open, Close and
+                # Stop relays a relay garage door controller connects to.
                 expected_outputs = {
+                    "1": "RELAY",
                     "2": "CONTACT_SENSOR",
                     "3": "CONTACT_SENSOR",
-                    "4": "RELAY",
                     "5": "RELAY",
                     "6": "RELAY",
                     "7": "RELAY",
+                    "200": "BUTTON_LINK",
+                    "201": "BUTTON_LINK",
+                    "202": "BUTTON_LINK",
                     "203": "BUTTON_LINK",
-                    "5001": "BLIND",
                 }
                 if any(
                     outputs.get(binding) != cls
@@ -350,9 +348,9 @@ def check(directory=ROOT / "dist/oss/c4z"):
                     )
                 if {
                     binding for binding, cls in outputs.items() if cls == "BUTTON_LINK"
-                } != {"203"}:
+                } != {"200", "201", "202", "203"}:
                     raise ValueError(
-                        f"{name}: only Step-by-Step should be declared alongside native keypad links"
+                        f"{name}: expected only the Close, Open, Toggle and Step-by-Step keypad links"
                     )
             # Media App outputs and the switcher's inputs are the proxy's, which
             # is what Add Apps connects and the drivers read back.
@@ -420,6 +418,12 @@ def check(directory=ROOT / "dist/oss/c4z"):
             for tab in tabs:
                 if "www/" + tab.get("file", "") not in names:
                     raise ValueError(f"{name}: missing packaged setup page")
+            # A driver that is its own device, with no separate proxy, must say so,
+            # or Director adds it as a plain protocol device with no proxy.
+            if xml.findtext("proxy") == "other" and xml.findtext("combo") != "true":
+                raise ValueError(
+                    f"{name}: a driver with no separate proxy must be a combo driver"
+                )
             if name == "HA.Coordinator.c4z":
                 if xml.findtext("combo") != "true":
                     raise ValueError(

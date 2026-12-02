@@ -1,23 +1,44 @@
 # This suite builds only the free distribution. Never compile a licensing client.
 override DISTRIBUTIONS := oss
 
-.PHONY: check-provenance test-project test-setup-ui suite-build suite-verify suite-verify-first-demo
+.PHONY: check-provenance check-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
 
-test: test-project test-setup-ui
+# A changed template file must carry its reviewed hash, so check catches it locally.
+check: check-provenance
+
+test: test-project test-setup-ui test-manuals
 test-project:
 	python3 -m unittest discover -s test -p 'test_*.py'
 
 test-setup-ui:
 	node --test test/test_*_ui.js
 
+# The manual tests need the docs libraries, which only the venv has.
+test-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/manuals_test.py
+
+# The two installer manuals, always rebuilt, from the open-source text.
+MANUAL_DOCS := dist/oss/docs
+manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/manuals.py build documentation/manuals/quick-start.md $(MANUAL_DOCS)/Control4-HA-Quick-Start.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
+	$(VENV_PY) tools/manuals.py build documentation/manuals/installation-manual.md $(MANUAL_DOCS)/Control4-HA-Installation-Manual.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
+
+# Every packaged driver has a section, and every link and image resolves.
+check-manuals: $(VENV_STAMP)
+	$(VENV_PY) tools/manuals.py check
+check: check-manuals
+
 suite-build:
 	python3 tools/build_suite.py --version "$(DRIVER_VERSION)"
+	$(MAKE) --no-print-directory manuals
 
 suite-verify:
 	python3 tools/check_packages.py
 	python3 tools/package.py check-version oss "$(DRIVER_VERSION)"
+	python3 tools/package.py check-size oss
+	$(VENV_PY) tools/manuals.py check-pdfs dist/oss/docs
 	python3 tools/release_manifest.py --verify --revision "$(DRIVER_VERSION)"
 	python3 tools/setup_skill.py --verify --revision "$(DRIVER_VERSION)"
 	LUA_PATH="test/?.lua;src/?.lua;src/?/init.lua;vendor/?.lua;vendor/?/init.lua;;" \
@@ -32,3 +53,12 @@ suite-verify-first-demo:
 package: retire-interim-packages
 retire-interim-packages:
 	python3 tools/check_packages.py --retire-interim
+
+.PHONY: parity-inventory
+# The predecessor packages are not in the repository: put the legacy HA packages
+# in $(PARITY_SOURCES)/legacy and the BP driver XML in $(PARITY_SOURCES)/bp.
+PARITY_SOURCES ?= .cache/parity-sources
+parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
+	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
+		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
+		$(if $(FAMILY),--family "$(FAMILY)")

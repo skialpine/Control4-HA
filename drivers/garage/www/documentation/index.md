@@ -1,40 +1,71 @@
 # Home Assistant Garage Door
 
-In the Home Assistant Coordinator, open **Quick Setup** and choose **Garage
-doors**. Select the door, review its destination room, and confirm the new
-driver. To select a different door later, open **Device Setup**.
+On Home Assistant Connection, open **Quick Setup** and choose **Garage doors**.
+Select the door, check its room, and confirm. To select a different door later,
+open **Device Setup**.
 
-For a Control4 Garage Door controller with separate Open and Close inputs,
-connect them to **Open Door Relay** and **Close Door Relay**. Connect **Stop
-Door Relay** if the selected door supports Stop and the controller has a Stop
-input. Match the closed and open inputs to **Closed Limit Contact** and **Open
-Limit Contact** in Composer Connections. Verify travel and both limits.
+## Use a Relay Garage Door Controller
 
-The Control4 Garage Door controller supplies the Garage Door app control. The
-driver also offers a native **Cover** control. If the room already uses the
-Garage Door controller, use Navigator settings to show the intended control. The
-original **Garage Door Relay** connection accepts open, close, and toggle.
+Control4's **Relay Garage Door Controller (OS2.9+)** gives the room its garage
+door control in the Control4 app, with open, close and stop, and its own events
+such as **Did Not Close** and **Still Open**. Add it to the same room, and in
+Composer **Connections** connect it to this driver:
 
-Use the native **Open Button Link**, **Closed Button Link**, and **Toggle Button
-Link** for keypad control. Leave **Blind Group** unconnected when wiring a
-Control4 Garage Door controller.
+| Relay Garage Door Controller | This driver                                |
+| ---------------------------- | ------------------------------------------ |
+| Open                         | Open Door Relay                            |
+| Close                        | Close Door Relay                           |
+| Stop                         | Stop Door Relay, if the door supports stop |
+| Closed Contact               | Closed Contact                             |
+| Opened Contact               | Opened Contact                             |
 
-Under **Properties**, or **Troubleshooting** in Device Setup, choose **Position
-control** to use automatic detection, show reported percentages, or allow open
-and close commands only for position targets. **Step-by-Step Button Link** stops
-supported movement and reverses the last reported direction after the door
-stops.
+The contacts tell the controller where the door is. Only **Closed Contact** is
+closed when the door is closed, and only **Opened Contact** when the door has
+stopped open or partly open. Neither is closed while the door moves. Both are
+closed when Home Assistant cannot report the door, which the controller shows as
+unknown.
 
-**Door status** reports the latest known state. During travel or when feedback
-is unavailable, neither limit contact is asserted. The open limit requires a
-reported position of 100%. In Programming, **Toggle** requires a known
-direction. Use **Open** or **Close** to request a specific direction. **Stop**
-and **Set Position** send a request only when the door reports that capability.
+A controller with a single Open-Close relay input can use **Relay** instead.
+Each time the controller closes or pulses it, **Relay** acts like **Toggle**;
+releasing it does nothing. The Open, Close and Stop relays work the same way:
+each acts when the controller closes or pulses it, as on the Finite Labs ESPHome
+cover.
 
-If the opener exposes its light separately in Home Assistant, add it as a Light
-in the same room. If it exposes remote lockout separately, choose its device
-type in Quick Setup and name the control **Lock remotes**.
+## Keypads and Programming
 
-BP Garage Door replacements require a binding review. The relay uses a different
-connection number in this driver. Record the existing relay, contacts, keypad
-links, and Programming references before changing them.
+Connect a keypad button to **Close Button Link**, **Open Button Link** or
+**Toggle Button Link**, or to **Step-by-Step Button Link**, which stops a moving
+door that can stop and otherwise acts like **Toggle**. In Programming, **Open**,
+**Close**, **Stop**, **Toggle** and **Set Position** control the door.
+**Toggle** closes an open or opening door and opens a closed or closing one.
+**Stop** and **Set Position** work only when the door reports that it supports
+them. Events report when the door opens, closes, starts opening or closing, or
+becomes unavailable, and the conditions **Door is open**, **Door is closed** and
+**Door is available** follow the same state. **Door status** in Properties shows
+it too.
+
+If Home Assistant shows the opener's light as its own device, add it with Quick
+Setup as a Light in the same room. Add a remote lockout the same way, for
+example as a Lock named **Lock remotes**.
+
+## Updating a BP Garage Door
+
+This driver keeps the BP Garage Door file name, model and connections. Importing
+it updates an existing BP Garage Door in place: its room, relay, contacts,
+keypad links, Programming and selected door are kept. After the update, open
+**Device Setup** to confirm the selected door. The update also adds the Open
+Door, Close Door and Stop Door relays; connect them as above to use a Relay
+Garage Door Controller with separate inputs. The BP Garage Door opened the door
+when its relay opened and closed it when the relay closed, so a pulse left the
+door open; this driver's **Relay** acts like **Toggle** instead.
+
+## Moving from a legacy Blind
+
+A legacy Home Assistant Blind that controls a garage door moves to this driver
+with a guided migration in **Quick Setup**. Its Step-by-Step link, relay and
+both contacts move to this driver's connections. Programming on the blind's
+**Open**, **Fully Closed**, **Opening** and **Closing** events moves to **Door
+opened**, **Door closed**, **Door started opening** and **Door started
+closing**, and **State Unavailable** moves to **Door became unavailable**. This
+driver has no blind control, so the room's blind tile goes away; add a Relay
+Garage Door Controller as above for garage door control in the Control4 app.

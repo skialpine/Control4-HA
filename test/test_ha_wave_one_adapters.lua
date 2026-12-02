@@ -69,7 +69,7 @@ T.eq("a linked contact can receive current feedback on bind", rig.notes[4].comma
 
 T.section("Generic sensor infers its native connection and retains explicitly saved unit fallback")
 Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Reading"] = "Automatic", "None", ""
-Properties["Value"], Properties["Last Updated"], Properties["Poll Timer"] = "", "", "Off"
+Properties["Value"], Properties["Last Updated"] = "", ""
 local seconds, stamp = 1730000000, "2024-10-27T03:33:20.000+00:00"
 function C4:ParseIso8601DateTime(raw, strict)
   if raw == stamp and strict then
@@ -166,30 +166,6 @@ T.eq("a fresh sensor does not poll", rig.consumer.refreshes, 1)
 rig.owner:unbind()
 T.eq("refresh without an endpoint is inert", { EC.REFRESH(), rig.consumer.refreshes }, { false, 1 })
 
-T.section("Every Generic Sensor can poll on request")
-Properties["Poll Timer"] = "On"
-begin("ha.sensor-adapter", "sensor.indoor")
-clock.run(29999)
-T.eq("polling waits a full interval", rig.consumer.refreshes, 0)
-clock.run(1)
-T.eq("polling refreshes the selected sensor", rig.consumer.refreshes, 1)
-T.truthy("the setting is offered", rig.owner.definition.offersProperty(rig.owner, "Poll Timer"))
-Properties["Poll Timer"] = "Off"
-OnPropertyChanged("Poll Timer")
-clock.run(30000)
-T.eq("turning polling off cancels the recurring refresh", rig.consumer.refreshes, 1)
-Properties["Poll Timer"] = "On"
-OnPropertyChanged("Poll Timer")
-clock.run(30000)
-T.eq("a sensor that started without polling can turn it on", rig.consumer.refreshes, 2)
-Properties["Poll Timer"] = "Off"
-OnPropertyChanged("Poll Timer")
-Properties["Poll Timer"] = "On"
-begin("ha.sensor-adapter", "sensor.indoor")
-rig.owner:destroy()
-clock.run(30000)
-T.eq("retiring the driver disposes of the poll timer", rig.consumer.refreshes, 0)
-
 T.section("Every Generic Sensor offers the legacy sensor's STATUS_SENSOR_* variables")
 begin("ha.sensor-adapter", "sensor.head_temp")
 rig.owner:message(
@@ -247,6 +223,8 @@ T.eq("a link that can carry a token and a credential-named attribute are left ou
 }, { nil, nil })
 T.eq("a null context field reads empty", value("STATUS_SENSOR_CONTEXT_USER_ID"), "")
 
+-- The shared driver lifecycle turns write-behind on for every family; this rig skips it.
+values:setWriteBehind(60000)
 local writes, persistSet = 0, PersistSetValue
 PersistSetValue = function(...)
   writes = writes + 1
@@ -311,7 +289,8 @@ T.eq(
 )
 rig.requests[3].promise:resolve({})
 rig.requests[2].promise:reject({ kind = "timeout" })
-T.eq("an older completion cannot replace the latest request result", rig.results, { "accepted" })
+-- The click sent before the fan reported its state said why it was declined.
+T.eq("an older completion cannot replace the latest request result", rig.results, { "disconnected", "accepted" })
 rig.results = {}
 local attributes = { supported_features = 49, percentage_step = 100 / 9, percentage = 22 }
 report("state", "on", attributes)
@@ -486,7 +465,7 @@ rig.owner:destroy()
 T.falsy("teardown removes the contact binding callback", OBC[1])
 
 T.section("Generic Sensor overrides, native humidity readback and malformed measurements")
-Properties["Sensor Type"], Properties["Unit Fallback"], Properties["Poll Timer"] = "Humidity", "None", "Off"
+Properties["Sensor Type"], Properties["Unit Fallback"] = "Humidity", "None"
 begin("ha.sensor-adapter", "sensor.reading")
 report("snapshot", "0", {})
 T.eq("explicit humidity makes an untyped zero routable", {
@@ -590,11 +569,12 @@ entity = "fan.replacement"
 rig.bind(entity)
 rig.requests[3].promise:resolve({})
 report("state", "on", speedFeature, retiredFan)
+-- Turn On before the new fan reports is declined, and says so.
 T.eq("changing the selection invalidates pending results and feedback", {
   rig.results,
   value("Available"),
   ExecuteCommand("Turn On"),
-}, { { "rejected", "timeout" }, false, false })
+}, { { "rejected", "timeout", "disconnected" }, false, false })
 report("snapshot", "off", { supported_features = 48 })
 T.truthy("power-only fan is ready for the first command", TestCondition("IS_AVAILABLE"))
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 1 })

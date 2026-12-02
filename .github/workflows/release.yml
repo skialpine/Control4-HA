@@ -18,6 +18,13 @@ jobs:
     timeout-minutes: 75
 
     steps:
+      # Only the manual tool, which writes the notes' links to this release's PDFs.
+      - name: Checkout the release notes tool
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: tools/manuals.py
+          sparse-checkout-cone-mode: false
+
       # The tag build validates the release revision against all existing tags.
       - name: Wait for build and download oss artifacts
         run: |
@@ -68,6 +75,7 @@ jobs:
           assets=(
             dist/oss/c4z/*.c4z
             dist/oss/{control4-ha-drivers.zip,control4-ha-setup.zip,inventory.json,inventory.sha256,ha-suite-release.json}
+            dist/oss/docs/{Control4-HA-Quick-Start.pdf,Control4-HA-Installation-Manual.pdf}
           )
           expected='{}'
           for asset in "${assets[@]}"; do
@@ -102,6 +110,7 @@ jobs:
             # release ID returned by creation for uploads and verification.
             release=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
               -f tag_name="$GITHUB_REF_NAME" -f target_commitish="$GITHUB_SHA" \
+              -f body="$(python3 tools/manuals.py release-notes "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME")" \
               -F generate_release_notes=true -F draft=true -F prerelease="$prerelease")
           else
             existing_id=$(jq -er '.id | numbers' <<< "$release")

@@ -256,7 +256,10 @@ local function openSocket(delay)
   return socket
 end
 local function receive(socket, message)
-  ReceivedFromNetwork(socket.netBinding, socket.port, string.char(0x81, #message) .. message)
+  -- Payloads of 126 bytes or more carry a 16-bit length.
+  local length = #message < 126 and string.char(#message)
+    or string.char(126, math.floor(#message / 256), #message % 256)
+  ReceivedFromNetwork(socket.netBinding, socket.port, string.char(0x81) .. length .. message)
 end
 local function authenticate(socket)
   receive(socket, '{"type":"auth_required"}')
@@ -450,6 +453,62 @@ ExecuteCommand("Call Service", { Service = "scene.turn_on", ["Entity ID"] = "all
 T.eq("target all preserved", sent[3].target.entity_id, "all")
 clock.run(10001)
 T.check("timeout asks user to verify outcome", Properties["Last action"]:find("Check the device", 1, true))
+
+T.section("the Actions tab lists Home Assistant's services and runs one to try it")
+do
+  local printed, realPrint = {}, print
+  print = function(line)
+    printed[#printed + 1] = line
+  end
+  ExecuteCommand("PrintServices", {})
+  T.eq("services are asked of Home Assistant", sent[4].type, "get_services")
+  receive(
+    socket,
+    codec.encode({
+      type = "result",
+      id = sent[4].id,
+      success = true,
+      result = {
+        light = {
+          turn_on = {
+            target = { entity = {} },
+            fields = {
+              transition = {},
+              advanced_fields = { collapsed = true, fields = { flash = {} } },
+            },
+          },
+        },
+        notify = { send_message = { fields = { message = { required = true } } } },
+        homeassistant = { restart = {} },
+      },
+    })
+  )
+  T.eq("one line each, in order, printed as one block", printed, {
+    table.concat({
+      "Home Assistant services: 3",
+      "homeassistant.restart",
+      "light.turn_on [Entity ID]: flash, transition",
+      "notify.send_message: message (required)",
+    }, "\n"),
+  })
+  printed = {}
+  ExecuteCommand("RunService", { Service = "light.turn_on", ["Entity ID"] = "light.example", Data = "" })
+  T.eq(
+    "Run a Home Assistant service sends what Call Service would",
+    { sent[5].type, sent[5].domain, sent[5].service, sent[5].target.entity_id },
+    { "call_service", "light", "turn_on", "light.example" }
+  )
+  serviceResult(sent[5], true)
+  ExecuteCommand("RunService", { Service = "light" })
+  T.eq("the Lua tab says what happened", printed, {
+    "Home Assistant ran light.turn_on.",
+    "Enter the Home Assistant action in Service, for example light.turn_on.",
+  })
+  T.eq("a bad entry sends nothing", #sent, 5)
+  print = realPrint
+  -- The sections below count the requests sent before this one.
+  sent[5], sent[4] = nil, nil
+end
 do
   local Commissioning = require("ha.commissioning")
   local busy = Commissioning.busy

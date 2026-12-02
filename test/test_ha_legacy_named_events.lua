@@ -162,6 +162,20 @@ T.eq(
   nil
 )
 
+T.section("Names saved at assessment still map events after the original clears them")
+T.eq("the assessment saves the published names", event.eventNames and event.eventNames["2"], "KeyReleased")
+do
+  local live = published[70]
+  -- At cutover the legacy driver loses its gateway and empties its variables.
+  published[70] = { [1] = "", [2] = "" }
+  T.eq(
+    "event 2 still maps to its saved name",
+    assessment.programReference({ device = 70, event = 2 }, event).target,
+    { name = "KeyReleased" }
+  )
+  published[70] = live
+end
+
 T.section("A moved script is recognized by its content, not its item IDs")
 local function action(device, xml, id, display)
   return {

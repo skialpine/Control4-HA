@@ -401,9 +401,12 @@ local function capabilities(adapter, state, control)
   end
   local display = precision("Display Precision")
   if display then
-    params.TEMPERATURE_RESOLUTION_C = display
-    -- Fahrenheit has no finer display step than 0.2 on the native thermostat.
-    params.TEMPERATURE_RESOLUTION_F = display == 0.1 and 0.2 or display
+    -- As the ESPHome thermostat this driver follows sends them. The native
+    -- thermostat shows 0 degrees after a driver reload when the Celsius step is
+    -- 1 or more, so whole degrees go as 0.5; Fahrenheit steps of 2 or more
+    -- truncate instead of rounding, so they go as 1.
+    params.TEMPERATURE_RESOLUTION_C = display >= 1 and 0.5 or display
+    params.TEMPERATURE_RESOLUTION_F = display <= 0.1 and 0.2 or 1
   end
   if hasTarget and state.minimum and state.maximum then
     for _, role in ipairs(range and { "HEAT", "COOL" } or { "SINGLE" }) do
@@ -703,8 +706,22 @@ for name in pairs(conditionalProperties) do
 end
 table.sort(managedProperties)
 
+local function setpointLimit(value)
+  local number = tonumber(value)
+  return type(value) == "string" and number ~= nil and number == math.floor(number) and number >= 0 and number <= 230
+end
+
 local definition = {
   family = "climate",
+  -- A legacy Climate's custom setpoint limits carry over during migration.
+  migrationSettings = {
+    domain = "climate",
+    properties = {
+      ["Custom setpoint limits"] = { On = true, Off = true },
+      ["Custom setpoint minimum"] = setpointLimit,
+      ["Custom setpoint maximum"] = setpointLimit,
+    },
+  },
   supports = function(entity)
     return contract.entityDomain(entity) == "climate"
   end,

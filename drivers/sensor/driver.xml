@@ -100,17 +100,6 @@
         <readonly>true</readonly>
         <default />
       </property>
-      <property>
-        <name>Poll Timer</name>
-        <type>LIST</type>
-        <default>Off</default>
-        <attributes>1</attributes>
-        <description>Refresh the sensor's state from Home Assistant every 30 seconds in addition to its live updates.</description>
-        <items>
-          <item>Off</item>
-          <item>On</item>
-        </items>
-      </property>
     </properties>
     <tabs>
       <tab name="Device Setup" file="html/index.html" />
