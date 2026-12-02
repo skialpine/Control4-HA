@@ -73,3 +73,7 @@ connections and Programming are kept, and the saved entity remains selected. The
 audio and video connections and the now-playing variables are kept. After the
 update, open **Device Setup** to confirm the selected device and its current
 state.
+
+An updated player shows its newer connection types (analog video, multi-channel
+audio, and room volume on **Room Audio**) and the **Video output** name after
+the controller next restarts; until then Composer keeps the old ones.
