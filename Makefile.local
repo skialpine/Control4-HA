@@ -69,7 +69,9 @@ PARITY_SOURCES ?= .cache/parity-sources
 SUITE_BUILD_STAMP := dist/oss/inventory.json
 parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
 	@[ -f $(SUITE_BUILD_STAMP) ] || { echo "No suite packages: run make suite-build first."; exit 1; }
-	@stale=$$(find drivers src vendor VERSION -type f -newer $(SUITE_BUILD_STAMP) | head -n 1); \
+	@newer=$$(find drivers src tools vendor VERSION -type f -newer $(SUITE_BUILD_STAMP)) || \
+		{ echo "Could not compare the sources with the last suite build."; exit 1; }; \
+	stale=$$(printf '%s\n' "$$newer" | head -n 1); \
 	[ -z "$$stale" ] || { echo "$$stale changed after the last suite build: run make suite-build first."; exit 1; }
 	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
 		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
