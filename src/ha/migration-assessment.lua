@@ -309,7 +309,7 @@ end
 local powerCommands = { ["Turn On"] = true, ["Turn Off"] = true, TurnOn = true, TurnOff = true }
 
 -- Family commands whose replacement takes the same name and arguments.
-local argumentCommands = { select = { ["Set Option"] = true } }
+local argumentCommands = { select = { ["Set Option"] = true }, lock = { ["Set Lock State"] = true } }
 
 -- The command's fixed arguments as one string, or nil when any argument is
 -- not a plain value, such as a variable.

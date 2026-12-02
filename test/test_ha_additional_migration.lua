@@ -983,6 +983,29 @@ f.programs = incoming("Toggle", 2)
 f.wizard:applyAdditional(f.record, 61)
 T.eq("the mapped native Toggle passes Switch recheck", f.record.phase, "naming")
 
+-- The positions the assessment names for a Lock's Set Lock State actions.
+local lockActions = {
+  readable = true,
+  attached = {},
+  incoming = {
+    {
+      device = 17,
+      event = 2,
+      actionCount = 3,
+      commands = {},
+      positions = {
+        ["1"] = 'Set Lock State ["State=Lock"]',
+        ["2"] = 'Set Lock State ["State=Unlock"]',
+        ["3"] = 'Set Lock State ["State=Toggle"]',
+      },
+    },
+  },
+}
+f = fixture("lock", { file = require("ha.legacy-identity").file("lock"), entity = "lock.front_door", proxies = {} })
+f.original.programs, f.originalPrograms, f.programs = lockActions, emptyPrograms, lockActions
+f.wizard:applyAdditional(f.record, 61)
+T.eq("the saved lock actions do not block the move, and their moved copies pass recheck", f.record.phase, "naming")
+
 T.section("Unverifiable staged programming has a recovery path")
 f = fixture()
 f.original.programs = { readable = true, attached = { { device = 51, event = 2 } }, incoming = {} }

@@ -1,5 +1,5 @@
--- Legacy Event, Select and Humidifier drivers are assessed for migration, and
--- their saved Programming is matched to the replacement by event name, by a
+-- Legacy Event, Select, Humidifier and Lock drivers are assessed for migration,
+-- and their saved Programming is matched to the replacement by event name, by a
 -- fixed event, or by an unchanged script and action.
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
@@ -67,12 +67,28 @@ local drivers = {
     properties = selected("humidifier.hygrostat"),
     bindings = { [5] = link, [5001] = { "THERMOSTAT", true } },
   },
+  [74] = {
+    row = {
+      roomId = 5,
+      roomName = "Hall",
+      deviceName = "Front door",
+      driverFileName = identity.file("lock"),
+      proxies = {},
+    },
+    metadata = legacy("Home Assistant Lock"),
+    properties = selected("lock.front_door"),
+    bindings = { [5] = link },
+  },
   [90] = {
     row = { roomId = 5, deviceName = "Paddle (new driver)", driverFileName = "Control4.HA.Event.c4z", proxies = {} },
     metadata = {},
   },
   [91] = {
     row = { roomId = 5, deviceName = "Speed (new driver)", driverFileName = "Control4.HA.Select.c4z", proxies = {} },
+    metadata = {},
+  },
+  [94] = {
+    row = { roomId = 5, deviceName = "Front door (new driver)", driverFileName = "Control4.HA.Lock.c4z", proxies = {} },
     metadata = {},
   },
   [92] = {
@@ -280,6 +296,42 @@ T.eq(
   "an option taken from a variable has no verified mapping",
   incoming(71, '<value type="string"><variable>12</variable></value>'),
   {}
+)
+
+T.section("A legacy Lock's Set Lock State actions carry over with their state")
+local function lockActions(device)
+  local actions = {}
+  for slot, state in ipairs({ "Lock", "Unlock", "Toggle" }) do
+    actions[slot] = action(
+      device,
+      '<devicecommand owneridtype="" owneriditem="-1"><command>Set Lock State</command><params><param><name>State</name>'
+        .. '<value type="string"><static>'
+        .. state
+        .. "</static></value></param></params></devicecommand>",
+      7 + slot
+    )
+  end
+  return { event_mgr = { eventScript(99, 3, actions) } }
+end
+local lockIncoming = assessment.assess(74, { programming = lockActions(74), skipLighting = true }).programs.incoming[1]
+T.eq("every action is named with its state, so none is left unverified", {
+  lockIncoming.actionCount,
+  lockIncoming.positions,
+}, {
+  3,
+  {
+    ["1"] = 'Set Lock State ["State=Lock"]',
+    ["2"] = 'Set Lock State ["State=Unlock"]',
+    ["3"] = 'Set Lock State ["State=Toggle"]',
+  },
+})
+assessment.programmingSnapshot = function()
+  return lockActions(94)
+end
+T.eq(
+  "the replacement's actions read the same",
+  assessment.deviceProgramming(94, "lock").incoming[1].positions,
+  lockIncoming.positions
 )
 assessment.programmingSnapshot = savedSnapshot
 
