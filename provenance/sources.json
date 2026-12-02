@@ -257,8 +257,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "4d6eeb04e21721c313afb419379d2a1d5968ce363dca1c6ca81916b1bbf8c38b",
-          "changes": "Verify the shared release version entry point and archive names distinct from their source folder, and take the check-size tests from template v0.9.127, sized from MAX_C4Z_BYTES"
+          "sha256": "02981c2eb13f78295cdf09206e340a63fc0ff4e70ea0b6f59ecfc664bc642ed6",
+          "changes": "Verify the shared release version entry point and archive names distinct from their source folder, and take the check-size tests from template v0.9.127, sized from MAX_C4Z_BYTES, which is checked to be 4 MiB"
         },
         {
           "path": "tools/test_support_code.py",

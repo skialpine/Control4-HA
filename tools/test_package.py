@@ -173,6 +173,8 @@ class CheckSizeTest(InTempDir):
         (c4z / name).write_bytes(b"\0" * size)
 
     def test_a_package_at_the_limit_passes(self):
+        # The limit is 4 MiB; the tests below would pass with any value.
+        self.assertEqual(MAX_C4Z_BYTES, 4_194_304)
         self._sized("a.c4z", MAX_C4Z_BYTES)
         self.assertEqual(self._run(check_size, "oss")[0], 0)
 
