@@ -157,10 +157,20 @@ class InventoryTest(unittest.TestCase):
             "| Open gap | Not carried until accepted: Unused. |",
             self.row(text, "Mystery"),
         )
-        self.map["families"][0]["equivalents"]["property:Mystery"][
-            "accepted"
-        ] = "2026-12-02"
+        mystery = self.map["families"][0]["equivalents"]["property:Mystery"]
+        # Acceptance is a date, not any text.
+        mystery["accepted"] = "yes"
+        self.assertEqual(self.run_inventory("Thing")[0], 1)
+        mystery["accepted"] = "2026-12-02"
         self.assertEqual(self.run_inventory("Thing")[0], 0)
+
+    def test_acceptance_needs_a_not_carried_item(self):
+        self.map["families"][0]["equivalents"]["property:Mystery"] = {
+            "open": "Later.",
+            "accepted": "2026-12-02",
+        }
+        with self.assertRaisesRegex(SystemExit, "does not mark not carried"):
+            self.run_inventory()
 
     def test_the_map_cannot_name_what_the_suite_or_predecessor_lacks(self):
         self.map["families"][0]["equivalents"]["property:Mystery"] = "property:Nothing"

@@ -186,12 +186,18 @@ def resolve(key, item, suite, equivalent):
         if "not carried" in equivalent:
             # Leaving out a predecessor feature needs the maintainer's recorded
             # acceptance (AGENTS.md); until then it is an open gap.
-            if not equivalent.get("accepted"):
+            if not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}", str(equivalent.get("accepted", ""))
+            ):
                 return (
                     "open",
                     f"Not carried until accepted: {equivalent['not carried']}",
                 )
             return "not carried", equivalent["not carried"]
+        if "accepted" in equivalent:
+            raise SystemExit(
+                f"Parity map accepts {key}, which it does not mark not carried"
+            )
         return "open", equivalent.get("open", "")
     prefix, named, _ = equivalent.partition(":")
     if named and prefix in KINDS:
