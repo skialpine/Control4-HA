@@ -5,15 +5,15 @@
 Every connection, event, Programming command, condition, property and action
 that the legacy HA packages (20261008 release) and the BP drivers declare, with
 its suite equivalent. **Same**: the suite declares it under the same name (a
-connection: the same ID and a shared class). **Equivalent**: what replaces it.
-**Not carried**: why the suite leaves it out. **Open gap**: still to do.
-Programming variables and events that a driver creates at runtime are not in
-package XML; each family's tests cover them. Regenerate with
-`make parity-inventory` before qualifying a family.
+connection: the same ID and every class; a list property: every choice).
+**Equivalent**: what replaces it. **Not carried**: why the suite leaves it out.
+**Open gap**: still to do. Programming variables and events that a driver
+creates at runtime are not in package XML; each family's tests cover them.
+Regenerate with `make parity-inventory` before qualifying a family.
 
 | Family | Items | Same | Equivalent | Not carried | Open gap |
 | --- | --- | --- | --- | --- | --- |
-| [Coordinator](#coordinator) | 53 | 16 | 31 | 6 | 0 |
+| [Coordinator](#coordinator) | 53 | 15 | 32 | 6 | 0 |
 | [Light](#light) | 41 | 13 | 22 | 6 | 0 |
 | [Switch](#switch) | 32 | 5 | 22 | 5 | 0 |
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
@@ -24,9 +24,9 @@ package XML; each family's tests cover them. Regenerate with
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
-| [Media Player](#media-player) | 140 | 31 | 98 | 11 | 0 |
+| [Media Player](#media-player) | 140 | 15 | 98 | 14 | 13 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
-| [Humidifier](#humidifier) | 28 | 3 | 20 | 5 | 0 |
+| [Humidifier](#humidifier) | 28 | 2 | 20 | 6 | 0 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
 | [Select](#select) | 21 | 2 | 14 | 5 | 0 |
 
@@ -73,7 +73,7 @@ package XML; each family's tests cover them. Regenerate with
 | property | Provisioned Home Assistant Devices | Legacy | Equivalent | The Quick Setup tab shows the devices already added |
 | property | Status | BP | Same | Status |
 | property | Token | Legacy | Equivalent | HA Token |
-| property | Use SSL | Both | Same | Use SSL |
+| property | Use SSL | Both | Equivalent | The same setting, listed as Yes and No; a saved or migrated True reads as Yes and False as No |
 | action | Auto Setup | Legacy | Equivalent | The Quick Setup tab |
 | action | Connect to HA | BP | Equivalent | Connect to Home Assistant |
 | action | Disconnect from HA | BP | Equivalent | Disconnect from Home Assistant |
@@ -486,7 +486,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 1001 Virtual Amp Video from OSD (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2100 Player Video In (HDMI) |
 | connection | 1002 Virtual Amp Video from App (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 2000 OUTPUT (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Equivalent | 2001 HDMI output (HDMI) |
-| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Same | 2001 HDMI output (HDMI) |
+| connection | 2001 OSD Proxy Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | The player's video output offers HDMI only, not COMPONENT, COMPOSITE, SVIDEO or VGA. Awaits the user's review in task 10.15. |
 | connection | 2001 AV Out (HDMI) | BP | Same | 2001 HDMI output (HDMI) |
 | connection | 2002 App Video to Virtual Amp (COMPONENT, COMPOSITE, HDMI, SVIDEO, VGA) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 3001 OSD Audio from Mediaplayer Proxy (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Equivalent | 4100 Player Audio In (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
@@ -517,7 +517,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 3224 Mini App 24 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 3225 Mini App 25 (RF_HOMEASSISTANT_APP) | Legacy (2 of 3) | Equivalent | The App inputs 3101 to 3125 on HA Media Apps |
 | connection | 4000 OUTPUT (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | Legacy (2 of 3) | Equivalent | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
-| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
+| connection | 4001 OSD Proxy Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | The player's audio output offers STEREO, DIGITAL_COAX and DIGITAL_OPTICAL, not MULTI_STEREO. Awaits the user's review in task 10.15. |
 | connection | 4001 AV Out (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) | BP | Same | 4001 Audio output (DIGITAL_COAX, DIGITAL_OPTICAL, STEREO) |
 | connection | 4002 App Audio to Virtual Amp (DIGITAL_COAX, DIGITAL_OPTICAL, MULTI_STEREO, STEREO) | Legacy (2 of 3) | Not carried | Routes the legacy driver's own apps inside it; suite apps open on the player, whose video and audio HA Media Apps passes through. |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy (2 of 3) | Equivalent | The Home Assistant connection to the Coordinator |
@@ -526,7 +526,7 @@ package XML; each family's tests cover them. Regenerate with
 | connection | 5002 Apps MSP (MediaService) | Legacy (2 of 3) | Equivalent | Media Apps added from the player's Device Setup, one driver per app, and the Launch App command |
 | connection | 5003 AVSWITCH (AVSWITCH) | Legacy (2 of 3) | Equivalent | 5001 AVSWITCH (AVSWITCH) |
 | connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION) |
-| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Same | 7000 Room Audio (AUDIO_SELECTION) |
+| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Not carried | The player's Room Audio offers AUDIO_SELECTION and HA Media Apps' Room Selection adds VIDEO_SELECTION; neither offers AUDIO_VOLUME, and no one connection offers all three. Awaits the user's review in task 10.15. |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | command | Launch App | Legacy (2 of 3) | Same | Launch App |
 | property | App 1 Content ID | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
@@ -582,13 +582,13 @@ package XML; each family's tests cover them. Regenerate with
 | property | Auto Power Rooms | Legacy (2 of 3) | Same | Auto Power Rooms |
 | property | Auto Rename Driver | Legacy (2 of 3) | Not carried | Quick Setup names each driver when it adds it and never renames it after. |
 | property | Automatic Updates | Legacy (2 of 3) | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
-| property | Blue Button | Legacy (2 of 3) | Same | Blue Button |
+| property | Blue Button | Legacy (2 of 3) | Open gap | Blue Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Blue, Volume_Down, Volume_Mute, Volume_Up |
 | property | ButtonMapHeader | Legacy (2 of 3) | Not carried | A heading in the property list. |
 | property | Cloud Status | Legacy (2 of 3) | Not carried | Reports the predecessor vendor's licence; the suite needs no licence or cloud account. |
 | property | Control4 MAC Address | Legacy (2 of 3) | Not carried | Identifies the controller for the predecessor vendor's licence. |
-| property | Custom 1 Button | Legacy (2 of 3) | Same | Custom 1 Button |
-| property | Custom 2 Button | Legacy (2 of 3) | Same | Custom 2 Button |
-| property | Custom 3 Button | Legacy (2 of 3) | Same | Custom 3 Button |
+| property | Custom 1 Button | Legacy (2 of 3) | Open gap | Custom 1 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Custom 2 Button | Legacy (2 of 3) | Open gap | Custom 2 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Custom 3 Button | Legacy (2 of 3) | Open gap | Custom 3 Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
 | property | Custom App List | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | Debug Level | Legacy (2 of 3) | Equivalent | Log Level |
 | property | Debug Mode | Both | Equivalent | Log Mode |
@@ -600,23 +600,23 @@ package XML; each family's tests cover them. Regenerate with
 | property | Entity ID | Both | Same | Entity ID |
 | property | Entity ID Selected | Legacy (2 of 3) | Equivalent | Selected Device names the selected entity |
 | property | Error Reporting | Legacy (2 of 3) | Not carried | Sends errors to the predecessor vendor; the suite reports nothing outside the project. |
-| property | Green Button | Legacy (2 of 3) | Same | Green Button |
-| property | Guide Button | Legacy (2 of 3) | Same | Guide Button |
+| property | Green Button | Legacy (2 of 3) | Open gap | Green Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Green, Volume_Down, Volume_Mute, Volume_Up |
+| property | Guide Button | Legacy (2 of 3) | Open gap | Guide Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
 | property | Home Button | Legacy | Same | Home Button |
-| property | Info Button | Legacy (2 of 3) | Same | Info Button |
+| property | Info Button | Legacy (2 of 3) | Open gap | Info Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
 | property | Last Message | Legacy (2 of 3) | Equivalent | Driver Status |
 | property | Media Player State | Legacy (2 of 3) | Equivalent | The Media Service proxy's Now Playing |
 | property | Menu Button | Legacy | Same | Menu Button |
 | property | Number of Apps to Show | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
 | property | Passthrough Mode | Legacy (2 of 3) | Same | Passthrough Mode |
-| property | Pound Button | Legacy (2 of 3) | Same | Pound Button |
-| property | Prev Button | Legacy (2 of 3) | Same | Prev Button |
-| property | Red Button | Legacy (2 of 3) | Same | Red Button |
+| property | Pound Button | Legacy (2 of 3) | Open gap | Pound Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Prev Button | Legacy (2 of 3) | Open gap | Prev Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Red Button | Legacy (2 of 3) | Open gap | Red Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Red, Volume_Down, Volume_Mute, Volume_Up |
 | property | Remote Entity ID | Legacy (2 of 3) | Same | Remote Entity ID |
-| property | Room Off | Legacy (2 of 3) | Same | Room Off |
+| property | Room Off | Legacy (2 of 3) | Open gap | Room Off lacks Turn Off |
 | property | Select Device From List | Legacy (2 of 3) | Equivalent | Selected Device |
-| property | Star Button | Legacy (2 of 3) | Same | Star Button |
-| property | Yellow Button | Legacy (2 of 3) | Same | Yellow Button |
+| property | Star Button | Legacy (2 of 3) | Open gap | Star Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Volume_Down, Volume_Mute, Volume_Up |
+| property | Yellow Button | Legacy (2 of 3) | Open gap | Yellow Button lacks Back, Guide, Info, Media_Fast_Forward, Media_Next, Media_Pause, Media_Play, Media_Play_Pause, Media_Previous, Media_Record, Media_Rewind, Media_Stop, Mute, Prog_Yellow, Volume_Down, Volume_Mute, Volume_Up |
 | action | Display Apps | Legacy (2 of 3) | Equivalent | Device Setup lists the apps the player has |
 | action | Display Diagnostics | Legacy (2 of 3) | Equivalent | Print device diagnostics to Lua |
 | action | Display Extended Diagnostics | Legacy (2 of 3) | Equivalent | Print device diagnostics to Lua |
@@ -649,7 +649,7 @@ package XML; each family's tests cover them. Regenerate with
 | --- | --- | --- | --- | --- |
 | connection | 5 Home assistant Device Links (HOMEASSISTANT_DEVICES) | Legacy | Equivalent | The Home Assistant connection to the Coordinator |
 | connection | 5001 Thermostat (THERMOSTAT) | Legacy | Same | 5001 Thermostat (THERMOSTAT) |
-| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Same | 7000 Room Temperature Control (TEMPERATURE_CONTROL) |
+| connection | 7000 Room Selection (TEMPERATURE, TEMPERATURE_CONTROL) | Legacy | Not carried | The Room Temperature Control connection offers TEMPERATURE_CONTROL, not TEMPERATURE. Awaits the user's review in task 10.15. |
 | event | State Unavailable | Legacy | Equivalent | Device became unavailable |
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Available Modes | Legacy | Equivalent | The Thermostat proxy shows them |

@@ -4,10 +4,12 @@ Every connection, event, Programming command, condition, property and action a
 predecessor package declares is listed with its suite equivalent, the reason it
 is not carried, or an open gap. Predecessors are the legacy HA packages and the
 BP driver XML; the suite is this build's packages. An item the suite declares
-under the same kind and name matches by itself (a connection: the same ID and a
-shared class). Every other item is resolved in the parity map, family by family
-or, for the settings every legacy driver shares, once under "common". A map
-key may use * to cover numbered items.
+under the same kind and name matches by itself: a connection needs the same ID
+and every class the predecessor gives it, and a list property every choice any
+predecessor package offers, unless the suite fills its list at runtime. Every
+other item is resolved in the parity map, family by family or, for the settings
+every legacy driver shares, once under "common". A map key may use * to cover
+numbered items.
 
 Usage: parity_inventory.py MAP LEGACY_DIR BP_DIR SUITE_DIR OUT [--family NAME]
 
@@ -17,7 +19,9 @@ any, so a family is not qualified while one is open.
 
 from fnmatch import fnmatchcase
 from pathlib import Path
+from typing import NamedTuple
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -29,6 +33,15 @@ STATUS = {
     "not carried": "Not carried",
     "open": "Open gap",
 }
+
+
+class Item(NamedTuple):
+    """One declared item. values: a connection's classes or a LIST property's
+    choices; dynamic: a DYNAMIC_LIST property, whose choices come at runtime."""
+
+    label: str
+    values: frozenset = frozenset()
+    dynamic: bool = False
 
 
 def driver_xml(path):
@@ -43,13 +56,13 @@ def text(node, path):
 
 
 def declared(xml):
-    """Each item a driver.xml declares: {"kind:name": (label, classes)}."""
+    """Each item a driver.xml declares: {"kind:name": Item}."""
     root = ET.fromstring(xml)
     items = {}
 
-    def add(kind, key, label=None, classes=frozenset()):
+    def add(kind, key, label=None, values=frozenset(), dynamic=False):
         if key:
-            items[f"{kind}:{key}"] = (label or key, classes)
+            items[f"{kind}:{key}"] = Item(label or key, values, dynamic)
 
     for connection in root.iter("connection"):
         ident, name = text(connection, "id"), text(connection, "connectionname")
@@ -72,57 +85,92 @@ def declared(xml):
         for command in config.findall("commands/command"):
             add("command", text(command, "name"))
         for prop in config.iter("property"):
-            add("property", text(prop, "name"))
+            kind = text(prop, "type")
+            choices = frozenset(text(choice, ".") for choice in prop.iter("item"))
+            add(
+                "property",
+                text(prop, "name"),
+                values=choices if kind == "LIST" else frozenset(),
+                dynamic=kind == "DYNAMIC_LIST",
+            )
         for action in config.findall("actions/action"):
             add("action", text(action, "name"))
     return items
 
 
 def collect(directory, files):
-    """The union of the named packages' items, and how many declare each."""
+    """The union of the named packages' items, and how many declare each. An
+    item several packages declare carries every class or choice they list."""
     items, count = {}, {}
     for name in files:
         path = Path(directory) / name
         if not path.exists():
             raise SystemExit(f"Missing package {path}")
         for key, value in declared(driver_xml(path)).items():
-            items.setdefault(key, value)
+            if key in items:
+                first = items[key]
+                value = first._replace(
+                    values=first.values | value.values,
+                    dynamic=first.dynamic or value.dynamic,
+                )
+            items[key] = value
             count[key] = count.get(key, 0) + 1
     return items, count
 
 
-def match(key, item, suite):
-    """The suite key declaring the same item: a connection with the same ID and
-    a shared class, anything else under the same kind and name."""
+def counterpart(key, suite):
+    """The suite key under the same kind and name; for a connection, the same ID."""
     if not key.startswith("connection:"):
         return key if key in suite else None
     ident = key.split(":", 1)[1].split(" ")[0]
-    for other, (_, classes) in suite.items():
-        if (
-            other.startswith("connection:")
+    return next(
+        (
+            other
+            for other in suite
+            if other.startswith("connection:")
             and other.split(":", 1)[1].split(" ")[0] == ident
-        ):
-            if not item[1] or not classes or item[1] & classes:
-                return other
-    return None
+        ),
+        None,
+    )
+
+
+def lacking(item, other):
+    """The predecessor item's classes or choices that the suite item lacks."""
+    return frozenset() if other.dynamic else item.values - other.values
+
+
+def match(key, item, suite):
+    """The suite key declaring the same item, lacking none of its classes or
+    choices."""
+    found = counterpart(key, suite)
+    return found if found and not lacking(item, suite[found]) else None
 
 
 def resolve(key, item, suite, equivalent):
     """(status, suite text) for one predecessor item."""
     if equivalent is None:
-        found = match(key, item, suite)
-        return ("same", suite[found][0]) if found else ("open", "")
+        found = counterpart(key, suite)
+        if found is None:
+            return "open", ""
+        lacks = lacking(item, suite[found])
+        if lacks:
+            return "open", f"{suite[found].label} lacks {', '.join(sorted(lacks))}"
+        return "same", suite[found].label
     if isinstance(equivalent, dict):
         if "not carried" in equivalent:
             return "not carried", equivalent["not carried"]
         return "open", equivalent.get("open", "")
-    named = equivalent.split(":", 1)
-    if named[0] in KINDS and len(named) == 2:
+    prefix, named, _ = equivalent.partition(":")
+    if named and prefix in KINDS:
         if equivalent not in suite:
             raise SystemExit(
                 f"Parity map names {equivalent} for {key}; the suite does not declare it"
             )
-        return "equivalent", suite[equivalent][0]
+        return "equivalent", suite[equivalent].label
+    if named and re.fullmatch(r"[a-z]+", prefix):
+        raise SystemExit(
+            f"Parity map names {equivalent} for {key}; {prefix} is not one of {', '.join(KINDS)}"
+        )
     return "equivalent", equivalent
 
 
@@ -136,19 +184,23 @@ def lookup(equivalents, key):
     return None
 
 
+def unused(equivalents, keys):
+    """The map keys no declared item matches."""
+    return sorted(k for k in equivalents if not any(fnmatchcase(d, k) for d in keys))
+
+
 def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
     legacy, legacy_count = collect(legacy_dir, family.get("legacy", []))
     bp, bp_count = collect(bp_dir, family.get("bp", []))
     suite, _ = collect(suite_dir, family["suite"])
     if family.get("packages"):
         for name in family["legacy"]:
-            legacy[f"package:{name}"] = (name, frozenset())
+            legacy[f"package:{name}"] = Item(name)
     own = family.get("equivalents", {})
-    declared_keys = set(legacy) | set(bp)
-    unused = {key for key in own if not any(fnmatchcase(k, key) for k in declared_keys)}
-    if unused:
+    stale = unused(own, set(legacy) | set(bp))
+    if stale:
         raise SystemExit(
-            f"Parity map for {family['name']} names undeclared items: {sorted(unused)}"
+            f"Parity map for {family['name']} names undeclared items: {stale}"
         )
     packages = len(family.get("legacy", [])) + len(family.get("bp", []))
     rows = []
@@ -156,6 +208,8 @@ def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
         set(legacy) | set(bp), key=lambda k: (KINDS.index(k.split(":")[0]), k.lower())
     ):
         item = legacy.get(key) or bp[key]
+        if key in legacy and key in bp:
+            item = item._replace(values=item.values | bp[key].values)
         origin = (
             "Both"
             if key in legacy and key in bp
@@ -170,8 +224,9 @@ def family_rows(family, common, legacy_dir, bp_dir, suite_dir):
         status, suite_text = resolve(key, item, suite, equivalent)
         rows.append(
             {
+                "key": key,
                 "kind": key.split(":")[0],
-                "item": item[0],
+                "item": item.label,
                 "from": origin,
                 "status": status,
                 "suite": suite_text,
@@ -197,11 +252,11 @@ def render(families, rows):
         "Every connection, event, Programming command, condition, property and action",
         "that the legacy HA packages (20261008 release) and the BP drivers declare, with",
         "its suite equivalent. **Same**: the suite declares it under the same name (a",
-        "connection: the same ID and a shared class). **Equivalent**: what replaces it.",
-        "**Not carried**: why the suite leaves it out. **Open gap**: still to do.",
-        "Programming variables and events that a driver creates at runtime are not in",
-        "package XML; each family's tests cover them. Regenerate with",
-        "`make parity-inventory` before qualifying a family.",
+        "connection: the same ID and every class; a list property: every choice).",
+        "**Equivalent**: what replaces it. **Not carried**: why the suite leaves it out.",
+        "**Open gap**: still to do. Programming variables and events that a driver",
+        "creates at runtime are not in package XML; each family's tests cover them.",
+        "Regenerate with `make parity-inventory` before qualifying a family.",
         "",
         "| Family | Items | Same | Equivalent | Not carried | Open gap |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -240,6 +295,9 @@ def main(argv):
         f["name"]: family_rows(f, common, legacy_dir, bp_dir, suite_dir)
         for f in families
     }
+    stale = unused(common, {r["key"] for family in rows.values() for r in family})
+    if stale:
+        raise SystemExit(f"Parity map's common section names undeclared items: {stale}")
     Path(out_path).write_text(render(families, rows))
     if family_filter is None:
         return 0
