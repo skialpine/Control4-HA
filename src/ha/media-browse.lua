@@ -7,6 +7,7 @@
 -- Navigator asks for a long list a page at a time. Home Assistant returns a
 -- whole folder at once, so each touch screen's last folder is kept and later
 -- pages come from it.
+local codec = require("ha.codec")
 local features = require("ha.media-features")
 local log = require("lib.logging")
 local values = require("lib.values")
@@ -28,8 +29,12 @@ local READ_FAILURES = {
 
 local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
 
+local function escape(value)
+  return (tostring(value):gsub("[&<>\"']", ESCAPES))
+end
+
 local function element(name, value)
-  return value and ("<" .. name .. ">" .. tostring(value):gsub("[&<>\"']", ESCAPES) .. "</" .. name .. ">") or ""
+  return value and ("<" .. name .. ">" .. escape(value) .. "</" .. name .. ">") or ""
 end
 
 -- Shows a failure in the player's notice on that touch screen.
@@ -100,7 +105,7 @@ local function favoritesIn(root)
   end
 end
 
-local function row(state, item)
+local function row(state, item, image)
   -- Play is offered only when the player itself can play an item: some can
   -- browse a library but not play from it.
   local playable = item.can_play == true and features.has(state, "play_media")
@@ -118,6 +123,7 @@ local function row(state, item)
   end
   return "<item>"
     .. element("title", shown(item.title))
+    .. (image and '<image_list width="512" height="512">' .. escape(image) .. "</image_list>" or "")
     .. element("cid", item.media_content_id)
     .. element("ctype", item.media_content_type)
     .. element("isLink", folder and "true" or nil)
@@ -126,12 +132,18 @@ local function row(state, item)
     .. "</item>"
 end
 
+-- The rows Navigator asked for: from `start`, at most `count`.
+local function window(args, total)
+  local start = math.max(0, math.floor(tonumber(args.start) or 0))
+  local count = math.max(0, math.floor(tonumber(args.count) or total))
+  return start + 1, math.min(total, start + count)
+end
+
 -- One page of a list of rows, with its full length for Navigator's scrolling.
 local function page(rows, args)
-  local start = math.max(0, math.floor(tonumber(args.start) or 0))
-  local count = math.max(0, math.floor(tonumber(args.count) or #rows))
+  local first, last = window(args, #rows)
   local shownRows = {}
-  for i = start + 1, math.min(#rows, start + count) do
+  for i = first, last do
     shownRows[#shownRows + 1] = rows[i]
   end
   return '<List length="' .. #rows .. '">' .. table.concat(shownRows) .. "</List>"
@@ -183,12 +195,37 @@ function M.install(owner)
   end
 
   local function list(state, params, args)
+    -- A page's pictures at Home Assistant's own addresses come from the
+    -- Coordinator; each is asked for once while the folder is kept.
     local function show(folder)
-      local rows = {}
-      for _, item in ipairs(folder.children) do
-        rows[#rows + 1] = row(state, item)
+      local items, first, last = folder.children, window(args, #folder.children)
+      local images = folder.images or {}
+      folder.images = images
+      local function send()
+        local rows = {}
+        for i = first, last do
+          local item = items[i]
+          rows[#rows + 1] = row(state, item, item.image or (item.image_id and images[item.image_id]) or nil)
+        end
+        reply(params, '<List length="' .. #items .. '">' .. table.concat(rows) .. "</List>")
       end
-      reply(params, page(rows, args))
+      local wanted = {}
+      for i = first, last do
+        local id = items[i].image_id
+        if id and images[id] == nil then
+          images[id] = false
+          wanted[#wanted + 1] = id
+        end
+      end
+      if #wanted == 0 then
+        return send()
+      end
+      owner:read("thumbnails", { ids = codec.array(wanted) }):next(function(found)
+        for _, id in ipairs(wanted) do
+          images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+        end
+        send()
+      end, send)
     end
     if args.cid or args.tabId ~= "Favorites" then
       return read(params, args.cid, args.ctype, show)

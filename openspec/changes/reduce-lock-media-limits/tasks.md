@@ -128,10 +128,12 @@
   Done 2026-12-02: the lab MPD player browsed Radio Browser and played a
   station on the touch screen. No lab player has a favorites folder, so
   favorites are covered by tests only.
-- [ ] 5.2 Serve browse thumbnails through the controller using the existing
+- [x] 5.2 Serve browse thumbnails through the controller using the existing
   artwork path, never exposing Home Assistant URLs. Verify: tests check that no
   Home Assistant URL or token appears in screen data, and the lab browse shows
   artwork.
+  Done 2026-12-02: integration logos came through the controller and Radio
+  Browser flags loaded as public pictures on the lab touch screen.
 - [ ] 5.3 Add search through `media_player/search_media` for players with
   SEARCH_MEDIA, using the MSP SEARCH and SEARCH_FILTER parameters. Verify:
   tests, plus a lab search where a player supports it; otherwise record that no

@@ -457,6 +457,17 @@ function Connection:readMediaImage(entityId, maxBytes)
   return (self:_privateRead("/api/media_player_proxy/" .. entityId, nil, maxBytes, "artwork.http"))
 end
 
+-- A browse thumbnail at one of Home Assistant's own paths, read with this
+-- connection's token.
+function Connection:readImage(path, maxBytes)
+  if type(path) ~= "string" or #path > 4096 or not path:match("^/[^/]") or path:find("[%c%s]") then
+    local result = deferred.new()
+    result:reject({ kind = "invalid_path" })
+    return result
+  end
+  return (self:_privateRead(path, nil, maxBytes, "artwork.http"))
+end
+
 function Connection:climateScale()
   if self.climateConfig and self.climateConfig.generation == self.generation then
     return self.climateConfig.work

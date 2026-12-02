@@ -2406,6 +2406,46 @@ do
   f.ack(queueSent.id, true, { response = { ["media_player.lab"] = { items = { { name = "Song" } } } } })
   T.eq("the child gets its own player's queue", queue.value and queue.value.items[1].name, "Song")
 
+  -- Home Assistant's own picture addresses stay in the Coordinator.
+  f.connection.config = { token = "fixture-token", origin = "https://ha.example:8123" }
+  local imageReads = {}
+  function f.connection:readImage(path)
+    local pending = deferred.new()
+    imageReads[#imageReads + 1] = { path = path, pending = pending }
+    return pending
+  end
+  local savedName = C4.GetDriverFileName
+  C4.GetDriverFileName = function()
+    return "HA.Coordinator.c4z"
+  end
+  local pictured, picturedSent = read("media_player.lab", { read = "browse_media" })
+  f.ack(picturedSent.id, true, {
+    title = "Radio",
+    children = {
+      { title = "Logo", thumbnail = "/api/brands/integration/radio_browser/logo.png" },
+      { title = "Station", thumbnail = "https://cdn.example/station.png" },
+    },
+  })
+  local logo = pictured.value and pictured.value.children[1]
+  T.eq("a browse gives Home Assistant's picture as an ID and a public one as it is", {
+    logo and type(logo.image_id),
+    logo and logo.image,
+    pictured.value and pictured.value.children[2].image,
+  }, { "string", nil, "https://cdn.example/station.png" })
+  local thumbs = read("media_player.lab", { read = "thumbnails", parameters = { ids = { logo.image_id } } })
+  T.eq(
+    "asking for it reads that path through the Coordinator",
+    imageReads[1] and imageReads[1].path,
+    "/api/brands/integration/radio_browser/logo.png"
+  )
+  imageReads[1].pending:resolve("\137PNG\r\n\26\nlogo")
+  local served = thumbs.value and thumbs.value[logo.image_id]
+  T.truthy(
+    "and the child gets the controller's address for it",
+    type(served) == "string" and served:match("^controller://driver/HA%.Coordinator/thumb%-")
+  )
+  C4.GetDriverFileName = savedName
+
   local sentBefore = #f.connection.sent
   local lockRead = read("lock.lab", { read = "browse_media" })
   T.eq("a lock cannot browse", lockRead.failure, "invalid_request")

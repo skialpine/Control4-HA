@@ -94,7 +94,7 @@ An unknown lock takes no commands. The suite treats every unknown device as not 
 - `SEARCH` and `SEARCH_FILTER` for search;
 - the action on an item sends `play_media` with `enqueue` where the player supports it.
 
-Thumbnails use the artwork path in `media-artwork.lua`: fetched by the Coordinator and served by the controller. Browse thumbnails are often authenticated Home Assistant `/api/` paths.
+Thumbnails at Home Assistant's own addresses use the artwork path in `media-artwork.lua`: the Coordinator swaps each for an opaque ID, reads the pictures a page shows with its token, and the controller serves them (`browse-images.lua`). Public `http(s)` thumbnails, such as station logos and flags, go to the touch screen as they are, as Home Assistant's own app shows them, so the Coordinator does not fetch hundreds of outside pictures per folder. An address with a login, or a query that names a token, signature, key or session, is not shown.
 
 **Why:** this is the documented MSP way, and it renders on every Navigator.
 

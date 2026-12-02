@@ -15,6 +15,7 @@ local Transfer = require("ha.commission-transfer")
 local Installation = require("ha.installation-scope")
 local SnapshotQueue = require("ha.snapshot-queue")
 local Artwork = require("ha.media-artwork")
+local Images = require("ha.browse-images")
 local endpointState = require("ha.endpoint-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
@@ -50,6 +51,7 @@ function Hub.new(connection, emit)
     boot = lifetime.next("HA.Hub.Session"),
   }, Hub)
   -- A player's picture, once read, goes again to the drivers showing it.
+  self.images = Images.new(connection)
   self.artwork = Artwork.new(connection, function(entity)
     local entry = self.entities[entity]
     if not self.destroyed and entry and entry.state then
@@ -918,16 +920,11 @@ end
 
 -- Run a read that returns data and send its result to the child in pages.
 function Hub:_readData(consumer, message, reply, read)
-  local id
-  self:_request(read.rpc, function(ok, result)
-    consumer.requests[id] = nil
+  local context = { images = self.images, origin = self.connection.config and self.connection.config.origin }
+  local function deliver(value)
     if self.consumers[consumer.device] ~= consumer then
       return
     end
-    if not ok then
-      return reply(result.kind or "rejected")
-    end
-    local value = read.result(result)
     local pages, problem
     if value == nil then
       problem = "invalid_response"
@@ -946,6 +943,24 @@ function Hub:_readData(consumer, message, reply, read)
         page = { index = index, count = #pages, chunk = chunk },
       })
     end
+  end
+  if read.fetch then
+    return read.fetch(context):next(deliver, function(failure)
+      if self.consumers[consumer.device] == consumer then
+        reply(failure and failure.kind or "rejected")
+      end
+    end)
+  end
+  local id
+  self:_request(read.rpc, function(ok, result)
+    consumer.requests[id] = nil
+    if self.consumers[consumer.device] ~= consumer then
+      return
+    end
+    if not ok then
+      return reply(result.kind or "rejected")
+    end
+    deliver(read.result(result, context))
   end, function(request)
     id = request
     consumer.requests[id] = true
@@ -1436,6 +1451,7 @@ function Hub:destroy()
   self:_transport(false)
   self.destroyed = true
   self.artwork:destroy()
+  self.images:destroy()
   for _, entry in pairs(self.entities) do
     pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
     pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)

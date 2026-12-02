@@ -13,18 +13,62 @@ local function text(value, limit)
   return value == nil or (type(value) == "string" and #value <= limit)
 end
 
+-- Words in a picture address's query that mark a login or a signature.
+local PRIVATE_QUERY = { "token", "sig", "auth", "key", "pass", "secret", "session", "credential" }
+
+-- How the room may show a browsed item's thumbnail: a public address as it
+-- is, or Home Assistant's own address as an ID only the Coordinator can read.
+-- An address that carries a login or a signature is not shown at all.
+local function thumbnail(value, entity, context)
+  if type(value) ~= "string" or value == "" or #value > 4096 or value:find("[%c%s]") then
+    return nil
+  end
+  local origin = context.origin
+  if origin and value:sub(1, #origin + 1):lower() == origin:lower() .. "/" then
+    value = value:sub(#origin + 1)
+  end
+  if value:match("^/[^/]") then
+    return nil, context.images and context.images:register(entity, value) or nil
+  end
+  local authority = value:match("^[Hh][Tt][Tt][Pp][Ss]?://([^/?#]*)")
+  if not authority or authority == "" or authority:find("@", 1, true) then
+    return nil
+  end
+  local query = (value:match("%?([^#]*)") or ""):lower()
+  for name in query:gmatch("([^&=]+)=?[^&]*") do
+    for _, word in ipairs(PRIVATE_QUERY) do
+      if name:find(word, 1, true) then
+        return nil
+      end
+    end
+  end
+  return value
+end
+
 -- The parts of a browsed item the room's lists use. Home Assistant also sends
 -- search and child-class hints; leaving them out lets larger folders fit.
-local BROWSE_KEYS =
-  { "title", "media_class", "media_content_id", "media_content_type", "can_play", "can_expand", "thumbnail" }
-local function browseItem(node)
+local BROWSE_KEYS = { "title", "media_class", "media_content_id", "media_content_type", "can_play", "can_expand" }
+local function browseItem(node, entity, context)
   local item = {}
   for _, key in ipairs(BROWSE_KEYS) do
     if node[key] ~= codec.null then
       item[key] = node[key]
     end
   end
+  item.image, item.image_id = thumbnail(node.thumbnail, entity, context)
   return codec.object(item)
+end
+
+local function imageIds(ids)
+  if not codec.isArray(ids) or #ids < 1 or #ids > 64 then
+    return false
+  end
+  for _, id in ipairs(ids) do
+    if type(id) ~= "string" or not id:match("^%x+$") or #id ~= 32 then
+      return false
+    end
+  end
+  return true
 end
 
 -- Each read: the entity domain it serves, the parameters it takes and checks,
@@ -45,19 +89,30 @@ local READS = {
         media_content_type = p.media_content_type,
       }
     end,
-    result = function(reply)
+    result = function(reply, entity, context)
       if not codec.isObject(reply) then
         return nil
       end
-      local folder = browseItem(reply)
+      local folder = browseItem(reply, entity, context)
       local children = {}
       for _, child in ipairs(codec.isArray(reply.children) and reply.children or {}) do
         if codec.isObject(child) then
-          children[#children + 1] = browseItem(child)
+          children[#children + 1] = browseItem(child, entity, context)
         end
       end
       folder.children = codec.array(children)
       return folder
+    end,
+  },
+  -- The controller addresses of browse thumbnails, by the IDs browsing gave.
+  thumbnails = {
+    domain = "media_player",
+    keys = { ids = true },
+    valid = function(p)
+      return imageIds(p.ids)
+    end,
+    fetch = function(entity, p, context)
+      return context.images:fetch(entity, p.ids)
     end,
   },
   -- A Music Assistant player's queue.
@@ -106,10 +161,20 @@ function M.build(entity, arguments)
   if not read.valid(parameters) then
     return nil
   end
+  -- `context` holds the Coordinator's thumbnail store and Home Assistant's
+  -- address. A read that Home Assistant answers has an rpc; one the
+  -- Coordinator answers itself has fetch.
+  if read.fetch then
+    return {
+      fetch = function(context)
+        return read.fetch(entity, parameters, context)
+      end,
+    }
+  end
   return {
     rpc = read.request(entity, parameters),
-    result = function(reply)
-      return read.result(reply, entity)
+    result = function(reply, context)
+      return read.result(reply, entity, context or {})
     end,
   }
 end

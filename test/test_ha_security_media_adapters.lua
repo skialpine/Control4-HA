@@ -1219,6 +1219,41 @@ T.eq("an unlisted source is refused without a request", { #rig.requests - before
   0,
   "That source is not available on this player.",
 })
+local LOCAL_ID, LATER_ID = string.rep("a", 32), string.rep("b", 32)
+local THUMB = "controller://driver/HA.Coordinator/thumb-1-local.png"
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+rig.requests[#rig.requests].promise:resolve(folder({
+  { title = "Public", media_content_id = "s1", media_content_type = "music", image = "https://img.example/s1.png" },
+  { title = "Local", media_content_id = "s2", media_content_type = "music", image_id = LOCAL_ID },
+  { title = "Later", media_content_id = "s3", media_content_type = "music", image_id = LATER_ID },
+}))
+local asked = rig.lastRequest()
+T.eq("a page asks the Coordinator only for its own rows' Home Assistant pictures", {
+  asked.read,
+  asked.parameters.ids[1],
+  #asked.parameters.ids,
+}, { "thumbnails", LOCAL_ID, 1 })
+rig.requests[#rig.requests].promise:resolve({ [LOCAL_ID] = THUMB })
+list = answer()
+T.eq("a public picture shows as it is, and Home Assistant's through the controller", {
+  list.DATA:match('<title>Public</title><image_list width="512" height="512">(.-)</image_list>'),
+  list.DATA:match("<title>Local</title><image_list[^>]*>(.-)</image_list>"),
+}, { "https://img.example/s1.png", THUMB })
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+T.eq("a picture already given is not asked for again", {
+  #rig.requests - before,
+  answer().DATA:match("<title>Local</title><image_list[^>]*>(.-)</image_list>"),
+}, { 0, THUMB })
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "2", count = "2" })
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+list = answer()
+T.eq("a picture that cannot be read leaves the row without one", {
+  list.DATA:match("<title>(.-)</title>"),
+  list.DATA:find("<image_list", 1, true),
+  list.ERROR,
+}, { "Later", nil, nil })
+before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
 ask("GetTabs")
 T.eq("a player that neither browses nor has sources shows no tabs, without a read", {
@@ -1253,6 +1288,49 @@ T.eq(
     children = { { title = "A", media_content_id = "a", media_content_type = "app", can_expand = true } },
   }
 )
+
+local images = {}
+local context = {
+  origin = "https://ha.example:8123",
+  images = {
+    register = function(_, entity, path)
+      images[#images + 1] = { entity, path }
+      return "id-" .. #images
+    end,
+  },
+}
+local function shownAs(thumbnail)
+  local item = browseRead.result(
+    codec.object({ children = codec.array({ codec.object({ title = "T", thumbnail = thumbnail }) }) }),
+    context
+  ).children[1]
+  return { item.image, item.image_id }
+end
+T.eq("a public picture is passed on as it is", shownAs("https://cdn.example/a.png?w=300"), {
+  "https://cdn.example/a.png?w=300",
+})
+T.eq("Home Assistant's own path becomes an ID", shownAs("/api/brands/integration/radio_browser/logo.png"), {
+  nil,
+  "id-1",
+})
+T.eq("as does an address on Home Assistant itself", shownAs("https://HA.example:8123/api/media_player_proxy/x"), {
+  nil,
+  "id-2",
+})
+T.eq("the ID is registered for this player's path only", images[2], {
+  "media_player.fixture",
+  "/api/media_player_proxy/x",
+})
+for _, private in ipairs({
+  "https://cdn.example/a.png?token=0a1b",
+  "https://cdn.example/a.png?X-Amz-Signature=abc",
+  "https://user:pass@cdn.example/a.png",
+  "file:///etc/passwd",
+  "//cdn.example/a.png",
+  "https://cdn.example/a b.png",
+}) do
+  T.eq("a picture address that is private or not a web address is not shown: " .. private, shownAs(private), {})
+end
 
 T.section("Coordinator allowlist rejects malformed credentials and media parameters")
 for _, case in ipairs({
