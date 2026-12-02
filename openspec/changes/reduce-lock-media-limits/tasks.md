@@ -1,0 +1,52 @@
+# Tasks
+
+## 1. Lock control in every state
+
+- [ ] 1.1 Keep the last settled `LOCK_STATUS` during locking, unlocking and opening. Send "Locking…", "Unlocking…" or "Opening…" as the last action, and show the movement in **Lock state**. Verify: a `test/` case for each transition checks that no `unknown` is sent and that the description is right. On the lab controller, Navigator keeps the settled icon while the lab lock moves.
+- [ ] 1.2 Toggle in every state, following the design table: locking → unlock; unlocking or opening → lock; jammed → lock; unknown → lock. Verify: a test per state checks the Home Assistant action sent, and the lab lock toggles from each state the lab can produce.
+- [ ] 1.3 Add the **Open** Programming command and Composer action, shown only when the lock reports `LockEntityFeature.OPEN`. Project the supported features. A stored Open on a lock that cannot open sends nothing and explains why in Last Command Result. Verify: tests for both cases. The Home Assistant demo lock that supports open unlatches from Programming on the lab controller.
+- [ ] 1.4 Add an optional **Code** to Set Lock State that overrides the saved Lock Code for that request and is never shown or logged. Verify: tests check the code reaches Home Assistant and appears in no log, variable or property, using a sentinel code searched in the captured output.
+- [ ] 1.5 Update the Lock guide and its Known limits for 1.1–1.4, plus the CHANGELOG. Verify: `make check` passes, and the Known limits list only the Control4 limits: four status values and the battery badge.
+
+## 2. Who changed the lock
+
+- [ ] 2.1 On the lab controller, check whether `LOCK_STATUS_INITIALIZE` updates the status without firing Locked, Unlocked or manual events. Record the result in this task. Verify: Programming on each event shows no runs after a driver restart.
+- [ ] 2.2 Send `MANUAL` and `SOURCE` with each settled change, by matching pending Control4 requests within a short window. Use `changed_by` in the description when Home Assistant reports it. Send the first snapshot after start or reconnect as initialization, or suppress its events if 2.1 failed. Verify: tests for a Control4 request, a manual change, a change outside the window, and start and reconnect. On the lab controller, changing the lab lock in Home Assistant fires "Locked manually", and locking from Control4 does not.
+- [ ] 2.3 Document the manual events in the Lock guide's Programming paragraph. Verify: `make check` passes.
+
+## 3. Media Player: progress, sources, seek, grouping and modes
+
+- [ ] 3.1 Project `media_position_updated_at` and advance ProgressChanged once a second while playing, capped at the item's length. Stop when the player is not playing or no room has it selected. Verify: fake-clock tests for playing, paused, a new report and end of item. On the lab controller, the bar moves during playback on a player that pushes no position.
+- [ ] 3.2 Make **Select Source** a list of the player's sources. Verify: a test lists the sources from a player's `source_list`. In Composer the action offers the lab player's sources, which needs your look in Composer.
+- [ ] 3.3 Add skip back 15 s and skip forward 30 s Dashboard transport buttons and a **Seek** action. Gate them on SEEK and clamp to 0 and the item's length. Verify: tests for gating and clamping. On the lab controller the buttons appear for a seekable player, move playback, and are absent for one that cannot seek.
+- [ ] 3.4 Add **Join** and **Unjoin** actions, gated on GROUPING, with a list of other suite Media Players that can group. Add a group variable from `group_members`. Verify: tests, plus a lab join of two demo players shown in both group variables.
+- [ ] 3.5 Add a **Sound Mode** action and a current sound mode variable (SELECT_SOUND_MODE), and a **Clear Playlist** action (CLEAR_PLAYLIST). Verify: tests for gating and the Home Assistant actions sent, plus a lab check on a demo player that reports sound modes.
+- [ ] 3.6 Send the MSP DriverNotification with the Last Command Result text when a room action fails. Verify: a test, and the lab touch screen shows the message for an unknown source.
+- [ ] 3.7 Update the Media Player guide and its Known limits for 3.1–3.6, plus the CHANGELOG. Verify: `make check` passes.
+
+## 4. Requests that return data
+
+- [ ] 4.1 Add a Coordinator operation that runs a Home Assistant WebSocket command or a `return_response` service for a child driver. Return the result in bounded pages over the Device Link, with a timeout and an error status. Verify: Coordinator tests for success, paging, an oversized result, a timeout and a Home Assistant error. A child test checks the page reassembly.
+
+## 5. Browsing, search and the queue
+
+- [ ] 5.1 Add MSP Tabs and List screens for Browse, Favorites and Sources. Each appears only when the player reports BROWSE_MEDIA, or sources for Sources. Fill them through DataCommand and `DATA_RECEIVED` with paging, and play an item with `play_media`, using `enqueue` when supported. Verify: tests for the screen XML, gating, paging and the play request. On the lab touch screen and app, browse a demo player's library and play a favorite.
+- [ ] 5.2 Serve browse thumbnails through the controller using the existing artwork path, never exposing Home Assistant URLs. Verify: tests check that no Home Assistant URL or token appears in screen data, and the lab browse shows artwork.
+- [ ] 5.3 Add search through `media_player/search_media` for players with SEARCH_MEDIA, using the MSP SEARCH and SEARCH_FILTER parameters. Verify: tests, plus a lab search where a player supports it; otherwise record that no lab device does.
+- [ ] 5.4 Show the queue for Music Assistant players through `get_queue` with the playing item marked, and play an item through `play_queue_item`. Verify: tests with a recorded `get_queue` response, plus a check on a Music Assistant player. Mark the check open until one is in the lab.
+- [ ] 5.5 Update the Media Player guide, Known limits and CHANGELOG for 5.1–5.4. Verify: `make check` passes, and the Known limits list only the Control4 and Home Assistant limits: no native seek bar and no room grouping in Control4; no queue outside Music Assistant in Home Assistant.
+
+## 6. Lock users and history
+
+- [ ] 6.1 Detect the lock's integration and, for zwave_js, matter and zha, map ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS onto that integration's user-code services. Set `max_users` and the supported schedule capabilities through CAPABILITY_CHANGED. Add a Device Setup switch that turns user management on, and explain when the Home Assistant account is not an admin or the integration has no user actions. Verify: tests per integration with recorded service schemas, plus the sentinel-code check from 1.4. Real-lock checks stay open until a Z-Wave or Matter lock is in the lab.
+- [ ] 6.2 Answer REQUEST_HISTORY with the lock's recent changes from `history/history_during_period`, newest first, with time and source. Verify: tests with a recorded history response, and the lab lock's history appears in Control4.
+- [ ] 6.3 Update the Lock guide, Known limits and CHANGELOG for 6.1–6.2. Verify: `make check` passes.
+
+## 7. Qualification
+
+- [ ] 7.1 Run the independent UI review of the new Lock and Media Player surfaces on the lab touch screen and app, and fix what it finds. Verify: the review is recorded here.
+- [ ] 7.2 Update in place an existing Lock and Media Player with Programming on their current actions and events, and confirm that the Programming still runs and the new controls appear. Verify: the lab results are recorded here.
+
+## Workflow follow-up
+
+- PR #23 adds today's Known limits. Merge it first; groups 1, 3, 5 and 6 then shrink those lists.
