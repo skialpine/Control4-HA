@@ -1,5 +1,5 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
--- the queue and, later, search, lock users and history. The Coordinator runs
+-- search, the queue and, later, lock users and history. The Coordinator runs
 -- one named read and sends its result back over the Device Link in pages; the
 -- child's consumer reassembles them. Only the reads listed here run, each on
 -- its own device's entity, so a child cannot send Home Assistant arbitrary
@@ -77,6 +77,54 @@ local function position(value, most)
   return value == nil or (type(value) == "number" and value == math.floor(value) and value >= 0 and value <= most)
 end
 
+-- A list Home Assistant returns whole, kept with only the parts rooms use:
+-- the folder's own details and its items, from `rows`.
+local function keepList(reply, rows)
+  if not codec.isObject(reply) then
+    return nil
+  end
+  local folder, children = keptItem(reply), {}
+  for _, child in ipairs(codec.isArray(rows) and rows or {}) do
+    if codec.isObject(child) then
+      children[#children + 1] = keptItem(child)
+    end
+  end
+  folder.children = children
+  return folder
+end
+
+-- The rows of a kept list from `start`, at most `count`, with its length.
+local function slice(folder, entity, p, context)
+  local page = browseItem(folder, entity, context)
+  local start = p.start or 0
+  local rows = {}
+  for i = start + 1, math.min(#folder.children, start + (p.count or PAGE_MAX)) do
+    rows[#rows + 1] = browseItem(folder.children[i], entity, context)
+  end
+  page.children = codec.array(rows)
+  page.children_total = #folder.children
+  page.start = start
+  return page
+end
+
+-- A touch screen opening a list sees it as Home Assistant has it now; its
+-- later pages come from the kept list.
+local function fresh(p)
+  return (p.start or 0) == 0
+end
+
+-- The media classes a search may be narrowed to.
+local SEARCH_CLASSES = { artist = true, album = true, track = true, playlist = true, podcast = true }
+local function searchClasses(classes)
+  if classes == nil then
+    return true
+  end
+  if not codec.isArray(classes) or #classes ~= 1 then
+    return false
+  end
+  return SEARCH_CLASSES[classes[1]] == true
+end
+
 local function imageIds(ids)
   if not codec.isArray(ids) or #ids < 1 or #ids > 64 then
     return false
@@ -115,36 +163,41 @@ local READS = {
     key = function(entity, p)
       return table.concat({ entity, p.media_content_id or "", p.media_content_type or "" }, "\0")
     end,
-    -- A touch screen opening a folder sees it as Home Assistant has it now;
-    -- its later pages come from the kept folder.
-    fresh = function(p)
-      return (p.start or 0) == 0
-    end,
+    fresh = fresh,
     keep = function(reply)
-      if not codec.isObject(reply) then
-        return nil
-      end
-      local folder, children = keptItem(reply), {}
-      for _, child in ipairs(codec.isArray(reply.children) and reply.children or {}) do
-        if codec.isObject(child) then
-          children[#children + 1] = keptItem(child)
-        end
-      end
-      folder.children = children
-      return folder
+      return keepList(reply, codec.isObject(reply) and reply.children)
     end,
-    slice = function(folder, entity, p, context)
-      local page = browseItem(folder, entity, context)
-      local start = p.start or 0
-      local rows = {}
-      for i = start + 1, math.min(#folder.children, start + (p.count or PAGE_MAX)) do
-        rows[#rows + 1] = browseItem(folder.children[i], entity, context)
-      end
-      page.children = codec.array(rows)
-      page.children_total = #folder.children
-      page.start = start
-      return page
+    slice = slice,
+  },
+  -- A media player's search, kept and paged like a folder.
+  search_media = {
+    domain = "media_player",
+    keys = { search_query = true, media_filter_classes = true, start = true, count = true },
+    valid = function(p)
+      return type(p.search_query) == "string"
+        and p.search_query ~= ""
+        and #p.search_query <= 256
+        and searchClasses(p.media_filter_classes)
+        and position(p.start, 1000000)
+        and position(p.count, PAGE_MAX)
     end,
+    request = function(entity, p)
+      return {
+        type = "media_player/search_media",
+        entity_id = entity,
+        search_query = p.search_query,
+        media_filter_classes = p.media_filter_classes,
+      }
+    end,
+    key = function(entity, p)
+      local class = p.media_filter_classes and p.media_filter_classes[1] or ""
+      return table.concat({ "search", entity, p.search_query, class }, "\0")
+    end,
+    fresh = fresh,
+    keep = function(reply)
+      return keepList(reply, codec.isObject(reply) and reply.result)
+    end,
+    slice = slice,
   },
   -- The controller addresses of browse thumbnails, by the IDs browsing gave.
   thumbnails = {

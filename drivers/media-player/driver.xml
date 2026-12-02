@@ -733,6 +733,17 @@
           <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_140.png</Icon>
         </IconGroup>
       </Icons>
+      <!-- Search, for players Home Assistant can search (Music Assistant). -->
+      <Search>
+        <Filters>
+          <SearchFilter><Id>all</Id><Name>All</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>artists</Id><Name>Artists</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>albums</Id><Name>Albums</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>tracks</Id><Name>Tracks</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>playlists</Id><Name>Playlists</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>podcasts</Id><Name>Podcasts</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+        </Filters>
+      </Search>
       <!-- The player's tabs: GetTabs answers with those it supports. -->
       <Tabs>
         <Command><Name>GetTabs</Name><Type>PROTOCOL</Type></Command>
@@ -746,6 +757,28 @@
             <Params>
               <Param><Name>tabId</Name><Type>SYSTEM</Type><Value>tabId</Value></Param>
               <Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param>
+              <Param><Name>start</Name><Type>DATA_OFFSET</Type></Param>
+              <Param><Name>count</Name><Type>DATA_COUNT</Type></Param>
+            </Params>
+          </DataCommand>
+          <PaginationStyle>OFFSET</PaginationStyle>
+          <List>
+            <ItemDefaultActionProperty>default_action</ItemDefaultActionProperty>
+            <ItemActionIdsProperty>actions_list</ItemActionIdsProperty>
+            <TitleProperty>title</TitleProperty>
+            <SubTitleProperty>subtitle</SubTitleProperty>
+            <ImageProperty>image_list</ImageProperty>
+            <IsLink><Property>isLink</Property><ValidValues><Value>true</Value></ValidValues></IsLink>
+          </List>
+        </Screen>
+        <Screen xsi:type="ListScreenType">
+          <Id>SearchScreen</Id>
+          <DataCommand>
+            <Name>Search</Name>
+            <Type>PROTOCOL</Type>
+            <Params>
+              <Param><Name>search</Name><Type>SEARCH</Type></Param>
+              <Param><Name>search_filter</Name><Type>SEARCH_FILTER</Type></Param>
               <Param><Name>start</Name><Type>DATA_OFFSET</Type></Param>
               <Param><Name>count</Name><Type>DATA_COUNT</Type></Param>
             </Params>

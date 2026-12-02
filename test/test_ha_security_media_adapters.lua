@@ -1380,6 +1380,63 @@ T.eq("a player that neither browses nor has sources shows no tabs, without a rea
 }, { 0, "<Tabs></Tabs>" })
 ask("Browse", { tabId = "Browse" })
 T.eq("and its list refuses", answer().ERROR, "This player cannot browse its media.")
+ask("Search", { search = "Beatles", search_filter = "all" })
+T.eq("nor can it search", answer().ERROR, "This player cannot search its media.")
+media:destroy()
+
+T.section("A room searches a player that can search and opens or plays a result")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local SEARCH = 4194304
+rig.send("snapshot", "idle", { supported_features = BROWSE + PLAY + SEARCH })
+before = #rig.requests
+ask("Search", { search_filter = "all", start = "0", count = "50" })
+T.eq("the results screen opens empty until something is typed, without a read", {
+  #rig.requests - before,
+  answer().DATA,
+}, { 0, '<List length="0"></List>' })
+ask("Search", { search = "  The Beatles\n", search_filter = "albums", start = "0", count = "50" })
+T.eq("a search asks Home Assistant with the trimmed words and the filter's class", rig.lastRequest(), {
+  type = "media_player/search_media",
+  entity_id = "media_player.fixture",
+  search_query = "The Beatles",
+  media_filter_classes = { "album" },
+})
+rig.requests[#rig.requests].promise:resolve({
+  children = codec.array({
+    codec.object({
+      title = "Abbey Road",
+      media_content_id = "album/1",
+      media_content_type = "album",
+      can_expand = true,
+      can_play = true,
+    }),
+    codec.object({
+      title = "Help!",
+      media_content_id = "album/2",
+      media_content_type = "album",
+      can_expand = true,
+      can_play = true,
+    }),
+  }),
+  children_total = 2,
+  start = 0,
+})
+list = answer()
+T.eq("the results are listed like a folder", {
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>(.-)</title>"),
+  list.DATA:match("<default_action>(.-)</default_action>"),
+}, { "2", "Abbey Road", "Open" })
+before = #rig.requests
+ask("Search", { search = "The Beatles", search_filter = "albums", start = "1", count = "1" })
+T.eq("a later page of the results comes from those kept", {
+  #rig.requests - before,
+  answer().DATA:match("<title>(.-)</title>"),
+}, { 0, "Help!" })
+ask("Search", { search = "Beatles", search_filter = "all", start = "0", count = "50" })
+T.eq("All narrows to no class", rig.lastRequest().media_filter_classes, nil)
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+T.eq("a search that fails says why", answer().ERROR, "Home Assistant did not answer. Try again.")
 media:destroy()
 
 T.section("The Coordinator keeps only what the lists use from a browse reply")
@@ -1437,6 +1494,47 @@ for _, refused in ipairs({ { count = 201 }, { start = -1 }, { start = 1.5 }, { c
     dataReads.build("media_player.fixture", codec.object({ read = "browse_media", parameters = codec.object(refused) })),
     nil
   )
+end
+local function searchRead(parameters)
+  return dataReads.build(
+    "media_player.fixture",
+    codec.object({ read = "search_media", parameters = codec.object(parameters) })
+  )
+end
+local searching = searchRead({ search_query = "Beatles", media_filter_classes = codec.array({ "track" }) })
+T.eq("a search asks Home Assistant to search this player", searching.rpc, {
+  type = "media_player/search_media",
+  entity_id = "media_player.fixture",
+  search_query = "Beatles",
+  media_filter_classes = { "track" },
+})
+local found = browsed(
+  codec.object({
+    result = codec.array({
+      codec.object({ title = "Yesterday", media_content_id = "track/1", media_content_type = "track", can_play = true }),
+    }),
+  }),
+  {},
+  searching
+)
+T.eq("its results are kept and paged like a folder", {
+  #found.children,
+  found.children[1].title,
+  found.children_total,
+}, { 1, "Yesterday", 1 })
+T.truthy(
+  "a search is kept apart from a folder and from the same words in another filter",
+  searching.key ~= browseRead.key and searching.key ~= searchRead({ search_query = "Beatles" }).key
+)
+for _, refused in ipairs({
+  {},
+  { search_query = "" },
+  { search_query = string.rep("a", 257) },
+  { search_query = "a", media_filter_classes = codec.array({ "movie" }) },
+  { search_query = "a", media_filter_classes = codec.array({ "track", "album" }) },
+  { search_query = "a", media_content_id = "x" },
+}) do
+  T.eq("a search outside the limits is refused", searchRead(refused), nil)
 end
 local kept = dataReads.folders()
 local big = { children = {} }

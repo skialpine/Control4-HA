@@ -1,7 +1,8 @@
 -- The room's Browse, Favorites and Sources tabs for Media Player. A player that
 -- can browse lists Home Assistant's media library one folder at a time, read
 -- through the Coordinator, and plays what the homeowner chooses. A player with
--- sources lists them. Each touch screen asks for its tabs when it opens the
+-- sources lists them, and one Home Assistant can search (Music Assistant)
+-- searches. Each touch screen asks for its tabs when it opens the
 -- player, so a player only shows the tabs it supports.
 --
 -- Navigator asks for a long list a page at a time. Home Assistant returns a
@@ -25,6 +26,16 @@ local READ_FAILURES = {
   timeout = "Home Assistant did not answer. Try again.",
   disconnected = "Home Assistant is not connected.",
   unbound = "Home Assistant is not connected.",
+}
+
+-- The touch screen's search filters (driver.xml) and the Home Assistant media
+-- class each one asks for; All asks for none.
+local SEARCH_CLASSES = {
+  artists = "artist",
+  albums = "album",
+  tracks = "track",
+  playlists = "playlist",
+  podcasts = "podcast",
 }
 
 local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
@@ -165,16 +176,27 @@ function M.install(owner, played)
     reply(params, "", READ_FAILURES[type(failure) == "table" and failure.kind] or "Home Assistant could not open this.")
   end
 
-  -- Reads rows `first` to `last` of a folder (the top of the library without
-  -- an ID) and passes on the folder and the rows it has, or tells the touch
-  -- screen why it could not, unless `otherwise` handles it. The Coordinator
-  -- keeps the whole folder; rows this touch screen already has are not asked
-  -- for again.
-  local function read(params, cid, ctype, first, last, done, otherwise)
+  -- A folder of the library as the Coordinator reads it: the top without an ID.
+  local function folderOf(cid, ctype)
+    return { read = "browse_media", media_content_id = cid, media_content_type = ctype }
+  end
+
+  -- Reads rows `first` to `last` of a folder or a search's results and passes
+  -- on the list and the rows it has, or tells the touch screen why it could
+  -- not, unless `otherwise` handles it. The Coordinator keeps the whole list;
+  -- rows this touch screen already has are not asked for again.
+  local function read(params, source, first, last, done, otherwise)
     otherwise = otherwise or function(failure)
       failed(params, failure)
     end
-    local key = table.concat({ owner.entity or "", cid or "", ctype or "" }, "\n")
+    local cid = source.media_content_id
+    local key = table.concat({
+      owner.entity or "",
+      source.read,
+      cid or "",
+      source.media_content_type or source.search_query or "",
+      source.class or "",
+    }, "\n")
     local kept = folders[params.NAVID]
     local folder = kept and kept.key == key and kept.folder or nil
     local from = first
@@ -188,12 +210,17 @@ function M.install(owner, played)
       end
     end
     local parameters = {
-      media_content_id = cid,
-      media_content_type = ctype,
       start = from - 1,
       count = math.max(1, math.min(PAGE_MAX, last - from + 1)),
     }
-    owner:read("browse_media", parameters):next(function(page)
+    if source.read == "search_media" then
+      parameters.search_query = source.search_query
+      parameters.media_filter_classes = source.class and codec.array({ source.class }) or nil
+    else
+      parameters.media_content_id = cid
+      parameters.media_content_type = source.media_content_type
+    end
+    owner:read(source.read, parameters):next(function(page)
       if
         type(page) ~= "table"
         or type(page.children) ~= "table"
@@ -211,7 +238,7 @@ function M.install(owner, played)
       for index, item in ipairs(page.children) do
         folder.children[page.start + index] = item
       end
-      if not cid and page.start == 0 then
+      if source.read == "browse_media" and not cid and page.start == 0 then
         favorites[owner.entity or ""] = favoritesIn(folder) or false
       end
       done(folder, first, math.min(last, folder.total))
@@ -242,44 +269,45 @@ function M.install(owner, played)
     reply(params, page(rows, args))
   end
 
-  local function list(state, params, args)
-    -- A page's pictures at Home Assistant's own addresses come from the
-    -- Coordinator; each is asked for once while the folder is kept.
-    local first, last = window(args)
-    local function show(folder)
-      local items, images = folder.children, folder.images
-      local function send()
-        local rows = {}
-        for i = first, last do
-          local item = items[i]
-          if item then
-            rows[#rows + 1] = row(state, item, item.image or (item.image_id and images[item.image_id]) or nil)
-          end
-        end
-        reply(params, '<List length="' .. folder.total .. '">' .. table.concat(rows) .. "</List>")
-      end
-      local wanted = {}
+  -- Answers with rows `first` to `last` of a kept list. A page's pictures at
+  -- Home Assistant's own addresses come from the Coordinator; each is asked
+  -- for once while the list is kept.
+  local function show(state, params, folder, first, last)
+    local items, images = folder.children, folder.images
+    local function send()
+      local rows = {}
       for i = first, last do
-        local id = items[i] and items[i].image_id
-        if id and images[id] == nil then
-          images[id] = false
-          wanted[#wanted + 1] = id
+        local item = items[i]
+        if item then
+          rows[#rows + 1] = row(state, item, item.image or (item.image_id and images[item.image_id]) or nil)
         end
       end
-      if #wanted == 0 then
-        return send()
-      end
-      owner:read("thumbnails", { ids = codec.array(wanted) }):next(function(found)
-        for _, id in ipairs(wanted) do
-          images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
-        end
-        send()
-      end, send)
+      reply(params, '<List length="' .. folder.total .. '">' .. table.concat(rows) .. "</List>")
     end
+    local wanted = {}
+    for i = first, last do
+      local id = items[i] and items[i].image_id
+      if id and images[id] == nil then
+        images[id] = false
+        wanted[#wanted + 1] = id
+      end
+    end
+    if #wanted == 0 then
+      return send()
+    end
+    owner:read("thumbnails", { ids = codec.array(wanted) }):next(function(found)
+      for _, id in ipairs(wanted) do
+        images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+      end
+      send()
+    end, send)
+  end
+
+  local function list(state, params, args)
+    local first, last = window(args)
     local function open(cid, ctype)
-      read(params, cid, ctype, first, last, function(folder, _, shownLast)
-        last = shownLast
-        show(folder)
+      read(params, folderOf(cid, ctype), first, last, function(folder, _, shownLast)
+        show(state, params, folder, first, shownLast)
       end)
     end
     if args.cid or args.tabId ~= "Favorites" then
@@ -293,9 +321,30 @@ function M.install(owner, played)
       open(folder.media_content_id, folder.media_content_type)
     end
     if favorites[owner.entity or ""] == nil then
-      return read(params, nil, nil, 1, PAGE_MAX, openFavorites)
+      return read(params, folderOf(), 1, PAGE_MAX, openFavorites)
     end
     openFavorites()
+  end
+
+  -- What the homeowner typed, in the filter they chose. Nothing typed lists
+  -- nothing.
+  local function search(state, params, args)
+    if not features.has(state, "search_media") then
+      return reply(params, "", "This player cannot search its media.")
+    end
+    local query = shown(args.search):match("^%s*(.-)%s*$")
+    if query == "" then
+      return reply(params, '<List length="0"></List>')
+    end
+    local first, last = window(args)
+    local source = {
+      read = "search_media",
+      search_query = query,
+      class = SEARCH_CLASSES[args.search_filter],
+    }
+    read(params, source, first, last, function(folder, _, shownLast)
+      show(state, params, folder, first, shownLast)
+    end)
   end
 
   local function tabs(state, params)
@@ -315,7 +364,7 @@ function M.install(owner, played)
     end
     -- Favorites shows only when the top of the library has them. The top is
     -- kept for this touch screen's Browse tab, which opens next.
-    read(params, nil, nil, 1, PAGE_MAX, function()
+    read(params, folderOf(), 1, PAGE_MAX, function()
       if favorites[owner.entity or ""] then
         table.insert(found, 2, tab("Favorites"))
       end
@@ -388,6 +437,7 @@ function M.install(owner, played)
       end
       list(state, params, args)
     end,
+    Search = search,
     OpenItem = function(_, params)
       reply(params, "<NextScreen>" .. SCREEN .. "</NextScreen>")
     end,
