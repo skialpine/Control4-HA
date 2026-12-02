@@ -11,6 +11,10 @@ end
 local function label(value)
   return type(value) == "string" and #value > 0 and #value <= 255 and not value:find("%c")
 end
+-- A browsed item's ID, which can be a long media-source address.
+local function contentId(value)
+  return type(value) == "string" and #value > 0 and #value <= 4096 and not value:find("%c")
+end
 local function code(value)
   return label(value) and #value <= 64
 end
@@ -92,7 +96,13 @@ local enabled = {
       end,
     },
     unjoin = noParameters,
-    play_media = { media_content_type = label, media_content_id = label },
+    play_media = {
+      media_content_type = label,
+      media_content_id = contentId,
+      enqueue = function(value)
+        return value == "play" or value == "next" or value == "add" or value == "replace"
+      end,
+    },
     shuffle_set = { shuffle = boolean },
     repeat_set = {
       ["repeat"] = function(value)
@@ -108,7 +118,7 @@ enabled.button = { press = noParameters }
 -- A media player's remote: navigation keys, reconnecting an Apple TV and, on
 -- Android TV, opening an app. A long press adds hold_secs.
 enabled.remote = { send_command = { command = label, hold_secs = bounded(0, 5) }, turn_on = { activity = label } }
-local optional = { hvac_mode = true, hold_secs = true, activity = true }
+local optional = { hvac_mode = true, hold_secs = true, activity = true, enqueue = true }
 enabled.input_button = { press = noParameters }
 local hvacMode = function(value)
   return label(value) and #value <= 64

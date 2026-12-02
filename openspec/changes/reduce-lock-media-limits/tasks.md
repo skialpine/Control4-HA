@@ -119,12 +119,15 @@
 
 ## 5. Browsing, search and the queue
 
-- [ ] 5.1 Add MSP Tabs and List screens for Browse, Favorites and Sources. Each
+- [x] 5.1 Add MSP Tabs and List screens for Browse, Favorites and Sources. Each
   appears only when the player reports BROWSE_MEDIA, or sources for Sources.
   Fill them through DataCommand and `DATA_RECEIVED` with paging, and play an
   item with `play_media`, using `enqueue` when supported. Verify: tests for the
   screen XML, gating, paging and the play request. On the lab touch screen and
   app, browse a demo player's library and play a favorite.
+  Done 2026-12-02: the lab MPD player browsed Radio Browser and played a
+  station on the touch screen. No lab player has a favorites folder, so
+  favorites are covered by tests only.
 - [ ] 5.2 Serve browse thumbnails through the controller using the existing
   artwork path, never exposing Home Assistant URLs. Verify: tests check that no
   Home Assistant URL or token appears in screen data, and the lab browse shows

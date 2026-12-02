@@ -701,7 +701,7 @@ function Consumer:receive(message)
   if message.kind == "commission_offer" or message.kind == "commission_apply" then
     return self:_receiveCommission(message)
   end
-  return self:_receiveRouted(message)
+  return self:_receiveRouted(message) or self:_dropped("not taken", message)
 end
 
 function Consumer:destroy()

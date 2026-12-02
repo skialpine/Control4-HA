@@ -13,6 +13,20 @@ local function text(value, limit)
   return value == nil or (type(value) == "string" and #value <= limit)
 end
 
+-- The parts of a browsed item the room's lists use. Home Assistant also sends
+-- search and child-class hints; leaving them out lets larger folders fit.
+local BROWSE_KEYS =
+  { "title", "media_class", "media_content_id", "media_content_type", "can_play", "can_expand", "thumbnail" }
+local function browseItem(node)
+  local item = {}
+  for _, key in ipairs(BROWSE_KEYS) do
+    if node[key] ~= codec.null then
+      item[key] = node[key]
+    end
+  end
+  return codec.object(item)
+end
+
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
 local READS = {
@@ -32,7 +46,18 @@ local READS = {
       }
     end,
     result = function(reply)
-      return reply
+      if not codec.isObject(reply) then
+        return nil
+      end
+      local folder = browseItem(reply)
+      local children = {}
+      for _, child in ipairs(codec.isArray(reply.children) and reply.children or {}) do
+        if codec.isObject(child) then
+          children[#children + 1] = browseItem(child)
+        end
+      end
+      folder.children = codec.array(children)
+      return folder
     end,
   },
   -- A Music Assistant player's queue.

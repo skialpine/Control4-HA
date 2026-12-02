@@ -7,6 +7,7 @@ local ids = require("ha.identities")
 local events = require("lib.events")
 local persist = require("lib.persist")
 local values = require("lib.values")
+local log = require("lib.logging")
 local VALUES_WRITE_BEHIND_MS = 60000
 local page = require("lib.ui.page")
 local setupPage = require("ha.setup-page")
@@ -481,7 +482,10 @@ local function installHandlers(driver)
   EC.HA_SUITE_V1 = function(params)
     local setup = driver.setup
     if setup then
-      pcall(setup.consumer.receive, setup.consumer, params.PAYLOAD)
+      local ok, problem = pcall(setup.consumer.receive, setup.consumer, params.PAYLOAD)
+      if not ok then
+        log:warn("Coordinator message not handled: %s", tostring(problem))
+      end
     end
   end
 end

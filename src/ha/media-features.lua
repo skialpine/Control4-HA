@@ -23,8 +23,11 @@ M.bits = {
   shuffle_set = 32768,
   select_sound_mode = 65536,
   repeat_set = 262144,
+  browse_media = 131072,
   join = 524288,
   unjoin = 524288,
+  media_enqueue = 2097152,
+  search_media = 4194304,
 }
 
 -- Whether the player's decoded state reports the action.

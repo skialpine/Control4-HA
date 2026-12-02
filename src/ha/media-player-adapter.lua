@@ -1,6 +1,7 @@
 -- Media Service transport and confirmed Now Playing feedback.
 require("drivers-common-public.global.lib")
 local bit = require("bit")
+local browse = require("ha.media-browse")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
@@ -397,9 +398,12 @@ local function install(owner)
         end)
       or false
   end
-  local function proxy(_, command, params)
+  local browsing = browse.install(owner)
+  local function proxy(_, command, params, args)
     local state = owner:confirmed()
-    if command == "GetDashboard" or command == "GetQueue" then
+    if browsing(command, params, args, state) then
+      return true
+    elseif command == "GetDashboard" or command == "GetQueue" then
       if command == "GetQueue" then
         queue(state, params)
       end
@@ -455,19 +459,12 @@ local function install(owner)
     elseif command == "ToggleRepeat" or command == "ToggleRepeatOne" then
       local mode = command == "ToggleRepeat" and "all" or "one"
       return send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
-    elseif command == "SELECT_SOURCE" then
-      local source = params.Source
-      if state and not state.sources[source] then
-        values:update("Last Command Result", "That source is not available on this player.", "STRING")
-        tellRoom(room)
-        return false
-      end
-      return send(state, "select_source", { source = source })
     end
   end
-  owner:handle(RFP, PROXY, function(binding, command, params)
+  owner:handle(RFP, PROXY, function(binding, command, params, args)
     room = params and params.NAVID and params or nil
-    local result = proxy(binding, command, params)
+    log:trace("Room command %s", command)
+    local result = proxy(binding, command, params, args)
     room = nil
     return result
   end)
@@ -486,8 +483,15 @@ local function install(owner)
       return proxy(binding, command, params)
     end
   end)
+  -- The room's SELECT_SOURCE only says a room chose this player; the player's
+  -- own sources are chosen here and on the room's Sources tab.
   owner:handle(EC, "Select_Source", function(params)
-    return proxy(PROXY, "SELECT_SOURCE", params)
+    local state = owner:confirmed()
+    if state and not state.sources[params.Source] then
+      values:update("Last Command Result", "That source is not available on this player.", "STRING")
+      return false
+    end
+    return send(state, "select_source", { source = params.Source })
   end)
   owner:handle(EC, "Seek", function(params)
     local seconds = tonumber(params.Seconds)

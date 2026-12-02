@@ -1,0 +1,311 @@
+-- The room's Browse, Favorites and Sources tabs for Media Player. A player that
+-- can browse lists Home Assistant's media library one folder at a time, read
+-- through the Coordinator, and plays what the homeowner chooses. A player with
+-- sources lists them. Each touch screen asks for its tabs when it opens the
+-- player, so a player only shows the tabs it supports.
+--
+-- Navigator asks for a long list a page at a time. Home Assistant returns a
+-- whole folder at once, so each touch screen's last folder is kept and later
+-- pages come from it.
+local features = require("ha.media-features")
+local log = require("lib.logging")
+local values = require("lib.values")
+
+local M = {}
+
+local PROXY = 5001
+local SCREEN = "BrowseScreen"
+local TEXT_LIMIT = 256
+
+local READ_FAILURES = {
+  too_large = "This folder is too large to show here.",
+  not_found = "This is no longer available in Home Assistant.",
+  permission_denied = "Home Assistant's user for this controller may not browse this player.",
+  timeout = "Home Assistant did not answer. Try again.",
+  disconnected = "Home Assistant is not connected.",
+  unbound = "Home Assistant is not connected.",
+}
+
+local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
+
+local function element(name, value)
+  return value and ("<" .. name .. ">" .. tostring(value):gsub("[&<>\"']", ESCAPES) .. "</" .. name .. ">") or ""
+end
+
+-- Shows a failure in the player's notice on that touch screen.
+local function notify(params, failure)
+  C4:SendToProxy(PROXY, "SEND_EVENT", {
+    NAME = "DriverNotification",
+    EVTARGS = element("Id", "ActionFailed") .. element("Title", "Media Player") .. element("Message", failure),
+    NAVID = params.NAVID,
+    ROOMS = params.ROOMID,
+  }, "COMMAND")
+end
+
+-- Answers a touch screen's request. Navigator shows a list's ERROR only as "No
+-- results found", so a failure also shows its reason in the player's notice.
+local function reply(params, data, failure)
+  log:trace(
+    "Navigator %s answered: %d bytes%s",
+    tostring(params.NAVID),
+    #(data or ""),
+    failure and ", " .. failure or ""
+  )
+  C4:SendToProxy(PROXY, "DATA_RECEIVED", {
+    NAVID = params.NAVID,
+    SEQ = params.SEQ,
+    DATA = data or "",
+    ERROR = failure,
+  })
+  if failure then
+    notify(params, failure)
+  end
+end
+
+-- A name to show: printable, and short enough for a list row.
+local function shown(value)
+  if type(value) ~= "string" then
+    return ""
+  end
+  value = value:gsub("%c", " ")
+  if #value > TEXT_LIMIT then
+    local last = TEXT_LIMIT
+    -- End between characters, not inside one.
+    while last > 0 and value:byte(last + 1) >= 0x80 and value:byte(last + 1) < 0xC0 do
+      last = last - 1
+    end
+    value = value:sub(1, last)
+  end
+  return value
+end
+
+local function tab(id)
+  return "<Tab>"
+    .. element("Id", id)
+    .. element("Name", id)
+    .. element("IconId", "tab_" .. id:lower())
+    .. element("ScreenId", SCREEN)
+    .. "</Tab>"
+end
+
+-- The player's favorites folder at the top of its library, when it has one.
+-- Home Assistant has no standard favorites, but players that keep them list
+-- them there, by type or by ID.
+local function favoritesIn(root)
+  for _, child in ipairs(root and root.children or {}) do
+    local kind, id = tostring(child.media_content_type or ""):lower(), tostring(child.media_content_id or ""):lower()
+    if child.can_expand == true and (kind:find("favorite", 1, true) or id:find("favorite", 1, true)) then
+      return child
+    end
+  end
+end
+
+local function row(state, item)
+  -- Play is offered only when the player itself can play an item: some can
+  -- browse a library but not play from it.
+  local playable = item.can_play == true and features.has(state, "play_media")
+  local folder = item.can_expand == true
+  local actions = {}
+  if folder then
+    actions[#actions + 1] = "Open"
+  end
+  if playable then
+    actions[#actions + 1] = "Play"
+    if features.has(state, "media_enqueue") then
+      actions[#actions + 1] = "PlayNext"
+      actions[#actions + 1] = "AddToQueue"
+    end
+  end
+  return "<item>"
+    .. element("title", shown(item.title))
+    .. element("cid", item.media_content_id)
+    .. element("ctype", item.media_content_type)
+    .. element("isLink", folder and "true" or nil)
+    .. element("default_action", actions[1])
+    .. element("actions_list", #actions > 0 and table.concat(actions, " ") or nil)
+    .. "</item>"
+end
+
+-- One page of a list of rows, with its full length for Navigator's scrolling.
+local function page(rows, args)
+  local start = math.max(0, math.floor(tonumber(args.start) or 0))
+  local count = math.max(0, math.floor(tonumber(args.count) or #rows))
+  local shownRows = {}
+  for i = start + 1, math.min(#rows, start + count) do
+    shownRows[#shownRows + 1] = rows[i]
+  end
+  return '<List length="' .. #rows .. '">' .. table.concat(shownRows) .. "</List>"
+end
+
+function M.install(owner)
+  -- Each touch screen's last folder, and the player's favorites folder, both
+  -- for the entity they were read from.
+  local folders, favorites = {}, {}
+
+  local function failed(params, failure)
+    reply(params, "", READ_FAILURES[type(failure) == "table" and failure.kind] or "Home Assistant could not open this.")
+  end
+
+  -- Reads a folder (the top of the library without an ID) and passes it on,
+  -- or tells the touch screen why it could not, unless `otherwise` handles it.
+  local function read(params, cid, ctype, done, otherwise)
+    otherwise = otherwise or function(failure)
+      failed(params, failure)
+    end
+    local key = table.concat({ owner.entity or "", cid or "", ctype or "" }, "\n")
+    local kept = folders[params.NAVID]
+    if kept and kept.key == key then
+      return done(kept.folder)
+    end
+    owner:read("browse_media", { media_content_id = cid, media_content_type = ctype }):next(function(folder)
+      if type(folder) ~= "table" or type(folder.children) ~= "table" then
+        return otherwise({ kind = "invalid_response" })
+      end
+      folders[params.NAVID] = { key = key, folder = folder }
+      if not cid then
+        favorites[owner.entity or ""] = favoritesIn(folder) or false
+      end
+      done(folder)
+    end, otherwise)
+  end
+
+  local function sources(state, params, args)
+    local rows = {}
+    for _, source in ipairs(state and state.sourceList or {}) do
+      rows[#rows + 1] = "<item>"
+        .. element("title", source)
+        .. element("subtitle", source == state.source and "Playing" or nil)
+        .. element("cid", source)
+        .. element("default_action", "SelectSource")
+        .. "</item>"
+    end
+    reply(params, page(rows, args))
+  end
+
+  local function list(state, params, args)
+    local function show(folder)
+      local rows = {}
+      for _, item in ipairs(folder.children) do
+        rows[#rows + 1] = row(state, item)
+      end
+      reply(params, page(rows, args))
+    end
+    if args.cid or args.tabId ~= "Favorites" then
+      return read(params, args.cid, args.ctype, show)
+    end
+    local function openFavorites()
+      local folder = favorites[owner.entity or ""]
+      if not folder then
+        return failed(params, { kind = "not_found" })
+      end
+      read(params, folder.media_content_id, folder.media_content_type, show)
+    end
+    if favorites[owner.entity or ""] == nil then
+      return read(params, nil, nil, openFavorites)
+    end
+    openFavorites()
+  end
+
+  local function tabs(state, params)
+    local found = {}
+    local function send()
+      reply(params, "<Tabs>" .. table.concat(found) .. "</Tabs>")
+    end
+    local canBrowse = features.has(state, "browse_media")
+    if canBrowse then
+      found[#found + 1] = tab("Browse")
+    end
+    if state and #state.sourceList > 0 then
+      found[#found + 1] = tab("Sources")
+    end
+    if not canBrowse then
+      return send()
+    end
+    -- Favorites shows only when the top of the library has them. The top is
+    -- kept for this touch screen's Browse tab, which opens next.
+    read(params, nil, nil, function()
+      if favorites[owner.entity or ""] then
+        table.insert(found, 2, tab("Favorites"))
+      end
+      send()
+    end, send)
+  end
+
+  -- Plays an item and shows Now Playing at once, since a player can take
+  -- seconds to start a stream; queued items leave the list open. A refusal
+  -- that comes later shows in the player's notice.
+  local function play(state, params, args)
+    local service = {
+      media_content_id = args.cid,
+      media_content_type = args.ctype,
+      enqueue = features.has(state, "media_enqueue") and args.enqueue or nil,
+    }
+    if not features.has(state, "play_media") or not args.cid or not args.ctype then
+      return reply(params, "", "This player cannot play items from its library.")
+    end
+    local sent = owner:command("play_media", service, function(status)
+      if status ~= "accepted" then
+        local result = values:getValue("Last Command Result")
+        notify(params, result and result.value or "Home Assistant could not play this.")
+      end
+    end)
+    if sent then
+      reply(params, service.enqueue and "" or "<NextScreen>#nowplaying</NextScreen>")
+    else
+      reply(params, "", "Home Assistant is not connected.")
+    end
+  end
+
+  local function selectSource(state, params, args)
+    if not (state and args.cid and state.sources[args.cid]) then
+      return reply(params, "", "That source is not available on this player.")
+    end
+    local sent = owner:command("select_source", { source = args.cid }, function(status)
+      if status == "accepted" then
+        reply(params, "<NextScreen>#nowplaying</NextScreen>")
+      else
+        reply(params, "", "Home Assistant could not choose this source.")
+      end
+    end)
+    if not sent then
+      reply(params, "", "Home Assistant is not connected.")
+    end
+  end
+
+  local commands = {
+    GetTabs = function(state, params)
+      tabs(state, params)
+    end,
+    Browse = function(state, params, args)
+      if args.tabId == "Sources" then
+        return sources(state, params, args)
+      end
+      if not features.has(state, "browse_media") then
+        return reply(params, "", "This player cannot browse its media.")
+      end
+      list(state, params, args)
+    end,
+    OpenItem = function(_, params)
+      reply(params, "<NextScreen>" .. SCREEN .. "</NextScreen>")
+    end,
+    PlayItem = play,
+    SelectSource = selectSource,
+  }
+
+  -- Handles a Navigator's browse command, with the arguments its ARGS carried;
+  -- returns whether it was one.
+  return function(command, params, args, state)
+    if command == "DESTROY_NAV" or command == "DESTROY_NAVIGATOR" then
+      folders[params and params.NAVID or ""] = nil
+      return false
+    end
+    local handler = commands[command]
+    if not handler or not (params and params.NAVID) then
+      return false
+    end
+    handler(state, params, args or {})
+    return true
+  end
+end
+
+return M

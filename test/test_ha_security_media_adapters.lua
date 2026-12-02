@@ -1019,7 +1019,18 @@ local function failures()
   end
   return found
 end
-ReceivedFromProxy(5001, "SELECT_SOURCE", { Source = "Spotify", NAVID = "fixture-nav", ROOMID = "fixture-room" })
+ReceivedFromProxy(
+  5001,
+  "SELECT_SOURCE",
+  { PATH_TYPE = "AUDIO", MEDIA_ID = "1", NAVID = "fixture-nav", ROOMID = "fixture-room" }
+)
+T.eq("a room choosing the player is not a failed action", failures(), 0)
+ReceivedFromProxy(5001, "SelectSource", {
+  NAVID = "fixture-nav",
+  ROOMID = "fixture-room",
+  SEQ = "1",
+  ARGS = '<args><arg name="cid">Spotify</arg></args>',
+})
 local notice = navigatorEvent("DriverNotification")
 T.eq("an unknown source shows its reason on that Navigator", {
   notice.NAVID,
@@ -1045,6 +1056,204 @@ ExecuteCommand("Select Source", { Source = "Spotify" })
 T.eq("Programming's failures stay in Last Command Result", failures(), 3)
 media:destroy()
 
+T.section("A room browses the player's library, favorites and sources and plays a choice")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local BROWSE, PLAY, ENQUEUE, SOURCE = 131072, 512, 2097152, 2048
+rig.send("snapshot", "idle", {
+  supported_features = BROWSE + PLAY + ENQUEUE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+local seq = 0
+local function ask(command, args)
+  seq = seq + 1
+  local list = {}
+  for name, value in pairs(args or {}) do
+    list[#list + 1] = '<arg name="' .. name .. '">' .. XMLEncode(value) .. "</arg>"
+  end
+  table.sort(list)
+  local handled = ReceivedFromProxy(5001, command, {
+    NAVID = "nav-1",
+    SEQ = tostring(seq),
+    ROOMID = "12",
+    ARGS = "<args>" .. table.concat(list) .. "</args>",
+  })
+  return handled
+end
+local function answer()
+  local note = rig.lastNote("DATA_RECEIVED") or {}
+  rig.notes = {}
+  return note
+end
+local function folder(children)
+  for i, child in ipairs(children) do
+    children[i] = codec.object(child)
+  end
+  return { title = "Library", children = codec.array(children) }
+end
+local root = folder({
+  { title = "Favorites", media_content_id = "fav", media_content_type = "favorites", can_expand = true },
+  { title = "Radio", media_content_id = "media-source://radio", media_content_type = "app", can_expand = true },
+  { title = "Song", media_content_id = "song-1", media_content_type = "music", can_play = true },
+})
+local before = #rig.requests
+T.truthy("the touch screen asks which tabs to show", ask("GetTabs"))
+T.eq("the player's library is read to look for favorites", rig.lastRequest(), {
+  type = "media_player/browse_media",
+  entity_id = "media_player.fixture",
+})
+rig.requests[#rig.requests].promise:resolve(root)
+local tabs = answer()
+T.eq("a player that browses and has sources shows all three tabs, for that touch screen", {
+  tabs.NAVID,
+  tabs.SEQ,
+  select(2, tabs.DATA:gsub("<Tab>", "")),
+}, { "nav-1", tostring(seq), 3 })
+T.eq("in the order Browse, Favorites, Sources", { tabs.DATA:match("<Id>(%w+)</Id>.-<Id>(%w+)</Id>.-<Id>(%w+)</Id>") }, {
+  "Browse",
+  "Favorites",
+  "Sources",
+})
+ask("Browse", { tabId = "Browse", start = "0", count = "50" })
+local list = answer()
+T.eq("the library's top level is read once and listed", {
+  #rig.requests - before,
+  list.DATA:match('^<List length="(%d+)">'),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 1, "3", 3 })
+T.truthy(
+  "a folder opens, and a playable item plays with queue choices",
+  list.DATA:find(
+    "<title>Radio</title><cid>media-source://radio</cid><ctype>app</ctype><isLink>true</isLink>"
+      .. "<default_action>Open</default_action><actions_list>Open</actions_list>",
+    1,
+    true
+  )
+    and list.DATA:find(
+      "<default_action>Play</default_action><actions_list>Play PlayNext AddToQueue</actions_list>",
+      1,
+      true
+    )
+)
+rig.send("state", "idle", {
+  supported_features = BROWSE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+ask("Browse", { tabId = "Browse", start = "0", count = "50" })
+T.falsy("a player that can browse but not play offers no Play", answer().DATA:find("Play", 1, true))
+rig.send("state", "idle", {
+  supported_features = BROWSE + PLAY + ENQUEUE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+ask("Browse", { tabId = "Browse", start = "1", count = "1" })
+list = answer()
+T.eq("a later page comes from the kept folder", {
+  #rig.requests - before,
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>(.-)</title>"),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 1, "3", "Radio", 1 })
+ask("OpenItem", { cid = "media-source://radio", ctype = "app" })
+T.eq("opening a folder shows the list screen again", answer().DATA, "<NextScreen>BrowseScreen</NextScreen>")
+ask("Browse", { tabId = "Browse", cid = "media-source://radio", ctype = "app", start = "0", count = "50" })
+T.eq("the next list reads that folder", rig.lastRequest(), {
+  type = "media_player/browse_media",
+  entity_id = "media_player.fixture",
+  media_content_id = "media-source://radio",
+  media_content_type = "app",
+})
+rig.requests[#rig.requests].promise:reject({ kind = "too_large" })
+local tooLarge = rig.lastNote("SEND_EVENT") or {}
+T.eq("a folder too large to read says so", answer().ERROR, "This folder is too large to show here.")
+T.eq("and shows that in the player's notice on that touch screen", {
+  tooLarge.NAME,
+  tooLarge.NAVID,
+  tooLarge.ROOMS,
+  tooLarge.EVTARGS:match("<Message>(.-)</Message>"),
+}, { "DriverNotification", "nav-1", "12", "This folder is too large to show here." })
+ask("Browse", { tabId = "Favorites", start = "0", count = "50" })
+T.eq("the Favorites tab opens the favorites folder found at the top", {
+  rig.lastRequest().media_content_id,
+  rig.lastRequest().media_content_type,
+}, { "fav", "favorites" })
+rig.requests[#rig.requests].promise:resolve(
+  folder({ { title = "Café Jazz", media_content_id = "fav-1", media_content_type = "playlist", can_play = true } })
+)
+T.eq("and lists them", answer().DATA:match("<title>(.-)</title>"), "Café Jazz")
+ask("PlayItem", { cid = "fav-1", ctype = "playlist" })
+T.eq("Play sends exactly the chosen item", rig.lastRequest().service_data, {
+  media_content_id = "fav-1",
+  media_content_type = "playlist",
+})
+T.eq(
+  "and shows Now Playing without waiting for the player to start",
+  answer().DATA,
+  "<NextScreen>#nowplaying</NextScreen>"
+)
+rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "fav-1", ctype = "playlist", enqueue = "next" })
+T.eq("Play next queues it next", rig.lastRequest().service_data.enqueue, "next")
+T.eq("and leaves the list open", { answer().DATA }, { "" })
+rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "fav-1", ctype = "playlist" })
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.truthy(
+  "a play Home Assistant refuses later says why on the touch screen",
+  (navigatorEvent("DriverNotification").EVTARGS:match("<Message>(.-)</Message>") or "") ~= ""
+)
+ask("Browse", { tabId = "Sources", start = "0", count = "50" })
+list = answer()
+T.eq("Sources lists the player's sources and marks the one playing", {
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>TV</title><subtitle>(%w+)</subtitle>"),
+}, { "2", "Playing" })
+ask("SelectSource", { cid = "Radio" })
+T.eq("choosing a source selects it", rig.lastRequest().service_data, { source = "Radio" })
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("and shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+before = #rig.requests
+ask("SelectSource", { cid = "Phono" })
+T.eq("an unlisted source is refused without a request", { #rig.requests - before, answer().ERROR }, {
+  0,
+  "That source is not available on this player.",
+})
+rig.send("state", "idle", { supported_features = PLAY })
+ask("GetTabs")
+T.eq("a player that neither browses nor has sources shows no tabs, without a read", {
+  #rig.requests - before,
+  answer().DATA,
+}, { 0, "<Tabs></Tabs>" })
+ask("Browse", { tabId = "Browse" })
+T.eq("and its list refuses", answer().ERROR, "This player cannot browse its media.")
+media:destroy()
+
+T.section("The Coordinator keeps only what the lists use from a browse reply")
+local browseRead = require("ha.data-reads").build("media_player.fixture", codec.object({ read = "browse_media" }))
+T.eq(
+  "a browse reply is trimmed to the listed fields",
+  browseRead.result(codec.object({
+    title = "Top",
+    can_search = false,
+    children_media_class = "app",
+    thumbnail = codec.null,
+    children = codec.array({
+      codec.object({
+        title = "A",
+        media_content_id = "a",
+        media_content_type = "app",
+        can_expand = true,
+        search_media_classes = codec.null,
+      }),
+    }),
+  })),
+  {
+    title = "Top",
+    children = { { title = "A", media_content_id = "a", media_content_type = "app", can_expand = true } },
+  }
+)
+
 T.section("Coordinator allowlist rejects malformed credentials and media parameters")
 for _, case in ipairs({
   { "alarm_control_panel.fixture", "alarm_trigger", {} },
@@ -1056,6 +1265,11 @@ for _, case in ipairs({
   { "media_player.fixture", "volume_set", { volume_level = 1.01 } },
   { "media_player.fixture", "volume_mute", { is_volume_muted = "false" } },
   { "media_player.fixture", "repeat_set", { ["repeat"] = "loop" } },
+  {
+    "media_player.fixture",
+    "play_media",
+    { media_content_id = "x", media_content_type = "music", enqueue = "later" },
+  },
 }) do
   local entity, action, params = unpack(case)
   T.eq(
