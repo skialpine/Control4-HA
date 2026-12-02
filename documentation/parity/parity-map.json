@@ -296,6 +296,10 @@
         "Media-Player.xml"
       ],
       "equivalents": {
+        "connection:7000 AUDIO_SELECTION,AUDIO_VOLUME,VIDEO_SELECTION": {
+          "not carried": "Room Audio offers audio selection and room volume; a room selects video through HA Media Apps or the display the player feeds, not the player itself.",
+          "accepted": "2026-12-02"
+        },
         "connection:1001 *": "connection:2100 COMPONENT,COMPOSITE,HDMI,SVIDEO,VGA",
         "connection:3001 *": "connection:4100 DIGITAL_COAX,DIGITAL_OPTICAL,MULTI_STEREO,STEREO",
         "connection:1002 *": {

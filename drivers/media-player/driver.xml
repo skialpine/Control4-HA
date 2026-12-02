@@ -775,6 +775,7 @@
       <linelevel>True</linelevel>
       <classes>
         <class><classname>AUDIO_SELECTION</classname></class>
+        <class><classname>AUDIO_VOLUME</classname></class>
       </classes>
       <hidden>False</hidden>
     </connection>

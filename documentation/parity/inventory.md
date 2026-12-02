@@ -24,7 +24,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
 | [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
-| [Media Player](#media-player) | 140 | 30 | 98 | 11 | 1 |
+| [Media Player](#media-player) | 140 | 30 | 98 | 12 | 0 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
 | [Humidifier](#humidifier) | 28 | 2 | 20 | 6 | 0 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
@@ -525,8 +525,8 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | connection | 5001 Media (MediaService) | BP | Same | 5001 Media (MediaService) |
 | connection | 5002 Apps MSP (MediaService) | Legacy (2 of 3) | Equivalent | Media Apps added from the player's Device Setup, one driver per app, and the Launch App command |
 | connection | 5003 AVSWITCH (AVSWITCH) | Legacy (2 of 3) | Equivalent | 5001 AVSWITCH (AVSWITCH) |
-| connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION) |
-| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Open gap | 7000 Room Audio (AUDIO_SELECTION) lacks AUDIO_VOLUME, VIDEO_SELECTION |
+| connection | 7000 AUDIO Room End-Point (AUDIO_SELECTION) | BP | Same | 7000 Room Audio (AUDIO_SELECTION, AUDIO_VOLUME) |
+| connection | 7000 Room Selection - OUTPUT (AUDIO_SELECTION, AUDIO_VOLUME, VIDEO_SELECTION) | Legacy (2 of 3) | Not carried | Room Audio offers audio selection and room volume; a room selects video through HA Media Apps or the display the player feeds, not the player itself. |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | command | Launch App | Legacy (2 of 3) | Same | Launch App |
 | property | App 1 Content ID | Legacy | Equivalent | Media Apps added from the player's Device Setup, one driver per app |
