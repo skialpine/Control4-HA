@@ -1,7 +1,7 @@
 # Home Assistant Media Player
 
 Choose a player in Device Setup. In Composer, assign the player's **Room Audio**
-connection for room selection or connect its audio or HDMI output to the
+connection for room selection or connect its audio or video output to the
 corresponding input in the room's audio path.
 
 Open the room's media controls for playback and Now Playing information. The

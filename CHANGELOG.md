@@ -40,6 +40,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- The Media Player's outputs also connect to analog video and multi-channel
+  audio inputs, as the older Apple TV and Android TV drivers did.
 - Each driver says in Last Command Result why it declined a command.
 
 ### Removed

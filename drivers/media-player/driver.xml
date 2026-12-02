@@ -718,7 +718,7 @@
     <connection proxybindingid="5001">
       <id>2001</id>
       <facing>6</facing>
-      <connectionname>HDMI output</connectionname>
+      <connectionname>Video output</connectionname>
       <type>5</type>
       <consumer>False</consumer>
       <audiosource>False</audiosource>
@@ -726,6 +726,10 @@
       <linelevel>True</linelevel>
       <classes>
         <class><classname>HDMI</classname></class>
+        <class><classname>COMPONENT</classname></class>
+        <class><classname>COMPOSITE</classname></class>
+        <class><classname>SVIDEO</classname></class>
+        <class><classname>VGA</classname></class>
       </classes>
       <hidden>False</hidden>
     </connection>
@@ -742,6 +746,7 @@
         <class><classname>STEREO</classname></class>
         <class><classname>DIGITAL_COAX</classname></class>
         <class><classname>DIGITAL_OPTICAL</classname></class>
+        <class><classname>MULTI_STEREO</classname></class>
       </classes>
       <hidden>False</hidden>
     </connection>
