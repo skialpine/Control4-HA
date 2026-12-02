@@ -24,7 +24,8 @@ for _, id in ipairs({ 5, 81, 82, 83, 86, 87, 88, 91, 92, 93, 5001 }) do
 end
 
 -- Gateway 45 shares the Light's properties table, as the gateway origin tests read its Port and SSL.
-require("ha_fixtures").project({
+local fixtures = require("ha_fixtures")
+fixtures.project({
   [80] = { row = room, metadata = metadata, properties = properties },
   [45] = {
     row = { driverFileName = require("ha.legacy-identity").file("gateway") },
@@ -34,9 +35,9 @@ require("ha_fixtures").project({
 })
 -- The tests below change full binding rows, which the project's
 -- { class, provider } bindings cannot express.
-function GetDeviceBindings(id)
+fixtures.deviceBindings(function(id)
   return id == 80 and bindings or {}
-end
+end)
 
 T.section("Legacy HA sources require their declared protocol and proxy")
 local listed = C4:GetDevices({ DeviceIds = "80,81" })
@@ -288,19 +289,19 @@ end
 T.section("A profile's gateway link and selection domains are explicit")
 do
   local legacy = require("ha.legacy-driver-profile")
-  local previous = { C4.GetBoundProviderDevice, C4.GetDevicesByC4iName, GetDeviceBindings }
+  local previous = { C4.GetBoundProviderDevice, C4.GetDevicesByC4iName }
   local link = { input = 999, class = "HA_DEVICE", port = 1, files = { "HA.Coordinator.c4z" } }
   local bound = 30
-  GetDeviceBindings = function(id, _, _, _, class)
-    T.eq("the requested binding class follows the link", class, "HA_DEVICE")
+  local restoreBindings = fixtures.deviceBindings(function()
     return {
       [999] = {
-        deviceid = id,
+        class = "HA_DEVICE",
+        provider = false,
         isbound = bound ~= 0,
         boundprovider = bound ~= 0 and { bound = { deviceid = bound, bindingid = 1 } } or nil,
       },
     }
-  end
+  end)
   C4.GetBoundProviderDevice = function()
     return bound
   end
@@ -312,7 +313,14 @@ do
   T.eq("a device that is not a declared gateway file proves nothing", legacy.gatewayAt(83, link), nil)
   bound = 0
   T.eq("an empty link is verifiably released", legacy.gatewayAt(83, link), 0)
-  C4.GetBoundProviderDevice, C4.GetDevicesByC4iName, GetDeviceBindings = unpack(previous)
+  bound = 30
+  T.eq(
+    "a link on an input of another class proves nothing",
+    legacy.gatewayAt(83, { input = 999, class = "OTHER_CLASS", port = 1, files = link.files }),
+    nil
+  )
+  restoreBindings()
+  C4.GetBoundProviderDevice, C4.GetDevicesByC4iName = unpack(previous)
 
   local switchProfile =
     legacy.identify(require("ha.legacy-identity").file("switch"), "Home Assistant Switch", "Home Assistant", "20261008")
