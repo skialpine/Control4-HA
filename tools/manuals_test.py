@@ -183,6 +183,22 @@ class CheckPdfsTest(unittest.TestCase):
             self.assertNotIn("Quick-Start", err.getvalue())
 
 
+class CommandTest(unittest.TestCase):
+    def test_pdf_names_lists_each_manual_once(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(manuals.main(["pdf-names"]), 0)
+        self.assertEqual(out.getvalue().split(), list(manuals.MANUALS.values()))
+
+    def test_build_all_builds_each_manual_into_the_folder(self):
+        with patch.object(manuals, "build") as build:
+            self.assertEqual(manuals.main(["build-all", "out", "2026120101"]), 0)
+        self.assertEqual(
+            [(c.args[0].name, c.args[1].name, c.args[2]) for c in build.call_args_list],
+            [(s, pdf, "2026120101") for s, pdf in manuals.MANUALS.items()],
+        )
+
+
 class ReleaseNotesTest(unittest.TestCase):
     def test_the_notes_link_both_manuals_of_that_release(self):
         notes = manuals.release_notes("owner/repo", "v2026120101")

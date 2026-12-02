@@ -22,8 +22,7 @@ test-manuals: $(VENV_STAMP)
 # The two installer manuals, always rebuilt, from the open-source text.
 MANUAL_DOCS := dist/oss/docs
 manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/manuals.py build documentation/manuals/quick-start.md $(MANUAL_DOCS)/Control4-HA-Quick-Start.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
-	$(VENV_PY) tools/manuals.py build documentation/manuals/installation-manual.md $(MANUAL_DOCS)/Control4-HA-Installation-Manual.pdf $(if $(DRIVER_VERSION),--version "$(DRIVER_VERSION)")
+	$(WEASYPRINT_ENV) $(VENV_PY) tools/manuals.py build-all $(MANUAL_DOCS) $(if $(DRIVER_VERSION),"$(DRIVER_VERSION)")
 
 # The root fmt and check cover documentation/*.md only, not the manual sources.
 MANUAL_SOURCES := $(wildcard documentation/manuals/*.md)

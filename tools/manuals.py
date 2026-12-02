@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Build and check the suite's two installer manuals.
 
-  manuals.py build <source.md> <output.pdf> [--version REVISION]
-      Assemble a manual from its source, render it to HTML beside the PDF and
-      write the PDF. Always regenerates.
+  manuals.py build-all <docs-dir> [REVISION]
+      Assemble each manual from its source, render it to HTML beside its PDF in
+      <docs-dir> and write the PDF. Always regenerates.
+
+  manuals.py pdf-names
+      Print each manual's PDF file name, one per line.
 
   manuals.py check
       Exit 1 when the Installation Manual has no section for a packaged driver,
@@ -375,12 +378,15 @@ def release_notes(repository: str, tag: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["build"] and len(argv) in (3, 5):
-        version = argv[4] if len(argv) == 5 and argv[3] == "--version" else None
-        if len(argv) == 5 and version is None:
-            print(__doc__, file=sys.stderr)
-            return 1
-        build(Path(argv[1]).resolve(), Path(argv[2]).resolve(), version)
+    if argv[:1] == ["build-all"] and len(argv) in (2, 3):
+        docs_dir = Path(argv[1]).resolve()
+        for source, pdf in MANUALS.items():
+            build(
+                SOURCE_DIR / source, docs_dir / pdf, argv[2] if len(argv) == 3 else None
+            )
+        return 0
+    if argv == ["pdf-names"]:
+        print("\n".join(MANUALS.values()))
         return 0
     if argv[:1] == ["release-notes"] and len(argv) == 3:
         print(release_notes(argv[1], argv[2]), end="")
