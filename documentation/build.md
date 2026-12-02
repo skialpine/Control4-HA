@@ -41,13 +41,14 @@ same-day release. For example, `2026111801` upgrades a driver at `20261118`, and
 `2026111802` upgrades `2026111801`. Builds from unchanged inputs keep the same
 version. For a release, open a pull request titled `release: v<revision>` that
 sets `VERSION` and moves the `## Unreleased` entries in `CHANGELOG.md` under
-`## v<revision> - <date>`. Once it merges, tag that commit with the matching
-numeric core, such as `v2026111801-rc1`. The release notes are GitHub's list of
-the pull requests merged since the previous tag, which leaves out the release
-pull request and template updates (`skip-release-notes`), followed by links to
-the manuals. Production promotion needs a higher revision because Composer
-stores the numeric version. CI checks the full tag history for reuse and
-regression.
+`## v<revision> - <date>`, then runs `make docs-readme` so the README's embedded
+changelog matches. Once it merges, tag that commit with the matching numeric
+core, such as `v2026111801-rc1`. The release notes start with links to the
+manuals, followed by GitHub's list of the pull requests merged since the
+previous tag, which leaves out the release pull request and template updates
+(`skip-release-notes`). Production promotion needs a higher revision because
+Composer stores the numeric version. CI checks the full tag history for reuse
+and regression.
 
 For reproducibility, repeat the exact command and compare every `.c4z` and both
 inventory files. These files must be byte-identical. Reuse the same pinned

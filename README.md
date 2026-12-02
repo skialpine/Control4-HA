@@ -441,6 +441,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   show a linked Home Assistant humidifier's controls.
 - Push and email notifications from the Binary Sensor, Alarm Panel and
   Coordinator, set up in Properties with no Programming.
+- Media Apps: add streaming apps such as Netflix, Disney+ and YouTube to a room
+  from the Media Player's Device Setup, and open them on the player.
 - Media Player shows Home Assistant's artwork on Now Playing, and offers the
   older Android TV driver's button and Room Off choices.
 - Light keypad links for white temperature and hue, and the older sensor
