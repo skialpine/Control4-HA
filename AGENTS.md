@@ -41,6 +41,18 @@ request's head branch; delete the local branch too, remove any worktree and
 branch made for the work (including agents' worktrees), and run
 `git fetch --prune`. Keep a branch that is still open in a pull request.
 
+# Release notes
+
+A release's notes list the titles of the pull requests merged since the previous
+tag, so write each title as one line that tells an installer what changes for
+them, enough to decide whether to update. Give a pull request with nothing an
+installer would notice (tests, tooling, CI, internal docs) the
+`skip-release-notes` label. Add a short installer line under `## Unreleased` in
+`CHANGELOG.md` for each change an installer would notice; the release pull
+request (`release: v<revision>`) dates those entries, as
+`documentation/build.md` describes. Never tag a release from a commit that
+skipped that pull request.
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact

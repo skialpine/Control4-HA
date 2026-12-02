@@ -219,12 +219,6 @@
           "changes": "Copier-rendered configuration, suite release guidance, mandatory example-driver update process, Node setup tests and confirmed-only companion installation"
         },
         {
-          "path": "CHANGELOG.md",
-          "source_path": "template/CHANGELOG.md.jinja",
-          "sha256": "af12f435d307f4d8d75202c82e690f91505eff8e7931d075d0177ff668069791",
-          "changes": "Copier-rendered configuration / suite adaptation"
-        },
-        {
           "path": ".gitignore",
           "source_path": "template/.gitignore",
           "sha256": "6bf168c35b0dd3d975b72f73ca66415e8d742fde8382b4e7aad64ba429a641e6",
