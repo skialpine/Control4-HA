@@ -8,6 +8,11 @@ M.PROXY = 5001
 M.PLAYER_VIDEO, M.PLAYER_AUDIO = 2001, 4001
 -- HA Media Apps' player inputs, its outputs and its App inputs.
 M.VIDEO_IN, M.AUDIO_IN, M.SWITCH_VIDEO, M.SWITCH_AUDIO = 2100, 4100, 2110, 4110
+-- The classes the player's outputs offer, and so HA Media Apps' inputs and
+-- outputs too: whatever the player fed can be fed from HA Media Apps instead.
+-- Both driver.xml files declare the same lists (a test checks them).
+M.VIDEO_CLASSES = { "HDMI", "COMPONENT", "COMPOSITE", "SVIDEO", "VGA" }
+M.AUDIO_CLASSES = { "STEREO", "DIGITAL_COAX", "DIGITAL_OPTICAL", "MULTI_STEREO" }
 M.FIRST_INPUT, M.LAST_INPUT = 3101, 3125
 -- HA Media Apps' room selection output, and a room's video endpoints: its
 -- Video End-Point, then the Additional Video End-Point newer rooms have.

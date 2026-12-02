@@ -1146,18 +1146,31 @@ do
     end
     return set
   end
-  for _, pair in ipairs({ { 2001, 2100, 2110 }, { 4001, 4100, 4110 } }) do
-    local player = classes("media-player", pair[1])
-    for _, id in ipairs({ pair[2], pair[3] }) do
-      local missing = {}
-      local switcher = classes("media-apps", id)
-      for name in pairs(player) do
-        if not switcher[name] then
-          missing[#missing + 1] = name
-        end
-      end
-      table.sort(missing)
-      T.eq(("HA Media Apps %d takes every class the player's %d offers"):format(id, pair[1]), missing, {})
+  local topology = require("ha.media-topology")
+  local function sorted(set)
+    local list = {}
+    for name in pairs(set) do
+      list[#list + 1] = name
+    end
+    table.sort(list)
+    return list
+  end
+  for _, wiring in ipairs({
+    { topology.PLAYER_VIDEO, topology.VIDEO_IN, topology.SWITCH_VIDEO, topology.VIDEO_CLASSES },
+    { topology.PLAYER_AUDIO, topology.AUDIO_IN, topology.SWITCH_AUDIO, topology.AUDIO_CLASSES },
+  }) do
+    local expected = {}
+    for _, name in ipairs(wiring[4]) do
+      expected[name] = true
+    end
+    expected = sorted(expected)
+    T.eq(
+      ("the player's %d offers the classes setup moves"):format(wiring[1]),
+      sorted(classes("media-player", wiring[1])),
+      expected
+    )
+    for _, id in ipairs({ wiring[2], wiring[3] }) do
+      T.eq(("HA Media Apps %d offers the same classes"):format(id), sorted(classes("media-apps", id)), expected)
     end
   end
 end
