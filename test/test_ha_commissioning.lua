@@ -1269,39 +1269,75 @@ do
   T.eq("opening setup again never repeats the add", addCount, 1)
 end
 
-T.section("A Garage Door that Director adds after the add timed out still receives the requested name")
-do
+-- Adds a Garage Door that Director answers only after the add timed out, under
+-- its package name. options.room is the room Director puts it in, and
+-- options.selected a Selected Endpoint it already has. Returns each Garage
+-- Door as { name, room }. The stubs are restored even when a step fails.
+local function lateGarage(entity, name, options)
+  options = options or {}
   start()
   local garageFile = ids.packages.garage.file
   local packageName = "Home Assistant Garage Door"
   model[garageFile] = ids.packages.garage.model
   ShimFiles("C4Z_ROOT")[garageFile] = "Existing garage archive"
-  endpoint("cover.side_garage", "garage", "Side Garage")
-  local read, add = C4.GetDeviceData, C4.AddDevice
+  endpoint(entity, "garage", name)
+  local read, add, variables = C4.GetDeviceData, C4.AddDevice, C4.GetDeviceVariables
+  local function isGarage(id)
+    return read(C4, id, "model") == model[garageFile]
+  end
   function C4:GetDeviceData(id, key)
-    if key == "name" and read(self, id, "model") == model[garageFile] then
+    if key == "name" and isGarage(id) then
       return packageName
     end
     return read(self, id, key)
   end
   function C4:AddDevice(file, room, _, answer)
-    return add(self, file, room, packageName, answer)
+    return add(self, file, options.room or room, packageName, answer)
   end
-  commissioning = Commissioning.new(catalog, configure)
-  local draft = request({ choice_id = "cover.side_garage", family = "garage", room_id = 10, name = "Side Garage" })
-  local plan = assert(await(commissioning:preview(draft)).value)
-  local running = await(commissioning:execute(plan.id))
-  clock.run(30000)
-  T.eq("the add times out unconfirmed", running.value.items[1].reason, "add_unconfirmed")
-  ShimAnswerAdds()
-  C4.GetDeviceData, C4.AddDevice = read, add
-  local garages = {}
-  for _, device in ipairs(require("ha.commissioning-project").inventory()) do
-    if device.file == garageFile then
-      garages[#garages + 1] = { device.name, device.room_id }
+  function C4:GetDeviceVariables(id)
+    if options.selected and isGarage(id) then
+      return { ["1"] = { name = "Selected Endpoint", type = "STRING", value = options.selected } }
     end
+    return variables(self, id)
   end
-  T.eq("the late Garage Door carries the requested name in its room", garages, { { "Side Garage", 10 } })
+  local ok, result = pcall(function()
+    commissioning = Commissioning.new(catalog, configure)
+    local draft = request({ choice_id = entity, family = "garage", room_id = 10, name = name })
+    local plan = assert(await(commissioning:preview(draft)).value)
+    local running = await(commissioning:execute(plan.id))
+    clock.run(30000)
+    T.eq(name .. ": the add times out unconfirmed", running.value.items[1].reason, "add_unconfirmed")
+    ShimAnswerAdds()
+    local garages = {}
+    for _, device in ipairs(require("ha.commissioning-project").inventory()) do
+      if device.file == garageFile then
+        garages[#garages + 1] = { device.name, device.room_id }
+      end
+    end
+    return garages
+  end)
+  C4.GetDeviceData, C4.AddDevice, C4.GetDeviceVariables = read, add, variables
+  assert(ok, result)
+  return result
 end
+
+T.section("A Garage Door that Director adds after the add timed out still receives the requested name")
+T.eq(
+  "the late Garage Door carries the requested name in its room",
+  lateGarage("cover.side_garage", "Side Garage"),
+  { { "Side Garage", 10 } }
+)
+
+T.section("A late driver that another setup already claimed keeps its name")
+T.eq(
+  "a late driver in another room keeps its name",
+  lateGarage("cover.side_garage", "Side Garage", { room = 11 }),
+  { { "Home Assistant Garage Door", 11 } }
+)
+T.eq(
+  "a late driver that already has a Selected Endpoint keeps its name",
+  lateGarage("cover.side_garage", "Side Garage", { selected = "cover.other_garage" }),
+  { { "Home Assistant Garage Door", 10 } }
+)
 
 T.finish()
