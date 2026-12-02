@@ -73,18 +73,62 @@ T.falsy("and gets a new name, so Navigator shows the new one", second == address
 artwork:address("media_player.lab", nil)
 T.eq("a stopped player's file is deleted", files(), { "artwork-999-other.jpg", "documentation.html" })
 
-T.section("Late, failed or unexpected reads keep nothing")
+T.section("Late, failed or unexpected reads keep nothing, and the next report retries")
+local NONE = { "artwork-999-other.jpg", "documentation.html" }
 artwork:address("media_player.lab", picture)
 artwork:address("media_player.lab", nil)
 reads[3].pending:resolve(JPEG)
-T.eq("a read finishing after playback stopped is dropped", files(), { "artwork-999-other.jpg", "documentation.html" })
+T.eq("a read finishing after playback stopped is dropped", files(), NONE)
 artwork:address("media_player.lab", picture)
 reads[4].pending:resolve("<html>not a picture</html>")
 T.eq("a reply that is not a picture is not served", artwork:address("media_player.lab", picture), nil)
-artwork:address("media_player.other", picture)
+T.eq("the next report of that picture reads it again", #reads, 5)
 reads[5].pending:reject({ kind = "permission_denied" })
-T.eq("a refused read shows no picture", artwork:address("media_player.other", picture), nil)
-T.eq("nor leaves a file", files(), { "artwork-999-other.jpg", "documentation.html" })
+T.eq("a refused read shows no picture", artwork:address("media_player.lab", picture), nil)
+T.eq("and is retried on the next report", #reads, 6)
+reads[6].pending:resolve(JPEG)
+T.truthy("the retry is served", artwork:address("media_player.lab", picture))
+artwork:forget("media_player.lab")
+T.eq("nor leaves a file", files(), NONE)
+local fileRead = FileRead
+FileRead = function()
+  return "truncated"
+end
+artwork:address("media_player.lab", picture)
+local readyBefore = #ready
+reads[#reads].pending:resolve(JPEG)
+FileRead = fileRead
+T.eq("a file that does not read back is deleted", files(), NONE)
+T.eq("and no address is given or announced", { artwork:address("media_player.lab", picture), #ready }, {
+  nil,
+  readyBefore,
+})
+T.eq("its next report retries", reads[#reads].entity, "media_player.lab")
+reads[#reads].pending:resolve(JPEG)
+artwork:forget("media_player.lab")
+
+T.section("Two players showing the same picture keep their own files")
+artwork:address("media_player.a", "/same")
+reads[#reads].pending:resolve(JPEG)
+artwork:address("media_player.b", "/same")
+reads[#reads].pending:resolve(JPEG)
+local a, b = artwork:address("media_player.a", "/same"), artwork:address("media_player.b", "/same")
+T.truthy("each player gets its own address", a and b and a ~= b)
+artwork:forget("media_player.a")
+T.eq("forgetting one keeps the other's file", folder[b:match("([^/]+)$")], JPEG)
+artwork:forget("media_player.b")
+
+T.section("A GIF keeps its type, and nothing is read without a token")
+artwork:address("media_player.gif", "/gif")
+reads[#reads].pending:resolve("GIF89a-fixture")
+T.truthy("a GIF is served as .gif", artwork:address("media_player.gif", "/gif"):match("%.gif$"))
+artwork:forget("media_player.gif")
+local readCount = #reads
+connection.config.token = nil
+T.eq("without a token there is no picture", artwork:address("media_player.lab", "/no-token"), nil)
+T.eq("and no read is issued", #reads, readCount)
+connection.config.token = "fixture-token"
+artwork:forget("media_player.lab")
 
 T.section("Disconnecting and removing the Coordinator delete every picture")
 artwork:address("media_player.a", "/a")

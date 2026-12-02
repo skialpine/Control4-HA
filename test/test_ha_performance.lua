@@ -18,6 +18,10 @@ T.eq("disabled path never reads clock", calls, 0)
 metrics:setEnabled(true)
 T.eq("private or dynamic operation names rejected", metrics:start("private-household-token"), nil)
 T.eq("unknown operation does no clock work", calls, 0)
+T.truthy(
+  "Now Playing artwork and service-list reads are timed",
+  metrics:start("artwork.http") and metrics:start("services.list")
+)
 T.section("bounded distributions distinguish lifetime aggregates from recent sample window")
 for i = 1, 75 do
   local span = metrics:start("service.round_trip")

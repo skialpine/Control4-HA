@@ -2371,4 +2371,81 @@ do
   T.excludes("does not log request or response data", trace, "private-fixture-")
   f.close()
 end
+T.section("Now Playing artwork follows its player's state, removal and the connection")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "media_player.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("media_player.lab", "playing"))
+  local artwork, calls = f.hub.artwork, {}
+  for _, method in ipairs({ "forget", "clear" }) do
+    local original = artwork[method]
+    artwork[method] = function(self, entity)
+      calls[#calls + 1] = { method, entity }
+      return original(self, entity)
+    end
+  end
+  local count = #f.deliveries
+  artwork.ready("media_player.lab")
+  T.eq("a picture that finishes reading resends the player's state", {
+    #f.deliveries,
+    f.deliveries[#f.deliveries].id,
+    f.deliveries[#f.deliveries].message.kind,
+  }, { count + 1, 21, "state" })
+  artwork.ready("media_player.unknown")
+  T.eq("a picture for a player nobody shows sends nothing", #f.deliveries, count + 1)
+  calls = {}
+  at(10, function()
+    f.connection.onMessage(
+      wire({ type = "event", id = 1, event = { variables = { trigger = { to_state = codec.null } } } })
+    )
+  end)
+  T.eq("a player removed from Home Assistant has its picture deleted", calls, { { "forget", "media_player.lab" } })
+  f.push(1, "media_player.lab", "playing")
+  calls = {}
+  at(21, function()
+    a:release()
+  end)
+  T.eq("a released player has its picture deleted", calls[1], { "forget", "media_player.lab" })
+  calls = {}
+  at(10, function()
+    f.connection.onState("retrying")
+  end)
+  T.eq("losing Home Assistant deletes every picture", calls[1], { "clear" })
+  f.close()
+end
+
+T.section("Printing Home Assistant's services explains why nothing was listed")
+do
+  local f = fixture()
+  local function services()
+    local result
+    f.hub:services(function(lines, problem)
+      result = { lines = lines, problem = problem }
+    end)
+    return function()
+      return result
+    end
+  end
+  local reply = services()
+  local request = f.connection.sent[#f.connection.sent]
+  T.eq("the list is asked for", request.type, "get_services")
+  T.falsy("nothing is reported before the reply", reply())
+  f.ack(request.id, false)
+  T.eq("a refused list is explained", reply(), {
+    problem = "Home Assistant did not list its services. Try again once it is connected.",
+  })
+  at(10, function()
+    f.connection.onState("retrying")
+  end)
+  local sent = #f.connection.sent
+  T.eq("offline, it asks the installer to connect first", services()(), {
+    problem = "Connect to Home Assistant, then print its services again.",
+  })
+  T.eq("and sends nothing", #f.connection.sent, sent)
+  f.close()
+end
 T.finish()
