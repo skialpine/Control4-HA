@@ -19,8 +19,8 @@ commands to Home Assistant.
 
 Projects that already use the BP Home Assistant drivers update in place. The BP
 Switch and the older Home Assistant driver suite move through a guided migration
-in Quick Setup that keeps rooms, connections and Programming; a few older-suite
-drivers move in a later release.
+in Quick Setup that keeps rooms and connections and checks the Programming you
+move in Composer; a few older-suite drivers move in a later release.
 
 If these drivers help you, you can support the project:
 
@@ -81,7 +81,8 @@ If these drivers help you, you can support the project:
 - Push and email notifications for binary sensors, alarm panels and the
   connection
 - In-place updates for the BP drivers, and guided migration for the BP Switch
-  and the older suite, keeping rooms, connections and Programming
+  and the older suite, keeping rooms and connections and checking the
+  Programming you move
 - Driver updates from GitHub, by hand or automatically, with every driver
   updated together
 
@@ -135,9 +136,12 @@ so a project updated in place looks the same.
 </div>
 
 A driver updated in place keeps its room, connections, Programming and selected
-device. A guided migration creates the new driver in the same room, moves the
-device, connections and Programming, and lets you test the result before you
-remove the original in Composer.
+device. A guided migration creates the new driver in the same room and moves the
+device and connections. You move the listed Programming to the new driver in
+Composer, such as copying each listed event's script, and Quick Setup checks
+your changes (**Check Composer changes**, or **Check programming** for a switch)
+before moving control. Test the result before you remove the original in
+Composer.
 
 # <span style="color:#109EFF">Installer Setup</span>
 

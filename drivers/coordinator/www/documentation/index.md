@@ -3,8 +3,8 @@
 This driver connects Control4 to Home Assistant. Start in **Properties**. Use
 **Quick Setup** to add Home Assistant devices to rooms.
 
-1. In Composer, open **Properties** on Home Assistant Connection. Enter the
-   hostname or IP address in **HA Host** and select **HA Protocol**. Leave **HA
+1. In Composer, open **Properties** on Home Assistant Connection. Enter the host
+   name or IPv4 address in **HA Host** and select **HA Protocol**. Leave **HA
    Port** blank to check common ports. If Home Assistant answers on exactly one
    of them, the driver fills in the port. Enter the port yourself if you already
    know it or the field stays blank.
@@ -54,14 +54,14 @@ Return to Quick Setup and refresh the list.
 
 ## Migrate older drivers
 
-Open **Quick Setup** on Home Assistant Connection. When there are older switch
-drivers that use a different Control4 driver type from the new version, the
-section at the top lists them automatically. Save a project backup and review
-the listed changes before starting. Migration keeps your switches, names, and
-rooms. Test that each new driver turns its switch on and off and run any
-programming you changed. Return to Quick Setup and choose **Confirm testing**.
-Confirm those tests, then choose **Check old drivers**. The wizard identifies
-which originals you can delete separately in Composer.
+Open **Quick Setup** on Home Assistant Connection. When the project has a BP
+Switch or drivers from the older Home Assistant driver suite, the section at the
+top lists them automatically. Save a project backup and review the listed
+changes before starting. Migration keeps your devices, names and rooms. Test
+that each new driver controls its device and run any programming you changed.
+Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
+choose **Check old drivers**. The wizard identifies which originals you can
+delete separately in Composer.
 
 When a switch needs programming changes, Quick Setup prepares a replacement and
 shows the driver name and its Control4 room. The original still controls the
