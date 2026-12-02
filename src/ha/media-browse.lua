@@ -149,7 +149,10 @@ local function page(rows, args)
   return '<List length="' .. #rows .. '">' .. table.concat(shownRows) .. "</List>"
 end
 
-function M.install(owner)
+-- `played(image, before)` is told when an item with a picture is played, with
+-- the fingerprint of what played before, and `played(nil)` if Home Assistant
+-- refuses it.
+function M.install(owner, played)
   -- Each touch screen's last folder, and the player's favorites folder, both
   -- for the entity they were read from.
   local folders, favorites = {}, {}
@@ -179,6 +182,17 @@ function M.install(owner)
       end
       done(folder)
     end, otherwise)
+  end
+
+  -- The picture of an item in the touch screen's kept folder.
+  local function pictureOf(navid, cid)
+    local kept = folders[navid]
+    local folder = kept and kept.folder
+    for _, item in ipairs(folder and folder.children or {}) do
+      if item.media_content_id == cid then
+        return item.image or (item.image_id and folder.images and folder.images[item.image_id]) or nil
+      end
+    end
   end
 
   local function sources(state, params, args)
@@ -280,8 +294,16 @@ function M.install(owner)
     if not features.has(state, "play_media") or not args.cid or not args.ctype then
       return reply(params, "", "This player cannot play items from its library.")
     end
+    -- The item's picture shows in Now Playing at once, and goes if refused.
+    local image = not service.enqueue and played and pictureOf(params.NAVID, args.cid) or nil
+    if image then
+      played(image, state and state.item)
+    end
     local sent = owner:command("play_media", service, function(status)
       if status ~= "accepted" then
+        if image then
+          played(nil)
+        end
         local result = values:getValue("Last Command Result")
         notify(params, result and result.value or "Home Assistant could not play this.")
       end
@@ -289,6 +311,9 @@ function M.install(owner)
     if sent then
       reply(params, service.enqueue and "" or "<NextScreen>#nowplaying</NextScreen>")
     else
+      if image then
+        played(nil)
+      end
       reply(params, "", "Home Assistant is not connected.")
     end
   end

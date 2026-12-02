@@ -824,6 +824,22 @@ T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_O
 
 T.section("The progress bar moves on from Home Assistant's last position while the player plays")
 local endpointState = require("ha.endpoint-state")
+local function projectedItem(entity, state, contentId)
+  return endpointState.project({
+    entity_id = entity,
+    state = state,
+    attributes = { media_content_id = contentId },
+  }, "media_player").attributes.media_item
+end
+local fingerprint = projectedItem("media_player.lab", "playing", "https://radio.example/stream?token=0a1b")
+T.truthy("the room gets a fingerprint of what plays", type(fingerprint) == "string" and #fingerprint == 16)
+T.falsy("never its address", fingerprint:find("radio", 1, true) or fingerprint:find("token", 1, true))
+T.eq(
+  "the same item keeps it",
+  projectedItem("media_player.lab", "playing", "https://radio.example/stream?token=0a1b"),
+  fingerprint
+)
+T.eq("a stopped player has none", projectedItem("media_player.lab", "idle", "https://radio.example/stream"), nil)
 T.eq("Home Assistant's time is read as seconds since the epoch", {
   endpointState.isoSeconds("1970-01-01T00:00:00+00:00"),
   endpointState.isoSeconds("2026-12-02T20:15:04.5+00:00"),
@@ -1253,6 +1269,67 @@ T.eq("a picture that cannot be read leaves the row without one", {
   list.DATA:find("<image_list", 1, true),
   list.ERROR,
 }, { "Later", nil, nil })
+local stationClock = 1796242504500
+ShimSetClock(function()
+  return stationClock
+end)
+-- The picture Now Playing last got; a touch screen's reply clears the notes.
+local lastShown = ""
+local function shownImage()
+  local info = rig.lastNote("UPDATE_MEDIA_INFO")
+  if info then
+    lastShown = info.IMAGEURL ~= "" and C4:Base64Decode(info.IMAGEURL) or ""
+  end
+  return lastShown
+end
+local stationAttrs =
+  { supported_features = BROWSE + PLAY + ENQUEUE + SOURCE, source_list = codec.array({ "Radio", "TV" }) }
+local function playingItem(item, artwork)
+  local attrs = {}
+  for key, value in pairs(stationAttrs) do
+    attrs[key] = value
+  end
+  attrs.media_content_id, attrs.entity_picture = item, artwork
+  rig.send("state", "playing", attrs)
+end
+playingItem("station-a")
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+answer()
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq("a station played from Browse shows its logo in Now Playing at once", shownImage(), "https://img.example/s1.png")
+answer()
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("and takes it back if Home Assistant refuses", shownImage(), "")
+ask("PlayItem", { cid = "s1", ctype = "music" })
+shownImage()
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("an accepted play keeps it", shownImage(), "https://img.example/s1.png")
+playingItem("station-b")
+T.eq("and keeps it once the player starts that station", shownImage(), "https://img.example/s1.png")
+rig.artwork = function(_, picture)
+  return picture and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+end
+playingItem("station-b", "/api/media_player_proxy/media_player.fixture?token=0a1b")
+T.eq("the player's own picture comes first", shownImage(), "controller://driver/HA.Coordinator/artwork-1.jpg")
+rig.artwork = nil
+playingItem("station-b")
+T.eq("and the logo returns without it", shownImage(), "https://img.example/s1.png")
+playingItem("station-c")
+T.eq("another item playing drops the logo", shownImage(), "")
+playingItem("station-b")
+T.eq("for good", shownImage(), "")
+ask("PlayItem", { cid = "s1", ctype = "music" })
+shownImage()
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("playing the station already playing shows its logo", shownImage(), "https://img.example/s1.png")
+stationClock = stationClock + 15001
+playingItem("station-b")
+T.eq("and keeps it while that station plays", shownImage(), "https://img.example/s1.png")
+playingItem("station-d")
+T.eq("a later change is something else playing, so the logo goes", shownImage(), "")
+ShimSetClock(nil)
 before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
 ask("GetTabs")

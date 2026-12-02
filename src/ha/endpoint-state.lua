@@ -216,6 +216,12 @@ function M.project(state, domain, artwork)
       projected[list] = choices
     end
   end
+  -- A fingerprint of what the player plays, not its address: the room keeps a
+  -- station's logo only while the same item plays.
+  if domain == "media_player" and M.playerActive[state.state] and type(source.media_content_id) == "string" then
+    local seed = state.entity_id .. "\0" .. source.media_content_id
+    projected.media_item = C4:Hash("SHA256", seed, { return_encoding = "HEX" }):lower():sub(1, 16)
+  end
   if domain == "media_player" and artwork then
     projected.artwork = artwork(state.entity_id, M.playerActive[state.state] and source.entity_picture or nil)
   end

@@ -148,6 +148,8 @@ local function decode(state, attrs)
     -- The Coordinator's controller://driver/... address of its own copy of
     -- the picture, which it read from Home Assistant.
     artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
+    -- A fingerprint of the item playing, to tell when it changes.
+    item = active and type(attrs.media_item) == "string" and attrs.media_item or nil,
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,
     -- When Home Assistant read that position, in seconds since the epoch.
@@ -272,6 +274,34 @@ local function within(state, position)
   return state and state.duration and math.min(position, state.duration) or position
 end
 
+-- How long after a play the player's first new item is taken as what was
+-- played: the lab's MPD took about 5 s to start a stream.
+local PLAY_SETTLE_MS = 15000
+
+-- A station played from Browse shows its logo in Now Playing while that item
+-- plays and the player has no picture of its own, as radio streams do not.
+local function playedImage(owner, state)
+  local played = owner.played
+  if not played then
+    return ""
+  end
+  local item = state.item
+  if not played.item then
+    if C4:GetTime() - played.at > PLAY_SETTLE_MS then
+      played.item = played.before
+    elseif item and item ~= played.before then
+      played.item = item
+    end
+  end
+  if item and item == (played.item or played.before) then
+    return played.image
+  end
+  if played.item then
+    owner.played = nil
+  end
+  return ""
+end
+
 local function publish(current, previous, _, owner)
   local state = current or {}
   values:update("MEDIA_TITLE", state.title or "", "STRING")
@@ -283,7 +313,8 @@ local function publish(current, previous, _, owner)
   -- A player that can group but lists no members plays on its own. Other
   -- players' Join lists look for a group here.
   values:update("Media group", state.canGroup and (state.group ~= "" and state.group or owner.entity) or "", "STRING")
-  local title, image = state.title ~= "" and state.title or state.app or "", state.artwork or ""
+  local title = state.title ~= "" and state.title or state.app or ""
+  local image = state.artwork ~= nil and state.artwork ~= "" and state.artwork or playedImage(owner, state)
   -- A device's Now Playing image address must be Base64, or Navigator shows its icon.
   C4:SendToProxy(PROXY, "UPDATE_MEDIA_INFO", {
     STATE = state.state or "offline",
@@ -398,7 +429,11 @@ local function install(owner)
         end)
       or false
   end
-  local browsing = browse.install(owner)
+  local browsing = browse.install(owner, function(image, before)
+    owner.played = image and { image = image, before = before, at = C4:GetTime() } or nil
+    local state = owner:confirmed()
+    publish(state, state, nil, owner)
+  end)
   local function proxy(_, command, params, args)
     local state = owner:confirmed()
     if browsing(command, params, args, state) then
