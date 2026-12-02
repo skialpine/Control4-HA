@@ -2385,7 +2385,7 @@ do
       state = "1",
       attributes = {
         catalog_names_version = 1,
-        catalog_contract_version = "1.1",
+        catalog_contract_version = "2.0",
         catalog_names_revision = string.rep("a", 64),
         catalog_names_total = 1,
         catalog_names_pages = 1,
