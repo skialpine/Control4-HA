@@ -13,6 +13,23 @@ review as a unit, lists of the same facts kept in more than one place, and dead
 compatibility code. Defer only a finding whose trigger nobody will see, and say
 why.
 
+# Pull request merge
+
+A ruleset on `main` blocks a merge until every review thread is resolved and the
+`build` check passes. Codex reviews each push with inline comments; list them
+with `gh api repos/<owner>/<repo>/pulls/<n>/comments`. Resolve a thread only
+after checking it against the current head and either fixing it or replying with
+the reason it does not apply. Codex always reviews a new pull request, and
+reviews a later push when it judges one worthwhile. Wait for that review (a 👍
+reaction when it has no findings). If no review of a later push starts within 4
+minutes and every earlier thread is resolved, take it as a pass. Merge only once
+no new findings are open and `make check` passes.
+
+Before merging, also run the audit-code workflow on the pull request's final
+diff against its base, as one unit. Commit audits do not replace it. Fix what it
+finds, or say why a finding is deferred, and re-audit the paths those fixes
+touch before merging.
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact

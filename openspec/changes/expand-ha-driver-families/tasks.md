@@ -106,3 +106,4 @@
 
 - Archive the foundation before this change if its in-flight capability specs are
   still pending. The added requirements here use those same capability paths.
+- [ ] 10.15 Review every predecessor feature the parity inventory marks Not carried with the user, after the review fixes to the merged parity work land: Poll Timer on the Generic Sensor and Thermostat, Coordinator Wipe Data, Light Colors, Media Player Auto Rename Driver, and the older connection classes the Media Player and Humidifier no longer offer. For each, record the user's acceptance in the parity map, or restore the feature. Then make the parity check treat a Not carried item without recorded acceptance as an open gap.
