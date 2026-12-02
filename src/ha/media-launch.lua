@@ -2,12 +2,11 @@
 -- command and by the Media Apps a room selects.
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.timer")
-local bit = require("bit")
 local contract = require("ha.contract")
 local catalog = require("ha.media-app-catalog")
+local features = require("ha.media-features")
 
 local M = {}
-local PLAY_MEDIA, TURN_ON, TURN_OFF = 512, 128, 256
 local WAKE_DELAY_MS = 2000
 -- Home Assistant reconnected a real Apple TV about a second after its remote
 -- was turned on.
@@ -126,12 +125,11 @@ for name, command in pairs({
   actions.apple_tv[name] = { command }
 end
 M.actions = actions
--- Choices that act on the player itself rather than through its remote, and
--- the feature Home Assistant must report for each.
-local services = {
-  ["Turn Off"] = { "turn_off", TURN_OFF },
+-- Room Off choices that act on the player itself rather than through its
+-- remote, and the player action each sends.
+M.services = {
+  ["Turn Off"] = "turn_off",
 }
-M.services = services
 
 -- The player's platform: the installer's Player Type, else Android TV when
 -- its remote reports a foreground app, which only Android TV Remote does. Nil
@@ -162,15 +160,10 @@ function M.remoteEntity()
   end
 end
 
--- Carries out one of the button map's or Room Off's actions: on the player,
--- or through its remote. Do Nothing, an action the player or its platform
--- does not have, or no remote sends nothing and returns false.
+-- Sends one of the button map's or Room Off's remote actions. Do Nothing, an
+-- action the platform does not have, or no remote sends nothing and returns
+-- false.
 function M.action(owner, name)
-  local service = services[name]
-  if service then
-    local state = owner:confirmed()
-    return state ~= nil and bit.band(state.features or 0, service[2]) ~= 0 and owner:command(service[1], {}) or false
-  end
   local platform = M.platform(owner)
   local action = platform and actions[platform][name]
   if not action then
@@ -225,7 +218,7 @@ function M.plan(owner, state, request)
   if platform == "android_tv" and owner:helper("remote") then
     return { helper = "remote", action = "turn_on", parameters = { activity = id } }
   end
-  if state.features and bit.band(state.features, PLAY_MEDIA) ~= 0 then
+  if features.has(state, "play_media") then
     return { action = "play_media", parameters = { media_content_type = "app", media_content_id = id } }
   end
 end
@@ -238,7 +231,7 @@ local asleep = M.asleep
 
 local function powerOn(owner, ready)
   local state = owner:confirmed()
-  if asleep(state) and bit.band(state.features or 0, TURN_ON) ~= 0 then
+  if asleep(state) and features.has(state, "turn_on") then
     owner:command("turn_on", {})
     if ready then
       SetTimer("HA.MediaLaunch", WAKE_DELAY_MS, ready)

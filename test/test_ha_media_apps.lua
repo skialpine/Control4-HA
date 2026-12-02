@@ -1159,7 +1159,10 @@ do
   for _, name in ipairs(names) do
     for _, item in ipairs(items(name)) do
       if launch.services[item] then
-        T.truthy(name .. ": " .. item .. " acts on the player", launch.services[item][1])
+        T.truthy(
+          name .. ": " .. item .. " acts on the player",
+          require("ha.media-features").bits[launch.services[item]]
+        )
       elseif item ~= "Do Nothing" then
         T.eq(
           name .. ": " .. item .. " sends a key on " .. (androidOnly[item] and "Android TV" or "both platforms"),

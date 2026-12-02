@@ -4,10 +4,13 @@ local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local endpointState = require("ha.endpoint-state")
+local features = require("ha.media-features")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
+
+local has = features.has
 
 local PROXY, ROOM_OUTPUT = 5001, 7000
 -- Settings that only act through the player's remote, shown once one is set.
@@ -17,22 +20,6 @@ for _, name in pairs(launch.buttons) do
   remoteProperties[#remoteProperties + 1], remoteOnly[name] = name, true
 end
 table.sort(remoteProperties)
-local features = {
-  media_pause = 1,
-  volume_set = 4,
-  volume_mute = 8,
-  media_previous_track = 16,
-  media_next_track = 32,
-  turn_on = 128,
-  turn_off = 256,
-  volume_up = 1024,
-  volume_down = 1024,
-  select_source = 2048,
-  media_stop = 4096,
-  media_play = 16384,
-  shuffle_set = 32768,
-  repeat_set = 262144,
-}
 local labels = {
   playing = "Playing",
   paused = "Paused",
@@ -71,10 +58,6 @@ local passthrough = {
 }
 for _, button in ipairs(dashboardButtons) do
   passthrough[button[1]] = true
-end
-
-local function has(state, action)
-  return state and bit.band(state.features, features[action]) ~= 0
 end
 
 -- Room volume controls: the action each needs and, for the slider and the
@@ -119,7 +102,7 @@ local function decode(state, attrs)
     shuffle = attrs.shuffle
   end
   local sources = {}
-  if bit.band(availableFeatures, features.select_source) ~= 0 and type(attrs.source_list) == "table" then
+  if bit.band(availableFeatures, features.bits.select_source) ~= 0 and type(attrs.source_list) == "table" then
     for i = 1, math.min(#attrs.source_list, 64) do
       local source = displayText(attrs.source_list[i])
       if source ~= "" then
@@ -306,10 +289,17 @@ local function install(owner)
       and select(2, owner:helper("remote"))
       and (Properties["Room Off"] or "Do Nothing") ~= "Do Nothing"
     then
-      -- With a remote, the room's Off sends the installer's Room Off action,
-      -- and stops the player as before when the remote cannot take it.
-      return launch.action(owner, Properties["Room Off"])
-        or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+      -- With a remote, the room's Off carries out the installer's Room Off
+      -- choice, and stops the player as before when the player cannot take it.
+      local choice = Properties["Room Off"]
+      local service = launch.services[choice]
+      local done
+      if service then
+        done = send(state, service)
+      else
+        done = launch.action(owner, choice)
+      end
+      return done or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "ON" then

@@ -43,11 +43,16 @@ Top_Menu, Menu, Select, Play, Pause, a long Home or Select, Back, Info, Guide,
 volume up, down and mute, a media key (play/pause, play, pause, stop, next,
 previous, record, rewind, fast forward) or, on a color button, its color key.
 Apple TV's remote has no Info, Guide, mute, record or color key, so on an Apple
-TV those choices send nothing. **Room Off** is what turning the room off does:
-**Turn Off** turns the player off, and the other choices send that action
-through the remote. Without a remote, or when the player cannot take the chosen
-action, turning the room off stops or turns off the player. The button map and
-**Room Off** appear once **Remote Entity ID** is set.
+TV those choices send nothing. Mute is Android TV's microphone mute key;
+Volume_Mute mutes the sound.
+
+**Room Off** is what the player does when the room turns off: **Turn Off** turns
+it off, and the other choices send that key through the remote. **Do Nothing**,
+or a key the player lacks, stops or turns off the player as usual. The button
+map and **Room Off** appear, and apply, once **Remote Entity ID** is set.
+Without a remote, turning the room off stops or turns off the player, so a
+player that should turn off with the room needs its remote set, even though
+**Turn Off** does not use it.
 
 ## Automatic room on and off
 
