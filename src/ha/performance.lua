@@ -38,6 +38,7 @@ for _, name in ipairs({
   "service.dispatch",
   "service.switch_queue",
   "preparation.round_trip",
+  "data.read",
   "catalog.cold",
   "catalog.refresh",
   "catalog.page",

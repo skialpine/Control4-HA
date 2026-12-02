@@ -2323,6 +2323,121 @@ do
   f.close()
 end
 
+T.section("A read returns its data to the child in pages")
+do
+  local dataReads = require("ha.data-reads")
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "media_player.lab", "lock.lab" }))
+  end)
+  clock.run(5)
+  f.ack(1)
+  f.ack(2)
+  f.connection.reads[1].promise:resolve(state("media_player.lab", "playing"))
+  f.connection.reads[2].promise:resolve(state("lock.lab", "locked"))
+  local function read(entity, arguments)
+    local outcome = {}
+    at(21, function()
+      a:request("data", entity, wire(arguments)):next(function(value)
+        outcome.value = value
+      end, function(failure)
+        outcome.failure = failure.kind
+      end)
+    end)
+    return outcome, f.connection.sent[#f.connection.sent]
+  end
+  local function pages()
+    local count = 0
+    for _, delivery in ipairs(f.deliveries) do
+      local data = delivery.message.data
+      if delivery.message.kind == "result" and data.operation == "data" and data.status == "data" then
+        count = count + 1
+      end
+    end
+    return count
+  end
+
+  local small, sent = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "library" } })
+  T.eq("browsing asks Home Assistant for that player's library", sent.type, "media_player/browse_media")
+  T.eq("for the child's own player", sent.entity_id, "media_player.lab")
+  T.eq("at the level the child chose", sent.media_content_id, "library")
+  f.ack(sent.id, true, { title = "Library", children = { { title = "Albums" } } })
+  T.eq("a small result arrives whole", small.value and small.value.title, "Library")
+  T.eq("in one page", pages(), 1)
+
+  local children = {}
+  for i = 1, 400 do
+    children[i] = { title = "Café album " .. i, media_content_id = string.rep("x", 80) .. i }
+  end
+  local large, largeSent = read("media_player.lab", { read = "browse_media" })
+  f.ack(largeSent.id, true, { title = "Albums", children = children })
+  T.truthy("a larger result comes in several pages", pages() > 2)
+  T.eq("and is put back together whole", large.value and #large.value.children, 400)
+  T.eq("characters split across pages survive", large.value and large.value.children[400].title, "Café album 400")
+
+  local huge = {}
+  for i = 1, 3000 do
+    huge[i] = { title = string.rep("y", 100) .. i }
+  end
+  local before = pages()
+  local oversized, oversizedSent = read("media_player.lab", { read = "browse_media" })
+  f.ack(oversizedSent.id, true, { children = huge })
+  T.eq("a result over the limit is refused", oversized.failure, "too_large")
+  T.eq("and sends no pages", pages(), before)
+
+  local missing, missingSent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "gone" } })
+  at(10, function()
+    f.connection.onMessage(
+      wire({ type = "result", id = missingSent.id, success = false, error = { code = "not_found" } })
+    )
+  end)
+  T.eq("a Home Assistant error reaches the child", missing.failure, "not_found")
+
+  local slow = read("media_player.lab", { read = "browse_media" })
+  clock.run(20000)
+  T.eq("a read Home Assistant does not answer times out", slow.failure, "timeout")
+
+  local queue, queueSent = read("media_player.lab", { read = "get_queue" })
+  T.eq("the queue is a service that returns a response", queueSent.service, "get_queue")
+  T.eq("from Music Assistant", queueSent.domain, "music_assistant")
+  T.eq("asking for the response", queueSent.return_response, true)
+  f.ack(queueSent.id, true, { response = { ["media_player.lab"] = { items = { { name = "Song" } } } } })
+  T.eq("the child gets its own player's queue", queue.value and queue.value.items[1].name, "Song")
+
+  local sentBefore = #f.connection.sent
+  local lockRead = read("lock.lab", { read = "browse_media" })
+  T.eq("a lock cannot browse", lockRead.failure, "invalid_request")
+  local unknown = read("media_player.lab", { read = "call_service", parameters = { domain = "lock" } })
+  T.eq("a read that is not listed is refused", unknown.failure, "invalid_request")
+  local extra = read("media_player.lab", { read = "get_queue", parameters = { entity_id = "media_player.other" } })
+  T.eq("a parameter the read does not take is refused", extra.failure, "invalid_request")
+  T.eq("and none reaches Home Assistant", #f.connection.sent, sentBefore)
+  local notString = read("media_player.lab", { read = 5 })
+  T.eq("the child refuses a read that is not named", notString.failure, "invalid_request")
+  T.eq(
+    "the Coordinator refuses an unlisted read sent to it directly",
+    dataReads.build("media_player.lab", wire({ read = "call_service" })),
+    nil
+  )
+  f.close()
+end
+
+T.section("A read's pages split between characters and stay within their limits")
+do
+  local dataReads = require("ha.data-reads")
+  local value = { text = string.rep("é", 20000) }
+  local parts = dataReads.pages(value)
+  T.truthy("a large result needs several pages", #parts > 2)
+  for index, chunk in ipairs(parts) do
+    T.truthy("each page is valid", contract.dataPage(wire({ index = index, count = #parts, chunk = chunk })))
+    T.truthy("and does not start inside a character", chunk:byte(1) < 0x80 or chunk:byte(1) >= 0xC0)
+  end
+  T.eq("joined, the pages are the result", codec.decode(table.concat(parts)).text, value.text)
+  T.eq("a page past its count is invalid", contract.dataPage(wire({ index = 5, count = 4, chunk = "" })), false)
+end
+
 T.eq("no swallowed callback failures", clock.errors, {})
 clock.restore()
 T.section("manual event recovery verifies exact registry rows and pins with one narrow request")
@@ -2514,4 +2629,5 @@ do
   T.eq("and sends nothing", #f.connection.sent, sent)
   f.close()
 end
+
 T.finish()

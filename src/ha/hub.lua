@@ -20,6 +20,7 @@ require("lib.utils")
 local programmedService = require("ha.programmed-service")
 local mediaAppPackages = require("ha.media-app-packages")
 local SuiteUpdate = require("ha.release-install")
+local dataReads = require("ha.data-reads")
 -- Home Assistant's reasons for refusing an alarm or lock code, so a refused
 -- code is told apart from other refusals.
 local codeRefusals = { invalid_code = true, invalid_code_format = true, add_default_code = true }
@@ -915,6 +916,42 @@ function Hub:_callService(consumer, message, reply, rpc)
   end, message.operation == "prepare" and 30000 or 10000, operations.timingName(rpc))
 end
 
+-- Run a read that returns data and send its result to the child in pages.
+function Hub:_readData(consumer, message, reply, read)
+  local id
+  self:_request(read.rpc, function(ok, result)
+    consumer.requests[id] = nil
+    if self.consumers[consumer.device] ~= consumer then
+      return
+    end
+    if not ok then
+      return reply(result.kind or "rejected")
+    end
+    local value = read.result(result)
+    local pages, problem
+    if value == nil then
+      problem = "invalid_response"
+    else
+      pages, problem = dataReads.pages(value)
+    end
+    if not pages then
+      return reply(problem)
+    end
+    for index, chunk in ipairs(pages) do
+      self:_emit(consumer, "result", {
+        entity_id = message.entity_id,
+        request_id = message.request_id,
+        operation = "data",
+        status = "data",
+        page = { index = index, count = #pages, chunk = chunk },
+      })
+    end
+  end, function(request)
+    id = request
+    consumer.requests[id] = true
+  end, 20000, "data.read")
+end
+
 -- Each operation checks its arguments, then runs. Setup operations may name an
 -- entity the consumer does not own yet. Any other operation is an HA service
 -- call that operations.build makes from the request.
@@ -946,6 +983,12 @@ local OPERATIONS = {
     end,
     run = Hub._watchedRequest,
   },
+  data = {
+    check = function(message)
+      return dataReads.build(message.entity_id, message.arguments)
+    end,
+    run = Hub._readData,
+  },
 }
 local SERVICE_CALL = {
   check = function(message)
@@ -962,15 +1005,6 @@ function Hub:_operation(consumer, message)
   if not freshRequest(consumer, message) or (not handler.setup and not consumer.entities[message.entity_id]) then
     return false
   end
-  local checked = handler.check(message)
-  if not checked then
-    return false
-  end
-  consumer.lastRequest = message.request_id
-  local active = 0
-  for _ in pairs(consumer.requests) do
-    active = active + 1
-  end
   local function reply(status, prepared, catalog, resolved, loadState)
     self:_emit(consumer, "result", {
       entity_id = message.entity_id,
@@ -982,6 +1016,20 @@ function Hub:_operation(consumer, message)
       resolved = resolved,
       load_state = loadState,
     })
+  end
+  local checked = handler.check(message)
+  if not checked then
+    -- A read the Coordinator does not run is refused at once, not left to time out.
+    if message.operation == "data" then
+      reply("invalid_request")
+      return true
+    end
+    return false
+  end
+  consumer.lastRequest = message.request_id
+  local active = 0
+  for _ in pairs(consumer.requests) do
+    active = active + 1
   end
   if active >= 32 then
     reply("busy")

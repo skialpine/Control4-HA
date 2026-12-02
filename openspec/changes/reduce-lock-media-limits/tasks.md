@@ -101,11 +101,21 @@
 
 ## 4. Requests that return data
 
-- [ ] 4.1 Add a Coordinator operation that runs a Home Assistant WebSocket
+- [x] 4.1 Add a Coordinator operation that runs a Home Assistant WebSocket
   command or a `return_response` service for a child driver. Return the result
   in bounded pages over the Device Link, with a timeout and an error status.
   Verify: Coordinator tests for success, paging, an oversized result, a timeout
-  and a Home Assistant error. A child test checks the page reassembly.
+  and a Home Assistant error. A child test checks the page reassembly. Done
+  (2026-12-02): the `data` operation runs only the reads the Coordinator lists
+  (media browsing and the Music Assistant queue so far), each on the child's own
+  entity, and sends the result in pages of at most 12 KB, up to 256 KB in all.
+  Larger results are refused as too large; Home Assistant has 20 s to answer.
+  Tests cover success, paging with characters split across pages, an oversized
+  result, a timeout, a Home Assistant error and refused reads; the child
+  reassembles the pages through the real consumer. The allowlist lives only in
+  the Coordinator, so the 20 child packages it carries grow by little (6 KB in
+  all). On the lab controller the updated suite kept the Lock and Media Player
+  working.
 
 ## 5. Browsing, search and the queue
 
