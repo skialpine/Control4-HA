@@ -11,6 +11,8 @@
   var readRequest;
   var readTimer;
   var browse;
+  var retainedPicker;
+  var viewProof = /^[a-f0-9]{64}$/;
   var pending;
   var feedbackError = false;
   var previousIndicators;
@@ -334,6 +336,7 @@
   }
 
   function browseFailed(error) {
+    retainedPicker = null;
     browse.loading = false;
     browse.error = error;
     browse.choices = [];
@@ -349,7 +352,13 @@
       browse.request = null;
       browseFailed("The device list took too long to load. Reload devices to try again.");
     }, 20000);
-    Kit.sendCommand("HA_SETUP_BROWSE", cursor ? { request: request, cursor: cursor, revision: browse.revision } : { request: request, refresh: browse.refresh });
+    var params = cursor ? { request: request, cursor: cursor, revision: browse.revision } :
+      { request: request, refresh: browse.refresh };
+    if (!cursor && retainedPicker) {
+      params.known_view = retainedPicker.view;
+      params.known_revision = retainedPicker.revision;
+    }
+    Kit.sendCommand("HA_SETUP_BROWSE", params);
   }
 
   function openPicker(refresh) {
@@ -367,12 +376,35 @@
     requestPage();
   }
 
+  function revealChoices(firstPage) {
+    renderChoices();
+    if (firstPage && document.activeElement === el("search") && el("apply").getBoundingClientRect().bottom > window.innerHeight) {
+      el("picker").scrollIntoView({ block: "start" });
+    }
+  }
+
   function receivePage(data) {
     if (!browse || data.request !== browse.request) return;
     clearTimeout(browse.timer);
     browse.request = null;
     if (data.error) {
       browseFailed(data.error);
+      return;
+    }
+    if (data.unchanged === true) {
+      var previous = retainedPicker;
+      if (browse.revision || !previous || data.view !== previous.view || data.revision !== previous.revision ||
+          data.total !== previous.choices.length || data.helper !== previous.helper || data.choices !== undefined ||
+          data.next_cursor !== undefined || data.cursor !== undefined) {
+        browseFailed("The device list changed. Reload devices to see the latest choices.");
+        return;
+      }
+      browse.revision = previous.revision;
+      browse.total = data.total;
+      browse.helper = previous.helper;
+      browse.choices = previous.choices;
+      browse.loading = false;
+      revealChoices(true);
       return;
     }
     var choices = data.choices;
@@ -396,16 +428,21 @@
       return;
     }
     var firstPage = !browse.revision;
+    if (firstPage) {
+      retainedPicker = null;
+      browse.view = typeof data.view === "string" && viewProof.test(data.view) ? data.view : null;
+    }
+    if (data.reuse_blocked === true) browse.view = null;
     browse.revision = data.revision;
     browse.helper = data.helper;
     browse.namesWarning = browse.namesWarning || data.catalogWarning;
     browse.total = data.total;
     browse.choices = browse.choices.concat(choices);
     browse.loading = next != null;
-    renderChoices();
-    if (firstPage && document.activeElement === el("search") && el("apply").getBoundingClientRect().bottom > window.innerHeight) {
-      el("picker").scrollIntoView({ block: "start" });
+    if (!browse.loading && browse.view && !browse.namesWarning) {
+      retainedPicker = { view: browse.view, revision: browse.revision, helper: browse.helper, choices: browse.choices };
     }
+    revealChoices(firstPage);
     if (browse.loading) {
       var opened = browse;
       browse.cursor = next;
@@ -464,7 +501,10 @@
       closePicker(true);
     }
   });
-  window.addEventListener("pagehide", function () { closePicker(false); });
+  window.addEventListener("pagehide", function () {
+    retainedPicker = null;
+    closePicker(false);
+  });
   el("reload").addEventListener("click", function () { openPicker(true); });
   el("search").addEventListener("input", function () {
     browse.offset = 0;
@@ -563,7 +603,9 @@
         var restore = Boolean(readRequest && document.activeElement === el("device-detail"));
         clearTimeout(readTimer);
         readRequest = null;
+        if (!data.can_browse) retainedPicker = null;
         if (state.selected_id !== data.selected_id) {
+          retainedPicker = null;
           if (pending && pending.indicator) {
             clearTimeout(pending.timer);
             pending = null;
@@ -613,6 +655,7 @@
       },
     },
     onConnect: function () {
+      retainedPicker = null;
       readState(true);
       if (mediaApps) mediaApps.refresh();
     },

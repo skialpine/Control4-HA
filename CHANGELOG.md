@@ -40,6 +40,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Device Setup reopens unchanged lists faster and does fewer Home Assistant
+  registry reads when the Gesture Bridge already identified a switch.
 - The Media Player's outputs also connect to analog video and multi-channel
   audio inputs, as the older Apple TV and Android TV drivers did.
 - A room can use the Media Player as its volume device, so room volume controls

@@ -631,6 +631,119 @@ answer(#requests, response)
 T.truthy("both loads can use the same button event", shared.metadata)
 T.eq("ambiguous button event is never assigned to either load", catalog:gestureChoice(gesture), nil)
 
+T.section("companion switch proof retains the native wrapper graph")
+do
+  local preferred = assert(Choices.apply(codec.array({ wire(helperPhysical) })))
+  local rows = wire(nativeRows)
+  for _, row in ipairs(rows) do
+    row.device_id = device
+    row.c4_exported, row.device_disabled = false, false
+    if row.entity_id == "switch.a" then
+      row.attributes.supported_color_modes = codec.array({})
+    end
+  end
+  local registryRows = wire(entries)
+  registryRows["switch.a"].id = helperPhysical.attributes.device_choice.source_load.registry_id
+  registryRows["switch.a"].device_id = device
+  registryRows[wrapperId].device_id = device
+  registryRows[wrapperId].options.switch_as_x.entity_id = registryRows["switch.a"].id
+  local function enriched(proof, snapshot)
+    local get, result, hidden
+    Choices.enrich(wire(snapshot or rows), function(message, done)
+      get = message.entity_ids
+      local selected = codec.object({})
+      for _, entity in ipairs(get) do
+        selected[entity] = registryRows[entity]
+      end
+      done(true, selected)
+    end, function()
+      return true
+    end, true, proof):next(function(values)
+      hidden = {}
+      for _, value in ipairs(values) do
+        if Choices.hiddenMigrationLoad(value) then
+          hidden[#hidden + 1] = value.entity_id
+        end
+      end
+      result = Choices.merge(preferred, values)
+    end)
+    return get, assert(result), hidden
+  end
+  local fullChecks, full = enriched()
+  local narrowChecks, narrow = enriched(preferred)
+  T.eq("native helpers and wrappers still need their own records", narrowChecks, { helperId, wrapperId })
+  T.eq("full enrichment includes the covered switch", fullChecks, { helperId, wrapperId, "switch.a" })
+  T.eq("using exact companion switch evidence preserves the merged wrapper aliases and choices", narrow, full)
+  local function samePolicy(label, snapshot)
+    local _, baseline, baselineHidden = enriched(nil, snapshot)
+    local _, scoped, scopedHidden = enriched(preferred, snapshot)
+    T.eq(label, { scoped, scopedHidden }, { baseline, baselineHidden })
+    return scoped, scopedHidden
+  end
+  local withoutModes = wire(rows)
+  for _, row in ipairs(withoutModes) do
+    if row.entity_id == "switch.a" then
+      row.attributes.supported_color_modes = nil
+    end
+  end
+  registryRows["switch.a"].capabilities = codec.object({ supported_color_modes = codec.array({ "brightness" }) })
+  local missingChecks = enriched(preferred, withoutModes)
+  T.eq("missing projected modes still require the exact record", missingChecks, fullChecks)
+  samePolicy("registry capability fallback keeps the same family choices", withoutModes)
+  registryRows["switch.a"].capabilities = nil
+  registryRows[wrapperId].options.switch_as_x.invert = true
+  samePolicy("an inverted wrapper stays independently selectable")
+  registryRows[wrapperId].hidden_by = "user"
+  samePolicy("a hidden wrapper retains its migration rules")
+  registryRows[wrapperId].hidden_by = codec.null
+  for _, row in ipairs(rows) do
+    if row.entity_id == "switch.a" then
+      row.bridge_gesture_entity_id = "event.paddle"
+    end
+  end
+  local gestureRows = codec.array({})
+  for _, row in ipairs(rows) do
+    if row.entity_id ~= wrapperId then
+      gestureRows[#gestureRows + 1] = row
+    end
+  end
+  local gestureList = samePolicy("native gesture association survives skipped switch enrichment", gestureRows)
+  T.truthy("the covered switch keeps its inferred gesture", codec.encode(gestureList):find("event.paddle", 1, true))
+  rows[#rows + 1] = wire({
+    entity_id = "switch.independent",
+    domain = "switch",
+    name = "Second relay",
+    device_id = device,
+    attributes = codec.object({}),
+    available = true,
+  })
+  registryRows["switch.independent"] = wire(registryRows["switch.a"])
+  registryRows["switch.independent"].id = string.rep("c", 32)
+  registryRows["switch.independent"].entity_id = "switch.independent"
+  local independent = samePolicy("an independent load on the same device stays selectable")
+  T.truthy("the second relay keeps its own choice", codec.encode(independent):find("switch.independent", 1, true))
+  registryRows["switch.independent"].hidden_by = "user"
+  local _, hidden = samePolicy("hidden native migration loads are preserved")
+  T.eq("the independent native migration target stays recorded", hidden, { "switch.independent" })
+  local catalogNames = require("ha.catalog-names")
+  local _, namedFull = enriched()
+  local _, namedNarrow = enriched(preferred)
+  local names = { ["switch.a"] = { name = "Custom relay", area = "Custom room" } }
+  catalogNames.apply({ entities = namedFull }, names)
+  catalogNames.apply({ entities = namedNarrow }, names)
+  T.eq("configured names still annotate the same published choices", namedNarrow, namedFull)
+  for _, row in ipairs(rows) do
+    if row.entity_id == "switch.a" then
+      row.device_id = string.rep("f", 32)
+    end
+  end
+  T.eq(
+    "a different native device requires the actual registry record",
+    enriched(preferred),
+    { helperId, wrapperId, "switch.a", "switch.independent" }
+  )
+end
+
 T.section("Hidden active loads are installer fallbacks and a verified visible light takes precedence")
 local switchId, plugId, lightId = "switch.relay", "switch.plug", "light.relay"
 local nativeRows, savedRegistry = {}, {}

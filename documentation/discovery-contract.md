@@ -15,6 +15,14 @@ page validates. A failed refresh retains the last complete dataset and returns
 its actual error; it does not report old metadata as a successful refresh.
 Reconnect invalidates verification and rejects prior-generation callbacks.
 
+A Device Setup webview retains one fully delivered list for the life of the
+view. On reopen it offers the view proof issued on the first page. The driver
+and Coordinator check the current lifetime and family, and the Coordinator still
+verifies catalog freshness. When the proof matches, the Coordinator returns an
+unchanged confirmation without choice pages. A changed catalog or connection, a
+partial delivery, or a separate names sensor requires a fresh read. Older peers
+continue using the paged response.
+
 ## Companion and native boundaries
 
 The optional HA Gesture Bridge companion exposes the version 1
@@ -51,6 +59,15 @@ native token match on the same connection. With an older companion, forced
 refresh still collects the supplement. Without a companion, read-only browsing
 can reuse the current native snapshot for up to 30 seconds. Explicit refresh and
 commissioning writes still require fresh HA checks. These checks run on demand.
+
+When the companion supplies both revision proofs, its exact physical switch
+choice can supply the eligibility and registry identity already guaranteed for
+the same native switch on the same device. The Coordinator still reads the
+native projection and keeps that switch as a possible wrapper target. Lights,
+groups, missing projected color modes, mismatched identities, and native-only
+or hidden migration rows still receive their own registry checks. The
+Coordinator confirms both revisions after supplementation before publishing
+the result.
 
 ## Bounded consumer pages
 

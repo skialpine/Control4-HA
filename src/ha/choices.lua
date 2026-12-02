@@ -7,6 +7,7 @@ local families = require("ha.endpoint-families")
 local deferred = require("deferred")
 require("lib.utils")
 local M = {}
+local companionEligibility = {}
 -- Registry evidence travels with the in-memory row without changing its wire format.
 local registryByRow = setmetatable({}, { __mode = "k" })
 local hiddenMigrationByRow = setmetatable({}, { __mode = "k" })
@@ -86,8 +87,7 @@ local function enabled(entry, allowHidden)
     and entry.disabled_by == codec.null
     and (entry.hidden_by == codec.null or allowHidden and (entry.hidden_by == "user" or entry.hidden_by == "integration"))
     and entry.entity_category == codec.null
-    and type(entry.platform) == "string"
-    and entry.platform ~= "control4"
+    and (entry[companionEligibility] == true or (type(entry.platform) == "string" and entry.platform ~= "control4"))
 end
 function M.matchesLightWrapper(entry, entity, registry)
   local target, invert = wrapperTarget(entry)
@@ -502,11 +502,52 @@ function M.merge(preferred, native)
   return result
 end
 
-function M.enrich(rows, request, active, native)
+-- An eligibility-v1 physical switch choice supplies exactly the registry facts
+-- used by native switch policy. Keep the native row as a possible wrapper target.
+local function companionSwitches(choices)
+  local switches = {}
+  for _, row in ipairs(choices or {}) do
+    local choice = row.attributes.device_choice
+    local load = choice and choice.source_load
+    if load and load.domain == "switch" then
+      -- Ambiguous identities still need their real registry record.
+      if switches[load.entity_id] ~= nil then
+        switches[load.entity_id] = false
+      else
+        switches[load.entity_id] = { id = load.registry_id, device_id = choice.device_id }
+      end
+    end
+  end
+  return switches
+end
+
+function M.enrich(rows, request, active, native, preferred)
   local pending, ids, wanted, entries = deferred.new(), {}, {}, {}
+  local switches = companionSwitches(preferred)
   for _, row in ipairs(rows) do
     local id = source(row)
-    if id then
+    local proof = id and switches[id]
+    if
+      proof
+      and row.domain == "switch"
+      and row.entity_id == id
+      and row.device_id == proof.device_id
+      and row.is_group ~= true
+      and row.c4_exported == false
+      and row.device_disabled == false
+      and codec.isObject(row.attributes)
+      and codec.isArray(row.attributes.supported_color_modes)
+    then
+      entries[id] = codec.object({
+        [companionEligibility] = true,
+        entity_id = id,
+        id = proof.id,
+        device_id = proof.device_id,
+        disabled_by = codec.null,
+        hidden_by = codec.null,
+        entity_category = codec.null,
+      })
+    elseif id then
       if not entity(id) then
         pending:reject({ kind = "invalid_endpoint_metadata" })
         return pending
