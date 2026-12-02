@@ -80,7 +80,9 @@ decide whether to update. Leave out tests, tooling, CI and documentation-only
 work unless it changes what installers see; five to ten lines usually cover a
 release. CI fails a pull request that changes `drivers/` or `src/` without a new
 Unreleased line, unless it has the `skip-release-notes` label and says why in
-its description.
+its description. Adding or removing the label by hand reruns the check; the
+label the workflow puts on a template update does not, so remove it and add it
+again if that pull request's check failed.
 
 To release, set the new revision in `VERSION` and run `make changelog-release`.
 It moves the Unreleased lines under `## v<revision> - <date>`, dated with the
