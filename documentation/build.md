@@ -74,6 +74,10 @@ archive for a project with no Light instance. It verifies that
 individually and that `control4-ha-setup.zip` contains the skill, version and
 canonical manuals from the same build. CI checks provenance before uploading
 artifacts. The source inventory records the applicable notices and permissions.
+`provenance/sources.json` records each copied template file by hash. A file the
+template seeds once for the project to own, such as `CHANGELOG.md` or a file in
+`resources/drivercentral/`, stays recorded while its content is the template's;
+drop its record in the commit that rewrites it with the project's own content.
 Development builds still require the release-readiness checks before a qualified
 feedback handoff.
 
