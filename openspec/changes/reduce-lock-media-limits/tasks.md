@@ -138,6 +138,12 @@
   SEARCH_MEDIA, using the MSP SEARCH and SEARCH_FILTER parameters. Verify:
   tests, plus a lab search where a player supports it; otherwise record that no
   lab device does.
+  Deferred 2026-12-02: the Home Assistant side and the driver's `<Search>`
+  declaration are done and tested, but the touch screen shows no search for the
+  Media Player. Every Control4 driver with search is a digital audio service;
+  ours is a source device, and matching their search, history, icons, element
+  order, tab count and `ui_selects_device` did not bring it up. A later release
+  can reach search another way, such as a Search row that asks for text.
 - [ ] 5.4 Show the queue for Music Assistant players through `get_queue` with
   the playing item marked, and play an item through `play_queue_item`. Verify:
   tests with a recorded `get_queue` response, plus a check on a Music Assistant

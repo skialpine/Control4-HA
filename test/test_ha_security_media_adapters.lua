@@ -1435,6 +1435,12 @@ T.eq("a later page of the results comes from those kept", {
 }, { 0, "Help!" })
 ask("Search", { search = "Beatles", search_filter = "all", start = "0", count = "50" })
 T.eq("All narrows to no class", rig.lastRequest().media_filter_classes, nil)
+ask("GetSearchHistory", { filter = "all" })
+T.eq(
+  "opening search offers the recent searches, newest first, each once",
+  answer().DATA,
+  "<List><item><name>Beatles</name></item><item><name>The Beatles</name></item></List>"
+)
 rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
 T.eq("a search that fails says why", answer().ERROR, "Home Assistant did not answer. Try again.")
 media:destroy()

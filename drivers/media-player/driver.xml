@@ -656,7 +656,15 @@
     <ui_selects_device>True</ui_selects_device>
     <UI xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" proxybindingid="5001">
       <DeviceIcon>device</DeviceIcon>
+      <BrandingIcon>device</BrandingIcon>
       <Icons>
+        <IconGroup id="device">
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/device/experience_70.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/device/experience_90.png</Icon>
+          <Icon width="300" height="300">controller://driver/HA.Media.Player/icons/device/experience_300.png</Icon>
+          <Icon width="512" height="512">controller://driver/HA.Media.Player/icons/device/experience_512.png</Icon>
+          <Icon width="1024" height="1024">controller://driver/HA.Media.Player/icons/device/experience_1024.png</Icon>
+        </IconGroup>
         <IconGroup id="skip_back">
           <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/skip_back/skip_back_20.png</Icon>
           <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/skip_back/skip_back_30.png</Icon>
@@ -743,6 +751,14 @@
           <SearchFilter><Id>playlists</Id><Name>Playlists</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
           <SearchFilter><Id>podcasts</Id><Name>Podcasts</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
         </Filters>
+        <History>
+          <DataCommand>
+            <Name>GetSearchHistory</Name>
+            <Type>PROTOCOL</Type>
+            <Params><Param><Name>filter</Name><Type>SEARCH_FILTER</Type></Param></Params>
+          </DataCommand>
+          <TextProperty>name</TextProperty>
+        </History>
       </Search>
       <!-- The player's tabs: GetTabs answers with those it supports. -->
       <Tabs>
@@ -795,6 +811,17 @@
         </Screen>
       </Screens>
       <NowPlaying><ActionIds>Shuffle Repeat RepeatOne</ActionIds></NowPlaying>
+      <DriverNotifications>
+        <Notification>
+          <Id>ActionFailed</Id>
+          <Buttons>
+            <Button>
+              <Name>OK</Name>
+              <Command><Name>DismissNotification</Name><Type>PROTOCOL</Type></Command>
+            </Button>
+          </Buttons>
+        </Notification>
+      </DriverNotifications>
       <Actions>
         <Action>
           <Id>Open</Id>
@@ -890,17 +917,6 @@
           <ReleaseCommand><Name>SKIP_FWD_30</Name><Type>PROTOCOL</Type></ReleaseCommand>
         </Transport>
       </Dashboard>
-      <DriverNotifications>
-        <Notification>
-          <Id>ActionFailed</Id>
-          <Buttons>
-            <Button>
-              <Name>OK</Name>
-              <Command><Name>DismissNotification</Name><Type>PROTOCOL</Type></Command>
-            </Button>
-          </Buttons>
-        </Notification>
-      </DriverNotifications>
     </UI>
   </capabilities>
   <proxies qty="1">

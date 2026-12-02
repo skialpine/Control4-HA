@@ -38,6 +38,8 @@ local SEARCH_CLASSES = {
   podcasts = "podcast",
 }
 
+local RECENT_SEARCHES = 10
+
 local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
 
 local function escape(value)
@@ -171,6 +173,9 @@ function M.install(owner, played)
   -- Each touch screen's last folder, and the player's favorites folder, both
   -- for the entity they were read from.
   local folders, favorites = {}, {}
+  -- The player's recent searches, newest first, offered when the homeowner
+  -- opens search.
+  local searches = {}
 
   local function failed(params, failure)
     reply(params, "", READ_FAILURES[type(failure) == "table" and failure.kind] or "Home Assistant could not open this.")
@@ -336,6 +341,13 @@ function M.install(owner, played)
     if query == "" then
       return reply(params, '<List length="0"></List>')
     end
+    for i = #searches, 1, -1 do
+      if searches[i] == query then
+        table.remove(searches, i)
+      end
+    end
+    table.insert(searches, 1, query)
+    searches[RECENT_SEARCHES + 1] = nil
     local first, last = window(args)
     local source = {
       read = "search_media",
@@ -438,6 +450,13 @@ function M.install(owner, played)
       list(state, params, args)
     end,
     Search = search,
+    GetSearchHistory = function(_, params)
+      local rows = {}
+      for i, query in ipairs(searches) do
+        rows[i] = "<item>" .. element("name", query) .. "</item>"
+      end
+      reply(params, "<List>" .. table.concat(rows) .. "</List>")
+    end,
     OpenItem = function(_, params)
       reply(params, "<NextScreen>" .. SCREEN .. "</NextScreen>")
     end,
