@@ -17,6 +17,9 @@ Artwork.__index = Artwork
 local DIR = "www"
 -- Larger than any cover Home Assistant serves, small enough for the controller.
 local MAX_BYTES = 2097152
+-- Home Assistant reports a player's state on every attribute change, so a
+-- picture that failed is read again at most this often, not on each report.
+local RETRY_MS = 60000
 local formats = {
   { "\255\216\255", "jpg" },
   { "\137PNG\r\n\26\n", "png" },
@@ -90,7 +93,7 @@ function Artwork:address(entityId, picture)
     return nil
   end
   local player = self.players[entityId]
-  if player and player.picture == picture then
+  if player and player.picture == picture and not (player.retryAt and C4:GetTime() >= player.retryAt) then
     return player.address
   end
   self:_read(entityId, picture)
@@ -106,11 +109,9 @@ function Artwork:_read(entityId, picture)
   if not root or not token then
     return
   end
-  -- A picture that was not saved is not remembered, so the next report retries.
+  -- A picture that was not saved is read again on the first report a minute on.
   local function failed(message, ...)
-    if self.players[entityId] == player then
-      self.players[entityId] = nil
-    end
+    player.retryAt = C4:GetTime() + RETRY_MS
     debug(message, entityId, ...)
   end
   self.connection:readMediaImage(entityId, MAX_BYTES):next(function(body)
