@@ -17,6 +17,9 @@ cover the whole suite and come with every release.
 - Write both in Markdown in the repository, so GitHub also renders them.
   Reuse the text the drivers already ship, rather than copying it.
 - Link both from the README and from each release's notes.
+- Give every release notes an installer can use to decide whether to update,
+  following the template's pattern: installer-facing pull request titles, a
+  dated changelog section, and the manual links first.
 - Set a content bar for each manual, and review both against it before a
   release.
 - Add checks, run by `make check`, the suite build and the release workflow,
