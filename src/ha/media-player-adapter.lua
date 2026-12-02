@@ -265,19 +265,10 @@ local function progress(state, params)
   )
 end
 
--- Moves playback to a position within the item's length.
-local function seek(owner, state, position)
-  if not state then
-    return owner:unready()
-  end
-  if not has(state, "media_seek") then
-    return false
-  end
+-- A position kept within the playing item's length.
+local function within(state, position)
   position = math.max(0, position)
-  if state.duration then
-    position = math.min(position, state.duration)
-  end
-  return owner:command("media_seek", { seek_position = position })
+  return state and state.duration and math.min(position, state.duration) or position
 end
 
 local function publish(current, previous, _, owner)
@@ -383,6 +374,7 @@ local function install(owner)
   local function tellRoom(target)
     if target then
       local result = values:getValue("Last Command Result")
+      log:trace("Failure shown on Navigator %s in room %s", target.NAVID, target.ROOMID)
       sendEvent(
         "DriverNotification",
         XMLTag({ Id = "ActionFailed", Title = "Media Player", Message = result and result.value or "" }),
@@ -442,7 +434,7 @@ local function install(owner)
     elseif transport[command] then
       return send(state, transport[command])
     elseif skips[command] then
-      return seek(owner, state, livePosition(state) + skips[command])
+      return send(state, "media_seek", { seek_position = within(state, livePosition(state) + skips[command]) })
     elseif launch.remoteCommand(command) then
       return launch.navigate(owner, command)
     elseif command == "GET_VOLUME_LEVEL" then
@@ -499,7 +491,8 @@ local function install(owner)
   end)
   owner:handle(EC, "Seek", function(params)
     local seconds = tonumber(params.Seconds)
-    return seconds ~= nil and seek(owner, owner:confirmed(), seconds)
+    local state = owner:confirmed()
+    return seconds ~= nil and send(state, "media_seek", { seek_position = within(state, seconds) })
   end)
   -- A Programming action says why when the player cannot take it.
   local function refuse(why)

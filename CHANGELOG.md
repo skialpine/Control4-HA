@@ -56,6 +56,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Media Player Programming chooses sources and sound modes from the player's
   lists, and adds Seek, Clear Playlist, Join and Unjoin.
 - Each driver says in Last Command Result why it declined a command.
+- Every driver's Log Level offers 5 - Trace, which shows the commands it
+  handles.
 
 ### Removed
 

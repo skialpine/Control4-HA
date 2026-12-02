@@ -1058,11 +1058,20 @@ T.eq("an unknown source shows its reason on that Navigator", {
 ReceivedFromProxy(5001, "PLAY", navigator)
 rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
 T.eq("a request Home Assistant refuses shows too", failures(), 2)
+rig.send("state", "playing", {
+  supported_features = 1 + 2 + 2048 + 16384,
+  source_list = codec.array({ "Radio" }),
+  media_duration = 200,
+  media_position = 10,
+})
+ReceivedFromProxy(5001, "SKIP_FWD_30", navigator)
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("so does a refused skip", failures(), 3)
 ReceivedFromProxy(5001, "PLAY", navigator)
 rig.requests[#rig.requests].promise:resolve({})
-T.eq("an accepted one shows nothing", failures(), 2)
+T.eq("an accepted one shows nothing", failures(), 3)
 ExecuteCommand("Select Source", { Source = "Spotify" })
-T.eq("Programming's failures stay in Last Command Result", failures(), 2)
+T.eq("Programming's failures stay in Last Command Result", failures(), 3)
 media:destroy()
 
 T.section("Coordinator allowlist rejects malformed credentials and media parameters")

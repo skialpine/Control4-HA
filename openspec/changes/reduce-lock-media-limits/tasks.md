@@ -70,8 +70,8 @@
   paused, a new report and end of item. On the lab controller, the bar moves
   during playback on a player that pushes no position. Done (2026-12-02):
   fake-clock tests cover playing, paused, a new report and the end of the item.
-  The lab player carries the time Home Assistant read its position; watching the
-  bar move on a touch screen awaits a look.
+  The lab player carries the time Home Assistant read its position; on the lab
+  touch screen the bar sat where the last report plus the time since puts it.
 - [x] 3.2 Make **Select Source** a list of the player's sources. Verify: a test
   lists the sources from a player's `source_list`. In Composer the action offers
   the lab player's sources, which needs your look in Composer. Done
@@ -83,7 +83,8 @@
   cannot seek. Done (2026-12-02): tests cover gating and clamping. On the lab
   controller Seek reached Home Assistant, but every demo player there fails
   `media_seek` inside Home Assistant, so a seek that moves playback needs a real
-  player. The buttons on a touch screen await a look.
+  player. On the lab touch screen the skip buttons appear beside Pause and Stop,
+  and a press reaches Home Assistant.
 - [x] 3.4 Add **Join** and **Unjoin** actions, gated on GROUPING, with a list of
   other suite Media Players that can group. Add a group variable from
   `group_members`. Verify: tests, plus a lab join of two demo players shown in
@@ -101,7 +102,9 @@
   a room action fails. Verify: a test, and the lab touch screen shows the
   message for an unknown source. Done (2026-12-02): tests cover an unknown
   source and a refused request from a Navigator, and that Programming failures
-  stay in Last Command Result. The touch screen message awaits a look.
+  stay in Last Command Result. On the lab touch screen a refused skip shows Home
+  Assistant's rejection with an OK button. The first lab try found that the skip
+  buttons bypassed the notice; now fixed and tested.
 - [x] 3.7 Update the Media Player guide and its Known limits for 3.1–3.6, plus
   the CHANGELOG. Verify: `make check` passes. Done (2026-12-02).
 
