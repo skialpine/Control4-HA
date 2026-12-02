@@ -3,6 +3,7 @@ require("drivers-common-public.global.lib")
 local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
+local endpointState = require("ha.endpoint-state")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local rooms = require("ha.media-rooms")
@@ -108,7 +109,7 @@ local function decode(state, attrs)
     return nil
   end
   local availableFeatures = contract.integer(attrs.supported_features) and attrs.supported_features or 0
-  local active = state == "playing" or state == "paused" or state == "buffering" or state == "on"
+  local active = endpointState.playerActive[state] == true
   local selectedVolume = bounded(attrs.volume_level, 1)
   local muted, shuffle
   if type(attrs.is_volume_muted) == "boolean" then
@@ -134,7 +135,8 @@ local function decode(state, attrs)
     artist = active and displayText(attrs.media_artist) or "",
     album = active and displayText(attrs.media_album_name) or "",
     app = active and displayText(attrs.app_name) or "",
-    -- The Coordinator supplies only Home Assistant's own picture address.
+    -- The Coordinator's controller://driver/... address of its own copy of
+    -- the picture, which it read from Home Assistant.
     artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,

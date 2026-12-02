@@ -212,6 +212,13 @@ T.check(
   "unsupported status retained",
   Properties["Driver Status"]:find("requires at least C4 OS 3.3.0", 1, true) ~= nil
 )
+local printedBefore = #output
+ExecuteCommand("PrintServices", {})
+ExecuteCommand("RunService", { Service = "light.turn_on" })
+T.eq("Actions that cannot run say why in the Lua tab", { unpack(output, printedBefore + 1) }, {
+  "The Coordinator has not started. Check Driver Status, then try again.",
+  "The Coordinator has not started. Check Driver Status, then try again.",
+})
 
 T.section("legacy programming events follow authenticated transport transitions")
 local declared, fired = {}, {}
