@@ -326,10 +326,39 @@ T.eq("SLEEP on Android TV", last(), { "send_command", "remote.fixture", { comman
 Properties["Room Off"] = "Do Nothing"
 T.eq("Room Off set to Do Nothing stops the player as before", ReceivedFromProxy(5001, "OFF"), true)
 T.eq("media_stop", last()[1], "media_stop")
+Properties["Room Off"] = "Turn Off"
+T.eq("a player that cannot turn off is stopped instead", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("media_stop instead", last()[1], "media_stop")
+state(media, "media_player.fixture", "on", { supported_features = features + 256 })
+T.eq("Room Off can turn the player off", ReceivedFromProxy(5001, "OFF"), true)
+T.eq("through the player, not its remote", last(), { "turn_off", "media_player.fixture", {} })
+state(media, "media_player.fixture", "on", { supported_features = features })
+Properties["Room Off"] = "Home"
+for _, case in ipairs({
+  { "Guide Button", "GUIDE", "Volume_Up", "VOLUME_UP" },
+  { "Red Button", "PROGRAM_A", "Prog_Red", "PROG_RED" },
+  { "Custom 1 Button", "CUSTOM_1", "Media_Fast_Forward", "MEDIA_FAST_FORWARD" },
+}) do
+  local property, command, choice, key = unpack(case)
+  Properties[property] = choice
+  T.eq(property .. " set to " .. choice .. " sends " .. key, { ReceivedFromProxy(5001, command), last()[3] }, {
+    true,
+    { command = key },
+  })
+  Properties[property] = nil
+end
 Properties["Player Type"] = "Apple TV"
 T.eq("Player Type overrides the remote", launch.platform(media), "apple_tv")
 T.eq("Select on Apple TV", ReceivedFromProxy(5001, "ENTER"), true)
 T.eq("select is sent", last()[3], { command = "select" })
+Properties["Custom 1 Button"] = "Media_Play_Pause"
+T.eq("an Android TV media key has its Apple TV command", ReceivedFromProxy(5001, "CUSTOM_1"), true)
+T.eq("play_pause is sent", last()[3], { command = "play_pause" })
+Properties["Custom 1 Button"] = "Guide"
+before = #requests
+T.eq("a key Apple TV's remote does not have sends nothing", ReceivedFromProxy(5001, "CUSTOM_1"), false)
+T.eq("nothing was sent to Apple TV", #requests, before)
+Properties["Custom 1 Button"] = nil
 media:destroy()
 Properties["Remote Entity ID"], Properties["Player Type"] = "", "Automatic"
 
@@ -1115,12 +1144,27 @@ do
   for _, name in pairs(launch.buttons) do
     names[#names + 1] = name
   end
+  -- The legacy Android TV player's keys that Apple TV's remote has no command for.
+  local androidOnly = {
+    Info = true,
+    Guide = true,
+    Volume_Mute = true,
+    Mute = true,
+    Media_Record = true,
+    Prog_Red = true,
+    Prog_Green = true,
+    Prog_Yellow = true,
+    Prog_Blue = true,
+  }
   for _, name in ipairs(names) do
     for _, item in ipairs(items(name)) do
-      if item ~= "Do Nothing" then
-        T.truthy(
-          name .. ": " .. item .. " sends a key on both platforms",
-          launch.actions.apple_tv[item] and launch.actions.android_tv[item]
+      if launch.services[item] then
+        T.truthy(name .. ": " .. item .. " acts on the player", launch.services[item][1])
+      elseif item ~= "Do Nothing" then
+        T.eq(
+          name .. ": " .. item .. " sends a key on " .. (androidOnly[item] and "Android TV" or "both platforms"),
+          { launch.actions.android_tv[item] ~= nil, launch.actions.apple_tv[item] ~= nil },
+          { true, not androidOnly[item] }
         )
       end
     end

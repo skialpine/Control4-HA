@@ -39,10 +39,15 @@ remote.
 
 The button map chooses what the room's Home, Menu, Info, Guide, Prev, Star,
 Pound, color and custom buttons send through the remote: Wakeup, Suspend, Home,
-Top_Menu, Menu, Select, Play, Pause or a long Home or Select. **Room Off** is
-what turning the room off sends through the remote; without a remote, turning
-the room off stops or turns off the player. The button map and **Room Off**
-appear once **Remote Entity ID** is set.
+Top_Menu, Menu, Select, Play, Pause, a long Home or Select, Back, Info, Guide,
+volume up, down and mute, a media key (play/pause, play, pause, stop, next,
+previous, record, rewind, fast forward) or, on a color button, its color key.
+Apple TV's remote has no Info, Guide, mute, record or color key, so on an Apple
+TV those choices send nothing. **Room Off** is what turning the room off does:
+**Turn Off** turns the player off, and the other choices send that action
+through the remote. Without a remote, or when the player cannot take the chosen
+action, turning the room off stops or turns off the player. The button map and
+**Room Off** appear once **Remote Entity ID** is set.
 
 ## Automatic room on and off
 

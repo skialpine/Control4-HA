@@ -7,7 +7,7 @@ local contract = require("ha.contract")
 local catalog = require("ha.media-app-catalog")
 
 local M = {}
-local PLAY_MEDIA, TURN_ON = 512, 128
+local PLAY_MEDIA, TURN_ON, TURN_OFF = 512, 128, 256
 local WAKE_DELAY_MS = 2000
 -- Home Assistant reconnected a real Apple TV about a second after its remote
 -- was turned on.
@@ -84,7 +84,54 @@ local actions = {
     ["Select (Hold)"] = { "DPAD_CENTER", 1 },
   },
 }
+-- The legacy Android TV player's further choices. Each is named after the
+-- Android TV key it sends; Apple TV's remote has a command for some of them.
+for _, name in ipairs({
+  "Info",
+  "Guide",
+  "Back",
+  "Volume_Up",
+  "Volume_Down",
+  "Volume_Mute",
+  "Mute",
+  "Media_Play_Pause",
+  "Media_Play",
+  "Media_Pause",
+  "Media_Stop",
+  "Media_Next",
+  "Media_Previous",
+  "Media_Record",
+  "Media_Rewind",
+  "Media_Fast_Forward",
+  "Prog_Red",
+  "Prog_Green",
+  "Prog_Yellow",
+  "Prog_Blue",
+}) do
+  actions.android_tv[name] = { name:upper() }
+end
+for name, command in pairs({
+  Back = "menu",
+  Volume_Up = "volume_up",
+  Volume_Down = "volume_down",
+  Media_Play_Pause = "play_pause",
+  Media_Play = "play",
+  Media_Pause = "pause",
+  Media_Stop = "stop",
+  Media_Next = "next",
+  Media_Previous = "previous",
+  Media_Rewind = "skip_backward",
+  Media_Fast_Forward = "skip_forward",
+}) do
+  actions.apple_tv[name] = { command }
+end
 M.actions = actions
+-- Choices that act on the player itself rather than through its remote, and
+-- the feature Home Assistant must report for each.
+local services = {
+  ["Turn Off"] = { "turn_off", TURN_OFF },
+}
+M.services = services
 
 -- The player's platform: the installer's Player Type, else Android TV when
 -- its remote reports a foreground app, which only Android TV Remote does. Nil
@@ -115,9 +162,15 @@ function M.remoteEntity()
   end
 end
 
--- Sends one of the button map's actions through the player's remote. Do
--- Nothing, an unknown action or no remote sends nothing and returns false.
+-- Carries out one of the button map's or Room Off's actions: on the player,
+-- or through its remote. Do Nothing, an action the player or its platform
+-- does not have, or no remote sends nothing and returns false.
 function M.action(owner, name)
+  local service = services[name]
+  if service then
+    local state = owner:confirmed()
+    return state ~= nil and bit.band(state.features or 0, service[2]) ~= 0 and owner:command(service[1], {}) or false
+  end
   local platform = M.platform(owner)
   local action = platform and actions[platform][name]
   if not action then

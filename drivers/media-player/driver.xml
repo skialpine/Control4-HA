@@ -88,10 +88,11 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Turn Off</item>
         </items>
         <default>Home</default>
         <readonly>false</readonly>
-        <description>What the room turning off sends to the player through its remote.</description>
+        <description>What turning the room off does: turn the player off, or send an action through its remote.</description>
       </property>
       <property>
         <name>Home Button</name>
@@ -108,6 +109,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Home</default>
         <readonly>false</readonly>
@@ -127,6 +144,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Top_Menu</default>
         <readonly>false</readonly>
@@ -146,6 +179,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -165,6 +214,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -184,6 +249,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -203,6 +284,23 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Prog_Red</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -222,6 +320,23 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Prog_Green</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -241,6 +356,23 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Prog_Yellow</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -260,6 +392,23 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Prog_Blue</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -279,6 +428,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -298,6 +463,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -317,6 +498,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Do Nothing</default>
         <readonly>false</readonly>
@@ -336,6 +533,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Home</default>
         <readonly>false</readonly>
@@ -355,6 +568,22 @@
           <item>Pause</item>
           <item>Home (Hold)</item>
           <item>Select (Hold)</item>
+          <item>Info</item>
+          <item>Guide</item>
+          <item>Back</item>
+          <item>Volume_Up</item>
+          <item>Volume_Down</item>
+          <item>Volume_Mute</item>
+          <item>Mute</item>
+          <item>Media_Play_Pause</item>
+          <item>Media_Play</item>
+          <item>Media_Pause</item>
+          <item>Media_Stop</item>
+          <item>Media_Next</item>
+          <item>Media_Previous</item>
+          <item>Media_Record</item>
+          <item>Media_Rewind</item>
+          <item>Media_Fast_Forward</item>
         </items>
         <default>Menu</default>
         <readonly>false</readonly>
