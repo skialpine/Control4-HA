@@ -39,10 +39,9 @@ substitution, extra families and forbidden modules. Versions use the Group
 Lighting convention `YYYYMMDDRR`. Increment the last two digits for each
 same-day release. For example, `2026111801` upgrades a driver at `20261118`, and
 `2026111802` upgrades `2026111801`. Builds from unchanged inputs keep the same
-version. For a release, commit the new revision in `VERSION` and tag it with the
-matching numeric core, such as `v2026111801-rc1`. Production promotion needs a
-higher revision because Composer stores the numeric version. CI checks the full
-tag history for reuse and regression.
+version. Production promotion needs a higher revision because Composer stores
+the numeric version. CI checks the full tag history for reuse and regression. A
+release also needs its changelog section; see [Release notes](#release-notes).
 
 For reproducibility, repeat the exact command and compare every `.c4z` and both
 inventory files. These files must be byte-identical. Reuse the same pinned
@@ -70,6 +69,26 @@ canonical manuals from the same build. CI checks provenance before uploading
 artifacts. The source inventory records the applicable notices and permissions.
 Development builds still require the release-readiness checks before a qualified
 feedback handoff.
+
+## Release notes
+
+`CHANGELOG.md` is the source of every release's notes. Each pull request with a
+change an installer would notice adds one line under `## Unreleased`, in an
+Added, Fixed, Changed or Removed group (leave out a group with no lines): what
+the installer gets, or a fix for something they might have hit, so they can
+decide whether to update. Leave out tests, tooling, CI and documentation-only
+work unless it changes what installers see; five to ten lines usually cover a
+release. CI fails a pull request that changes `drivers/` or `src/` without a new
+Unreleased line, unless it has the `skip-release-notes` label and says why in
+its description.
+
+To release, set the new revision in `VERSION` and run `make changelog-release`.
+It moves the Unreleased lines under `## v<revision> - <date>`, dated with the
+local day it runs. Commit `VERSION` and `CHANGELOG.md` together, then tag the
+commit with the matching numeric core, such as `v2026111801-rc1`. The tag build
+and the release fail when the changelog has no section for that revision. The
+release notes are that section, then links to the manuals, then GitHub's list of
+merged pull requests.
 
 ## Check for a driver release
 

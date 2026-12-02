@@ -41,6 +41,15 @@ request's head branch; delete the local branch too, remove any worktree and
 branch made for the work (including agents' worktrees), and run
 `git fetch --prune`. Keep a branch that is still open in a pull request.
 
+# Release notes
+
+Every pull request with an installer-visible change adds a line under
+`## Unreleased` in `CHANGELOG.md`: one line per change an installer would
+notice, enough to decide whether to update. Leave out internal work. A pull
+request with no such change carries the `skip-release-notes` label and says why
+in its description. The process is in
+[Building the development suite](documentation/build.md#release-notes).
+
 # Control4 lab access
 
 Never operate Composer directly or through computer automation. Prepare exact

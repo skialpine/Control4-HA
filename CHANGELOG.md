@@ -1,9 +1,10 @@
 # <span style="color:#109EFF">Changelog</span>
 
 <!--
-Template for a new release entry (copy below the heading, fill in, uncomment):
-
-## v[Version] - YYYY-MM-DD
+Add each change an installer would notice under Unreleased, one line each, in
+these groups, leaving out a group with no lines. make changelog-release moves
+them under "## vYYYYMMDDRR - YYYY-MM-DD" for the release
+(documentation/build.md, Release notes).
 
 ### Added
 - Added
