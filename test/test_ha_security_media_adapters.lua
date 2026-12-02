@@ -650,6 +650,11 @@ T.eq("discrete volume accepts bounded level", ReceivedFromProxy(7000, "SET_VOLUM
 T.eq("normalized volume", rig.requests[1].rpc.service_data, { volume_level = 0.4 })
 T.eq("invalid level rejected", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = -1 }), false)
 T.eq("unsupported skip rejected", ReceivedFromProxy(5001, "SKIP_FWD"), false)
+T.eq(
+  "Select Source lists the player's sources in Home Assistant's order, without unsafe names",
+  GetCommandParamList("Select Source", "Source"),
+  { "Radio", "Line In" }
+)
 T.eq("valid source forwarded", ExecuteCommand("Select Source", { Source = "Radio" }), true)
 T.eq("exact source parameter", rig.requests[2].rpc.service_data, { source = "Radio" })
 T.eq("unlisted source rejected", ExecuteCommand("Select Source", { Source = "Line Out" }), false)
@@ -820,7 +825,7 @@ T.eq("source preview exact-match rejects different case", ExecuteCommand("Select
 T.eq(
   "and Last Command Result says to use the listed name",
   values:getValue("Last Command Result").value,
-  "Use a source name exactly as Home Assistant lists it for this player."
+  "That source is not available on this player."
 )
 T.eq("foreign player state cannot change Now Playing", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
 rig.send("state", "playing", { app_name = "Foreign App" }, "media_player.foreign")
@@ -845,6 +850,220 @@ T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), 
 T.eq("warm player recovery does not add a command by itself", #rig.requests, #commands + 3)
 media:destroy()
 T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_ON"), nil)
+
+T.section("The progress bar moves on from Home Assistant's last position while the player plays")
+local endpointState = require("ha.endpoint-state")
+T.eq("Home Assistant's time is read as seconds since the epoch", {
+  endpointState.isoSeconds("1970-01-01T00:00:00+00:00"),
+  endpointState.isoSeconds("2026-12-02T20:15:04.5+00:00"),
+  endpointState.isoSeconds("2026-12-02T13:15:04.5-07:00"),
+  endpointState.isoSeconds("2026-12-02T20:15:04Z"),
+  endpointState.isoSeconds("yesterday"),
+}, { 0, 1796242504.5, 1796242504.5, 1796242504, nil })
+local clockMs = 1796242504500 + 10000
+ShimSetClock(function()
+  return clockMs
+end)
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local playing = {
+  supported_features = 1 + 16384,
+  media_title = "Fixture Track",
+  media_duration = 200,
+  media_position = 60,
+  media_position_updated_at = "2026-12-02T20:15:04.5+00:00",
+}
+rig.send("snapshot", "playing", playing)
+local function offset()
+  return tonumber(navigatorEvent("ProgressChanged").EVTARGS:match("<offset>([%d.]+)</offset>"))
+end
+T.eq("ten seconds after Home Assistant read 60 s, the bar shows 70 s", offset(), 70)
+clockMs = clockMs + 5000
+ShimFireTimers()
+T.eq("and keeps moving once a second without a new report", offset(), 75)
+clockMs = clockMs + 500000
+ShimFireTimers()
+T.eq("never past the item's end", offset(), 200)
+local paused = {}
+for key, value in pairs(playing) do
+  paused[key] = value
+end
+paused.media_position = 80
+rig.send("state", "paused", paused)
+T.eq("paused shows the reported position", offset(), 80)
+local before = #rig.notes
+ShimFireTimers()
+T.eq("and the bar stops while paused", #rig.notes, before)
+media:destroy()
+
+T.section("Skip buttons and Seek move within the playing item")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local seekable = {}
+for key, value in pairs(playing) do
+  seekable[key] = value
+end
+seekable.supported_features = 1 + 2 + 16384
+rig.send("snapshot", "playing", seekable)
+T.eq(
+  "a player that can seek gets the skip buttons",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>SkipBack15 Pause SkipFwd30</Items>"
+)
+local function seekTo(command, params)
+  local count = #rig.requests
+  local accepted = command == "Seek" and ExecuteCommand("Seek", params) or ReceivedFromProxy(5001, command, {})
+  local request = rig.requests[#rig.requests]
+  if #rig.requests == count then
+    return accepted
+  end
+  request.promise:resolve({})
+  return request.rpc.service .. " " .. request.rpc.service_data.seek_position
+end
+clockMs = 1796242504500 + 10000
+T.eq("skip forward moves 30 s on from where playback is now", seekTo("SKIP_FWD_30"), "media_seek 100")
+T.eq("skip back moves 15 s back", seekTo("SKIP_BACK_15"), "media_seek 55")
+clockMs = clockMs + 125000
+T.eq("skip forward near the end stops at the end", seekTo("SKIP_FWD_30"), "media_seek 200")
+clockMs = 1796242504500 - 50000
+T.eq("skip back near the start stops at the start", seekTo("SKIP_BACK_15"), "media_seek 45")
+T.eq("Seek in Programming goes to the position", seekTo("Seek", { Seconds = "90" }), "media_seek 90")
+T.eq("and never past the end", seekTo("Seek", { Seconds = "5000" }), "media_seek 200")
+local fixed = {}
+for key, value in pairs(seekable) do
+  fixed[key] = value
+end
+fixed.supported_features = 1 + 16384
+rig.send("state", "playing", fixed)
+T.eq(
+  "a player that cannot seek gets no skip buttons",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>Pause</Items>"
+)
+local sent = #rig.requests
+seekTo("SKIP_FWD_30")
+seekTo("Seek", { Seconds = "90" })
+T.eq("and its skip and Seek send nothing", #rig.requests, sent)
+media:destroy()
+ShimSetClock(nil)
+
+T.section("Sound modes, Clear Playlist and grouping in Programming")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local receiver = {
+  supported_features = 1 + 8192 + 65536 + 524288,
+  sound_mode = "Stereo",
+  sound_mode_list = codec.array({ "Stereo", "Movie", "/secret", "Movie" }),
+  group_members = codec.array({ "media_player.fixture", "media_player.den", "https://not.a.player" }),
+}
+rig.send("snapshot", "playing", receiver)
+T.eq("Sound Mode lists the player's modes", GetCommandParamList("Sound Mode", "Mode"), { "Stereo", "Movie" })
+T.eq("the current sound mode and group are shown", {
+  values:getValue("Sound mode").value,
+  values:getValue("Media group").value,
+}, { "Stereo", "media_player.fixture, media_player.den" })
+receiver.group_members = codec.array({})
+rig.send("state", "playing", receiver)
+T.eq(
+  "a player that can group but lists no members shows itself",
+  values:getValue("Media group").value,
+  "media_player.fixture"
+)
+local function lastRequest()
+  local request = rig.requests[#rig.requests]
+  request.promise:resolve({})
+  return { request.rpc.service, request.rpc.service_data }
+end
+ExecuteCommand("Sound Mode", { Mode = "Movie" })
+T.eq("Sound Mode sets a listed mode", lastRequest(), { "select_sound_mode", { sound_mode = "Movie" } })
+local count = #rig.requests
+ExecuteCommand("Sound Mode", { Mode = "Night" })
+T.eq("an unlisted mode sends nothing and says why", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+}, { count, "Choose a sound mode Home Assistant lists for this player." })
+ExecuteCommand("Clear Playlist", {})
+T.eq("Clear Playlist clears it", lastRequest(), { "clear_playlist", {} })
+ShimSetDevices({
+  [301] = {
+    deviceName = "Kitchen Player",
+    driverFileName = "HA.Media.Player.c4z",
+    variables = { ["1"] = { name = "Media group", value = "media_player.kitchen" } },
+  },
+  [302] = {
+    deviceName = "Garage Radio",
+    driverFileName = "HA.Media.Player.c4z",
+    variables = { ["1"] = { name = "Media group", value = "" } },
+  },
+})
+ShimSetUIRequest(function(id, request)
+  if request:find("GET_PROPERTIES", 1, true) then
+    local entity = id == 301 and "media_player.kitchen" or "media_player.garage"
+    return "<properties><property><name>Player Type</name><value>Other</value></property>"
+      .. "<property><name>Entity ID</name><value>"
+      .. entity
+      .. "</value></property></properties>"
+  end
+  return ""
+end)
+T.eq("Join lists only the other players that can group", GetCommandParamList("Join", "Player"), { "Kitchen Player" })
+ExecuteCommand("Join", { Player = "Kitchen Player" })
+T.eq("Join groups that player with this one", lastRequest(), {
+  "join",
+  { group_members = { "media_player.kitchen" } },
+})
+count = #rig.requests
+ExecuteCommand("Join", { Player = "Garage Radio" })
+T.eq("a player that cannot group is refused", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+}, { count, "Choose another HA Media Player whose player can group." })
+ExecuteCommand("Unjoin", {})
+T.eq("Unjoin takes this player out of its group", lastRequest(), { "unjoin", {} })
+rig.send("state", "playing", { supported_features = 1 })
+count = #rig.requests
+ExecuteCommand("Clear Playlist", {})
+ExecuteCommand("Join", { Player = "Kitchen Player" })
+T.eq("a player without these actions sends nothing and says why", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+  values:getValue("Sound mode").value,
+  values:getValue("Media group").value,
+  GetCommandParamList("Sound Mode", "Mode"),
+}, { count, "This player cannot group.", "", "", {} })
+ShimSetUIRequest(nil)
+ShimResetDevices()
+media:destroy()
+
+T.section("A failed room action tells the touch screen why")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+rig.send("snapshot", "paused", {
+  supported_features = 1 + 2048 + 16384,
+  source_list = codec.array({ "Radio" }),
+})
+local navigator = { NAVID = "fixture-nav", ROOMID = "fixture-room" }
+local function failures()
+  local found = 0
+  for _, note in ipairs(rig.notes) do
+    if note.command == "SEND_EVENT" and note.params.NAME == "DriverNotification" then
+      found = found + 1
+    end
+  end
+  return found
+end
+ReceivedFromProxy(5001, "SELECT_SOURCE", { Source = "Spotify", NAVID = "fixture-nav", ROOMID = "fixture-room" })
+local notice = navigatorEvent("DriverNotification")
+T.eq("an unknown source shows its reason on that Navigator", {
+  notice.NAVID,
+  notice.ROOMS,
+  notice.EVTARGS:match("<Message>(.-)</Message>"),
+}, { "fixture-nav", "fixture-room", "That source is not available on this player." })
+ReceivedFromProxy(5001, "PLAY", navigator)
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("a request Home Assistant refuses shows too", failures(), 2)
+ReceivedFromProxy(5001, "PLAY", navigator)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("an accepted one shows nothing", failures(), 2)
+ExecuteCommand("Select Source", { Source = "Spotify" })
+T.eq("Programming's failures stay in Last Command Result", failures(), 2)
+media:destroy()
 
 T.section("Coordinator allowlist rejects malformed credentials and media parameters")
 for _, case in ipairs({

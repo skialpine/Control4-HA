@@ -73,8 +73,25 @@ local enabled = {
     turn_on = noParameters,
     turn_off = noParameters,
     volume_set = { volume_level = bounded(0, 1) },
+    media_seek = { seek_position = bounded(0, 864000) },
     volume_mute = { is_volume_muted = boolean },
     select_source = { source = label },
+    select_sound_mode = { sound_mode = label },
+    clear_playlist = noParameters,
+    join = {
+      group_members = function(value)
+        if type(value) ~= "table" or #value < 1 or #value > 32 then
+          return false
+        end
+        for _, member in ipairs(value) do
+          if type(member) ~= "string" or not member:match("^media_player%.[%w_]+$") then
+            return false
+          end
+        end
+        return true
+      end,
+    },
+    unjoin = noParameters,
     play_media = { media_content_type = label, media_content_id = label },
     shuffle_set = { shuffle = boolean },
     repeat_set = {

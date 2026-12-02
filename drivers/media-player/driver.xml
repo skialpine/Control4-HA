@@ -608,7 +608,30 @@
       <command>
         <name>Select Source</name>
         <description>Switch NAME to source PARAM1</description>
-        <params><param><name>Source</name><type>STRING</type></param></params>
+        <params><param><name>Source</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Seek</name>
+        <description>Move NAME to PARAM1 seconds into what is playing</description>
+        <params><param><name>Seconds</name><type>RANGED_INTEGER</type><minimum>0</minimum><maximum>86400</maximum></param></params>
+      </command>
+      <command>
+        <name>Sound Mode</name>
+        <description>Set NAME's sound mode to PARAM1</description>
+        <params><param><name>Mode</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Clear Playlist</name>
+        <description>Clear NAME's playlist</description>
+      </command>
+      <command>
+        <name>Join</name>
+        <description>Group PARAM1 with NAME</description>
+        <params><param><name>Player</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Unjoin</name>
+        <description>Take NAME out of its group</description>
       </command>
       <command>
         <name>Launch App</name>
@@ -633,6 +656,38 @@
     <ui_selects_device>True</ui_selects_device>
     <UI proxybindingid="5001">
       <DeviceIcon>device</DeviceIcon>
+      <Icons>
+        <IconGroup id="skip_back">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/skip_back/skip_back_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/skip_back/skip_back_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/skip_back/skip_back_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/skip_back/skip_back_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/skip_back/skip_back_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/skip_back/skip_back_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/skip_back/skip_back_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/skip_back/skip_back_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/skip_back/skip_back_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/skip_back/skip_back_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/skip_back/skip_back_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/skip_back/skip_back_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/skip_back/skip_back_140.png</Icon>
+        </IconGroup>
+        <IconGroup id="skip_forward">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_140.png</Icon>
+        </IconGroup>
+      </Icons>
       <NowPlaying><ActionIds>Shuffle Repeat RepeatOne</ActionIds></NowPlaying>
       <Actions>
         <Action>
@@ -689,7 +744,32 @@
           <ButtonType>SKIP_FWD</ButtonType>
           <ReleaseCommand><Name>SKIP_FWD</Name><Type>PROTOCOL</Type></ReleaseCommand>
         </Transport>
+        <Transport>
+          <Id>SkipBack15</Id>
+          <ButtonType>CUSTOM</ButtonType>
+          <Name>Back 15 seconds</Name>
+          <IconId>skip_back</IconId>
+          <ReleaseCommand><Name>SKIP_BACK_15</Name><Type>PROTOCOL</Type></ReleaseCommand>
+        </Transport>
+        <Transport>
+          <Id>SkipFwd30</Id>
+          <ButtonType>CUSTOM</ButtonType>
+          <Name>Forward 30 seconds</Name>
+          <IconId>skip_forward</IconId>
+          <ReleaseCommand><Name>SKIP_FWD_30</Name><Type>PROTOCOL</Type></ReleaseCommand>
+        </Transport>
       </Dashboard>
+      <DriverNotifications>
+        <Notification>
+          <Id>ActionFailed</Id>
+          <Buttons>
+            <Button>
+              <Name>OK</Name>
+              <Command><Name>DismissNotification</Name><Type>PROTOCOL</Type></Command>
+            </Button>
+          </Buttons>
+        </Notification>
+      </DriverNotifications>
     </UI>
   </capabilities>
   <proxies qty="1">

@@ -6,6 +6,7 @@ local M = {}
 
 M.bits = {
   media_pause = 1,
+  media_seek = 2,
   volume_set = 4,
   volume_mute = 8,
   media_previous_track = 16,
@@ -17,9 +18,13 @@ M.bits = {
   volume_down = 1024,
   select_source = 2048,
   media_stop = 4096,
+  clear_playlist = 8192,
   media_play = 16384,
   shuffle_set = 32768,
+  select_sound_mode = 65536,
   repeat_set = 262144,
+  join = 524288,
+  unjoin = 524288,
 }
 
 -- Whether the player's decoded state reports the action.

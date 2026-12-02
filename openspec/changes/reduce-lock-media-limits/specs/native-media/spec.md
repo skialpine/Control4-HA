@@ -30,6 +30,8 @@ For a player that can seek, Media Player SHALL:
 - offer a **Seek** action in Programming that goes to a position;
 - keep every position within the item's length.
 
+Composer lists a driver's actions for every device, so on a player that cannot seek, **Seek** sends nothing.
+
 #### Scenario: Skip forward near the end
 - **WHEN** a homeowner presses skip forward 20 s before the item ends
 - **THEN** the player seeks to the item's end, not past it
@@ -39,6 +41,8 @@ For a player that can group:
 - Media Player SHALL offer **Join** and **Unjoin** actions in Programming. Join names another suite Media Player whose player can group.
 - The player's current group SHALL be shown in a variable.
 
+On a player that cannot group, Join and Unjoin send nothing and say why in Last Command Result.
+
 #### Scenario: Joining two speakers
 - **WHEN** Programming joins the Kitchen player to the Living Room player
 - **THEN** Home Assistant groups them and both players' group variables list both
@@ -46,6 +50,7 @@ For a player that can group:
 ### Requirement: Sound mode and playlist actions
 - For a player that reports sound modes, Media Player SHALL offer a **Sound Mode** action listing them, and show the current sound mode.
 - For a player that can clear its playlist, it SHALL offer a **Clear Playlist** action.
+- On a player without these actions, they send nothing and say why in Last Command Result.
 
 #### Scenario: A receiver with sound modes
 - **WHEN** Programming sets the sound mode to Movie on a player that lists Movie

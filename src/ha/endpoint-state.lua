@@ -14,13 +14,16 @@ local fields = {
     "app_name",
     "media_duration",
     "media_position",
+    "media_position_updated_at",
     "volume_level",
     "is_volume_muted",
     "shuffle",
     "repeat",
     "source",
+    "sound_mode",
   },
 }
+local mediaLists = { "source_list", "sound_mode_list", "group_members" }
 local nativeStates = {
   lock = {
     locked = true,
@@ -65,6 +68,36 @@ local function safeText(value)
       and value
     or nil
 end
+-- Seconds since the epoch for an ISO 8601 time such as Home Assistant's
+-- 2026-12-02T20:15:04.123456+00:00, or nil for anything else.
+local function isoSeconds(value)
+  if type(value) ~= "string" or #value > 40 then
+    return nil
+  end
+  local y, mo, d, h, mi, s, frac, zone = value:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T(%d%d):(%d%d):(%d%d)(%.?%d*)(.*)$")
+  if not y then
+    return nil
+  end
+  local offset = 0
+  if zone ~= "Z" and zone ~= "" then
+    local sign, oh, om = zone:match("^([+-])(%d%d):?(%d%d)$")
+    if not sign then
+      return nil
+    end
+    offset = (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "+" and 1 or -1)
+  end
+  y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
+  -- Days from 1970-01-01 to the civil date (Howard Hinnant's days_from_civil).
+  y = mo <= 2 and y - 1 or y
+  local era = math.floor(y / 400)
+  local yoe = y - era * 400
+  local doy = math.floor((153 * (mo + (mo > 2 and -3 or 9)) + 2) / 5) + d - 1
+  local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+  local days = era * 146097 + doe - 719468
+  return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s) + (tonumber("0" .. frac) or 0) - offset
+end
+M.isoSeconds = isoSeconds
+
 local function scalar(value)
   if type(value) == "boolean" or type(value) == "number" then
     return value
@@ -158,7 +191,9 @@ function M.project(state, domain, artwork)
   local projected = codec.object({ friendly_name = safeText(source.friendly_name) })
   for _, field in ipairs(names) do
     local value = source[field]
-    if field == "code_format" then
+    if field == "media_position_updated_at" then
+      projected[field] = isoSeconds(value)
+    elseif field == "code_format" then
       if domain == "lock" then
         projected[field] = type(value) == "string" and #value > 0 or nil
       else
@@ -168,15 +203,18 @@ function M.project(state, domain, artwork)
       projected[field] = scalar(value)
     end
   end
-  if domain == "media_player" and codec.isArray(source.source_list) and #source.source_list <= 100 then
-    local choices = codec.array({})
-    for _, item in ipairs(source.source_list) do
-      local name = safeText(item)
-      if name then
-        choices[#choices + 1] = name
+  -- The player's sources, sound modes and the players grouped with it.
+  for _, list in ipairs(domain == "media_player" and mediaLists or {}) do
+    if codec.isArray(source[list]) and #source[list] <= 100 then
+      local choices = codec.array({})
+      for _, item in ipairs(source[list]) do
+        local name = safeText(item)
+        if name then
+          choices[#choices + 1] = name
+        end
       end
+      projected[list] = choices
     end
-    projected.source_list = choices
   end
   if domain == "media_player" and artwork then
     projected.artwork = artwork(state.entity_id, M.playerActive[state.state] and source.entity_picture or nil)

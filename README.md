@@ -464,6 +464,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   the player.
 - An updated Media Player shows these new connections after the controller
   restarts.
+- The Media Player's progress bar moves during playback, and a player that can
+  seek gets skip back and skip forward buttons. When a room action fails, the
+  touch screen says why.
+- Media Player Programming chooses sources and sound modes from the player's
+  lists, and adds Seek, Clear Playlist, Join and Unjoin.
 - Each driver says in Last Command Result why it declined a command.
 
 ### Removed

@@ -10,8 +10,12 @@ then controls the player for every source, not the receiver or TV.
 
 Open the room's media controls for playback and Now Playing information. The
 transport controls reflect the selected player's capabilities. Volume, mute,
-shuffle and repeat depend on support from the player. Use **Select Source** in
-Programming with a source name from the selected player in Home Assistant.
+shuffle and repeat depend on support from the player. The progress bar moves
+during playback, even for a player that reports its position only when it jumps.
+A player that can seek also gets skip back 15 seconds and skip forward 30
+seconds buttons, which stop at the start or end of what is playing. When a room
+action fails, such as on a player that has gone offline, the touch screen shows
+why.
 
 Now Playing shows the cover or picture Home Assistant has for what is playing.
 The Coordinator reads it from Home Assistant and the controller serves it, so it
@@ -57,6 +61,21 @@ it off, and a key choice sends that key through the remote in **Remote Entity
 ID**. **Do Nothing**, a key choice with no remote, or **Turn Off** on a player
 that cannot turn off just stops the player, or turns it off if it cannot stop.
 
+## Programming
+
+- **Select Source** switches the player to a source chosen from its list.
+- **Seek** moves to a position, in seconds, within what is playing.
+- **Sound Mode** sets one of the sound modes the player lists, such as Movie on
+  a receiver.
+- **Clear Playlist** clears the player's playlist.
+- **Join** groups another HA Media Player with this one, so they play together;
+  the list shows only players that can group. **Unjoin** takes this player out
+  of its group.
+
+The **Media source**, **Sound mode** and **Media group** variables show the
+current source, sound mode and grouped players. An action the player cannot take
+sends nothing and says why in **Last Command Result**.
+
 ## Automatic room on and off
 
 Choose rooms in **Auto Power Rooms**. When the player turns on by itself, such
@@ -72,11 +91,12 @@ room. Check the room's media controls after assigning the audio connections.
 
 - The room's media controls show what is playing now, not a queue of upcoming
   items, and cannot browse the player's library or favorites.
-- There is no seek: the progress bar shows the position but cannot move it.
+- The progress bar cannot be dragged; move within what is playing with the skip
+  buttons or **Seek**.
 - The room has no list of the player's sources. Add apps under **Apps** to
   select them in the room; select any other source with **Select Source** in
   Programming.
-- Players cannot be grouped or synced with each other; each plays on its own.
+- Players are grouped from Programming, not from the room.
 
 ## Updating a BP Media Player
 
