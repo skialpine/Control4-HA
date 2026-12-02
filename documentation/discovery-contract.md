@@ -23,6 +23,12 @@ unchanged confirmation without choice pages. A changed catalog or connection, a
 partial delivery, or a separate names sensor requires a fresh read. Older peers
 continue using the paged response.
 
+A configured names sensor must publish `catalog_contract_version` in the `2.x`
+series and `catalog_names_version` equal to `1`. Update custom names sensors and
+the Gesture Bridge in the same maintenance window as the Coordinator. This
+version requirement applies to the optional names sensor. The shared picker and
+native catalog use their own contracts.
+
 ## Companion and native boundaries
 
 The optional HA Gesture Bridge companion exposes the version 1

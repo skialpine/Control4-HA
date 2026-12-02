@@ -1,4 +1,4 @@
--- The prototype sensor's versioned names projection. It can label verified choices only.
+-- A configured sensor's versioned names projection can label verified choices only.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local M = { default = "sensor.ha_gesture_bridge_catalog" }
@@ -19,7 +19,7 @@ function M.parse(state, sensor)
   local pages, total = attrs.catalog_names_pages, attrs.catalog_names_total
   if
     type(attrs.catalog_contract_version) ~= "string"
-    or not attrs.catalog_contract_version:match("^1%.%d+$")
+    or not attrs.catalog_contract_version:match("^2%.%d+$")
     or attrs.catalog_names_version ~= 1
     or attrs.catalog_names_error ~= nil
     or type(attrs.catalog_names_revision) ~= "string"

@@ -339,7 +339,7 @@ do
   local row =
     { entity_id = "switch.room", domain = "switch", friendly_name = "Lamp", area_name = "Den", extra = "private" }
   local attrs = {
-    catalog_contract_version = "1.0",
+    catalog_contract_version = "2.0",
     catalog_names_version = 1,
     catalog_names_revision = string.rep("a", 64),
     catalog_names_total = 1,
@@ -356,6 +356,22 @@ do
     parsed.names,
     { ["switch.room"] = { name = "Lamp", area = "Den" } }
   )
+  attrs.catalog_contract_version = "2.1"
+  local current = names(sensor)
+  answer(sensorBody())
+  T.eq("a catalog minor revision preserves the names and areas", current.names, parsed.names)
+  for _, version in ipairs({ "1.0", "3.0" }) do
+    attrs.catalog_contract_version = version
+    current = names(sensor)
+    answer(sensorBody())
+    T.eq("an unsupported catalog major is rejected", current.error, "invalid_catalog")
+  end
+  attrs.catalog_contract_version = "2.0"
+  attrs.catalog_names_version = 2
+  current = names(sensor)
+  answer(sensorBody())
+  T.eq("an unsupported names projection is rejected independently", current.error, "invalid_catalog")
+  attrs.catalog_names_version = 1
   attrs.catalog_names_total, attrs.catalog_names_page_001 = 2, { row, row }
   parsed = names(sensor)
   answer(sensorBody())
