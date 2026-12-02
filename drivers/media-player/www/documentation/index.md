@@ -68,6 +68,16 @@ Use **Quick Setup** on the Home Assistant Connection to add the driver in a
 room. Check the room's media controls after assigning the audio connections.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
+## Known limits
+
+- The room's media controls show what is playing now, not a queue of upcoming
+  items, and cannot browse the player's library or favorites.
+- There is no seek: the progress bar shows the position but cannot move it.
+- The room has no list of the player's sources. Add apps under **Apps** to
+  select them in the room; select any other source with **Select Source** in
+  Programming.
+- Players cannot be grouped or synced with each other; each plays on its own.
+
 ## Updating a BP Media Player
 
 This driver keeps the BP Media Player file name, model, connections and setting
