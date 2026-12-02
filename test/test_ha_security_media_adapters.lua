@@ -127,7 +127,7 @@ T.eq("each loss of the lock fired the unavailable event", rig.events[#rig.events
 lock:destroy()
 T.eq("destroy removes native lock control", ReceivedFromProxy(5001, "LOCK"), nil)
 
-T.section("The legacy lock's relay, Set Lock State and battery level are on every Lock")
+T.section("The legacy lock's relay and battery level are on every Lock")
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
@@ -169,17 +169,14 @@ T.truthy("an opened relay unlocks", ReceivedFromProxy(10, "OPEN"))
 T.eq("the relay sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
 T.truthy("a relay pulse toggles from unlocked", ReceivedFromProxy(10, "PULSE"))
 T.eq("the pulse locks the unlocked lock", rig.requests[#rig.requests].rpc.service, "lock")
-T.truthy("Set Lock State Unlock is a Programming command", ExecuteCommand("Set Lock State", { State = "Unlock" }))
-T.eq("it sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
-rig.send("state", "locked", { battery_level = 64 })
-T.truthy("Set Lock State Toggle flips a locked lock", ExecuteCommand("Set Lock State", { State = "Toggle" }))
-T.eq("the toggle unlocks", rig.requests[#rig.requests].rpc.service, "unlock")
-T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Sideways" }))
+local sentBefore = #rig.requests
+ExecuteCommand("Set Lock State", { State = "Unlock" })
+T.eq("Set Lock State is gone; the lock's own Lock, Unlock and Toggle replace it", #rig.requests, sentBefore)
 lock:destroy()
 T.eq("destroy removes the relay handler", RFP[10], nil)
 Properties["Lock state"], Properties["Battery level"] = nil, nil
 
-T.section("Toggle acts in every state, Open only on a lock that can unlatch, and a code can come with the request")
+T.section("Toggle acts in every state, and the saved Lock Code goes with each request")
 lock = adapter("ha.lock-adapter", "lock.fixture")
 local function lastService()
   return rig.requests[#rig.requests].rpc.service
@@ -208,64 +205,38 @@ local beforeUnknown = #rig.requests
 T.falsy("Toggle on an unknown lock is declined, as every unknown device is", ReceivedFromProxy(5001, "TOGGLE"))
 T.eq("and sends nothing", #rig.requests, beforeUnknown)
 
-rig.send("snapshot", "locked", { supported_features = 0 })
-T.eq("a lock that cannot unlatch offers no Open", GetCommandParamList("Set Lock State", "State"), {
-  "Lock",
-  "Unlock",
-  "Toggle",
-})
-local before = #rig.requests
-T.falsy("Open on a lock that cannot unlatch is declined", ExecuteCommand("Set Lock State", { State = "Open" }))
-T.eq("and sends nothing to Home Assistant", #rig.requests, before)
-T.eq(
-  "Last Command Result says why",
-  values:getValue("Last Command Result").value,
-  "This lock cannot unlatch, so Open does nothing."
-)
-rig.send("state", "locked", { supported_features = 1 })
-T.eq("a lock that can unlatch offers Open", GetCommandParamList("Set Lock State", "State"), {
-  "Lock",
-  "Unlock",
-  "Toggle",
-  "Open",
-})
-T.truthy("Open unlatches", ExecuteCommand("Set Lock State", { State = "Open" }))
-T.eq("through Home Assistant's open", lastService(), "open")
-
 Properties["Lock Code"] = "4821"
-T.truthy("a code given with the request", ExecuteCommand("Set Lock State", { State = "Unlock", Code = "7319" }))
-T.eq("is used instead of the saved Lock Code", rig.requests[#rig.requests].rpc.service_data, { code = "7319" })
+rig.send("snapshot", "locked")
+ReceivedFromProxy(5001, "UNLOCK")
+T.eq("the saved Lock Code goes with the request", rig.requests[#rig.requests].rpc.service_data, { code = "4821" })
 rig.requests[#rig.requests].promise:reject({ kind = "invalid_code" })
 T.eq(
-  "a rejected code from Programming points to that step, not to Lock Code",
+  "a rejected code points to Lock Code",
   values:getValue("Last Command Result").value,
-  "Home Assistant rejected the code given with Set Lock State. Check its Code."
+  "Home Assistant rejected the lock code. Check Lock Code in Properties."
 )
-T.truthy("an empty code", ExecuteCommand("Set Lock State", { State = "Lock", Code = "" }))
-T.eq("falls back to the saved Lock Code", rig.requests[#rig.requests].rpc.service_data, { code = "4821" })
-T.truthy("Set Lock State is never traced, since it may carry a code", EC.suppressDebug["Set Lock State"])
 do
   local log = require("lib.logging")
+  Properties["Lock Code"] = "FAKE-CODE-5150"
   log:setLogLevel("5 - Trace")
   log:setLogMode("Print")
   local debugPrint = DEBUGPRINT
   DEBUGPRINT = true
   local ok, err, output = T.capture(function()
-    ExecuteCommand("Set Lock State", { State = "Unlock", Code = "FAKE-CODE-5150" })
-    ExecuteCommand("Set Lock State", { State = "Lock" })
+    OnPropertyChanged("Lock Code")
+    ReceivedFromProxy(5001, "LOCK")
   end)
   DEBUGPRINT = debugPrint
   log:setLogMode("")
   T.truthy("the traced request runs", ok, err)
+  T.eq("with the saved code", rig.requests[#rig.requests].rpc.service_data, { code = "FAKE-CODE-5150" })
   T.excludes("and the trace never shows the code", output, "FAKE-CODE-5150")
-  for name, value in pairs(Properties) do
-    T.falsy("no property shows the code: " .. name, tostring(value):find("FAKE-CODE-5150", 1, true))
-  end
   T.falsy(
     "nor Last Command Result",
     tostring(values:getValue("Last Command Result").value):find("FAKE-CODE-5150", 1, true)
   )
 end
+Properties["Lock Code"] = nil
 lock:destroy()
 
 T.section("A lock first seen moving after a reconnect shows unknown and names the movement")

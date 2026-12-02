@@ -16,23 +16,14 @@
   sent, and the lab lock toggles from each state the lab can produce. Done
   (2026-12-02): on the lab controller, Toggle unlocked a locked lock, locked an
   unlocked one, unlocked a locking one and locked a jammed one.
-- [x] 1.3 Offer **Open** in Set Lock State only when the lock reports
-  `LockEntityFeature.OPEN`. Project the supported features. A stored Open on a
-  lock that cannot open sends nothing and explains why in Last Command Result.
-  Verify: tests for both cases. The Home Assistant demo lock that supports open
-  unlatches from Programming on the lab controller. Done (2026-12-02): on the
-  lab controller, Open on a lock that cannot unlatch sent nothing and said why;
-  on the demo lock that can, Set Lock State Open left it open in Home Assistant.
-  This needs the Coordinator from the same release, which passes the lock's
-  features on. The Open choice in Composer's Set Lock State list awaits a look
-  in Composer.
-- [x] 1.4 Add an optional **Code** to Set Lock State that overrides the saved
-  Lock Code for that request and is never shown or logged. Verify: tests check
-  the code reaches Home Assistant and appears in no log, variable or property,
-  using a sentinel code searched in the captured output. Done (2026-12-02): the
-  test traces Set Lock State with Log Mode on at Trace and fails if the code
-  appears; the suppression key is the command name as Director sends it, with
-  spaces. On the lab controller a lock request with its own code was accepted.
+- [x] 1.3 ~~Offer **Open** in Set Lock State.~~ Removed (2026-12-02) with Set
+  Lock State: the maintainer chose the Lock proxy's own Lock, Unlock and Toggle
+  over a device-specific command that repeats them, and Migration moves the
+  Chowmain Lock's Set Lock State steps to those actions. Unlatching returns if
+  installers ask for it.
+- [x] 1.4 ~~Add an optional **Code** to Set Lock State.~~ Removed with Set Lock
+  State (2026-12-02); every request uses the saved Lock Code. A test traces a
+  lock request at Trace with Log Mode on and fails if the saved code appears.
 - [x] 1.5 Update the Lock guide and its Known limits for 1.1–1.4, plus the
   CHANGELOG. Verify: `make check` passes, and the Known limits list only the
   Control4 limits: four status values and the battery badge. Done (2026-12-02):

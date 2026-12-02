@@ -22,7 +22,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | [Garage Door](#garage-door) | 10 | 9 | 1 | 0 | 0 |
 | [Thermostat](#thermostat) | 49 | 17 | 26 | 6 | 0 |
 | [Fan](#fan) | 38 | 10 | 23 | 5 | 0 |
-| [Lock](#lock) | 30 | 8 | 17 | 5 | 0 |
+| [Lock](#lock) | 30 | 7 | 18 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
 | [Media Player](#media-player) | 140 | 30 | 98 | 12 | 0 |
 | [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
@@ -402,7 +402,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | connection | 5001 Lock (LOCK) | BP | Same | 5001 Lock (LOCK) |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Device Link (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
 | event | State Unavailable | Legacy | Equivalent | Device became unavailable |
-| command | Set Lock State | Legacy | Same | Set Lock State |
+| command | Set Lock State | Legacy | Equivalent | The Lock proxy's Lock, Unlock and Toggle; migration moves the steps |
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Cloud Status | Legacy | Not carried | Reports the predecessor vendor's licence; the suite needs no licence or cloud account. |
 | property | Control4 MAC Address | Legacy | Not carried | Identifies the controller for the predecessor vendor's licence. |
@@ -423,10 +423,10 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | action | Display Diagnostics | Legacy | Equivalent | Print device diagnostics to Lua |
 | action | Display Extended Diagnostics | Legacy | Equivalent | Print device diagnostics to Lua |
 | action | Display Related Diagnostics | Legacy | Equivalent | Print device diagnostics to Lua |
-| action | Lock | Legacy | Equivalent | Set Lock State |
+| action | Lock | Legacy | Equivalent | The Lock proxy's Lock |
 | action | Submit Diagnostics | Legacy | Not carried | Uploads diagnostics to the predecessor vendor. |
-| action | Toggle | Legacy | Equivalent | Set Lock State |
-| action | Unlock | Legacy | Equivalent | Set Lock State |
+| action | Toggle | Legacy | Equivalent | The Lock proxy's Toggle |
+| action | Unlock | Legacy | Equivalent | The Lock proxy's Unlock |
 
 ## Alarm Panel
 

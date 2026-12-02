@@ -22,27 +22,24 @@ room. To reconnect an existing driver, choose the lock in **Device Setup**.
 **Lock State** in Composer Connections is a relay output for Control4 relay
 drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
 switches the lock. The relay shows closed while Home Assistant reports the lock
-locked and open while it reports it unlocked. In Programming, **Set Lock State**
-locks, unlocks or toggles the lock, and offers **Open** to unlatch a lock that
-can. Its optional **Code** is used for that request instead of **Lock Code**. A
-lock or unlock that no Control4 request asked for, such as a key, keypad, thumb
-turn, the Home Assistant app or an automation, also fires the Lock's **Locked
-manually** or **Unlocked manually** event, and its last action names who changed
-it when Home Assistant reports that. Starting or reconnecting the driver fires
-no lock event. **Battery Level** reports the lock's battery percentage when Home
-Assistant provides it (-1 once it stops), and **Device became unavailable**
-fires once when Home Assistant stops reporting the lock.
+locked and open while it reports it unlocked. In Programming, the Lock's own
+**Lock**, **Unlock** and **Toggle** actions control it. A lock or unlock that no
+Control4 request asked for, such as a key, keypad, thumb turn, the Home
+Assistant app or an automation, also fires the Lock's **Locked manually** or
+**Unlocked manually** event, and its last action names who changed it when Home
+Assistant reports that. Starting or reconnecting the driver fires no lock event.
+**Battery Level** reports the lock's battery percentage when Home Assistant
+provides it (-1 once it stops), and **Device became unavailable** fires once
+when Home Assistant stops reporting the lock.
 
 ## Known limits
 
 - User codes, the admin code and the lock's own settings are not managed from
   Control4. Set them in Home Assistant or the lock's app.
-- Taps on the lock controls use **Lock Code**; only Programming can give a code
-  for one request. A code typed into **Set Lock State** shows in that
-  Programming step and is saved with the project, so prefer **Lock Code** or
-  Home Assistant's default code.
-- Unlatching is in Programming only, and the lock controls show a lock Home
-  Assistant reports open as unlocked.
+- Every request uses **Lock Code**, or Home Assistant's default code when it is
+  empty; Programming cannot give a code for one request.
+- Control4 cannot unlatch a lock; open it from Home Assistant. The lock controls
+  show a lock Home Assistant reports open as unlocked.
 - Control4's lock battery badge keeps its last level once Home Assistant stops
   reporting the battery.
 

@@ -7,10 +7,9 @@ The Lock and Media Player guides now list known limits. Most of these limits com
 ## What Changes
 
 **Lock**
-- Add an **Open** (unlatch) action in Programming. It is offered only when the lock reports that it can open.
 - While the lock is locking, unlocking or opening, keep showing the last settled state, and say "Locking…", "Unlocking…" or "Opening…" in the last action instead of showing unknown.
 - Toggle works in every state: it unlocks a lock that is locking, locks one that is unlocking or opening, and retries locking a jammed lock.
-- **Set Lock State** takes an optional code for that request.
+- Remove **Set Lock State**: it repeats the Lock proxy's own Lock, Unlock and Toggle. Migration from Chowmain's Home Assistant Lock moves its steps to those actions. Unlatching and a code for one request went with it (decided 2026-12-02); they return if installers ask.
 - Tell Control4 whether a change came from Control4 or from someone at the lock, so the manual lock and unlock events fire. Start without firing a movement event.
 - Manage user codes from Control4 for Z-Wave, Matter and ZHA locks through their Home Assistant services. Offer this only when the lock's integration and the Home Assistant account allow it.
 - Fill Control4's lock history from Home Assistant's history for the lock.
@@ -38,7 +37,7 @@ No change breaks an existing project. Every new control appears only when the de
 
 `native-security` and `native-media` are introduced by `expand-ha-driver-families`, which is not yet archived. This change adds requirements to them under the same paths.
 
-- `native-security`: lock control in every state, unlatching, per-request codes, the source of a change, user codes and history.
+- `native-security`: lock control in every state, the source of a change, user codes and history.
 - `native-media`: a moving progress bar, a source list, seek, grouping, sound mode, library browsing and search, the queue, and action messages.
 
 ### Modified Capabilities
@@ -56,4 +55,4 @@ None. No capability under `openspec/specs/` changes.
   - `drivers/media-player/driver.xml`: transport buttons, actions, and the Tabs and Screens UI.
 - **Coordinator:** a request type that returns data to a child driver, for browsing, the queue, user codes and history. `hub.lua` already relays responses, and `operations.lua` already sends `return_response`.
 - **Docs:** the Lock and Media Player guides, the CHANGELOG, and the tests for each adapter.
-- **Lab:** checks on the lab controller with the lab Home Assistant. Real-device checks for unlatching, user codes and browsing are needed where the lab has no such device.
+- **Lab:** checks on the lab controller with the lab Home Assistant. Real-device checks for user codes and browsing are needed where the lab has no such device.

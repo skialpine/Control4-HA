@@ -240,9 +240,10 @@
       "equivalents": {
         "property:Current Battery Level": "property:Battery level",
         "property:Current Lock State": "property:Lock state",
-        "action:Lock": "command:Set Lock State",
-        "action:Unlock": "command:Set Lock State",
-        "action:Toggle": "command:Set Lock State"
+        "command:Set Lock State": "The Lock proxy's Lock, Unlock and Toggle; migration moves the steps",
+        "action:Lock": "The Lock proxy's Lock",
+        "action:Unlock": "The Lock proxy's Unlock",
+        "action:Toggle": "The Lock proxy's Toggle"
       }
     },
     {

@@ -72,13 +72,8 @@ An unknown lock takes no commands. The suite treats every unknown device as not 
 
 **Verify first:** `LOCK_STATUS_INITIALIZE` is undocumented, though the Schlage driver relies on it. Task 2.1 confirms on the lab controller that it updates status without firing events. If it does not, Lock suppresses the movement events for the first snapshot itself.
 
-### Open action and per-request codes
-**Decision:**
-- Open is a choice in Set Lock State, whose list is built at run time, so it appears only when the lock reports `LockEntityFeature.OPEN` (bit 1). It calls `lock.open`. Composer command lists cannot be hidden per device, so a separate command would show on every lock.
-- The Lock proxy's own OPEN command keeps meaning unlock: it comes from a bound relay (Lock proxy reference `_6-OPEN.md`).
-- Set Lock State gains an optional `Code` parameter. Command parameters have no password type in the DriverWorks XML reference, so the guide says the code is visible in Programming and saved with the project; the driver still never logs it.
-
-**Alternative rejected:** mapping the proxy's OPEN to unlatching. That would change what existing relay bindings do.
+### No Set Lock State
+**Decision (2026-12-02):** the Lock offers no device-specific commands. Set Lock State repeated the Lock proxy's own Lock, Unlock and Toggle, so Composer showed the same actions twice. Migration from Chowmain's Home Assistant Lock, which had no proxy, maps its Set Lock State steps to the proxy's actions. Unlatching (`lock.open`) and a code for one request needed that command and are left out until installers ask for them; the Lock proxy's own OPEN keeps meaning unlock, as a bound relay sends it.
 
 ### Requests that return data
 **Decision:** add one Coordinator operation that runs a Home Assistant WebSocket command or a `return_response` service for a child driver. It returns the result over the Device Link in pages of a bounded size.
@@ -150,7 +145,7 @@ Thumbnails use the artwork path in `media-artwork.lua`: fetched by the Coordinat
 - **`LOCK_STATUS_INITIALIZE` is undocumented** → verify on the lab controller first, with a fallback that suppresses events.
 - **Manual detection can be wrong** when someone moves the lock by hand within the window of a Control4 request → keep the window short and log the match at Trace.
 - **User codes with an admin token** widen what the token is used for → offer user management only when the installer turns it on in Device Setup, and never log codes.
-- **The lab may lack devices:** no lock that unlatches, no Z-Wave lock, no Music Assistant player → use Home Assistant demo entities and template entities where they exist. Record which claims rest on real devices, and leave those checks open until a real device is available.
+- **The lab may lack devices:** no Z-Wave lock, no Music Assistant player → use Home Assistant demo entities and template entities where they exist. Record which claims rest on real devices, and leave those checks open until a real device is available.
 
 ## Migration Plan
 

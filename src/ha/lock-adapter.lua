@@ -1,5 +1,4 @@
 -- Native lock commands and state projection.
-local bit = require("bit")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local values = require("lib.values")
@@ -22,9 +21,6 @@ local states = {
   unlocking = { label = "Unlocking", moving = "Unlocking…", toggle = "lock" },
   jammed = { label = "Jammed", native = "fault", toggle = "lock" },
 }
--- LockEntityFeature.OPEN: the lock can unlatch.
-local OPEN_FEATURE = 1
-local SET_LOCK_STATE = { "Lock", "Unlock", "Toggle" }
 
 -- The status the Lock proxy last showed, kept while the lock moves.
 local settled = "unknown"
@@ -52,7 +48,6 @@ local function decode(state, attributes)
     changedBy = type(attributes.changed_by) == "string" and attributes.changed_by ~= "" and attributes.changed_by
       or nil,
     toggle = status.toggle,
-    canOpen = bit.band(tonumber(attributes.supported_features) or 0, OPEN_FEATURE) ~= 0,
     relay = status.relay,
     battery = batteryStatus,
     batteryLevel = batteryStatus and battery or nil,
@@ -61,7 +56,6 @@ end
 
 local function same(current, previous)
   return current.state == previous.state
-    and current.canOpen == previous.canOpen
     and current.battery == previous.battery
     and current.batteryLevel == previous.batteryLevel
 end
@@ -139,15 +133,14 @@ local function savedCode()
   return validCode(Properties["Lock Code"])
 end
 
-local function control(owner, action, given)
+local function control(owner, action)
   local state = owner:confirmed()
   if not state then
     return owner:unready()
   end
-  -- The Lock proxy has no per-action PIN field. Use the code Programming gave
-  -- for this request, else the saved Lock Code, else let Home Assistant apply
-  -- the default code configured on that entity.
-  local code = validCode(given) or savedCode()
+  -- The Lock proxy has no per-action PIN field. Use the saved Lock Code, else
+  -- let Home Assistant apply the default code configured on that entity.
+  local code = savedCode()
   pending = { status = action == "lock" and "locked" or "unlocked", at = C4:GetTime() }
   return owner:command(action, { code = code }, function(status, latest)
     if latest and status ~= "accepted" then
@@ -156,8 +149,7 @@ local function control(owner, action, given)
     if latest and status == "invalid_code" then
       values:update(
         "Last Command Result",
-        validCode(given) and "Home Assistant rejected the code given with Set Lock State. Check its Code."
-          or code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
+        code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
           or "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant.",
         "STRING"
       )
@@ -181,23 +173,15 @@ local function install(owner)
       return setState("toggle")
     end
   end)
-  function setState(action, code)
+  function setState(action)
     if action == "toggle" then
       local state = owner:confirmed()
       if not state then
         return owner:unready()
       end
-      return control(owner, state.toggle, code)
-    elseif action == "open" then
-      local state = owner:confirmed()
-      if not state then
-        return owner:unready()
-      elseif not state.canOpen then
-        values:update("Last Command Result", "This lock cannot unlatch, so Open does nothing.", "STRING")
-        return false
-      end
+      return control(owner, state.toggle)
     end
-    return action and control(owner, action, code) or false
+    return action and control(owner, action) or false
   end
   owner:handle(RFP, RELAY, function(_, command)
     return setState(relayActions[command])
@@ -207,26 +191,6 @@ local function install(owner)
     if state and state.relay then
       notifyRelay(state, false)
     end
-  end)
-  -- Open appears only for a lock that can unlatch.
-  owner:handle(GCPL, "Set_Lock_State", function(parameter)
-    if parameter ~= "State" then
-      return {}
-    end
-    local state = owner:confirmed()
-    local choices = { unpack(SET_LOCK_STATE) }
-    if state and state.canOpen then
-      choices[#choices + 1] = "Open"
-    end
-    return choices
-  end)
-  -- Set Lock State may carry a code, so its parameters are never traced. The
-  -- handler library looks the name up as Director sends it, with spaces.
-  EC.suppressDebug = EC.suppressDebug or {}
-  EC.suppressDebug["Set Lock State"] = true
-  owner:handle(EC, "Set_Lock_State", function(params)
-    local action = ({ Lock = "lock", Unlock = "unlock", Toggle = "toggle", Open = "open" })[params.State]
-    return setState(action, params.Code)
   end)
   owner:handle(TC, "IS_JAMMED", function()
     local state = owner:confirmed()

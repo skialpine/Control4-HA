@@ -533,6 +533,14 @@ function M.deviceProgramming(id, family)
       nativePower[proxy] = { ON = "TurnOn", OFF = "TurnOff" }
     elseif family == "switch" then
       nativePower[proxy] = { Select = "Toggle" }
+    elseif family == "lock" then
+      -- The legacy Lock's Set Lock State steps become the lock proxy's own
+      -- Lock, Unlock and Toggle.
+      nativePower[proxy] = {
+        LOCK = 'Set Lock State ["State=Lock"]',
+        UNLOCK = 'Set Lock State ["State=Unlock"]',
+        TOGGLE = 'Set Lock State ["State=Toggle"]',
+      }
     end
   end
   local first, proxy = next(row.proxies or {})

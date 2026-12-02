@@ -22,24 +22,6 @@ A lock Home Assistant reports as unknown takes no commands, like every device in
 - **WHEN** a user toggles a lock that Home Assistant reports jammed
 - **THEN** Lock sends a lock request to Home Assistant
 
-### Requirement: Unlatching a lock
-When Home Assistant reports that a lock can open, Lock SHALL offer an Open action in Programming that unlatches it through Home Assistant. Lock SHALL NOT offer Open for a lock that cannot open.
-
-#### Scenario: A lock that cannot unlatch
-- **WHEN** the selected lock does not report that it can open
-- **THEN** the Open action is not offered, and a stored Open request sends nothing to Home Assistant and says why in Last Command Result
-
-### Requirement: A code for one request
-Set Lock State SHALL accept an optional code that is used for that request instead of the saved Lock Code. The driver SHALL never log the code or show it in a variable or property. Because Composer command parameters cannot be marked as passwords, the code is visible in the Programming step and saved with the project, and the guide SHALL say so.
-
-#### Scenario: Programming supplies its own code
-- **WHEN** Programming runs Set Lock State with a code
-- **THEN** Home Assistant receives that code with the request, and no log, variable or property shows it
-
-#### Scenario: Home Assistant rejects the code Programming gave
-- **WHEN** Home Assistant rejects a code given with Set Lock State
-- **THEN** Last Command Result points to that Programming step's code, not to Lock Code
-
 ### Requirement: Who changed the lock
 Lock SHALL tell Control4 whether each locked or unlocked change came from a Control4 request or from anywhere else, such as a key, keypad, thumb turn, the Home Assistant app or an automation, so Control4's manually locked and manually unlocked events fire for changes Control4 did not ask for. The first state after the driver starts or reconnects SHALL NOT fire a lock movement event.
 
