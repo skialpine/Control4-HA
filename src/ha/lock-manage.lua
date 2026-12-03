@@ -1,11 +1,13 @@
 -- The Lock's Manage Lock screen in Control4 (a long press on the lock).
 --
 -- Users come from Lock Code Manager, from the Home Assistant marketplace, when
--- it manages the lock: the Coordinator reads them, with the PIN Lock Code
--- Manager holds for each, every time Users opens, and runs each change through
--- Lock Code Manager's actions (see ha.lock-code-manager). A user's Control4 ID
--- is their Lock Code Manager slot. PINs are shown only in Users, held in
--- memory until the next read, and never saved or logged.
+-- it manages the lock: the Coordinator reads them every time Users opens, and
+-- runs each change through Lock Code Manager's actions (see
+-- ha.lock-code-manager). A user's Control4 ID is their Lock Code Manager slot.
+-- The PIN Lock Code Manager holds for each is read only for Users and for a
+-- change that compares or confirms one, used for that reply and dropped:
+-- never kept, saved or logged. The read when the lock is first reported asks
+-- for no PINs.
 -- Without Lock Code Manager, Users answers empty and offers no changes.
 --
 -- History lists the lock's recent changes from Home Assistant's history, each
@@ -240,6 +242,14 @@ local function usersOf(found)
 end
 
 local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
+-- A change Home Assistant took but a fresh read did not show, or a read that
+-- did not answer: History says so rather than reporting it done.
+local UNCONFIRMED = "Home Assistant did not confirm the change. Open Users to check the user."
+-- Whether Lock Code Manager holds `pin` for the user in `slot`; a reply
+-- without that user's PIN (an older Lock Code Manager) does not deny it.
+local function pinHeld(pins, slot, pin)
+  return not pins or pins[slot] == nil or pins[slot] == pin
+end
 -- Why a name was refused: contract.lockName's rule, as the installer reads it.
 local NAME_RULE = "Enter a name for the user: up to " .. contract.LOCK_NAME_MAX .. " characters, and not a link."
 
@@ -275,10 +285,11 @@ function M.install(owner, label)
     end
   end
 
-  local function sendUsers()
+  -- Users, with each user's PIN from `pins` (by slot), when a read gave them.
+  local function sendUsers(pins)
     local list = {}
     for _, user in ipairs(users) do
-      list[#list + 1] = userXml(user, user.pin)
+      list[#list + 1] = userXml(user, pins and pins[user.slot])
     end
     SendSecretToProxy(LOCK, "USERS", node("lock_users", table.concat(list)), "NOTIFY")
   end
@@ -291,25 +302,52 @@ function M.install(owner, label)
     end
   end
 
-  -- Reads the lock's users; `done(ok)` once they are in.
-  local function refresh(done)
-    owner:read("lock_users"):next(function(found)
+  -- The Users read in flight: its number, whether it asked for PINs, and
+  -- who waits for it. Only the newest read's answer counts: an older one
+  -- answering late would put back users a later read replaced.
+  local reads, reading = 0, nil
+
+  local function answered(read, ok, found)
+    if reading ~= read then
+      return
+    end
+    reading = nil
+    local pins
+    if ok then
       managed, users, shared = usersOf(found)
-      known, unread = true, false
-      capabilities()
-      status()
-      if done then
-        done(true)
+      pins = {}
+      for _, user in ipairs(users) do
+        pins[user.slot], user.pin = user.pin, nil
       end
-    end, function()
+      known, unread = true, false
+    else
       -- Nothing from an earlier read stands in for the lock's users now.
       managed, users, shared = false, {}, {}
       unread = true
-      capabilities()
-      status()
-      if done then
-        done(false)
-      end
+    end
+    capabilities()
+    status()
+    for _, done in ipairs(read.waiting) do
+      done(ok, pins)
+    end
+  end
+
+  -- Reads the lock's users and, with `pins`, the PIN of each; `done(ok, pins)`
+  -- once they are in, `pins` by slot. A read without PINs joins one already
+  -- under way; any other starts afresh, and the reads it replaces wait for it.
+  local function refresh(done, pins)
+    if reading and not pins then
+      reading.waiting[#reading.waiting + 1] = done
+      return
+    end
+    reads = reads + 1
+    local read = { number = reads, waiting = reading and reading.waiting or {} }
+    read.waiting[#read.waiting + 1] = done
+    reading = read
+    owner:read("lock_users", pins and { pins = true } or nil):next(function(found)
+      answered(read, true, found)
+    end, function()
+      answered(read, false)
     end)
   end
 
@@ -346,9 +384,9 @@ function M.install(owner, label)
     refusals.add(reason, what, os.time())
     -- The list shows the lock's users as Home Assistant has them, and
     -- History why: the app reads History only when Manage Lock opens.
-    refresh(function()
-      sendUsers()
-    end)
+    refresh(function(_, pins)
+      sendUsers(pins)
+    end, true)
     if lastChanges then
       sendHistory(lastChanges)
     else
@@ -378,23 +416,22 @@ function M.install(owner, label)
       if reason then
         return refused(reason, what)
       end
-      refresh(function()
+      refresh(function(ok, pins)
         -- Lock Code Manager keeps names unique, so the new user is the one
         -- with that name.
         local user
-        for _, candidate in ipairs(users) do
+        for _, candidate in ipairs(ok and users or {}) do
           if candidate.name == name then
             user = candidate
           end
         end
-        message("Added user " .. name)
-        if user then
-          -- As the template does: the new user arrives as a change.
-          notify("USER_ADDED", echo(params, user.slot))
-        else
-          sendUsers()
+        if not user or not pinHeld(pins, user.slot, pin) then
+          return refused(UNCONFIRMED, what)
         end
-      end)
+        message("Added user " .. name)
+        -- As the template does: the new user arrives as a change.
+        notify("USER_ADDED", echo(params, user.slot))
+      end, true)
     end)
     return true
   end
@@ -415,37 +452,60 @@ function M.install(owner, label)
       return refused(problem, what)
     end
     local enable = tostring(params.IS_ACTIVE):lower() ~= "false"
-    local list = {}
-    -- Each step names who the user is by then, so it changes no one else.
-    local shown = user.name
-    if name ~= user.name then
-      list[#list + 1] = { action = "rename", slot = slot, name = name, shown = shown }
-      shown = name
-    end
-    -- The app sends a PIN with every edit: the one Users shows is theirs
-    -- already, so an edit that leaves it as it was keeps it.
-    if pin ~= "" and pin ~= user.pin then
-      list[#list + 1] = { action = "pin", slot = slot, pin = pin, shown = shown }
-    end
-    -- Against what Users showed: a user on but outside their schedule shows
-    -- as off, and saving them unchanged must not turn them off.
-    if enable ~= user.active then
-      list[#list + 1] = { action = enable and "enable" or "disable", slot = slot, shown = shown }
-    end
-    changes(list, function(reason)
-      if reason then
-        return refused(reason, what)
+    local active = user.active
+    -- `held`: the PIN Lock Code Manager holds for the user, read for this edit.
+    local function save(held)
+      local list = {}
+      -- Each step names who the user is by then, so it changes no one else.
+      local shown = user.name
+      if name ~= user.name then
+        list[#list + 1] = { action = "rename", slot = slot, name = name, shown = shown }
+        shown = name
       end
-      refresh(function()
-        local now = find(slot)
-        message("Saved user " .. slot .. " (" .. name .. ")")
-        if now then
-          notify("USER_CHANGED", echo(params, slot))
-        else
-          sendUsers()
+      -- The app sends a PIN with every edit: the one Users shows is theirs
+      -- already, so an edit that leaves it as it was keeps it.
+      local newPin = pin ~= "" and pin ~= held and pin or nil
+      if newPin then
+        list[#list + 1] = { action = "pin", slot = slot, pin = pin, shown = shown }
+      end
+      -- Against what Users showed: a user on but outside their schedule shows
+      -- as off, and saving them unchanged must not turn them off.
+      if enable ~= active then
+        list[#list + 1] = { action = enable and "enable" or "disable", slot = slot, shown = shown }
+      end
+      changes(list, function(reason)
+        if reason then
+          return refused(reason, what)
         end
+        refresh(function(ok, pins)
+          local now = ok and find(slot)
+          local confirmed = now
+            and now.name == name
+            and (not newPin or pinHeld(pins, slot, newPin))
+            and (enable or not now.active)
+          if not confirmed then
+            return refused(UNCONFIRMED, what)
+          end
+          message("Saved user " .. slot .. " (" .. name .. ")")
+          notify("USER_CHANGED", echo(params, slot))
+        end, newPin ~= nil)
       end)
-    end)
+    end
+    if pin == "" then
+      save(nil)
+      return true
+    end
+    -- Whether the PIN sent is the one the user has: read fresh, never kept.
+    refresh(function(ok, pins)
+      local now = ok and find(slot)
+      if not ok then
+        return refused("Home Assistant did not answer. Check the lock in Home Assistant.", what)
+      elseif not now or now.name ~= user.name then
+        return refused(user.name .. " is no longer user " .. slot .. " in Home Assistant. Open Users again.", what)
+      end
+      active = now.active
+      save(pins[slot])
+    end, true)
     return true
   end
 
@@ -459,7 +519,11 @@ function M.install(owner, label)
       if reason then
         return refused(reason, "Deleting " .. user.name)
       end
-      refresh(function()
+      refresh(function(ok)
+        local now = find(slot)
+        if not ok or (now and now.name == user.name) then
+          return refused(UNCONFIRMED, "Deleting " .. user.name)
+        end
         message("Deleted user " .. slot .. " (" .. user.name .. ")")
         notify("USER_DELETED", echo(params, slot))
       end)
@@ -486,9 +550,9 @@ function M.install(owner, label)
 
   local handlers = {
     REQUEST_USERS = function()
-      refresh(function()
-        sendUsers()
-      end)
+      refresh(function(_, pins)
+        sendUsers(pins)
+      end, true)
       return true
     end,
     ADD_USER = addUser,
@@ -523,12 +587,14 @@ function M.install(owner, label)
     -- a read that failed: Users stays hidden until one answers.
     refresh = function(first)
       if first or unread then
-        refresh()
+        refresh(function() end)
       end
     end,
     -- Another lock is chosen: nothing read or reported for the last one
     -- carries over.
     reset = function()
+      -- A read still under way was for the last lock.
+      reading = nil
       managed, users, shared = false, {}, {}
       known, unread = false, false
       codeUses, refusals, lastChanges = lockSources.tracker(), refusalLog(), nil

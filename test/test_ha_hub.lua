@@ -2637,10 +2637,10 @@ do
   end
   local f = fixture()
   local a = lockChild(f)
-  local lastRead
+  local lastPins
   local function read(arguments)
     local outcome = {}
-    lastRead = arguments.read
+    lastPins = arguments.parameters and arguments.parameters.pins
     at(21, function()
       a:request("data", "lock.lab", wire(arguments)):next(function(value)
         outcome.value = value
@@ -2658,7 +2658,7 @@ do
   local function answerSlots(event)
     local subscribe = last()
     T.eq("the lock's slots are asked for this lock only", subscribe.lock_entity_id, "lock.lab")
-    T.eq("PINs are asked for only to list Users", subscribe.reveal, lastRead == "lock_users" and true or nil)
+    T.eq("PINs are asked for only when the read asks for them", subscribe.reveal, lastPins)
     local count = #f.connection.sent
     f.ack(subscribe.id, true)
     f.packet(subscribe.id, event)
@@ -2675,7 +2675,7 @@ do
     end
   end
 
-  local listed = read({ read = "lock_users" })
+  local listed = read({ read = "lock_users", parameters = { pins = true } })
   T.eq("users start with the lock's slots", last().type, "lock_code_manager/subscribe_lock_codes")
   local revealed = forLab(recorded.lock_codes_lcm_back_door)
   revealed.slots[1].configured_code = "2580"
@@ -2703,6 +2703,23 @@ do
   T.eq("the other locks that share the users", got.shared and got.shared[1], "LCM Back Door")
   T.eq("no entry id reaches the child", codec.encode(got):find("config_entry", 1, true), nil)
 
+  local probe = read({ read = "lock_users" })
+  answerSlots(revealed)
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq("a read that does not ask for PINs gets none, even from a reply that holds them", {
+    probe.value and probe.value.managed,
+    probe.value and #probe.value.users,
+    codec.encode(probe.value or {}):find("2580", 1, true),
+  }, { true, 2, nil })
+
+  local malformed = read({ read = "lock_users", parameters = { pins = true } })
+  answerSlots({ lock_entity_id = "lock.lab", slots = codec.null })
+  T.eq(
+    -- An empty list is a lock with no users yet (below).
+    "a reply without a list of slots fails the read, rather than reading as a lock without users",
+    { malformed.value, malformed.failure ~= nil },
+    { nil, true }
+  )
   local unmanaged = read({ read = "lock_users" })
   f.reject(last().id, "not_found")
   T.eq("a lock Lock Code Manager does not know is not managed", unmanaged.value and unmanaged.value.managed, false)

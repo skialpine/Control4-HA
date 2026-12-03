@@ -329,9 +329,10 @@ local READS = {
   -- state, never a code.
   lock_users = {
     domain = "lock",
-    keys = {},
-    valid = function()
-      return true
+    keys = { pins = true },
+    -- PINs only when asked for: Users, or a change that compares one.
+    valid = function(p)
+      return p.pins == nil or p.pins == true
     end,
     fetch = lockCodes.users,
   },

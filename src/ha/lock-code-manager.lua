@@ -95,11 +95,22 @@ function M.reason(failure, pin)
   return said ~= "" and said or "Home Assistant refused the change."
 end
 
--- The lock's slots; with `reveal`, each user's PIN too (for Users only).
+-- The lock's slots; with `reveal`, each user's PIN too. A reply without a
+-- list of slots fails the read: it says nothing of the lock's users, and must
+-- not read as a lock without any.
 local function slotsOf(entity, context, reveal)
   return context
     .first({ type = "lock_code_manager/subscribe_lock_codes", lock_entity_id = entity, reveal = reveal or nil })
-    :next(M.lockSlots)
+    :next(function(event)
+      local found = M.lockSlots(event)
+      if not found then
+        error(
+          { kind = "malformed", message = "Lock Code Manager sent the lock's users in a form it does not read." },
+          0
+        )
+      end
+      return found
+    end)
 end
 
 -- The entries that manage the lock: those its users are in, or for a lock
@@ -143,15 +154,16 @@ local function notManaged(failure)
   return type(failure) == "table" and (failure.kind == "not_found" or failure.code == "unknown_command")
 end
 
--- Whether Lock Code Manager manages the lock, and its users there with the
--- PIN Lock Code Manager holds for each, read fresh every time. A lock it
--- does not know, or a Home Assistant without it, is not managed; any other
+-- Whether Lock Code Manager manages the lock, and its users there, read fresh
+-- every time; with `p.pins`, the PIN Lock Code Manager holds for each. A lock
+-- it does not know, or a Home Assistant without it, is not managed; any other
 -- failure fails the read.
-function M.users(entity, _, context)
+function M.users(entity, p, context)
   local function unmanaged()
     return codec.object({ managed = false, users = codec.array({}) })
   end
-  return slotsOf(entity, context, true):next(function(found)
+  local reveal = type(p) == "table" and p.pins == true
+  return slotsOf(entity, context, reveal):next(function(found)
     -- Lock Code Manager answers a lock that one of its entries lists, users
     -- or not, so a lock with no users yet is managed too.
     return entriesFor(entity, found, context):next(function(entries)
@@ -166,7 +178,7 @@ function M.users(entity, _, context)
         users[index] = codec.object({
           slot = user.slot,
           name = user.name,
-          pin = user.pin,
+          pin = reveal and user.pin or nil,
           active = user.active,
           in_sync = user.in_sync,
         })

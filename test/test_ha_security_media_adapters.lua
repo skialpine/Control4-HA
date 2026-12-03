@@ -2257,9 +2257,16 @@ end
 local alice = codec.object({ slot = 1, name = "Alice", enabled = true, active = true, in_sync = true })
 local bob = codec.object({ slot = 2, name = "Bob", enabled = true, active = false, in_sync = false })
 local carol = codec.object({ slot = 3, name = "Carol", enabled = true, active = true, in_sync = true })
+-- Whether a read asked Home Assistant for PINs.
+local function asksPins(request)
+  local parameters = request.arguments and request.arguments.parameters
+  return type(parameters) == "table" and parameters.pins == true
+end
 local notesBefore = #rig.notes
 rig.send("snapshot", "locked")
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }, { "LCM Back Door" }))
+local probe = pendingRead("lock_users")
+T.eq("the read when the lock is first reported asks for no PINs", asksPins(probe), false)
+probe.promise:resolve(usersReply({ alice, bob }, { "LCM Back Door" }))
 T.eq(
   "a managed lock offers users to Control4, to add, edit and give a PIN",
   lockCapabilities(notesBefore),
@@ -2272,7 +2279,9 @@ T.eq(
 )
 
 command("REQUEST_USERS")
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
+local opened = pendingRead("lock_users")
+T.eq("Users asks for the PINs", asksPins(opened), true)
+opened.promise:resolve(usersReply({ alice, bob }))
 listed = rig.lastNote("USERS")
 T.eq(
   "Users lists each user by slot and name",
@@ -2366,14 +2375,21 @@ T.eq(
   true
 )
 -- The app sends back the PIN Users shows: it is Carol's already.
+local caroline = codec.object({ slot = 3, name = "Caroline", enabled = true, active = true, in_sync = true })
 command("EDIT_USER", { USER_ID = "3", USER_NAME = "Caroline", PASSCODE = "8642", IS_ACTIVE = "true" })
+local compare = pendingRead("lock_users")
+T.eq("an edit with a PIN reads the user's PIN fresh to compare: none is kept", asksPins(compare), true)
+compare.promise:resolve(usersReply({ alice, bob, withPin(carol, "8642") }))
 local kept = pendingRead("lock_user_change")
 T.eq("an edit that keeps the PIN Users shows does not set it again", kept.arguments.parameters.action, "rename")
 kept.promise:resolve(codec.object({ done = true, slot = 3 }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, withPin(carol, "8642") }))
+local confirm = pendingRead("lock_users")
+T.eq("and confirms the change without PINs, as none changed", asksPins(confirm), false)
+confirm.promise:resolve(usersReply({ alice, bob, caroline }))
 T.eq("and is saved", values:getValue("Last Command Result").value, "Saved user 3 (Caroline)")
 
 command("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
+pendingRead("lock_users").promise:resolve(usersReply({ withPin(alice, "2468"), bob, caroline }))
 local steps, shown = {}, {}
 for _ = 1, 3 do
   local change = pendingRead("lock_user_change")
@@ -2383,15 +2399,15 @@ for _ = 1, 3 do
 end
 T.eq("an edit renames, sets the PIN and turns the user off, one after another", steps, { "rename", "pin", "disable" })
 T.eq("each step names who the user is by then", shown, { "Alice", "Alicia", "Alicia" })
-pendingRead("lock_users").promise:resolve(usersReply({
-  codec.object({ slot = 1, name = "Alicia", enabled = false, active = false, in_sync = true }),
-  bob,
-  carol,
-}))
-T.eq("Control4 hears of the change", rig.lastNote("USER_CHANGED").USER_NAME, "Alicia")
+local alicia = codec.object({ slot = 1, name = "Alicia", enabled = false, active = false, in_sync = true })
+confirm = pendingRead("lock_users")
+T.eq("a new PIN is confirmed by reading it", asksPins(confirm), true)
+confirm.promise:resolve(usersReply({ withPin(alicia, "1111"), bob, caroline }))
+T.eq("Control4 hears of the change once it is confirmed", rig.lastNote("USER_CHANGED").USER_NAME, "Alicia")
 
 local notesBefore, readsBefore = #rig.notes, #rig.requests
 command("EDIT_USER", { USER_ID = "2", USER_NAME = "Bob", PASSCODE = "8642", IS_ACTIVE = "true" })
+pendingRead("lock_users").promise:resolve(usersReply({ alicia, bob, caroline }))
 pendingRead("lock_user_change").promise:resolve(codec.object({ refused = "PIN **** is already used by Carol" }))
 T.eq(
   "Home Assistant's reason is shown",
@@ -2433,6 +2449,50 @@ T.eq("deleting names the slot", delete.arguments.parameters.action .. delete.arg
 delete.promise:resolve(codec.object({ done = true, slot = 2 }))
 pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
 T.eq("Control4 hears the user was deleted, with the app's own request", rig.lastNote("USER_DELETED"), { USER_ID = 2 })
+
+-- A change Home Assistant took is reported done only once a read shows it.
+notesBefore = #rig.notes
+command("DELETE_USER", { USER_ID = "3" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true, slot = 3 }))
+pendingRead("lock_users").promise:reject({ kind = "timeout" })
+T.eq("a delete whose read does not answer is not reported done", rig.lastNote("USER_DELETED", notesBefore), nil)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+T.eq(
+  "History says it could not be confirmed",
+  (rig.lastNote("HISTORY", notesBefore) or ""):find(
+    "Deleting Carol failed: Home Assistant did not confirm the change. Open Users to check the user.",
+    1,
+    true
+  ) ~= nil,
+  true
+)
+command("DELETE_USER", { USER_ID = "3" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true, slot = 3 }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+T.eq("nor is one the read still shows", rig.lastNote("USER_DELETED", notesBefore), nil)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+T.eq("nor an add the read does not show", rig.lastNote("USER_ADDED", notesBefore), nil)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+local dana = codec.object({ slot = 4, name = "Dana", enabled = true, active = true, in_sync = true })
+command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(dana, "1111") }))
+T.eq("nor one whose PIN is not the one sent", rig.lastNote("USER_ADDED", notesBefore), nil)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+
+-- Two Users reads under way: only the newer one's answer counts.
+command("REQUEST_USERS")
+local older = pendingRead("lock_users")
+command("REQUEST_USERS")
+local newer = pendingRead("lock_users")
+newer.promise:resolve(usersReply({ alice, withPin(carol, "8642") }))
+local afterNewer = #rig.notes
+older.promise:resolve(usersReply({ alice, withPin(carol, "1111"), withPin(dana, "9753") }))
+T.eq("an older Users answer arriving late changes nothing", #rig.notes, afterNewer)
+T.eq("and both requests are answered with the newer users", rig.lastNote("USERS"):find("Dana", 1, true), nil)
 
 local eventsBefore = #rig.events
 lock:message("notice", { entity_id = "lock.fixture", notice = "credential_used", user = "Alice", operation = "unlock" })
@@ -2568,16 +2628,28 @@ Properties["User codes"] = ""
 lock = adapter("ha.lock-adapter", "lock.fixture", { answers = {} })
 rig.send("snapshot", "locked")
 local resting = codec.object({ slot = 1, name = "Alice", active = false, in_sync = true })
--- Answers every read the last command made: users, History and the change.
+-- Answers every read the last command made, and those its answers make:
+-- users (with any it added), History and the change.
 local function answer(from, change)
-  for index = from + 1, #rig.requests do
+  local index, added = from, {}
+  while index < #rig.requests do
+    index = index + 1
     local request = rig.requests[index]
     local read = request.rpc.read
     if read == "lock_users" then
-      request.promise:resolve(usersReply({ resting }))
+      local list = { resting }
+      for _, user in ipairs(added) do
+        list[#list + 1] = user
+      end
+      request.promise:resolve(usersReply(list))
     elseif read == "lock_history" then
       request.promise:resolve(codec.object({ changes = codec.array({}) }))
     elseif read == "lock_user_change" then
+      local p = request.arguments.parameters
+      if p.action == "add" and not change then
+        added[#added + 1] =
+          codec.object({ slot = #added + 2, name = p.name, pin = p.pin, active = true, in_sync = true })
+      end
       request.promise:resolve(change or codec.object({ done = true }))
     end
   end

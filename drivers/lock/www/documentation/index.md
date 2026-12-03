@@ -55,7 +55,9 @@ Manager. **Users** shows each user's current PIN, read from Home Assistant each
 time you open it, so a PIN changed there shows here too; Control4 never saves or
 logs it. Anyone who can open Manage Lock in the app sees the PINs. The app asks
 for a PIN on every edit: leave the one shown to keep it. A user whose Lock Code
-Manager condition (such as a schedule) is off shows as not active.
+Manager condition (such as a schedule) is off shows as not active. The app
+reports a change done only once Home Assistant shows it; if it cannot confirm
+the change, **History** says so: open **Users** again to check the user.
 
 When Home Assistant or the Lock refuses a change, such as a PIN another user
 already has, the app only says it failed. The reason appears at the top of this
