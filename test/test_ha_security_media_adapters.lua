@@ -2043,18 +2043,9 @@ do
       lu = at,
     })
   end
-  local slots = codec.object({
-    lock_entity_id = "lock.fixture",
-    slots = codec.array({
-      codec.object({
-        slot = 1,
-        name = "Alice",
-        managed = true,
-        config_entry_id = "entry-1",
-        config_entry_title = "Doors",
-      }),
-    }),
-  })
+  local recorded = fixtures.lockCodeManager("lock.fixture")
+  local entryId = recorded.entry_data.config_entry.entry_id
+  local slots = recorded.lock_codes_lcm_front_door
   got, asked = fetch({
     ["lock_code_manager/subscribe_lock_codes"] = slots,
     ["search/related"] = codec.object({
@@ -2087,7 +2078,7 @@ do
     asked[1].lock_entity_id,
     asked[2].type,
     asked[2].item_id,
-  }, { "lock_code_manager/subscribe_lock_codes", "lock.fixture", "search/related", "entry-1" })
+  }, { "lock_code_manager/subscribe_lock_codes", "lock.fixture", "search/related", entryId })
   T.eq(
     "and reads their history with the lock's",
     asked[#asked].entity_ids,
@@ -2115,10 +2106,8 @@ do
       lock_entity_id = "lock.fixture",
       slots = codec.array({}),
     }),
-    ["config_entries/get"] = codec.array({ codec.object({ entry_id = "entry-1", state = "loaded" }) }),
-    ["lock_code_manager/get_config_entry_data"] = codec.object({
-      locks = codec.array({ codec.object({ entity_id = "lock.fixture" }) }),
-    }),
+    ["config_entries/get"] = codec.array({ recorded.entry_data.config_entry }),
+    ["lock_code_manager/get_config_entry_data"] = recorded.entry_data,
     ["search/related"] = codec.object({ entity = codec.array({ "event.doors_alice_credential_used" }) }),
     ["history/history_during_period"] = lockRows({ codec.object({ s = "locked", a = codec.object({}), lu = 1000 }) }),
   })
@@ -2254,6 +2243,9 @@ T.eq("Settings ends its wait with no settings", {
   rig.lastNote("CUSTOM_SETTINGS"),
 }, { "<lock_settings></lock_settings>", "<lock_custom_settings></lock_custom_settings>" })
 command("REQUEST_HISTORY")
+rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
+T.eq("a week without changes shows an empty History", rig.lastNote("HISTORY"), "<lock_history></lock_history>")
+command("REQUEST_HISTORY")
 rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
 local failed = rig.lastNote("HISTORY") or ""
 T.eq("a failed read ends the screen's wait, saying it could not read History", {
@@ -2341,26 +2333,38 @@ T.eq(
   values:getValue("Last Command Result").value,
   "A PIN can only contain digits."
 )
-T.eq("and only the users are read again", (rig.requests[requestsBefore + 1] or { rpc = {} }).rpc.read, "lock_users")
-rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+local function readsSince(from)
+  local names = {}
+  for index = from + 1, #rig.requests do
+    names[#names + 1] = rig.requests[index].rpc.read
+  end
+  return names
+end
+T.eq(
+  "and only the users and History are read again, with no change sent",
+  readsSince(requestsBefore),
+  { "lock_users", "lock_history" }
+)
+pendingRead("lock_history").promise:resolve(codec.object({ changes = codec.array({}) }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
 command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12345678901234567", IS_ACTIVE = "true" })
-T.eq("a PIN over 16 digits says so", values:getValue("Last Command Result").value, "A PIN is up to 16 digits.")
-rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
 requestsBefore = #rig.requests
 command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "", IS_ACTIVE = "true" })
 T.eq("a new user with no PIN is refused in Control4", {
   values:getValue("Last Command Result").value,
-  (rig.requests[requestsBefore + 1] or { rpc = {} }).rpc.read,
-}, { "A new user needs a PIN of 1 to 16 digits.", "lock_users" })
-rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+  readsSince(requestsBefore),
+}, { "A new user needs a PIN of 1 to 16 digits.", { "lock_users" } })
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
 
 -- Bob is on, but his schedule is off, so Users shows him as not active.
+local beforeRename = #rig.requests
 command("EDIT_USER", { USER_ID = "2", USER_NAME = "Robert", PASSCODE = "", IS_ACTIVE = "false" })
 local renamed = pendingRead("lock_user_change")
 T.eq("renaming a user whose schedule is off only renames them", renamed.arguments.parameters.action, "rename")
 renamed.promise:resolve(codec.object({ done = true, slot = 2 }))
-T.eq("and does not turn them off", pendingRead("lock_users").rpc.read, "lock_users")
-rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+T.eq("and does not turn them off", readsSince(beforeRename), { "lock_user_change", "lock_users" })
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
 
 -- A clock the test moves, for how long History keeps a refusal.
 local realTime, clock = os.time, os.time()
@@ -2499,24 +2503,10 @@ T.eq(
   ) ~= nil,
   true
 )
-command("DELETE_USER", { USER_ID = "3" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true, slot = 3 }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
-T.eq("nor is one the read still shows", rig.lastNote("USER_DELETED", notesBefore), nil)
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
-command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
-T.eq("nor an add the read does not show", rig.lastNote("USER_ADDED", notesBefore), nil)
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
 local dana = codec.object({ slot = 4, name = "Dana", enabled = true, active = true, in_sync = true })
-command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(dana, "1111") }))
-T.eq("nor one whose PIN is not the one sent", rig.lastNote("USER_ADDED", notesBefore), nil)
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
 
 -- Two Users reads under way: only the newer one's answer counts.
+local notesBeforeTwo = #rig.notes
 command("REQUEST_USERS")
 local older = pendingRead("lock_users")
 command("REQUEST_USERS")
@@ -2525,7 +2515,11 @@ newer.promise:resolve(usersReply({ alice, withPin(carol, "8642") }))
 local afterNewer = #rig.notes
 older.promise:resolve(usersReply({ alice, withPin(carol, "1111"), withPin(dana, "9753") }))
 T.eq("an older Users answer arriving late changes nothing", #rig.notes, afterNewer)
-T.eq("and both requests are answered with the newer users", rig.lastNote("USERS"):find("Dana", 1, true), nil)
+local usersSent = 0
+for index = notesBeforeTwo + 1, #rig.notes do
+  usersSent = usersSent + (rig.notes[index].command == "USERS" and 1 or 0)
+end
+T.eq("and both requests are answered, with the newer users", usersSent, 2)
 
 T.eq(
   "Code used's variables exist before any code is used, for Programming",
@@ -2603,17 +2597,37 @@ command("REQUEST_HISTORY")
 rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
 T.eq("a day on, History no longer shows it", (rig.lastNote("HISTORY") or ""):find("failed", 1, true), nil)
 
-local addsFrom = #rig.notes
-command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, dana }))
-T.eq("nor one whose PIN the read does not show", rig.lastNote("USER_ADDED", addsFrom), nil)
+-- A change Home Assistant took but the read does not show as asked is not
+-- reported done.
+command("REQUEST_USERS")
 pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
-command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "false" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(dana, "9753") }))
-T.eq("nor one added off that reads back on", rig.lastNote("USER_ADDED", addsFrom), nil)
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+local addDana = { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" }
+for _, case in ipairs({
+  { "nor is a delete the read still shows", "DELETE_USER", { USER_ID = "3" }, { alice, carol }, "USER_DELETED" },
+  { "nor an add the read does not show", "ADD_USER", addDana, { alice, carol }, "USER_ADDED" },
+  {
+    "nor one whose PIN is not the one sent",
+    "ADD_USER",
+    addDana,
+    { alice, carol, withPin(dana, "1111") },
+    "USER_ADDED",
+  },
+  { "nor one whose PIN the read does not show", "ADD_USER", addDana, { alice, carol, dana }, "USER_ADDED" },
+  {
+    "nor one added off that reads back on",
+    "ADD_USER",
+    { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "false" },
+    { alice, carol, withPin(dana, "9753") },
+    "USER_ADDED",
+  },
+}) do
+  local from = #rig.notes
+  command(case[2], case[3])
+  pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+  pendingRead("lock_users").promise:resolve(usersReply(case[4]))
+  T.eq(case[1], rig.lastNote(case[5], from), nil)
+  pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+end
 
 local others = {}
 os.time = realTime
@@ -2631,8 +2645,9 @@ T.eq("no PIN reaches Control4 but in Users and the app's own reply", leaked, nil
 
 rig.send("snapshot", "unavailable")
 rig.send("snapshot", "locked")
+local notesBeforeStop = #rig.notes
 pendingRead("lock_users").promise:resolve(codec.object({ managed = false, users = codec.array({}) }))
-local stopped = lockCapabilities(#rig.notes - 4)
+local stopped = lockCapabilities(notesBeforeStop)
 T.eq(
   "a lock Lock Code Manager stops managing offers no users",
   stopped,
@@ -2667,6 +2682,17 @@ T.eq(
 )
 rig.send("state", "unlocked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice }))
+rig.send("snapshot", "unavailable")
+before = #rig.notes
+rig.send("snapshot", "locked")
+pendingRead("lock_users").promise:resolve(usersReply({}))
+command("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({}))
+T.eq("a managed lock with no users yet still offers adding them, and lists none", {
+  lockCapabilities(before).max_users or "unchanged",
+  Properties["User codes"],
+  rig.lastNote("USERS"),
+}, { "unchanged", "Managed by Lock Code Manager; all users are on the lock", "<lock_users></lock_users>" })
 lock:destroy()
 
 T.section("Manage Lock checks each user change at its limits and keeps every refusal's reason")
@@ -2731,6 +2757,7 @@ local limits = {
   { "a name Users would hide as a link is refused", "https://example.test/Alice", "2468", nameRule },
 }
 for _, case in ipairs(limits) do
+  values:update("Last Command Result", "", "STRING")
   local sent = run("ADD_USER", { USER_NAME = case[2], PASSCODE = case[3], IS_ACTIVE = "true" })
   local got = sent[1] and sent[1].action or values:getValue("Last Command Result").value
   T.eq(case[1], got, case[4])

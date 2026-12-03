@@ -228,4 +228,15 @@ function M.whileSuiteUpdatePending(fn)
   return result
 end
 
+--- Lock Code Manager's replies as recorded from a lab Home Assistant, decoded;
+--- with `entity`, the recorded front door is that lock.
+function M.lockCodeManager(entity)
+  local here = debug.getinfo(1, "S").source:match("^@(.*[/])") or ""
+  local text = assert(io.open(here .. "fixtures/lock-code-manager.json")):read("*a")
+  if entity then
+    text = text:gsub("lock%.lcm_front_door", entity)
+  end
+  return require("ha.codec").decode(text)
+end
+
 return M

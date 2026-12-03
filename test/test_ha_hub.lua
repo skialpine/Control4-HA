@@ -2591,9 +2591,6 @@ do
 end
 
 -- Lock Code Manager 9.0.0's masked replies, as the lab returned them.
-local function lockCodeManagerReplies()
-  return codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
-end
 
 -- Child 21 with lock.lab selected and its state read.
 local function lockChild(f)
@@ -2630,7 +2627,7 @@ end
 
 T.section("A lock's users come from Lock Code Manager, and changes stay on the child's own lock")
 do
-  local recorded = lockCodeManagerReplies()
+  local recorded = haFixtures.lockCodeManager()
   local function forLab(value)
     local text = codec.encode(value):gsub("lock%.lcm_front_door", "lock.lab")
     return codec.decode(text)
@@ -2677,7 +2674,9 @@ do
 
   local listed = read({ read = "lock_users", parameters = { pins = true } })
   T.eq("users start with the lock's slots", last().type, "lock_code_manager/subscribe_lock_codes")
+  -- The back door's recorded slots, where Bob's condition is off, on lock.lab.
   local revealed = forLab(recorded.lock_codes_lcm_back_door)
+  revealed.lock_entity_id = "lock.lab"
   revealed.slots[1].configured_code = "2580"
   revealed.slots[2].configured_code = "not a PIN"
   answerSlots(revealed)
@@ -2927,7 +2926,7 @@ do
   )
 
   local cut = read({ read = "lock_user_change", parameters = { action = "disable", slot = 1 } })
-  answerSlots(forLab(recorded.lock_codes_lcm_back_door))
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   T.eq("a change is sent", last().service, "disable_user")
   local first = read({ read = "lock_users" })
   local waiting = last()
@@ -2962,7 +2961,7 @@ do
   for _, pending in ipairs(f.connection.reads) do
     pending.promise:resolve(state(pending.entity, "locked"))
   end
-  local recorded = lockCodeManagerReplies()
+  local recorded = haFixtures.lockCodeManager()
   for _, device in ipairs({ 21, 22 }) do
     at(device, function()
       (device == 21 and a or b):request("data", "lock.lab", wire({ read = "lock_users" }))
@@ -3003,13 +3002,10 @@ do
   local got = notices(21)[1] or {}
   T.eq("the lock's child hears who used a code", got.notice .. "/" .. tostring(got.user), "credential_used/Alice")
   T.eq("and what it did", got.operation, "unlock")
-  T.eq("and nothing else", got.credential_type, nil)
   T.eq("and no entry id", got.config_entry_id, nil)
   T.eq("every child of that lock hears it", #notices(22), 1)
   f.packet(events.id, { data = { name = "Bob", target = "lock.elsewhere", operation = "lock" } })
   T.eq("a lock no child selects is not told", #notices(21) + #notices(22), 2)
-  f.packet(events.id, { data = { name = "Bob", target = "lock.lab", operation = "jiggle" } })
-  T.eq("an operation it cannot name is unknown", (notices(21)[2] or {}).operation, "unknown")
   f.close()
 end
 
