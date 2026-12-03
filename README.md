@@ -435,8 +435,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
-- Device Setup reopens unchanged lists faster and does fewer Home Assistant
-  registry reads when the Gesture Bridge already identified a switch.
+## v2026120301 - 2026-12-03
 
 ### Added
 
@@ -455,9 +454,32 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Light keypad links for white temperature and hue, and Coordinator actions to
   list Home Assistant's services and run one.
 - A Quick Start and an Installation Manual, as PDFs with every release.
+- Media Player browsing from the room: Browse, Favorites and Sources tabs with
+  pictures, folders of any size, Play next and Add to queue, and search for
+  players that can search, such as Music Assistant.
+- A Music Assistant player's queue in Now Playing: the whole queue on Home
+  Assistant 2026.12 and later, and choosing an item to play on 2027.1 and later.
+- Lock History under Manage Lock (press and hold the lock): the lock's recent
+  changes with who made them, and Control4's own lock history names who changed
+  it.
+- Lock Users under Manage Lock with Lock Code Manager from the Home Assistant
+  marketplace, showing each user's current PIN, a **Code used** Programming
+  event that names the user, and the reason for a refused user change in the
+  lock's History.
+
+### Fixed
+
+- Device Setup no longer asks to reconnect to Home Assistant to check the
+  indicator lights of a connected device that has no button reporting.
 
 ### Changed
 
+- The Coordinator restores selected Home Assistant device states sooner after
+  startup and reconnect.
+- Configured Device Setup names sensors use schema 2 from the names-only Gesture
+  Bridge catalog.
+- Device Setup reopens unchanged lists faster and does fewer Home Assistant
+  registry reads when the Gesture Bridge already identified a switch.
 - The Media Player's outputs also connect to analog video and multi-channel
   audio inputs, as the older Apple TV and Android TV drivers did.
 - A room can use the Media Player as its volume device, so room volume controls
@@ -469,6 +491,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   touch screen says why.
 - Media Player Programming chooses sources and sound modes from the player's
   lists, and adds Seek, Clear Playlist, Join and Unjoin.
+- Now Playing shows a station's logo, or the Media Player's icon, when Home
+  Assistant has no picture, instead of keeping the previous item's cover.
 - Each driver says in Last Command Result why it declined a command.
 - Every driver's Log Level offers 5 - Trace, which shows the commands it
   handles.
