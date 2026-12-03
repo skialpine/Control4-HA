@@ -1308,6 +1308,8 @@ function Hub:_message(message)
       local kind = (code == "unauthorized" or code == "not_allowed") and "permission_denied"
         or code == "not_found" and "not_found"
         or codeRefusals[reason] and "invalid_code"
+        -- A field this Home Assistant does not know yet.
+        or code == "invalid_format" and "unsupported"
         or "rejected"
       callback(message.success == true, message.success == true and message.result or { kind = kind })
     end

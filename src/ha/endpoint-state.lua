@@ -21,6 +21,8 @@ local fields = {
     "repeat",
     "source",
     "sound_mode",
+    -- A Music Assistant player's queue, which only those players report.
+    "active_queue",
   },
 }
 local mediaLists = { "source_list", "sound_mode_list", "group_members" }

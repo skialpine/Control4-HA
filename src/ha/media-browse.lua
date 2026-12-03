@@ -1,4 +1,5 @@
--- The room's Browse, Favorites and Sources tabs for Media Player. A player that
+-- The room's Browse, Favorites and Sources tabs for Media Player, and choosing
+-- an item in Now Playing's queue (ha.media-queue). A player that
 -- can browse lists Home Assistant's media library one folder at a time, read
 -- through the Coordinator, and plays what the homeowner chooses. A player with
 -- sources lists them, and one Home Assistant can search (Music Assistant)
@@ -168,8 +169,9 @@ end
 
 -- `played(image, before)` is told when an item with a picture is played, with
 -- the fingerprint of what played before, and `played(nil)` if Home Assistant
--- refuses it.
-function M.install(owner, played)
+-- refuses it. `queue` is the player's queue (ha.media-queue), which plays an
+-- item the homeowner chooses in Now Playing.
+function M.install(owner, played, queue)
   -- Each touch screen's last folder, and the player's favorites folder, both
   -- for the entity they were read from.
   local folders, favorites = {}, {}
@@ -402,7 +404,9 @@ function M.install(owner, played)
       played(image, state and state.item)
     end
     local sent = owner:command("play_media", service, function(status)
-      if status ~= "accepted" then
+      if status == "accepted" and service.enqueue and queue then
+        queue.refresh()
+      elseif status ~= "accepted" then
         if image then
           played(nil)
         end
@@ -418,6 +422,25 @@ function M.install(owner, played)
       end
       reply(params, "", "Home Assistant is not connected.")
     end
+  end
+
+  -- Plays the item of the queue the homeowner chose in Now Playing.
+  local function playQueued(_, params, args)
+    if not queue or type(args.qid) ~= "string" then
+      return reply(params, "", "This is no longer in the queue.")
+    end
+    queue.play(args.qid):next(function()
+      reply(params, "")
+    end, function(failure)
+      local kind = type(failure) == "table" and failure.kind
+      reply(
+        params,
+        "",
+        kind == "not_found" and "Choosing an item in the queue needs Home Assistant 2027.1 or later."
+          or READ_FAILURES[kind]
+          or "Home Assistant could not play this."
+      )
+    end)
   end
 
   local function selectSource(state, params, args)
@@ -461,6 +484,7 @@ function M.install(owner, played)
       reply(params, "<NextScreen>" .. SCREEN .. "</NextScreen>")
     end,
     PlayItem = play,
+    PlayQueueItem = playQueued,
     SelectSource = selectSource,
   }
 

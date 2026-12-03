@@ -321,6 +321,7 @@ local RESULT_FAILURES = {
   unsupported_preparation_version = true,
   too_large = true,
   invalid_request = true,
+  unsupported = true,
 }
 
 local function decodeWire(message)

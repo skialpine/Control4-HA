@@ -1,5 +1,6 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
--- search, the queue and, later, lock users and history. The Coordinator runs
+-- search, the queue and, later, lock users and history, and playing an item of
+-- the queue, which Home Assistant offers only beside it. The Coordinator runs
 -- one named read and sends its result back over the Device Link in pages; the
 -- child's consumer reassembles them. Only the reads listed here run, each on
 -- its own device's entity, so a child cannot send Home Assistant arbitrary
@@ -137,6 +138,40 @@ local function imageIds(ids)
   return true
 end
 
+-- The most queue items a child asks for at once.
+local QUEUE_MAX = 100
+
+local function whole(value)
+  return type(value) == "number" and value == math.floor(value) and value >= 0 and value or nil
+end
+
+local function name(value)
+  return type(value) == "string" and value ~= "" and #value <= 1024 and value or nil
+end
+
+-- A queue item as a room's list shows it: its ID, title, artists, length and
+-- picture, which is vetted like a browsed item's.
+local function queueItem(item, entity, context)
+  if not codec.isObject(item) or type(item.queue_item_id) ~= "string" or #item.queue_item_id > 64 then
+    return nil
+  end
+  local media = codec.isObject(item.media_item) and item.media_item or {}
+  local artists = {}
+  for _, artist in ipairs(codec.isArray(media.artists) and media.artists or {}) do
+    artists[#artists + 1] = codec.isObject(artist) and name(artist.name) or nil
+  end
+  local album = codec.isObject(media.album) and media.album or {}
+  local picture = name(media.image) or name(album.image)
+  local kept = {
+    id = item.queue_item_id,
+    title = name(media.name) or name(item.stream_title) or name(item.name),
+    artist = #artists > 0 and table.concat(artists, ", ") or nil,
+    duration = whole(item.duration),
+  }
+  kept.image, kept.image_id = thumbnail(picture, entity, context)
+  return codec.object(kept)
+end
+
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
 local READS = {
@@ -210,25 +245,69 @@ local READS = {
       return context.images:fetch(entity, p.ids)
     end,
   },
-  -- A Music Assistant player's queue.
+  -- A Music Assistant player's queue: the playing and next items and, where
+  -- Home Assistant returns them (2026.12 and later), `limit` items from
+  -- `offset`. Each item keeps only what a room's queue list shows.
   get_queue = {
     domain = "media_player",
-    keys = {},
-    valid = function()
-      return true
+    keys = { limit = true, offset = true },
+    valid = function(p)
+      return position(p.limit, QUEUE_MAX)
+        and (p.limit == nil or p.limit > 0)
+        and position(p.offset, 1000000)
+        and (p.offset == nil or p.limit ~= nil)
     end,
-    request = function(entity)
+    request = function(entity, p)
       return {
         type = "call_service",
         domain = "music_assistant",
         service = "get_queue",
+        service_data = p.limit and { limit = p.limit, offset = p.offset or 0 } or nil,
         target = { entity_id = entity },
         return_response = true,
       }
     end,
-    result = function(reply, entity)
+    result = function(reply, entity, context)
       local response = codec.isObject(reply) and reply.response
-      return codec.isObject(response) and response[entity] or nil
+      local queue = codec.isObject(response) and response[entity]
+      if not codec.isObject(queue) then
+        return nil
+      end
+      local kept = codec.object({
+        current_index = whole(queue.current_index),
+        total = whole(queue.items),
+        current = queueItem(queue.current_item, entity, context),
+        next = queueItem(queue.next_item, entity, context),
+      })
+      if codec.isArray(queue.queue_items) then
+        local items = {}
+        for _, item in ipairs(queue.queue_items) do
+          items[#items + 1] = queueItem(item, entity, context) or codec.object({})
+        end
+        kept.items = codec.array(items)
+      end
+      return kept
+    end,
+  },
+  -- Plays an item of a Music Assistant player's queue (Home Assistant 2027.1
+  -- and later).
+  play_queue_item = {
+    domain = "media_player",
+    keys = { queue_item_id = true },
+    valid = function(p)
+      return type(p.queue_item_id) == "string" and p.queue_item_id:match("^[%w%-_]+$") ~= nil and #p.queue_item_id <= 64
+    end,
+    request = function(entity, p)
+      return {
+        type = "call_service",
+        domain = "music_assistant",
+        service = "play_queue_item",
+        service_data = { queue_item_id = p.queue_item_id },
+        target = { entity_id = entity },
+      }
+    end,
+    result = function()
+      return codec.object({ played = true })
     end,
   },
 }

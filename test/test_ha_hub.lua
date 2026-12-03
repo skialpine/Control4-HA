@@ -3,6 +3,7 @@
 local T = require("testlib")
 local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
+local directory = arg[0]:match("^(.*[/])") or ""
 local ids = require("ha.identities")
 local deferred = require("deferred")
 local haFixtures = require("ha_fixtures")
@@ -2430,12 +2431,81 @@ do
   clock.run(30000)
   T.eq("a read Home Assistant does not answer times out", slow.failure, "timeout")
 
-  local queue, queueSent = read("media_player.lab", { read = "get_queue" })
+  -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
+  local function queueReply(reply)
+    local copy = codec.decode(codec.encode(reply))
+    copy.response = { ["media_player.lab"] = copy.response["media_player.lab_speaker"] }
+    return copy
+  end
+  local queue, queueSent = read("media_player.lab", { read = "get_queue", parameters = { limit = 51, offset = 0 } })
   T.eq("the queue is a service that returns a response", queueSent.service, "get_queue")
   T.eq("from Music Assistant", queueSent.domain, "music_assistant")
   T.eq("asking for the response", queueSent.return_response, true)
-  f.ack(queueSent.id, true, { response = { ["media_player.lab"] = { items = { { name = "Song" } } } } })
-  T.eq("the child gets its own player's queue", queue.value and queue.value.items[1].name, "Song")
+  T.eq(
+    "for the items from where the room asks",
+    queueSent.service_data.limit .. "/" .. queueSent.service_data.offset,
+    "51/0"
+  )
+  f.ack(queueSent.id, true, queueReply(recorded))
+  local got = queue.value or {}
+  T.eq("the child gets its own player's queue", got.items and #got.items, 4)
+  T.eq("with where it plays and how long it is", got.current_index .. "/" .. got.total, "0/4")
+  T.eq("each item with its title", got.items and got.items[2].title, "Open Road")
+  T.eq("its artists", got.items and got.items[2].artist, "Lab Quartet")
+  T.eq("its length", got.items and got.items[2].duration, 40)
+  T.eq("and the ID that plays it", got.items and got.items[2].id, "b779381cd7734c2fa1e63dfdcfe9fba7")
+  T.eq(
+    "a public picture as it is",
+    got.items and got.items[2].image,
+    "http://music-assistant.local:8095/imageproxy?path=cover.jpg&size=256"
+  )
+  T.eq("never Home Assistant's own address", got.items and got.items[3].image, nil)
+  T.eq("the playing item", got.current and got.current.title, "Morning")
+  T.eq("and the next", got.next and got.next.title, "Open Road")
+  T.eq("but not how Music Assistant streams it", got.current and got.current.stream_details, nil)
+
+  local older, olderSent = read("media_player.lab", { read = "get_queue" })
+  T.eq("without a limit Home Assistant is asked for no items", olderSent.service_data, nil)
+  local before = queueReply(recorded)
+  before.response["media_player.lab"].queue_items = nil
+  f.ack(olderSent.id, true, before)
+  T.eq("a reply without items has none", older.value and older.value.items, nil)
+  T.eq("but has the next item", older.value and older.value.next and older.value.next.title, "Open Road")
+
+  local refused, refusedSent = read("media_player.lab", { read = "get_queue", parameters = { limit = 51 } })
+  at(10, function()
+    f.connection.onMessage(wire({
+      type = "result",
+      id = refusedSent.id,
+      success = false,
+      error = { code = "invalid_format", message = "extra keys not allowed @ data['limit']" },
+    }))
+  end)
+  T.eq("a Home Assistant without the limit says so", refused.failure, "unsupported")
+  local other, otherSent = read("media_player.lab", { read = "get_queue" })
+  at(10, function()
+    f.connection.onMessage(wire({
+      type = "result",
+      id = otherSent.id,
+      success = false,
+      error = {
+        code = "home_assistant_error",
+        message = "Service call requested response data but did not match any entities",
+      },
+    }))
+  end)
+  T.eq("another player's refusal is a plain one", other.failure, "rejected")
+
+  local chosen, chosenSent = read(
+    "media_player.lab",
+    { read = "play_queue_item", parameters = { queue_item_id = "b779381cd7734c2fa1e63dfdcfe9fba7" } }
+  )
+  T.eq("choosing an item plays it from the queue", chosenSent.service, "play_queue_item")
+  T.eq("of Music Assistant", chosenSent.domain, "music_assistant")
+  T.eq("on the child's own player", chosenSent.target.entity_id, "media_player.lab")
+  f.ack(chosenSent.id, true, { context = {} })
+  T.eq("and tells the child it played", chosen.value and chosen.value.played, true)
 
   -- Home Assistant's own picture addresses stay in the Coordinator.
   f.connection.config = { token = "fixture-token", origin = "https://ha.example:8123" }
@@ -2484,6 +2554,12 @@ do
   T.eq("a read that is not listed is refused", unknown.failure, "invalid_request")
   local extra = read("media_player.lab", { read = "get_queue", parameters = { entity_id = "media_player.other" } })
   T.eq("a parameter the read does not take is refused", extra.failure, "invalid_request")
+  local tooMany = read("media_player.lab", { read = "get_queue", parameters = { limit = 101 } })
+  T.eq("a queue page past its most is refused", tooMany.failure, "invalid_request")
+  local offsetAlone = read("media_player.lab", { read = "get_queue", parameters = { offset = 5 } })
+  T.eq("an offset needs a limit, as Home Assistant says", offsetAlone.failure, "invalid_request")
+  local strangeId = read("media_player.lab", { read = "play_queue_item", parameters = { queue_item_id = "a b" } })
+  T.eq("a queue item ID that is not one is refused", strangeId.failure, "invalid_request")
   T.eq("and none reaches Home Assistant", #f.connection.sent, sentBefore)
   local notString = read("media_player.lab", { read = 5 })
   T.eq("the child refuses a read that is not named", notString.failure, "invalid_request")

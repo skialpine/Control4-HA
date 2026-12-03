@@ -138,16 +138,18 @@
   SEARCH_MEDIA, using the MSP SEARCH and SEARCH_FILTER parameters. Verify:
   tests, plus a lab search where a player supports it; otherwise record that no
   lab device does.
-  Deferred 2026-12-02: the Home Assistant side and the driver's `<Search>`
-  declaration are done and tested, but the touch screen shows no search for the
-  Media Player. Every Control4 driver with search is a digital audio service;
-  ours is a source device, and matching their search, history, icons, element
-  order, tab count and `ui_selects_device` did not bring it up. A later release
-  can reach search another way, such as a Search row that asks for text.
-- [ ] 5.4 Show the queue for Music Assistant players through `get_queue` with
+  2026-12-02: the touch screen shows search for a Media Player bound to a Music
+  Assistant player, whose entity reports SEARCH_MEDIA. Open until a search's
+  results are checked on the touch screen.
+- [x] 5.4 Show the queue for Music Assistant players through `get_queue` with
   the playing item marked, and play an item through `play_queue_item`. Verify:
   tests with a recorded `get_queue` response, plus a check on a Music Assistant
   player. Mark the check open until one is in the lab.
+  Done 2026-12-02 on Home Assistant 2026.12.0: the lab touch screen listed the
+  playing item and what plays after it, with pictures. Home Assistant before
+  2026.12 returns only the playing and next items, which tests cover. Choosing
+  an item needs Home Assistant 2027.1; on 2026.12 the room showed the message
+  that says so.
 - [ ] 5.5 Update the Media Player guide, Known limits and CHANGELOG for 5.1–5.4.
   Verify: `make check` passes, and the Known limits list only the Control4 and
   Home Assistant limits: no native seek bar and no room grouping in Control4; no

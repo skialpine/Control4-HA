@@ -1,0 +1,287 @@
+{
+ "context": {
+  "id": "fixture",
+  "parent_id": null,
+  "user_id": null
+ },
+ "response": {
+  "media_player.lab_speaker": {
+   "queue_items": [
+    {
+     "queue_item_id": "a5eb3289ddcb44ba8b995c60a6c3d06e",
+     "name": "Lab Quartet - Morning",
+     "duration": 40,
+     "media_item": {
+      "media_type": "track",
+      "uri": "library://track/7",
+      "name": "Morning",
+      "version": "",
+      "image": null,
+      "favorite": false,
+      "explicit": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ],
+      "album": {
+       "media_type": "album",
+       "uri": "library://album/3",
+       "name": "First Light",
+       "version": "",
+       "image": null,
+       "favorite": false,
+       "explicit": null,
+       "discart_image": null,
+       "artists": [
+        {
+         "media_type": "artist",
+         "uri": "library://artist/2",
+         "name": "Lab Quartet",
+         "version": "",
+         "image": null
+        }
+       ]
+      }
+     },
+     "stream_title": null,
+     "stream_details": {
+      "provider": "filesystem_local--QMNW89dK",
+      "item_id": "Lab Quartet/First Light/01 Morning.mp3",
+      "content_type": "mp3",
+      "sample_rate": 44100,
+      "bit_depth": 16,
+      "bit_rate": 96
+     }
+    },
+    {
+     "queue_item_id": "b779381cd7734c2fa1e63dfdcfe9fba7",
+     "name": "Lab Quartet - Open Road",
+     "duration": 40,
+     "media_item": {
+      "media_type": "track",
+      "uri": "library://track/11",
+      "name": "Open Road",
+      "version": "",
+      "image": "http://music-assistant.local:8095/imageproxy?path=cover.jpg&size=256",
+      "favorite": false,
+      "explicit": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ],
+      "album": {
+       "media_type": "album",
+       "uri": "library://album/3",
+       "name": "First Light",
+       "version": "",
+       "image": null,
+       "favorite": false,
+       "explicit": null,
+       "discart_image": null,
+       "artists": [
+        {
+         "media_type": "artist",
+         "uri": "library://artist/2",
+         "name": "Lab Quartet",
+         "version": "",
+         "image": null
+        }
+       ]
+      }
+     },
+     "stream_title": null,
+     "stream_details": {
+      "provider": "filesystem_local--QMNW89dK",
+      "item_id": "Lab Quartet/First Light/02 Open Road.mp3",
+      "content_type": "mp3",
+      "sample_rate": 44100,
+      "bit_depth": 16,
+      "bit_rate": 96
+     }
+    },
+    {
+     "queue_item_id": "4e38c0f563034c63b930264b4e4e5e46",
+     "name": "Lab Quartet - Harbor",
+     "duration": 40,
+     "media_item": {
+      "media_type": "track",
+      "uri": "library://track/14",
+      "name": "Harbor",
+      "version": "",
+      "image": null,
+      "favorite": false,
+      "explicit": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ],
+      "album": {
+       "media_type": "album",
+       "uri": "library://album/3",
+       "name": "First Light",
+       "version": "",
+       "image": "/api/media_player_proxy/media_player.lab_speaker/browse_media/album/3"
+      }
+     },
+     "stream_title": null
+    },
+    {
+     "queue_item_id": "f10438097f0544c4862f23e9edfaa51b",
+     "name": "Lab Quartet - Last Call",
+     "duration": 40,
+     "media_item": {
+      "media_type": "track",
+      "uri": "library://track/12",
+      "name": "Last Call",
+      "version": "",
+      "image": null,
+      "favorite": false,
+      "explicit": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ],
+      "album": {
+       "media_type": "album",
+       "uri": "library://album/3",
+       "name": "First Light",
+       "version": "",
+       "image": null
+      }
+     },
+     "stream_title": null
+    }
+   ],
+   "queue_id": "02:00:00:c4:1a:b1",
+   "active": true,
+   "name": "Lab Speaker",
+   "items": 4,
+   "shuffle_enabled": false,
+   "repeat_mode": "all",
+   "current_index": 0,
+   "elapsed_time": 23,
+   "current_item": {
+    "queue_item_id": "a5eb3289ddcb44ba8b995c60a6c3d06e",
+    "name": "Lab Quartet - Morning",
+    "duration": 40,
+    "media_item": {
+     "media_type": "track",
+     "uri": "library://track/7",
+     "name": "Morning",
+     "version": "",
+     "image": null,
+     "favorite": false,
+     "explicit": null,
+     "artists": [
+      {
+       "media_type": "artist",
+       "uri": "library://artist/2",
+       "name": "Lab Quartet",
+       "version": "",
+       "image": null
+      }
+     ],
+     "album": {
+      "media_type": "album",
+      "uri": "library://album/3",
+      "name": "First Light",
+      "version": "",
+      "image": null,
+      "favorite": false,
+      "explicit": null,
+      "discart_image": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ]
+     }
+    },
+    "stream_title": null,
+    "stream_details": {
+     "provider": "filesystem_local--QMNW89dK",
+     "item_id": "Lab Quartet/First Light/01 Morning.mp3",
+     "content_type": "mp3",
+     "sample_rate": 44100,
+     "bit_depth": 16,
+     "bit_rate": 96
+    }
+   },
+   "next_item": {
+    "queue_item_id": "b779381cd7734c2fa1e63dfdcfe9fba7",
+    "name": "Lab Quartet - Open Road",
+    "duration": 40,
+    "media_item": {
+     "media_type": "track",
+     "uri": "library://track/11",
+     "name": "Open Road",
+     "version": "",
+     "image": null,
+     "favorite": false,
+     "explicit": null,
+     "artists": [
+      {
+       "media_type": "artist",
+       "uri": "library://artist/2",
+       "name": "Lab Quartet",
+       "version": "",
+       "image": null
+      }
+     ],
+     "album": {
+      "media_type": "album",
+      "uri": "library://album/3",
+      "name": "First Light",
+      "version": "",
+      "image": null,
+      "favorite": false,
+      "explicit": null,
+      "discart_image": null,
+      "artists": [
+       {
+        "media_type": "artist",
+        "uri": "library://artist/2",
+        "name": "Lab Quartet",
+        "version": "",
+        "image": null
+       }
+      ]
+     }
+    },
+    "stream_title": null,
+    "stream_details": {
+     "provider": "filesystem_local--QMNW89dK",
+     "item_id": "Lab Quartet/First Light/02 Open Road.mp3",
+     "content_type": "mp3",
+     "sample_rate": 44100,
+     "bit_depth": 16,
+     "bit_rate": 96
+    }
+   }
+  }
+ }
+}

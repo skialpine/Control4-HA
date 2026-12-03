@@ -810,7 +810,19 @@
           </List>
         </Screen>
       </Screens>
-      <NowPlaying><ActionIds>Shuffle Repeat RepeatOne</ActionIds></NowPlaying>
+      <NowPlaying>
+        <ActionIds>Shuffle Repeat RepeatOne</ActionIds>
+        <!-- The queue: what plays now and, for a Music Assistant player, what plays next. -->
+        <List>
+          <ItemDefaultActionProperty>default_action</ItemDefaultActionProperty>
+          <ItemActionIdsProperty>actions_list</ItemActionIdsProperty>
+          <TitleProperty>title</TitleProperty>
+          <SubTitleProperty>subtitle</SubTitleProperty>
+          <ImageProperty>image_list</ImageProperty>
+          <LengthProperty>duration</LengthProperty>
+          <IsHeader><Property>isHeader</Property><ValidValues><Value>true</Value></ValidValues></IsHeader>
+        </List>
+      </NowPlaying>
       <DriverNotifications>
         <Notification>
           <Id>ActionFailed</Id>
@@ -842,6 +854,11 @@
           <Id>AddToQueue</Id>
           <Name>Add to queue</Name>
           <Command><Name>PlayItem</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param><Param><Name>enqueue</Name><Type>DEFAULT</Type><Value>add</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>PlayQueueItem</Id>
+          <Name>Play</Name>
+          <Command><Name>PlayQueueItem</Name><Type>PROTOCOL</Type><Params><Param><Name>qid</Name><Type>FIRST_SELECTED</Type><Value>qid</Value></Param></Params></Command>
         </Action>
         <Action>
           <Id>SelectSource</Id>

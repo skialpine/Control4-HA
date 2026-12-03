@@ -9,12 +9,14 @@ local endpointState = require("ha.endpoint-state")
 local features = require("ha.media-features")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
+local mediaQueues = require("ha.media-queue")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
 local has = features.has
 
 local PROXY, ROOM_OUTPUT = 5001, 7000
+local PLAYER_ICON = "controller://driver/HA.Media.Player/icons/device/experience_512.png"
 -- Settings that only act through the player's remote, shown once one is set.
 -- Player Type stays visible: it also chooses the app IDs apps open with.
 -- The button map needs a remote; Room Off does not, since Turn Off needs none.
@@ -166,6 +168,8 @@ local function decode(state, attrs)
     soundMode = supported("select_sound_mode", displayText(attrs.sound_mode)) or "",
     soundModes = soundModes,
     canGroup = supported("join", true) == true,
+    -- The Music Assistant queue the player plays from, if it has one.
+    queue = type(attrs.active_queue) == "string" and attrs.active_queue ~= "" and attrs.active_queue or nil,
     -- The players grouped with this one, as Home Assistant lists them.
     group = table.concat(group, ", "),
   }
@@ -217,21 +221,26 @@ local function dashboard(state, params)
   sendEvent("DashboardChanged", XMLTag("Items", table.concat(labels, " ")), params)
 end
 
-local function queue(state, params)
+-- The player's queue (ha.media-queue), set when the driver starts.
+local mediaQueue
+
+-- The Now Playing screen's queue and its shuffle and repeat buttons. `asked`
+-- when a room opens Now Playing.
+local function queue(state, params, asked)
   local repeatMode = state and state.repeatMode
   local repeatSupported = has(state, "repeat_set") == true
-  sendEvent(
-    "QueueChanged",
-    XMLTag("NowPlaying", {
-      can_shuffle = has(state, "shuffle_set") == true and state.shuffle ~= nil,
-      can_repeat = repeatSupported,
-      can_repeat_one = repeatSupported,
-      shufflemode = state and state.shuffle == true or false,
-      repeatmode = repeatMode == "all",
-      repeatonemode = repeatMode == "one",
-    }),
-    params
-  )
+  local list, index = "<List></List>", nil
+  if mediaQueue then
+    list, index = mediaQueue.show(state, asked)
+  end
+  sendEvent("QueueChanged", (index and XMLTag("NowPlayingIndex", index) or "") .. list .. XMLTag("NowPlaying", {
+    can_shuffle = has(state, "shuffle_set") == true and state.shuffle ~= nil,
+    can_repeat = repeatSupported,
+    can_repeat_one = repeatSupported,
+    shufflemode = state and state.shuffle == true or false,
+    repeatmode = repeatMode == "all",
+    repeatonemode = repeatMode == "one",
+  }), params)
 end
 
 local function timeLabel(seconds)
@@ -315,13 +324,15 @@ local function publish(current, previous, _, owner)
   values:update("Media group", state.canGroup and (state.group ~= "" and state.group or owner.entity) or "", "STRING")
   local title = state.title ~= "" and state.title or state.app or ""
   local image = state.artwork ~= nil and state.artwork ~= "" and state.artwork or playedImage(owner, state)
-  -- A device's Now Playing image address must be Base64, or Navigator shows its icon.
+  -- A device's Now Playing image address must be Base64, or Navigator shows its
+  -- icon. Without a picture the player's own icon goes: an empty address
+  -- leaves the last item's picture on the touch screen.
   C4:SendToProxy(PROXY, "UPDATE_MEDIA_INFO", {
     STATE = state.state or "offline",
     TITLE = title,
     ARTIST = state.artist or "",
     ALBUM = state.album or "",
-    IMAGEURL = image ~= "" and C4:Base64Encode(image) or "",
+    IMAGEURL = C4:Base64Encode(image ~= "" and image or PLAYER_ICON),
   }, "COMMAND", true)
   if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
     -- What was sent, never the title or the picture's address: the title is
@@ -429,18 +440,21 @@ local function install(owner)
         end)
       or false
   end
+  mediaQueue = mediaQueues.install(owner, function()
+    queue(owner:confirmed())
+  end)
   local browsing = browse.install(owner, function(image, before)
     owner.played = image and { image = image, before = before, at = C4:GetTime() } or nil
     local state = owner:confirmed()
     publish(state, state, nil, owner)
-  end)
+  end, mediaQueue)
   local function proxy(_, command, params, args)
     local state = owner:confirmed()
     if browsing(command, params, args, state) then
       return true
     elseif command == "GetDashboard" or command == "GetQueue" then
       if command == "GetQueue" then
-        queue(state, params)
+        queue(state, params, true)
       end
       dashboard(state, params)
       progress(state, params)

@@ -32,6 +32,9 @@ local function lockStatus()
   return {}
 end
 
+-- What Now Playing shows for an item without a picture: the player's icon,
+-- so the last item's picture does not stay.
+local PLAYER_ICON = "controller://driver/HA.Media.Player/icons/device/experience_512.png"
 local function navigatorEvent(name)
   for i = #rig.notes, 1, -1 do
     local note = rig.notes[i]
@@ -612,7 +615,7 @@ T.eq("Now Playing retains supported text and omits media URLs", notification("UP
   TITLE = "Fixture Track",
   ARTIST = "Fixture Artist",
   ALBUM = "",
-  IMAGEURL = "",
+  IMAGEURL = C4:Base64Encode(PLAYER_ICON),
 })
 T.eq("volume readback preserves zero", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), 0)
 ReceivedFromProxy(5001, "GetDashboard")
@@ -653,7 +656,7 @@ T.eq(
 )
 rig.send("state", "idle", { media_title = "Stale title" })
 T.eq("idle clears stale Now Playing", notification("UPDATE_MEDIA_INFO").TITLE, "")
-T.eq("and its artwork", notification("UPDATE_MEDIA_INFO").IMAGEURL, "")
+T.eq("and its artwork, for the player's icon", notification("UPDATE_MEDIA_INFO").IMAGEURL, C4:Base64Encode(PLAYER_ICON))
 T.eq("a stopped player asks for no picture, so its file goes", asked[#asked][2], nil)
 rig.artwork = nil
 T.eq("capability loss drops source choices", ExecuteCommand("Select Source", { Source = "Radio" }), false)
@@ -1340,7 +1343,7 @@ ask("PlayItem", { cid = "s1", ctype = "music" })
 T.eq("a station played from Browse shows its logo in Now Playing at once", shownImage(), "https://img.example/s1.png")
 answer()
 rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
-T.eq("and takes it back if Home Assistant refuses", shownImage(), "")
+T.eq("and takes it back if Home Assistant refuses", shownImage(), PLAYER_ICON)
 ask("PlayItem", { cid = "s1", ctype = "music" })
 shownImage()
 answer()
@@ -1357,9 +1360,9 @@ rig.artwork = nil
 playingItem("station-b")
 T.eq("and the logo returns without it", shownImage(), "https://img.example/s1.png")
 playingItem("station-c")
-T.eq("another item playing drops the logo", shownImage(), "")
+T.eq("another item playing drops the logo", shownImage(), PLAYER_ICON)
 playingItem("station-b")
-T.eq("for good", shownImage(), "")
+T.eq("for good", shownImage(), PLAYER_ICON)
 ask("PlayItem", { cid = "s1", ctype = "music" })
 shownImage()
 answer()
@@ -1369,7 +1372,7 @@ stationClock = stationClock + 15001
 playingItem("station-b")
 T.eq("and keeps it while that station plays", shownImage(), "https://img.example/s1.png")
 playingItem("station-d")
-T.eq("a later change is something else playing, so the logo goes", shownImage(), "")
+T.eq("a later change is something else playing, so the logo goes", shownImage(), PLAYER_ICON)
 ShimSetClock(nil)
 before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
@@ -1444,6 +1447,132 @@ T.eq(
 rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
 T.eq("a search that fails says why", answer().ERROR, "Home Assistant did not answer. Try again.")
 media:destroy()
+
+T.section("Now Playing lists a Music Assistant queue, and a room plays an item from it")
+do
+  local dataReads = require("ha.data-reads")
+  local directory = arg[0]:match("^(.*[/])") or ""
+  -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
+  local function fromCoordinator(reply, parameters)
+    local copy = codec.decode(codec.encode(reply))
+    copy.response = codec.object({ ["media_player.fixture"] = copy.response["media_player.lab_speaker"] })
+    local read = dataReads.build(
+      "media_player.fixture",
+      codec.object({ read = "get_queue", parameters = codec.object(parameters or {}) })
+    )
+    return codec.decode(codec.encode(read.result(copy, {})))
+  end
+  local function queueEvent()
+    return navigatorEvent("QueueChanged").EVTARGS or ""
+  end
+  local function titles(list)
+    local found = {}
+    for title in list:gmatch("<title>(.-)</title>") do
+      found[#found + 1] = title
+    end
+    return table.concat(found, ", ")
+  end
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  local playing = {
+    supported_features = PLAY,
+    media_title = "Morning",
+    media_artist = "Lab Quartet",
+    media_duration = 40,
+  }
+  before = #rig.requests
+  rig.send("snapshot", "playing", playing)
+  T.eq("a player without a Music Assistant queue reads none", #rig.requests - before, 0)
+  T.eq("and its queue is what it plays", titles(queueEvent()), "Now playing, Morning")
+  T.truthy("marked as playing", queueEvent():find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.eq("which cannot be chosen", queueEvent():find("default_action", 1, true), nil)
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  local queued = {}
+  for key, value in pairs(playing) do
+    queued[key] = value
+  end
+  queued.active_queue = "02:00:00:c4:1a:b1"
+  rig.send("snapshot", "playing", queued)
+  T.eq("a Music Assistant player's queue is read with its upcoming items", rig.lastRequest().service_data, {
+    limit = 51,
+    offset = 0,
+  })
+  local asked = rig.lastRequest().service_data
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+  local list = queueEvent()
+  T.eq(
+    "Now Playing lists the playing item, then what plays next",
+    titles(list),
+    "Now playing, Morning, Up next, Open Road, Harbor, Last Call"
+  )
+  T.truthy("with the playing item marked", list:find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.truthy("each with its artists and length", list:find("<subtitle>Lab Quartet</subtitle>.-<duration>0:40</duration>"))
+  local rows, pictured = 0, 0
+  for item in list:gmatch("<item>(.-)</item>") do
+    rows = rows + 1
+    pictured = pictured + (item:find("<image_list", 1, true) and 1 or 0)
+  end
+  T.eq("and every row a picture, as the SDK's queue has", pictured, rows)
+  T.truthy(
+    "the player's icon where an item has none",
+    list:find("controller://driver/HA.Media.Player/icons/device/experience_300.png", 1, true)
+  )
+  T.truthy("a public picture shows as it is", list:find("imageproxy?path=cover.jpg&amp;size=256", 1, true))
+  T.truthy(
+    "an upcoming item plays when chosen",
+    list:find("<qid>b779381cd7734c2fa1e63dfdcfe9fba7</qid><default_action>PlayQueueItem</default_action>", 1, true)
+  )
+
+  before = #rig.requests
+  rig.send("state", "playing", queued)
+  T.eq("an unchanged item reads nothing more", #rig.requests - before, 0)
+  ReceivedFromProxy(5001, "GetQueue", { NAVID = "nav-1", ROOMID = "12" })
+  T.eq("a room opening Now Playing reads it again", rig.lastRequest().service, "get_queue")
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+
+  local moved = codec.decode(codec.encode(recorded))
+  local reply = moved.response["media_player.lab_speaker"]
+  reply.current_index, reply.current_item = 2, reply.queue_items[3]
+  queued.media_title = "Harbor"
+  rig.send("state", "playing", queued)
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(moved, asked))
+  T.eq("a new item shows what is left to play", titles(queueEvent()), "Now playing, Harbor, Up next, Last Call")
+
+  ask("PlayQueueItem", { qid = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  T.eq("choosing an item plays it from the queue", rig.lastRequest().service, "play_queue_item")
+  T.eq("by its ID", rig.lastRequest().service_data, { queue_item_id = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  rig.requests[#rig.requests].promise:resolve({ played = true })
+  T.eq("the room's choice is answered", answer().ERROR, nil)
+  T.eq("and the queue is read again", rig.lastRequest().service, "get_queue")
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+
+  ask("PlayQueueItem", { qid = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  rig.requests[#rig.requests].promise:reject({ kind = "not_found" })
+  T.eq(
+    "a Home Assistant without play_queue_item says what it needs",
+    answer().ERROR,
+    "Choosing an item in the queue needs Home Assistant 2027.1 or later."
+  )
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  rig.requests[#rig.requests].promise:reject({ kind = "unsupported" })
+  T.eq("before Home Assistant 2026.12 the queue is read without items", rig.lastRequest().service_data, nil)
+  local older = codec.decode(codec.encode(recorded))
+  older.response["media_player.lab_speaker"].queue_items = nil
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(older))
+  T.eq("and shows the playing and next items", titles(queueEvent()), "Now playing, Morning, Up next, Open Road")
+  queued.media_title = "Open Road"
+  rig.send("state", "playing", queued)
+  T.eq("and keeps reading it that way", rig.lastRequest().service_data, nil)
+  rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+  T.eq("a queue that cannot be read shows what plays", titles(queueEvent()), "Now playing, Open Road")
+  media:destroy()
+end
 
 T.section("The Coordinator keeps only what the lists use from a browse reply")
 local dataReads = require("ha.data-reads")
