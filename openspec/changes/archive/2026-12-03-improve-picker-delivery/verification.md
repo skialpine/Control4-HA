@@ -50,3 +50,18 @@ The table records the maximum Lua heap observed at the benchmark boundaries in t
 | Newer controller | 102 | 3,363 | 3,750 | 3,361 |
 | Newer controller | 500 | 7,241 | 8,780 | 8,504 |
 | Newer controller | 1,400 | 15,565 | 19,101 | 19,472 |
+
+## Compatibility matrix
+
+From the package rehearsal above, in the Director shim. No production rollback was run.
+
+| Case | Result |
+| --- | --- |
+| Candidate setup page with candidate Coordinator | Unchanged lists confirmed with no pages, from both the Bridge and native catalogs |
+| Candidate Coordinator with an older setup page (no reuse hint) | Full pages delivered and accepted |
+| Previous package after the candidate (rollback) | Previous suite ran its full-page delivery unchanged |
+| Bridge absent | Native bounded discovery returned the same choices within its bounds |
+| Legacy names-only sensor | Configured names still supplied |
+| Changed revision, context or names, or an incomplete list | Fresh pages requested and validated |
+
+Composer rendering, browser retention and total process peak memory were not measurable in the harness; task 3.1 asked for them where available.
