@@ -70,12 +70,17 @@ function M.install(owner, label)
   -- The integration whose actions hold this lock's codes, once Home Assistant
   -- has said; false when it is none of them.
   local integration
-  local users = {}
+  -- The users of the lock `usersFor`, by slot. Another lock starts with none,
+  -- so its slots are never changed for the last lock's users.
+  local users, usersFor = {}, nil
   local saved = codec.storedObject(persist:get(KEY))
-  for slot, user in pairs(codec.isObject(saved) and saved or {}) do
-    local n = tonumber(slot)
-    if n and codec.isObject(user) and type(user.name) == "string" then
-      users[n] = { name = user.name, active = user.active ~= false }
+  if codec.isObject(saved) and type(saved.entity) == "string" and codec.isObject(saved.users) then
+    usersFor = saved.entity
+    for slot, user in pairs(saved.users) do
+      local n = tonumber(slot)
+      if n and codec.isObject(user) and type(user.name) == "string" then
+        users[n] = { name = user.name, active = user.active ~= false }
+      end
     end
   end
   local function save()
@@ -83,7 +88,12 @@ function M.install(owner, label)
     for slot, user in pairs(users) do
       out[tostring(slot)] = codec.object({ name = user.name, active = user.active })
     end
-    persist:set(KEY, codec.encode(codec.object(out)))
+    persist:set(KEY, codec.encode(codec.object({ entity = usersFor, users = codec.object(out) })))
+  end
+  local function selected()
+    if owner.entity ~= usersFor then
+      users, usersFor = {}, owner.entity
+    end
   end
 
   local function status()
@@ -128,8 +138,11 @@ function M.install(owner, label)
   local function sendUsers()
     local list = {}
     local ordered = {}
+    -- Slots beyond User Code Slots are left to whatever else manages them.
     for slot in pairs(users) do
-      ordered[#ordered + 1] = slot
+      if slot <= slots() then
+        ordered[#ordered + 1] = slot
+      end
     end
     table.sort(ordered)
     for _, slot in ipairs(ordered) do
@@ -139,7 +152,7 @@ function M.install(owner, label)
   end
 
   -- Runs Home Assistant requests one after another; `done(true)` when all
-  -- succeed, `done(false)` at the first that fails.
+  -- succeed, `done(false, index)` at the first that fails.
   local function steps(list, done)
     local index = 0
     local function step()
@@ -149,7 +162,7 @@ function M.install(owner, label)
         return done(true)
       end
       owner:read(request[1], request[2]):next(step, function()
-        done(false)
+        done(false, index)
       end)
     end
     step()
@@ -213,7 +226,20 @@ function M.install(owner, label)
     elseif integration == "matter" and known and known.name ~= name then
       requests = { { "lock_set_user", { slot = slot, name = name } } }
     end
-    steps(requests, function(ok)
+    steps(requests, function(ok, failed)
+      if not ok and failed > 1 and known and requests[1][1] == "lock_clear_code" then
+        -- A Matter user is cleared before its new code is set: the old code
+        -- is gone, so the user is shown off until a code is entered again.
+        users[slot] = { name = known.name, active = false }
+        save()
+        C4:SendToProxy(LOCK, "USER_CHANGED", fields(slot, users[slot]), "NOTIFY")
+        message(
+          "Home Assistant cleared user "
+            .. slot
+            .. "'s code but did not set the new one. Enter a code to turn the user on again."
+        )
+        return
+      end
       if not ok then
         return refused("Home Assistant did not change user " .. slot .. ". Check the lock in Home Assistant.")
       end
@@ -232,7 +258,7 @@ function M.install(owner, label)
 
   local function delete(params)
     local slot = tonumber(params.USER_ID)
-    local user = slot and users[slot]
+    local user = slot and slot <= slots() and users[slot]
     if not user or not integration then
       return refused("No user " .. tostring(params.USER_ID) .. " to delete.")
     end
@@ -310,6 +336,9 @@ function M.install(owner, label)
     -- Answers a Manage Lock command; nil for any other.
     handle = function(command, params)
       local handler = handlers[command]
+      if handler then
+        selected()
+      end
       return handler and handler(params or {})
     end,
     detect = detect,

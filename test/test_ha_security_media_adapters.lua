@@ -2097,6 +2097,15 @@ rig.send("snapshot", "locked")
 rig.requests[#rig.requests].promise:resolve(codec.object({ integration = "zwave_js" }))
 command("REQUEST_USERS")
 T.truthy("users are kept across a restart", users():find("<user_id>3</user_id><user_name>Alice</user_name>", 1, true))
+Properties["User Code Slots"] = "2"
+OnPropertyChanged("User Code Slots")
+before = #rig.requests
+command("REQUEST_USERS")
+T.eq("a user beyond fewer User Code Slots is not listed", users(), "<lock_users></lock_users>")
+command("DELETE_USER", { USER_ID = "3" })
+T.eq("nor can it be deleted", { #rig.requests, result() }, { before, "No user 3 to delete." })
+Properties["User Code Slots"] = "10"
+OnPropertyChanged("User Code Slots")
 notesBefore = #rig.notes
 command("DELETE_USER", { USER_ID = "3" })
 T.eq("deleting a user clears the slot", rig.lastRequest().service_data, { code_slot = 3 })
@@ -2188,6 +2197,19 @@ T.eq("the slot is cleared, its user named, then its PIN set, one after another",
   #rig.requests - before,
   rig.lastNote("USER_ADDED").USER_NAME,
 }, { { "clear_lock_user", "set_lock_user", "set_lock_credential" }, 3, "Carol" })
+ReceivedFromProxy(5001, "EDIT_USER", { USER_ID = "2", USER_NAME = "Carol", PASSCODE = "8821", IS_ACTIVE = "true" })
+rig.requests[#rig.requests].promise:resolve(codec.object({ done = true }))
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("a Matter user whose code was cleared but not replaced is shown off", {
+  rig.lastNote("USER_CHANGED").IS_ACTIVE,
+  values:getValue("Last Command Result").value,
+}, {
+  "false",
+  "Home Assistant cleared user 2's code but did not set the new one. Enter a code to turn the user on again.",
+})
+rig.bind("lock.other")
+ReceivedFromProxy(5001, "REQUEST_USERS")
+T.eq("another lock does not show this lock's users", rig.lastNote("USERS"), "<lock_users></lock_users>")
 lock:destroy()
 Properties["User Code Slots"], Properties["User codes"] = nil, nil
 require("lib.persist")._persist.LockUsers = nil
