@@ -42,8 +42,11 @@ for the matching companion release. After restarting Home Assistant, look for
 
 1. Save a project backup. Download **HA.Coordinator.c4z** from the chosen
    release. In Composer, choose **Driver → Add or Update Driver or Agent** and
-   open that file. The Coordinator includes the drivers Quick Setup can create.
-   For manual installation, download and extract `control4-ha-drivers.zip` from
+   open that file. It is the only file you need: the Coordinator includes the
+   other drivers, and Quick Setup installs each one on the controller the first
+   time it creates that kind of device. Composer's Search lists only driver
+   files imported on this computer, so the other drivers do not appear there
+   until you import them. For manual installation, download and extract `control4-ha-drivers.zip` from
    the same release, then import the individual `.c4z` files you need.
    [Control4 manual driver installation](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
 1. Add only **Home Assistant Connection** to the project. In **Properties**,
