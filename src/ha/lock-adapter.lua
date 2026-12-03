@@ -113,8 +113,8 @@ local function publish(current, previous, kind)
       end
     end
     C4:SendToProxy(LOCK, initialize and "LOCK_STATUS_INITIALIZE" or "LOCK_STATUS_CHANGED", params, "NOTIFY")
-    if initialize and current then
-      manage.refresh()
+    if current then
+      manage.refresh(initialize)
     end
   end
   if current and current.battery and (not previous or current.battery ~= previous.battery) then

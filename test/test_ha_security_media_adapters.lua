@@ -2125,6 +2125,15 @@ do
     lockSources.codeUseMade("unknown", 100, "jammed", 101),
     lockSources.codeUseMade("unlock", 100, "open", 101),
   }, { false, false, false, true })
+  local codeUses = lockSources.tracker()
+  local trailed = codeUses.source("unlocked", 100)
+  codeUses.used("Alice", "unlock", 101)
+  codeUses.used("Bob", "unknown", 104)
+  T.eq(
+    "a code use that trails its change is spent on it, and the next use names the next change",
+    { trailed, codeUses.source("locked", 106) },
+    { nil, "Bob" }
+  )
   local lockCodes = require("ha.lock-code-manager")
   local target, notice = lockCodes.used(codec.object({
     data = codec.object({ name = "Alice", target = "lock.fixture", operation = "open", credential_type = "pin" }),
@@ -2520,8 +2529,22 @@ T.eq(
 T.eq(
   "and says how to manage them",
   Properties["User codes"],
-  "Not managed: install Lock Code Manager from the Home Assistant marketplace to manage users"
+  "Not managed: install Lock Code Manager from the Home Assistant marketplace and set it up with this lock to manage users"
 )
+local asked = #rig.requests
+rig.send("state", "unlocked")
+T.eq("a report after users were read does not read them again", #rig.requests, asked)
+rig.send("snapshot", "unavailable")
+rig.send("snapshot", "locked")
+pendingRead("lock_users").promise:reject({ kind = "timeout" })
+T.eq(
+  "a failed users read says when it tries again",
+  Properties["User codes"],
+  "Could not read users from Home Assistant; trying again at the lock's next report"
+)
+rig.send("state", "unlocked")
+pendingRead("lock_users").promise:resolve(usersReply({ alice }))
+T.eq("and the lock's next report reads them again", Properties["User codes"]:find("Not managed", 1, true), nil)
 lock:destroy()
 
 T.section("Manage Lock checks each user change at its limits and keeps every refusal's reason")

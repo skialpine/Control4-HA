@@ -192,11 +192,11 @@ end
 -- which users still wait for the lock.
 local function statusText(known, unread, managed, users, shared)
   if unread then
-    return "Could not read users from Home Assistant; open Users to try again"
+    return "Could not read users from Home Assistant; trying again at the lock's next report"
   elseif not known then
     return "Checking with Home Assistant"
   elseif not managed then
-    return "Not managed: install Lock Code Manager from the Home Assistant marketplace to manage users"
+    return "Not managed: install Lock Code Manager from the Home Assistant marketplace and set it up with this lock to manage users"
   end
   local waiting = {}
   for _, user in ipairs(users) do
@@ -514,9 +514,12 @@ function M.install(owner, label)
       return handler and handler(params)
     end,
     -- Reads the users when the lock is first reported, so Control4 knows
-    -- whether to offer them before Manage Lock opens.
-    refresh = function()
-      refresh()
+    -- whether to offer them before Manage Lock opens, and at any report after
+    -- a read that failed: Users stays hidden until one answers.
+    refresh = function(first)
+      if first or unread then
+        refresh()
+      end
     end,
     -- Lock Code Manager reported a code use on this lock.
     notice = function(data)

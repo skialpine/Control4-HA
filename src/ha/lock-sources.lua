@@ -61,6 +61,9 @@ function M.tracker()
     used = function(user, operation, now)
       local spent = lastChange and M.codeUseMade(operation, now, lastChange.state, lastChange.at)
       lastUse = not spent and { user = user, operation = operation, at = now } or nil
+      if spent then
+        lastChange = nil
+      end
     end,
     -- Who made the change to `state` at `now`: the user whose code was used
     -- just before, once.
