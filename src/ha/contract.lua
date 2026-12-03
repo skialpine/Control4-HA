@@ -513,8 +513,13 @@ M.CODE_USE_WINDOW_S = 15
 
 --- Did a code use at `useAt` (`operation` lock, unlock or unknown) make the
 --- lock change to `state` at `at`? One rule for History and the live source.
+-- Only a settled state is the change a code use made: History leaves out
+-- locking and the like, so a use they took would name no one.
+local CODE_USE_RESULTS = { locked = "lock", unlocked = "unlock", open = "unlock" }
+
 function M.codeUseMade(operation, useAt, state, at)
-  local fits = (operation ~= "lock" and operation ~= "unlock") or (operation == "unlock") == (state == "unlocked")
+  local made = CODE_USE_RESULTS[state]
+  local fits = made ~= nil and (operation == made or (operation ~= "lock" and operation ~= "unlock"))
   return fits and at >= useAt - 2 and at - useAt <= M.CODE_USE_WINDOW_S
 end
 

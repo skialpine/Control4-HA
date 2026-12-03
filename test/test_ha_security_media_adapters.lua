@@ -2119,6 +2119,12 @@ do
     contract.codeUseMade("lock", 100, "locked", 101),
     contract.codeUseMade("unknown", 100, "locked", 101),
   }, { true, false, true, false, false, true, true })
+  T.eq("a code use is the change it made only once the lock settles", {
+    contract.codeUseMade("lock", 100, "locking", 101),
+    contract.codeUseMade("unknown", 100, "unlocking", 101),
+    contract.codeUseMade("unknown", 100, "jammed", 101),
+    contract.codeUseMade("unlock", 100, "open", 101),
+  }, { false, false, false, true })
   local lockCodes = require("ha.lock-code-manager")
   local target, notice = lockCodes.used(codec.object({
     data = codec.object({ name = "Ali\nce", target = "lock.fixture", operation = "open", credential_type = "pin" }),
@@ -2281,6 +2287,13 @@ T.eq("and only the users are read again", rig.requests[requestsBefore + 1].rpc.r
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 lockCommand("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12345678901234567", IS_ACTIVE = "true" })
 T.eq("a PIN over 16 digits says so", values:getValue("Last Command Result").value, "A PIN is up to 16 digits.")
+rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+requestsBefore = #rig.requests
+lockCommand("ADD_USER", { USER_NAME = "Carol", PASSCODE = "", IS_ACTIVE = "true" })
+T.eq("a new user with no PIN is refused in Control4", {
+  values:getValue("Last Command Result").value,
+  rig.requests[requestsBefore + 1].rpc.read,
+}, { "Enter a PIN of digits only.", "lock_users" })
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 
 -- Bob is on, but his schedule is off, so Users shows him as not active.

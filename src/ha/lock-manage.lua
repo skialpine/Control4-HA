@@ -365,38 +365,38 @@ function M.install(owner, label)
     end
     local what = "Adding " .. name
     local pin, problem = pinOf(params)
+    if pin == "" then
+      pin, problem = nil, "Enter a PIN of digits only."
+    end
     if not pin then
       return refused(problem, what)
     end
     local active = tostring(params.IS_ACTIVE):lower() ~= "false"
-    changes(
-      { { action = "add", name = name, pin = pin ~= "" and pin or nil, enabled = active } },
-      function(reason, slot)
-        if reason then
-          return refused(reason, what)
-        end
-        refresh(function()
-          local user = slot and find(slot)
-          if not user then
-            -- The last slot with that name, when the Coordinator could not
-            -- read back which slot it took.
-            for _, candidate in ipairs(users) do
-              if candidate.name == name then
-                user = candidate
-              end
+    changes({ { action = "add", name = name, pin = pin, enabled = active } }, function(reason, slot)
+      if reason then
+        return refused(reason, what)
+      end
+      refresh(function()
+        local user = slot and find(slot)
+        if not user then
+          -- The last slot with that name, when the Coordinator could not
+          -- read back which slot it took.
+          for _, candidate in ipairs(users) do
+            if candidate.name == name then
+              user = candidate
             end
           end
-          message("Added user " .. name)
-          held = user and pin ~= "" and { slot = user.slot, pin = pin, at = os.time() } or nil
-          if user then
-            -- As the template does: the new user arrives as a change.
-            notify("USER_ADDED", echo(params, user.slot))
-          else
-            sendUsers()
-          end
-        end)
-      end
-    )
+        end
+        message("Added user " .. name)
+        held = user and { slot = user.slot, pin = pin, at = os.time() } or nil
+        if user then
+          -- As the template does: the new user arrives as a change.
+          notify("USER_ADDED", echo(params, user.slot))
+        else
+          sendUsers()
+        end
+      end)
+    end)
     return true
   end
 
