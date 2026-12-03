@@ -238,8 +238,9 @@ function M.install(owner, label)
   -- Whether a Users read has answered yet, and the last one failed.
   local known, unread = false, false
   local limit
-  -- The last code use Lock Code Manager reported, until a change takes it.
-  local lastUse
+  -- The last code use Lock Code Manager reported, until a change takes it,
+  -- and the last change made outside Control4, which a use may trail.
+  local lastUse, lastChange
   -- The code the app just set for one user, shown back in Users for
   -- HOLD_SECONDS: the app reports an add or PIN change as failed unless Users
   -- shows the code it sent. Held in memory only, never logged or saved.
@@ -532,7 +533,11 @@ function M.install(owner, label)
         return
       end
       local operation = ACTIONS[data.operation] and data.operation or "unknown"
-      lastUse = { user = data.user, operation = operation, at = os.time() }
+      local now = os.time()
+      -- Home Assistant may report the change first; that use is spent, so
+      -- it cannot name a later change.
+      local spent = lastChange and contract.codeUseMade(operation, now, lastChange.state, lastChange.at)
+      lastUse = not spent and { user = data.user, operation = operation, at = now } or nil
       values:update("LAST_CODE_USER", data.user, "STRING")
       values:update("LAST_CODE_ACTION", ACTIONS[operation], "STRING")
       C4:FireEventByID(CODE_USED_EVENT)
@@ -540,9 +545,10 @@ function M.install(owner, label)
     -- Who made a lock change now to `state`: the user whose code was used just
     -- before, once.
     source = function(state)
-      local use = lastUse
-      if use and contract.codeUseMade(use.operation, use.at, state, os.time()) then
-        lastUse = nil
+      local use, now = lastUse, os.time()
+      lastChange = { state = state, at = now }
+      if use and contract.codeUseMade(use.operation, use.at, state, now) then
+        lastUse, lastChange = nil, nil
         return use.user
       end
     end,

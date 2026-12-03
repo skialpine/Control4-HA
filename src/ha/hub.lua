@@ -1010,7 +1010,7 @@ function Hub:_readData(consumer, message, reply, read)
     return result
   end
   function context.first(request)
-    local result, id, subscribed = deferred.new(), nil, false
+    local result, id = deferred.new(), nil
     local function settle(ok, value)
       if self.firstEvents[id] ~= settle then
         return
@@ -1018,9 +1018,10 @@ function Hub:_readData(consumer, message, reply, read)
       self.firstEvents[id] = nil
       consumer.requests[id] = nil
       pcall(CancelTimer, self.prefix .. "first." .. id)
-      if subscribed then
-        self:_unsubscribe(id, true)
-      end
+      -- Released even before Home Assistant acknowledges it, as when the
+      -- child goes away first: Home Assistant handles requests in order, so
+      -- one it accepts late still ends, and one it refused answers not_found.
+      self:_unsubscribe(id, true)
       if ok then
         result:resolve(value)
       else
@@ -1028,7 +1029,6 @@ function Hub:_readData(consumer, message, reply, read)
       end
     end
     self:_request(request, function(ok, value)
-      subscribed = ok
       if not ok then
         settle(false, value)
       end

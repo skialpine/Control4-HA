@@ -2590,6 +2590,33 @@ do
   f.close()
 end
 
+T.section("A first-event read ends its subscription even when the child goes first")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "lock.lab" }))
+  end)
+  clock.run(5)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("lock.lab", "locked"))
+  f.ack(f.connection.sent[#f.connection.sent].id)
+  at(21, function()
+    a:request("data", "lock.lab", wire({ read = "lock_users" }))
+  end)
+  local subscribe = f.connection.sent[#f.connection.sent]
+  at(21, function()
+    a:release()
+  end)
+  f.ack(subscribe.id, true)
+  local released = false
+  for _, sent in ipairs(f.connection.sent) do
+    released = released or (sent.type == "unsubscribe_events" and sent.subscription == subscribe.id)
+  end
+  T.eq("a subscription Home Assistant accepts after the child went away is ended", released, true)
+  f.close()
+end
+
 T.section("A lock's users come from Lock Code Manager, and changes stay on the child's own lock")
 do
   -- Lock Code Manager 9.0.0's masked replies, as the lab returned them.

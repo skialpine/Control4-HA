@@ -2432,6 +2432,12 @@ lock:message(
 T.eq("a code use that does not say what it did is Used", values:getValue("LAST_CODE_ACTION").value, "Used")
 lock:message("notice", { entity_id = "lock.other", notice = "credential_used", user = "Mallory", operation = "unlock" })
 T.eq("another lock's code use is not this lock's", values:getValue("LAST_CODE_USER").value, "Carol")
+rig.send("state", "unlocked")
+T.eq(
+  "a code use reported just after the change it made does not name the next change",
+  lockStatus().SOURCE,
+  "Home Assistant"
+)
 
 lockCommand("REQUEST_HISTORY")
 local now = os.time()
