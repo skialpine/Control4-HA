@@ -151,7 +151,11 @@ local function control(owner, action)
   -- A lock already where Control4 asks may not change at all, so only a move
   -- is waited for, or one behind another request still moving the lock.
   local at = C4:GetTime()
-  if state.native ~= status or next(pending) then
+  local moving = false
+  for _, asked in pairs(pending) do
+    moving = moving or at - asked <= PENDING_MS
+  end
+  if state.native ~= status or moving then
     pending[status] = at
   end
   return owner:command(action, { code = code }, function(result, latest)

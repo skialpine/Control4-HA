@@ -384,6 +384,10 @@ function M.install(owner, played, queue)
     end, send)
   end
 
+  -- The homeowner's plays and source choices, counted so that only the latest
+  -- of each reports a refusal; other commands sent meanwhile do not count.
+  local plays, choices = 0, 0
+
   -- Plays an item and shows Now Playing at once, since a player can take
   -- seconds to start a stream; queued items leave the list open. A refusal
   -- that comes later shows in the player's notice.
@@ -401,10 +405,12 @@ function M.install(owner, played, queue)
     if image then
       played(image, state and state.item)
     end
-    local sent = owner:command("play_media", service, function(status, latest)
+    plays = plays + 1
+    local this = plays
+    local sent = owner:command("play_media", service, function(status)
       if status == "accepted" and service.enqueue and queue then
         queue.refresh()
-      elseif status ~= "accepted" and latest then
+      elseif status ~= "accepted" and this == plays then
         -- A refusal of an earlier choice leaves the homeowner's newer one be.
         if image then
           played(nil)
@@ -446,8 +452,10 @@ function M.install(owner, played, queue)
     if not (state and args.cid and state.sources[args.cid]) then
       return reply(params, "", "That source is not available on this player.")
     end
-    local sent = owner:command("select_source", { source = args.cid }, function(status, latest)
-      if not latest then
+    choices = choices + 1
+    local this = choices
+    local sent = owner:command("select_source", { source = args.cid }, function(status)
+      if this ~= choices then
         -- A newer choice answers for the homeowner.
         reply(params, "")
       elseif status == "accepted" then

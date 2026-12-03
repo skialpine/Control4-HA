@@ -1441,6 +1441,17 @@ ask("PlayItem", { cid = "s1", ctype = "music" })
 T.eq("a player that reports no item yet shows the logo at once too", shownImage(), "https://img.example/s1.png")
 answer()
 rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "s1", ctype = "music" })
+answer()
+local refused = rig.requests[#rig.requests]
+local sentBefore = #rig.requests
+ask("SelectSource", { cid = "Radio" })
+T.eq("another command goes to the player meanwhile", #rig.requests - sentBefore, 1)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("its own choice still shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+refused.promise:reject({ kind = "rejected" })
+T.truthy("and a refused play still says why", rig.lastNote("SEND_EVENT"))
+rig.notes = {}
 do
   local many = {}
   for i = 1, 70 do
