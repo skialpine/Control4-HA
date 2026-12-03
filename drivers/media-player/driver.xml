@@ -613,7 +613,7 @@
       <command>
         <name>Seek</name>
         <description>Move NAME to PARAM1 seconds into what is playing</description>
-        <params><param><name>Seconds</name><type>RANGED_INTEGER</type><minimum>0</minimum><maximum>86400</maximum></param></params>
+        <params><param><name>Seconds</name><type>RANGED_INTEGER</type><minimum>0</minimum><maximum>864000</maximum></param></params>
       </command>
       <command>
         <name>Sound Mode</name>

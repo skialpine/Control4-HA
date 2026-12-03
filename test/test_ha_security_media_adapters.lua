@@ -1385,6 +1385,33 @@ T.eq("and keeps it while that station plays", shownImage(), "https://img.example
 playingItem("station-d")
 T.eq("a later change is something else playing, so the logo goes", shownImage(), PLAYER_ICON)
 ShimSetClock(nil)
+playingItem(nil)
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq("a player that reports no item yet shows the logo at once too", shownImage(), "https://img.example/s1.png")
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+do
+  local many = {}
+  for i = 1, 70 do
+    many[i] = {
+      title = "Local " .. i,
+      media_content_id = "l" .. i,
+      media_content_type = "music",
+      image_id = string.format("%032x", i),
+    }
+  end
+  local thumbAsks = #rig.requests
+  ask("Browse", { tabId = "Browse", cid = "pictured", ctype = "app", start = "0", count = "70" })
+  rig.requests[#rig.requests].promise:resolve(folder(many))
+  T.eq("a page with more pictures than one read takes asks in reads the Coordinator accepts", {
+    #rig.requests - thumbAsks - 1,
+    #rig.requests[#rig.requests - 1].arguments.parameters.ids,
+    #rig.requests[#rig.requests].arguments.parameters.ids,
+  }, { 2, 64, 6 })
+  rig.requests[#rig.requests - 1].promise:resolve({})
+  rig.requests[#rig.requests].promise:resolve({ [string.format("%032x", 70)] = THUMB })
+  T.truthy("and the page shows once both answer", answer().DATA:find(THUMB, 1, true))
+end
 before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
 ask("GetTabs")
@@ -1585,6 +1612,23 @@ do
   rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
   T.eq("a queue that cannot be read shows what plays", titles(queueEvent()), "Now playing, Open Road")
   media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  local pendingRead = rig.requests[#rig.requests]
+  local leaving = {}
+  for key, value in pairs(queued) do
+    leaving[key] = value
+  end
+  leaving.active_queue = nil
+  rig.send("state", "playing", leaving)
+  pendingRead.promise:resolve(fromCoordinator(recorded, asked))
+  T.eq(
+    "a queue read that answers after the player left that queue is dropped",
+    titles(queueEvent()),
+    "Now playing, Open Road"
+  )
+  media:destroy()
 end
 
 T.section("The Coordinator keeps only what the lists use from a browse reply")
@@ -1742,6 +1786,7 @@ T.eq("the ID is registered for this player's path only", images[2], {
 for _, private in ipairs({
   "https://cdn.example/a.png?token=0a1b",
   "https://cdn.example/a.png?X-Amz-Signature=abc",
+  "https://cdn.example/a.png?%74oken=abc",
   "https://user:pass@cdn.example/a.png",
   "file:///etc/passwd",
   "//cdn.example/a.png",

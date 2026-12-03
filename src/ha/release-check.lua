@@ -119,7 +119,7 @@ local function readDriverXML(archive)
     or start >= trailer
     or start + word(trailer + 12, 4) ~= trailer
     or count < 2
-    or count > 64
+    or count > 128
     or count ~= word(trailer + 8, 2)
     or word(trailer + 4, 4) ~= 0
     or word(trailer + 20, 2) ~= 0

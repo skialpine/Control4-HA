@@ -302,7 +302,9 @@ local function playedImage(owner, state)
       played.item = item
     end
   end
-  if item and item == (played.item or played.before) then
+  -- A player that reports no item, as one that was idle, shows the picture
+  -- until it reports one.
+  if item == (played.item or played.before) then
     return played.image
   end
   if played.item then

@@ -40,6 +40,8 @@ local SEARCH_CLASSES = {
 }
 
 local RECENT_SEARCHES = 10
+-- The most pictures one thumbnails read may ask for (ha.data-reads).
+local THUMBNAIL_IDS = 64
 
 local escape, element, shown = xml.escape, xml.element, xml.shown
 
@@ -277,12 +279,24 @@ function M.install(owner, played, queue)
     if #wanted == 0 then
       return send()
     end
-    owner:read("thumbnails", { ids = codec.array(wanted) }):next(function(found)
-      for _, id in ipairs(wanted) do
-        images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+    -- The Coordinator reads up to THUMBNAIL_IDS pictures at once; the page
+    -- shows once every read has answered.
+    local left = math.ceil(#wanted / THUMBNAIL_IDS)
+    local function settled()
+      left = left - 1
+      if left == 0 then
+        send()
       end
-      send()
-    end, send)
+    end
+    for from = 1, #wanted, THUMBNAIL_IDS do
+      local batch = { unpack(wanted, from, math.min(#wanted, from + THUMBNAIL_IDS - 1)) }
+      owner:read("thumbnails", { ids = codec.array(batch) }):next(function(found)
+        for _, id in ipairs(batch) do
+          images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+        end
+        settled()
+      end, settled)
+    end
   end
 
   local function list(state, params, args)

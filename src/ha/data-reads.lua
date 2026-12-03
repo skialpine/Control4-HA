@@ -37,6 +37,12 @@ local function thumbnail(value, entity, context)
   end
   local query = (value:match("%?([^#]*)") or ""):lower()
   for name in query:gmatch("([^&=]+)=?[^&]*") do
+    -- As the server reads it: %74oken is token.
+    name = name
+      :gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+      end)
+      :lower()
     for _, word in ipairs(PRIVATE_QUERY) do
       if name:find(word, 1, true) then
         return nil

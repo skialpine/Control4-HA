@@ -145,7 +145,23 @@ function M.install(owner, publish)
     end
     reading = true
     local parameters = listsItems ~= false and { limit = UPCOMING + 1, offset = offset } or {}
+    local readFor = queueId
+    -- A reply for a queue the player has left since is dropped; the queue it
+    -- plays now, if any, is read instead.
+    local function left()
+      if queueId == readFor then
+        return false
+      end
+      reading, again = false, false
+      if queueId then
+        fetch()
+      end
+      return true
+    end
     owner:read("get_queue", parameters):next(function(reply)
+      if left() then
+        return
+      end
       if type(reply) ~= "table" then
         kept = nil
         return finished()
@@ -160,6 +176,9 @@ function M.install(owner, publish)
       kept = reply
       readPictures(reply, finished)
     end, function(failure)
+      if left() then
+        return
+      end
       local kind = type(failure) == "table" and failure.kind
       if kind == "unsupported" and parameters.limit then
         -- Home Assistant before 2026.12 takes no limit and returns no items.
