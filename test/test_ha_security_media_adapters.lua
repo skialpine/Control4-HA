@@ -2140,6 +2140,11 @@ do
     contract.lockChangedBy(" "),
     contract.lockChangedBy(7),
   }, { "Thumbturn", "Apple nfc device" })
+  T.eq("who changed a lock is not shown when it is a link or carries a token", {
+    contract.lockChangedBy("https://example.invalid/hook"),
+    contract.lockChangedBy("api?token=abc"),
+    contract.lockChangedBy("Front\ndoor"),
+  }, {})
 end
 
 T.section("Manage Lock lists History from Home Assistant, and answers Users and Settings empty")

@@ -1,5 +1,6 @@
 -- Shared validation for the versioned Coordinator/consumer boundary; AGPL-3.0.
 local codec = require("ha.codec")
+local endpointState = require("ha.endpoint-state")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
 local metrics = require("ha.performance").shared
@@ -492,7 +493,10 @@ end
 -- capitalized, and nil when the lock does not say (Schlage reports "unknown"
 -- once a change is old).
 function M.lockChangedBy(value)
-  if type(value) ~= "string" or #value > 1024 then
+  -- Shown in History and Last Action: the same rule as other text from Home
+  -- Assistant, so a link or token is never shown.
+  value = endpointState.safeText(value)
+  if not value then
     return nil
   end
   value = value:match("^%s*(.-)%s*$")

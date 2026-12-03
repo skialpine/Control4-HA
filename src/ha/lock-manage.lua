@@ -110,6 +110,124 @@ local function userXml(user, pin)
   )
 end
 
+local function pinOf(params)
+  local pin = type(params.PASSCODE) == "string" and params.PASSCODE or ""
+  if pin ~= "" and not pin:match("^%d+$") then
+    return nil, "A PIN is digits only."
+  elseif #pin > 16 then
+    return nil, "A PIN is up to 16 digits."
+  end
+  return pin
+end
+
+local function nameOf(params)
+  local name = type(params.USER_NAME) == "string" and params.USER_NAME:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  if name == "" or #name > 64 or name:find("%c") then
+    return nil
+  end
+  return name
+end
+
+-- History as the proxy shows it: the lock's `changes`, newest first, each
+-- state named by `label`, and the `refusals` of the last day in among them.
+local function historyXml(changes, refusals, label, now)
+  local entries, last = {}, nil
+  for index, change in ipairs(changes) do
+    local shown = type(change.state) == "string" and label(change.state)
+    if shown then
+      -- Newest first: of a run of the same state, as after the lock was
+      -- unavailable, keep the earliest, when the lock got there.
+      if shown ~= last and #entries == HISTORY_ITEMS then
+        break
+      end
+      entries[shown == last and #entries or #entries + 1] =
+        { id = index, at = change.at, message = shown, source = change.by or "Home Assistant" }
+      last = shown
+    end
+  end
+  -- Each refusal goes in before the first change older than it.
+  for _, refusal in ipairs(refusals) do
+    if now - refusal.at <= REFUSAL_SECONDS then
+      local at = #entries + 1
+      for position, entry in ipairs(entries) do
+        if entry.at < refusal.at then
+          at = position
+          break
+        end
+      end
+      table.insert(entries, at, {
+        id = REFUSAL_IDS + refusal.id,
+        at = refusal.at,
+        message = refusal.message,
+        source = "Control4 app",
+      })
+    end
+  end
+  local items = {}
+  for index, entry in ipairs(entries) do
+    items[index] = node(
+      "history_item",
+      text("history_id", entry.id)
+        .. text("date", os.date("%m/%d/%Y", entry.at))
+        .. text("time", os.date("%I:%M:%S %p", entry.at))
+        .. text("message", entry.message)
+        .. text("source", entry.source)
+    )
+  end
+  return node("lock_history", table.concat(items))
+end
+
+-- The User codes property: whether Lock Code Manager manages the lock, and
+-- which users still wait for the lock.
+local function statusText(known, unread, managed, users, shared)
+  if unread then
+    return "Could not read users from Home Assistant; open Users to try again"
+  elseif not known then
+    return "Checking with Home Assistant"
+  elseif not managed then
+    return "Not managed: install Lock Code Manager from the Home Assistant marketplace to manage users"
+  end
+  local waiting = {}
+  for _, user in ipairs(users) do
+    if not user.in_sync then
+      waiting[#waiting + 1] = tostring(user.slot)
+    end
+  end
+  local parts = { "Managed by Lock Code Manager" }
+  parts[#parts + 1] = #waiting == 0 and "all users in step with the lock"
+    or ("waiting for the lock: user " .. table.concat(waiting, ", "))
+  if #shared > 0 then
+    parts[#parts + 1] = "changes here also apply to " .. table.concat(shared, ", ")
+  end
+  return table.concat(parts, "; ")
+end
+
+-- A Users read: whether Lock Code Manager manages the lock, its users and
+-- the other locks that share them.
+local function usersOf(found)
+  local managed = codec.isObject(found) and found.managed == true
+  local users, shared = {}, {}
+  if managed then
+    for _, user in ipairs(codec.isArray(found.users) and found.users or {}) do
+      if codec.isObject(user) and type(user.slot) == "number" and type(user.name) == "string" then
+        users[#users + 1] = {
+          slot = user.slot,
+          name = user.name,
+          enabled = user.enabled == true,
+          active = user.active == true,
+          in_sync = user.in_sync ~= false,
+        }
+      end
+    end
+    for _, name in ipairs(codec.isArray(found.shared) and found.shared or {}) do
+      if type(name) == "string" then
+        shared[#shared + 1] = name
+      end
+    end
+  end
+  return managed, users, shared
+end
+
 local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
 
 -- `label` names a Home Assistant lock state as the Lock shows it.
@@ -138,32 +256,7 @@ function M.install(owner, label)
   end
 
   local function status()
-    if unread then
-      UpdateProperty("User codes", "Could not read users from Home Assistant; open Users to try again")
-      return
-    elseif not known then
-      UpdateProperty("User codes", "Checking with Home Assistant")
-      return
-    elseif not managed then
-      UpdateProperty(
-        "User codes",
-        "Not managed: install Lock Code Manager from the Home Assistant marketplace to manage users"
-      )
-      return
-    end
-    local waiting = {}
-    for _, user in ipairs(users) do
-      if not user.in_sync then
-        waiting[#waiting + 1] = tostring(user.slot)
-      end
-    end
-    local parts = { "Managed by Lock Code Manager" }
-    parts[#parts + 1] = #waiting == 0 and "all users in step with the lock"
-      or ("waiting for the lock: user " .. table.concat(waiting, ", "))
-    if #shared > 0 then
-      parts[#parts + 1] = "changes here also apply to " .. table.concat(shared, ", ")
-    end
-    UpdateProperty("User codes", table.concat(parts, "; "))
+    UpdateProperty("User codes", statusText(known, unread, managed, users, shared))
   end
 
   local function capabilities()
@@ -198,27 +291,8 @@ function M.install(owner, label)
   -- Reads the lock's users; `done(ok)` once they are in.
   local function refresh(done)
     owner:read("lock_users"):next(function(found)
-      managed = codec.isObject(found) and found.managed == true
+      managed, users, shared = usersOf(found)
       known, unread = true, false
-      users, shared = {}, {}
-      if managed then
-        for _, user in ipairs(codec.isArray(found.users) and found.users or {}) do
-          if codec.isObject(user) and type(user.slot) == "number" and type(user.name) == "string" then
-            users[#users + 1] = {
-              slot = user.slot,
-              name = user.name,
-              enabled = user.enabled == true,
-              active = user.active == true,
-              in_sync = user.in_sync ~= false,
-            }
-          end
-        end
-        for _, name in ipairs(codec.isArray(found.shared) and found.shared or {}) do
-          if type(name) == "string" then
-            shared[#shared + 1] = name
-          end
-        end
-      end
       capabilities()
       status()
       if done then
@@ -279,24 +353,6 @@ function M.install(owner, label)
     end)
     history()
     return true
-  end
-
-  local function pinOf(params)
-    local pin = type(params.PASSCODE) == "string" and params.PASSCODE or ""
-    if pin ~= "" and not pin:match("^%d+$") then
-      return nil, "A PIN is digits only."
-    elseif #pin > 16 then
-      return nil, "A PIN is up to 16 digits."
-    end
-    return pin
-  end
-
-  local function nameOf(params)
-    local name = type(params.USER_NAME) == "string" and params.USER_NAME:gsub("^%s+", ""):gsub("%s+$", "") or ""
-    if name == "" or #name > 64 or name:find("%c") then
-      return nil
-    end
-    return name
   end
 
   local function addUser(params)
@@ -415,53 +471,8 @@ function M.install(owner, label)
     return true
   end
 
-  -- Sends History: the lock's `changes`, newest first, and the refusals.
   local function sendHistory(changes)
-    local entries, last = {}, nil
-    for index, change in ipairs(changes) do
-      local shown = type(change.state) == "string" and label(change.state)
-      if shown then
-        -- Newest first: of a run of the same state, as after the lock was
-        -- unavailable, keep the earliest, when the lock got there.
-        if shown ~= last and #entries == HISTORY_ITEMS then
-          break
-        end
-        entries[shown == last and #entries or #entries + 1] =
-          { id = index, at = change.at, message = shown, source = change.by or "Home Assistant" }
-        last = shown
-      end
-    end
-    -- Each refusal goes in before the first change older than it.
-    local now = os.time()
-    for _, refusal in ipairs(refusals) do
-      if now - refusal.at <= REFUSAL_SECONDS then
-        local at = #entries + 1
-        for position, entry in ipairs(entries) do
-          if entry.at < refusal.at then
-            at = position
-            break
-          end
-        end
-        table.insert(entries, at, {
-          id = REFUSAL_IDS + refusal.id,
-          at = refusal.at,
-          message = refusal.message,
-          source = "Control4 app",
-        })
-      end
-    end
-    local items = {}
-    for index, entry in ipairs(entries) do
-      items[index] = node(
-        "history_item",
-        text("history_id", entry.id)
-          .. text("date", os.date("%m/%d/%Y", entry.at))
-          .. text("time", os.date("%I:%M:%S %p", entry.at))
-          .. text("message", entry.message)
-          .. text("source", entry.source)
-      )
-    end
-    C4:SendToProxy(LOCK, "HISTORY", node("lock_history", table.concat(items)), "NOTIFY")
+    C4:SendToProxy(LOCK, "HISTORY", historyXml(changes, refusals, label, os.time()), "NOTIFY")
   end
 
   history = function()
