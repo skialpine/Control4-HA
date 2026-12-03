@@ -306,11 +306,22 @@ rig.send("state", "locking")
 rig.send("state", "unlocked")
 T.eq("a lock that fails back to unlocked is no one's change either", lockStatus().MANUAL, nil)
 rig.send("state", "locked", { changed_by = "https://example.com/?token=1" })
+params = lockStatus()
+T.eq("so locking it by hand next is the lock's own change", params.MANUAL, true)
 T.eq(
   "a changed_by that could carry a link is dropped before it reaches the driver",
-  lockStatus().LAST_ACTION_DESCRIPTION,
+  params.LAST_ACTION_DESCRIPTION,
   "Locked"
 )
+rig.send("state", "unlocked")
+T.truthy("Control4 locks once more", ReceivedFromProxy(5001, "LOCK"))
+rig.send("state", "locking")
+T.truthy("and toggles while it moves", ReceivedFromProxy(5001, "TOGGLE"))
+T.eq("which unlocks", rig.lastRequest().service, "unlock")
+rig.send("state", "locked")
+T.eq("the lock finishing the first request is Control4's change", lockStatus().SOURCE, "Control4")
+rig.send("state", "unlocked")
+T.eq("and so is the toggle's", lockStatus().SOURCE, "Control4")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 params, command = lockStatus()
 T.eq("losing the lock sets unknown without a lock event", { command, params.LOCK_STATUS }, {
@@ -1536,6 +1547,8 @@ do
   local moved = codec.decode(codec.encode(recorded))
   local reply = moved.response["media_player.lab_speaker"]
   reply.current_index, reply.current_item = 2, reply.queue_items[3]
+  -- A stream's title can carry control characters, which a list cannot show.
+  reply.queue_items[4].media_item.name = "Last\27Call"
   queued.media_title = "Harbor"
   rig.send("state", "playing", queued)
   rig.requests[#rig.requests].promise:resolve(fromCoordinator(moved, asked))

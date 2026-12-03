@@ -5,21 +5,14 @@
 -- the room shows those. Any other player shows only what it plays now.
 local codec = require("ha.codec")
 local log = require("lib.logging")
+local xml = require("ha.msp-xml")
 
 local M = {}
 
 -- The upcoming items a room's queue shows.
 local UPCOMING = 50
 
-local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
-
-local function escape(value)
-  return (tostring(value):gsub("[&<>\"']", ESCAPES))
-end
-
-local function element(name, value)
-  return value and ("<" .. name .. ">" .. escape(value) .. "</" .. name .. ">") or ""
-end
+local escape, element, shown = xml.escape, xml.element, xml.shown
 
 local function timeLabel(seconds)
   if type(seconds) ~= "number" or seconds <= 0 then
@@ -56,8 +49,8 @@ end
 -- An item's row; one the homeowner may choose plays when chosen.
 local function row(item, image, choosable)
   return "<item>"
-    .. element("title", item.title or "")
-    .. element("subtitle", item.artist)
+    .. element("title", shown(item.title))
+    .. element("subtitle", item.artist and shown(item.artist))
     .. pictures(image)
     .. element("duration", timeLabel(item.duration))
     .. element("qid", choosable and item.id or nil)

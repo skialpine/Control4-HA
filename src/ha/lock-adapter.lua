@@ -24,10 +24,10 @@ local states = {
 
 -- The status the Lock proxy last showed, kept while the lock moves.
 local settled = "unknown"
--- The status a Control4 request asked for and when, so the change it causes
--- is told apart from one made at the lock. Home Assistant confirms within
--- seconds; a change after this long is the lock's own.
-local pending
+-- When Control4 last asked for each status, so the change it causes is told
+-- apart from one made at the lock. Home Assistant confirms within seconds; a
+-- change after this long is the lock's own.
+local pending = {}
 local PENDING_MS = 30000
 
 local function decode(state, attributes)
@@ -83,13 +83,19 @@ local function publish(current, previous, kind)
     -- The first state after the driver starts or reconnects, and a lost lock,
     -- set the status without firing a lock event.
     local initialize = kind ~= "state" or not previous or not current
-    if not initialize and current.relay and current.native ~= before then
+    if not initialize and current.relay and current.native == before then
+      -- Open settling to unlocked, or a lock that fails back to where it was,
+      -- changes no status and is no one's change; what Control4 asked for
+      -- meanwhile has ended.
+      pending = {}
+    elseif not initialize and current.relay then
       -- A locked or unlocked change of status: from a Control4 request when it
       -- matches one still pending, otherwise made elsewhere, which fires
-      -- Control4's manual events. Open settling to unlocked, or a lock that
-      -- fails back to unlocked, changes no status and is no one's change.
-      local commanded = pending ~= nil and pending.status == current.native and C4:GetTime() - pending.at <= PENDING_MS
-      pending = nil
+      -- Control4's manual events. A Toggle while the lock moves leaves both of
+      -- its requests pending, so each settles as Control4's.
+      local at = pending[current.native]
+      local commanded = at ~= nil and C4:GetTime() - at <= PENDING_MS
+      pending[current.native] = nil
       params.SOURCE = commanded and "Control4" or "Home Assistant"
       params.MANUAL = not commanded
       if not commanded and current.changedBy then
@@ -141,12 +147,13 @@ local function control(owner, action)
   -- The Lock proxy has no per-action PIN field. Use the saved Lock Code, else
   -- let Home Assistant apply the default code configured on that entity.
   local code = savedCode()
-  pending = { status = action == "lock" and "locked" or "unlocked", at = C4:GetTime() }
-  return owner:command(action, { code = code }, function(status, latest)
-    if latest and status ~= "accepted" then
-      pending = nil
+  local status = action == "lock" and "locked" or "unlocked"
+  pending[status] = C4:GetTime()
+  return owner:command(action, { code = code }, function(result, latest)
+    if latest and result ~= "accepted" then
+      pending[status] = nil
     end
-    if latest and status == "invalid_code" then
+    if latest and result == "invalid_code" then
       values:update(
         "Last Command Result",
         code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
@@ -158,7 +165,7 @@ local function control(owner, action)
 end
 
 local function install(owner)
-  settled, pending = "unknown", nil
+  settled, pending = "unknown", {}
   OPC.suppressDebug = OPC.suppressDebug or {}
   OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}

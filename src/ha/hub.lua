@@ -945,6 +945,12 @@ end
 -- 11 s in the lab.
 local DATA_READ_MS = 30000
 
+-- Why a read failed. A field this Home Assistant does not know yet means the
+-- read is unsupported there, as before 2026.12 for the queue's limit.
+local function readFailure(result)
+  return result.code == "invalid_format" and "unsupported" or result.kind or "rejected"
+end
+
 -- Run a read that returns data and send its result to the child in pages.
 function Hub:_readData(consumer, message, reply, read)
   local context = { images = self.images, origin = self.connection.config and self.connection.config.origin }
@@ -988,7 +994,7 @@ function Hub:_readData(consumer, message, reply, read)
       return
     end
     if not ok then
-      return reply(result.kind or "rejected")
+      return reply(readFailure(result))
     end
     deliver(read.result(result, context))
   end, function(request)
@@ -1021,22 +1027,19 @@ function Hub:_readFolder(consumer, read, context, deliver, reply)
   end
   waiting = { answer }
   self.browsing[read.key] = waiting
-  local id
+  -- The read is shared, so it belongs to no one child: its own timeout or a
+  -- disconnect always settles it, even when the child that asked restarts.
   self:_request(read.rpc, function(ok, result)
-    consumer.requests[id] = nil
     self.browsing[read.key] = nil
     local folder = ok and read.keep(result) or nil
     if folder then
       self.folders.put(read.key, folder)
     end
-    local failure = not ok and (result.kind or "rejected") or "invalid_response"
+    local failure = not ok and readFailure(result) or "invalid_response"
     for _, each in ipairs(waiting) do
       each(folder, failure)
     end
-  end, function(request)
-    id = request
-    consumer.requests[id] = true
-  end, DATA_READ_MS, "data.read")
+  end, nil, DATA_READ_MS, "data.read")
 end
 
 -- Each operation checks its arguments, then runs. Setup operations may name an
@@ -1366,11 +1369,9 @@ function Hub:_message(message, bytes)
       or code == "not_found" and "not_found"
       or self.filtered.groups[message.id] and code == "unknown_command" and "unsupported"
       or codeRefusals[reason] and "invalid_code"
-      -- A field this Home Assistant does not know yet.
-      or code == "invalid_format" and "unsupported"
       or "rejected"
     if callback then
-      callback(message.success == true, message.success == true and message.result or { kind = kind })
+      callback(message.success == true, message.success == true and message.result or { kind = kind, code = code })
     else
       self.filtered:reject(message.id, kind)
     end

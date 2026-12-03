@@ -2402,6 +2402,18 @@ do
     alsoOpening.value and alsoOpening.value.children[1].title,
   }, { "Café album 1", "Café album 51" })
 
+  -- A child that restarts while a folder is read leaves that folder readable.
+  local abandoned = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "radio" } })
+  local abandonedSent = f.connection.sent[#f.connection.sent]
+  f.hub:_retireRequests(f.hub.consumers[21])
+  f.ack(abandonedSent.id, true, { title = "Radio", children = { { title = "Station" } } })
+  T.eq("a shared folder read still settles when the child that asked restarts", abandoned.value.title, "Radio")
+  local sentBeforeRetry = #f.connection.sent
+  local retried = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "radio" } })
+  T.eq("and opening that folder again asks Home Assistant", #f.connection.sent - sentBeforeRetry, 1)
+  f.ack(f.connection.sent[#f.connection.sent].id, true, { title = "Radio", children = {} })
+  T.eq("which answers it", retried.value and retried.value.title, "Radio")
+
   local huge = {}
   for i = 1, 12000 do
     huge[i] = { title = "Station " .. i, media_content_id = "https://radio.example/" .. i }

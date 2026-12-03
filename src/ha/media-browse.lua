@@ -12,13 +12,13 @@
 local codec = require("ha.codec")
 local features = require("ha.media-features")
 local log = require("lib.logging")
+local xml = require("ha.msp-xml")
 local values = require("lib.values")
 
 local M = {}
 
 local PROXY = 5001
 local SCREEN = "BrowseScreen"
-local TEXT_LIMIT = 256
 
 local READ_FAILURES = {
   too_large = "This folder is too large to show here.",
@@ -41,15 +41,7 @@ local SEARCH_CLASSES = {
 
 local RECENT_SEARCHES = 10
 
-local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
-
-local function escape(value)
-  return (tostring(value):gsub("[&<>\"']", ESCAPES))
-end
-
-local function element(name, value)
-  return value and ("<" .. name .. ">" .. escape(value) .. "</" .. name .. ">") or ""
-end
+local escape, element, shown = xml.escape, xml.element, xml.shown
 
 -- Shows a failure in the player's notice on that touch screen.
 local function notify(params, failure)
@@ -79,23 +71,6 @@ local function reply(params, data, failure)
   if failure then
     notify(params, failure)
   end
-end
-
--- A name to show: printable, and short enough for a list row.
-local function shown(value)
-  if type(value) ~= "string" then
-    return ""
-  end
-  value = value:gsub("%c", " ")
-  if #value > TEXT_LIMIT then
-    local last = TEXT_LIMIT
-    -- End between characters, not inside one.
-    while last > 0 and value:byte(last + 1) >= 0x80 and value:byte(last + 1) < 0xC0 do
-      last = last - 1
-    end
-    value = value:sub(1, last)
-  end
-  return value
 end
 
 local function tab(id)
