@@ -251,13 +251,6 @@ return {
           manage.notice(data)
         end
       end,
-      -- Another lock is chosen: nothing read or reported for the last one
-      -- carries over.
-      rebound = function()
-        if manage then
-          manage.reset()
-        end
-      end,
     })
   end,
 }

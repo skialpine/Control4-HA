@@ -2736,8 +2736,7 @@ do
     { absent.value and absent.value.managed, absent.failure },
     { false, nil }
   )
-  local absentChange =
-    read({ read = "lock_user_change", parameters = { action = "delete", slot = 1, shown = "Alice" } })
+  local absentChange = read({ read = "lock_user_change", parameters = { action = "delete", slot = 1 } })
   f.reject(last().id, "unknown_command")
   T.eq(
     "and a change there says Lock Code Manager does not manage the lock",
@@ -2768,7 +2767,7 @@ do
     listedBoth.users and listedBoth.users[#listedBoth.users].name,
     listedBoth.shared and table.concat(listedBoth.shared, ", "),
   }, { "Guest", "LCM Back Door, Garage" })
-  read({ read = "lock_user_change", parameters = { action = "disable", slot = 7, shown = "Guest" } })
+  read({ read = "lock_user_change", parameters = { action = "disable", slot = 7 } })
   answerSlots(twoEntries)
   T.eq("a change goes to the user's own entry", last().service_data.config_entry_id, "guests-entry")
   f.ack(last().id, true)
@@ -2776,7 +2775,7 @@ do
   local sentBefore = #f.connection.sent
   T.eq(
     "a PIN that is not digits is refused",
-    read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, shown = "Alice", pin = "12a4" } }).failure,
+    read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, pin = "12a4" } }).failure,
     "invalid_request"
   )
   T.eq(
@@ -2786,12 +2785,12 @@ do
   )
   T.eq(
     "an action that is not one is refused",
-    read({ read = "lock_user_change", parameters = { action = "wipe", slot = 1, shown = "Alice" } }).failure,
+    read({ read = "lock_user_change", parameters = { action = "wipe", slot = 1 } }).failure,
     "invalid_request"
   )
   T.eq("nothing reaches Home Assistant", #f.connection.sent, sentBefore)
 
-  local elsewhere = read({ read = "lock_user_change", parameters = { action = "delete", slot = 9, shown = "Nobody" } })
+  local elsewhere = read({ read = "lock_user_change", parameters = { action = "delete", slot = 9 } })
   answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   T.eq(
     "a slot that is not on the lock is refused",
@@ -2801,8 +2800,7 @@ do
   T.eq("before anything changes", last().type, "unsubscribe_events")
   f.ack(last().id, true)
 
-  local pin =
-    read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, shown = "Alice", pin = "4321" } })
+  local pin = read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, pin = "4321" } })
   answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   local set = last()
   T.eq(
@@ -2827,35 +2825,21 @@ do
     "PIN **** is already used by Bob"
   )
 
-  local off = read({ read = "lock_user_change", parameters = { action = "disable", slot = 2, shown = "Bob" } })
+  local off = read({ read = "lock_user_change", parameters = { action = "disable", slot = 2 } })
   answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   T.eq("turning a user off is disable_user", last().service, "disable_user")
   T.eq("by name", last().service_data.name, "Bob")
   f.ack(last().id, true)
   T.eq("and is done", off.value and off.value.done, true)
 
-  local moved = read({ read = "lock_user_change", parameters = { action = "delete", slot = 2, shown = "Carol" } })
-  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
-  T.eq(
-    "a change for a slot now holding someone else is refused, and nothing is changed",
-    { moved.value and moved.value.refused, last().type ~= "call_service" },
-    { "Carol is no longer user 2 in Home Assistant. Open Users again.", true }
-  )
-  T.eq(
-    "a change that does not say who it is for is not run",
-    read({ read = "lock_user_change", parameters = { action = "delete", slot = 2 } }).failure ~= nil,
-    true
-  )
-
-  local gone = read({ read = "lock_user_change", parameters = { action = "delete", slot = 2, shown = "Bob" } })
+  local gone = read({ read = "lock_user_change", parameters = { action = "delete", slot = 2 } })
   answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   T.eq("deleting a user is delete_user", last().service, "delete_user")
   T.eq("with its credentials", last().service_data.clear_credentials, true)
   f.ack(last().id, true)
   T.eq("and is done", gone.value and gone.value.done, true)
 
-  local renamed =
-    read({ read = "lock_user_change", parameters = { action = "rename", slot = 1, shown = "Alice", name = "Alicia" } })
+  local renamed = read({ read = "lock_user_change", parameters = { action = "rename", slot = 1, name = "Alicia" } })
   answerSlots(forLab(recorded.lock_codes_lcm_front_door))
   local slot = last()
   T.eq("a new name looks up the slot's entities", slot.type, "lock_code_manager/subscribe_code_slot")
@@ -2942,7 +2926,7 @@ do
     nil
   )
 
-  local cut = read({ read = "lock_user_change", parameters = { action = "disable", slot = 1, shown = "Alice" } })
+  local cut = read({ read = "lock_user_change", parameters = { action = "disable", slot = 1 } })
   answerSlots(forLab(recorded.lock_codes_lcm_back_door))
   T.eq("a change is sent", last().service, "disable_user")
   local first = read({ read = "lock_users" })

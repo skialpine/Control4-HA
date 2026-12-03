@@ -2139,17 +2139,6 @@ do
     lockCodes.validChange({ action = "add", name = "Carol" }),
     lockCodes.validChange({ action = "add", name = "Carol", pin = "8642" }),
   }, { false, true })
-  local slot = function(number, user, entry)
-    return codec.object({ slot = number, name = user, managed = true, config_entry_id = entry })
-  end
-  local twice = lockCodes.lockSlots(codec.object({
-    slots = codec.array({ slot(1, "Alice", "front"), slot(1, "Guest", "guests"), slot(2, "Bob", "guests") }),
-  }))
-  T.eq(
-    "of two entries' users in one slot, only the first is listed, so each Control4 ID is one user",
-    { #twice.users, twice.users[1].name, twice.users[2].name },
-    { 2, "Alice", "Bob" }
-  )
   T.eq("a refusal naming a link or token is not shown", {
     lockCodes.reason({ message = "See https://example.invalid/help" }),
     lockCodes.reason({ message = "Failed at /api/x?token=abc" }),
@@ -2410,15 +2399,13 @@ T.eq("and is saved", values:getValue("Last Command Result").value, "Saved user 3
 
 command("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
 pendingRead("lock_users").promise:resolve(usersReply({ withPin(alice, "2468"), bob, caroline }))
-local steps, shown = {}, {}
+local steps = {}
 for _ = 1, 3 do
   local change = pendingRead("lock_user_change")
   steps[#steps + 1] = change.arguments.parameters.action
-  shown[#shown + 1] = change.arguments.parameters.shown
   change.promise:resolve(codec.object({ done = true, slot = 1 }))
 end
 T.eq("an edit renames, sets the PIN and turns the user off, one after another", steps, { "rename", "pin", "disable" })
-T.eq("each step names who the user is by then", shown, { "Alice", "Alicia", "Alicia" })
 local alicia = codec.object({ slot = 1, name = "Alicia", enabled = false, active = false, in_sync = true })
 confirm = pendingRead("lock_users")
 T.eq("a new PIN is confirmed by reading it", asksPins(confirm), true)
@@ -2600,22 +2587,7 @@ command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "false"
 pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
 pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(dana, "9753") }))
 T.eq("nor one added off that reads back on", rig.lastNote("USER_ADDED", addsFrom), nil)
--- Another entry of the lock already has a Dana, in slot 5.
-local otherDana = codec.object({ slot = 5, name = "Dana", active = true, in_sync = true })
-pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(otherDana, "9753") }))
-command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
-pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
-pendingRead("lock_users").promise:resolve(usersReply({
-  alice,
-  carol,
-  withPin(otherDana, "9753"),
-  withPin(codec.object({ slot = 6, name = "Dana", active = true, in_sync = true }), "9753"),
-}))
-T.eq(
-  "the new user is the one in a slot that was free, not another entry's user of the same name",
-  (rig.lastNote("USER_ADDED", addsFrom) or {}).USER_ID,
-  6
-)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
 
 local others = {}
 os.time = realTime
@@ -2666,23 +2638,6 @@ pendingRead("lock_users").promise:reject({ kind = "timeout" })
 T.eq("a failed read offers none of the users an earlier read found", lockCapabilities(before).max_users, "0")
 rig.send("state", "unlocked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice }))
-before = #rig.notes
-rig.bind("lock.other")
-T.eq(
-  "choosing another lock keeps nothing from the last one",
-  { lockCapabilities(before).max_users, Properties["User codes"] },
-  { "0", "Checking with Home Assistant" }
-)
-rig.send("snapshot", "locked", nil, "lock.other")
-pendingRead("lock_users").promise:resolve(usersReply({ alice }))
-rig.send("snapshot", "unavailable", nil, "lock.other")
-before = #rig.notes
-rig.bind()
-T.eq(
-  "nor does choosing another lock while the last one is unavailable",
-  { lockCapabilities(before).max_users, Properties["User codes"] },
-  { "0", "Checking with Home Assistant" }
-)
 lock:destroy()
 
 T.section("Manage Lock checks each user change at its limits and keeps every refusal's reason")

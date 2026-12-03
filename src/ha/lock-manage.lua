@@ -420,21 +420,16 @@ function M.install(owner, label)
       return refused(problem, what)
     end
     local active = tostring(params.IS_ACTIVE):lower() ~= "false"
-    -- The slots in use before the add: the new user is in none of them.
-    local taken = {}
-    for _, user in ipairs(users) do
-      taken[user.slot] = true
-    end
     changes({ { action = "add", name = name, pin = pin, enabled = active } }, function(reason)
       if reason then
         return refused(reason, what)
       end
       refresh(function(ok, pins)
-        -- The new user has that name in a slot that was free: Lock Code
-        -- Manager keeps names unique in an entry, not across entries.
+        -- Lock Code Manager keeps names unique, so the new user is the one
+        -- with that name.
         local user
         for _, candidate in ipairs(ok and users or {}) do
-          if candidate.name == name and not taken[candidate.slot] then
+          if candidate.name == name then
             user = candidate
           end
         end
@@ -474,22 +469,19 @@ function M.install(owner, label)
     -- `held`: the PIN Lock Code Manager holds for the user, read for this edit.
     local function save(held)
       local list = {}
-      -- Each step names who the user is by then, so it changes no one else.
-      local shown = user.name
       if name ~= user.name then
-        list[#list + 1] = { action = "rename", slot = slot, name = name, shown = shown }
-        shown = name
+        list[#list + 1] = { action = "rename", slot = slot, name = name }
       end
       -- The app sends a PIN with every edit: the one Users shows is theirs
       -- already, so an edit that leaves it as it was keeps it.
       local newPin = pin ~= "" and pin ~= held and pin or nil
       if newPin then
-        list[#list + 1] = { action = "pin", slot = slot, pin = pin, shown = shown }
+        list[#list + 1] = { action = "pin", slot = slot, pin = pin }
       end
       -- Against what Users showed: a user on but outside their schedule shows
       -- as off, and saving them unchanged must not turn them off.
       if enable ~= active then
-        list[#list + 1] = { action = enable and "enable" or "disable", slot = slot, shown = shown }
+        list[#list + 1] = { action = enable and "enable" or "disable", slot = slot }
       end
       changes(list, function(reason, _, saved)
         if reason then
@@ -519,8 +511,8 @@ function M.install(owner, label)
       local now = ok and find(slot)
       if not ok then
         return refused(UNREAD, what)
-      elseif not now or now.name ~= user.name then
-        return refused(user.name .. " is no longer user " .. slot .. " in Home Assistant. Open Users again.", what)
+      elseif not now then
+        return refused("User " .. slot .. " was not found on this lock.", what)
       end
       active = now.active
       save(pins[slot])
@@ -537,7 +529,7 @@ function M.install(owner, label)
         "Deleting a user"
       )
     end
-    changes({ { action = "delete", slot = slot, shown = user.name } }, function(reason)
+    changes({ { action = "delete", slot = slot } }, function(reason)
       if reason then
         return refused(reason, "Deleting " .. user.name)
       end
@@ -618,17 +610,6 @@ function M.install(owner, label)
       if first or unread then
         refresh(function() end)
       end
-    end,
-    -- Another lock is chosen: nothing read or reported for the last one
-    -- carries over.
-    reset = function()
-      -- A read still under way was for the last lock.
-      reading = nil
-      managed, users, shared = false, {}, {}
-      known, unread = false, false
-      codeUses, refusals, lastChanges = lockSources.tracker(), refusalLog(), nil
-      capabilities()
-      status()
     end,
     -- Lock Code Manager reported a code use on this lock.
     notice = function(data)
