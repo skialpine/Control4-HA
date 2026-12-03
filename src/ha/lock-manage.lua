@@ -416,18 +416,21 @@ function M.install(owner, label)
     end
     local enable = tostring(params.IS_ACTIVE):lower() ~= "false"
     local list = {}
+    -- Each step names who the user is by then, so it changes no one else.
+    local shown = user.name
     if name ~= user.name then
-      list[#list + 1] = { action = "rename", slot = slot, name = name }
+      list[#list + 1] = { action = "rename", slot = slot, name = name, shown = shown }
+      shown = name
     end
     -- The app sends a PIN with every edit: the one Users shows is theirs
     -- already, so an edit that leaves it as it was keeps it.
     if pin ~= "" and pin ~= user.pin then
-      list[#list + 1] = { action = "pin", slot = slot, pin = pin }
+      list[#list + 1] = { action = "pin", slot = slot, pin = pin, shown = shown }
     end
     -- Against what Users showed: a user on but outside their schedule shows
     -- as off, and saving them unchanged must not turn them off.
     if enable ~= user.active then
-      list[#list + 1] = { action = enable and "enable" or "disable", slot = slot }
+      list[#list + 1] = { action = enable and "enable" or "disable", slot = slot, shown = shown }
     end
     changes(list, function(reason)
       if reason then
@@ -452,7 +455,7 @@ function M.install(owner, label)
     if not managed or not user then
       return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Deleting a user")
     end
-    changes({ { action = "delete", slot = slot } }, function(reason)
+    changes({ { action = "delete", slot = slot, shown = user.name } }, function(reason)
       if reason then
         return refused(reason, "Deleting " .. user.name)
       end

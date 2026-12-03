@@ -294,7 +294,8 @@ function M.validChange(p)
   if p.action == "add" then
     return p.name ~= nil and p.slot == nil
   end
-  if not slotNumber(p.slot) then
+  -- A change to a user names who Control4 showed in the slot.
+  if not slotNumber(p.slot) or type(p.shown) ~= "string" then
     return false
   end
   if p.action == "pin" then
@@ -354,6 +355,10 @@ function M.change(entity, p, context)
     end
     if not user then
       return refused("User " .. p.slot .. " was not found on this lock.")
+    elseif user.name ~= p.shown then
+      -- The slot changed in Home Assistant since Users was read: the change
+      -- was meant for someone else.
+      return refused(p.shown .. " is no longer user " .. p.slot .. " in Home Assistant. Open Users again.")
     end
     local request
     if p.action == "delete" then

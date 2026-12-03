@@ -2374,13 +2374,15 @@ pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, withPin(carol
 T.eq("and is saved", values:getValue("Last Command Result").value, "Saved user 3 (Caroline)")
 
 command("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
-local steps = {}
+local steps, shown = {}, {}
 for _ = 1, 3 do
   local change = pendingRead("lock_user_change")
   steps[#steps + 1] = change.arguments.parameters.action
+  shown[#shown + 1] = change.arguments.parameters.shown
   change.promise:resolve(codec.object({ done = true, slot = 1 }))
 end
 T.eq("an edit renames, sets the PIN and turns the user off, one after another", steps, { "rename", "pin", "disable" })
+T.eq("each step names who the user is by then", shown, { "Alice", "Alicia", "Alicia" })
 pendingRead("lock_users").promise:resolve(usersReply({
   codec.object({ slot = 1, name = "Alicia", enabled = false, active = false, in_sync = true }),
   bob,

@@ -340,7 +340,7 @@ local READS = {
   -- Lock Code Manager.
   lock_user_change = {
     domain = "lock",
-    keys = { action = true, slot = true, name = true, pin = true, enabled = true },
+    keys = { action = true, slot = true, name = true, pin = true, enabled = true, shown = true },
     valid = lockCodes.validChange,
     fetch = lockCodes.change,
   },
