@@ -30,8 +30,8 @@
 
 ## 6. Qualification
 
-- [ ] 6.1 On the lab controller and lab Home Assistant, add, rename, set a PIN, turn off and delete a user from the Control4 app, unlock with a code, and check Users, History, Code used, User codes and the second virtual lock. Verify each step against the lock-users spec scenarios and that no PIN appears in the Lua output.
-- [ ] 6.2 With Lock Code Manager removed, verify lock control and History still work and Users answers empty.
+- [x] 6.1 On the lab controller and lab Home Assistant, add, rename, set a PIN, turn off and delete a user from the Control4 app, unlock with a code, and check Users, History, Code used, User codes and the second virtual lock. Verify each step against the lock-users spec scenarios and that no PIN appears in the Lua output.
+- [x] 6.2 With Lock Code Manager removed, verify lock control and History still work and Users answers empty.
 - [x] 6.3 Run the audit on the change and fix what pays back. Verify the test suite and `make check` pass.
 
 ## Workflow follow-up
