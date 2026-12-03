@@ -26,7 +26,7 @@
         </items>
         <default>On</default>
         <readonly>false</readonly>
-        <description>On keeps the app selected in the room and passes its controls to the player. Off selects the player in the room once the app opens.</description>
+        <description>On keeps the app selected in the room and passes its controls to the player. Off selects the player in the room once the app opens. The player is Room Player when set.</description>
       </property>
       <property>
         <name>Room Player</name>
@@ -37,7 +37,7 @@
         </items>
         <multiselect>false</multiselect>
         <readonly>false</readonly>
-        <description>The room's own player, such as Control4's Apple TV or Android TV driver, when the Media Player only opens apps. Rooms then switch to it or pass it their controls. Empty uses the Media Player.</description>
+        <description>Empty uses the Media Player. Choose Control4's own Apple TV or Android TV driver when the Media Player only opens apps. Passthrough Mode On then passes room controls to it; Off switches the room to it.</description>
       </property>
       <property>
         <name>Media Player</name>

@@ -54,12 +54,14 @@ Assistant lists for the player, or every app when it lists none, and a Custom
 App for any other service. The first time, HA Media Apps is added to the room.
 The player's audio and video outputs move to HA Media Apps, and its outputs take
 the connections the player had. A player with no video connection is watched on
-HA Media Apps instead, which becomes the room's video endpoint when the room has
-none. Each app is then added to the room and connected to HA Media Apps.
+HA Media Apps instead, which becomes the room's video endpoint, or its
+additional video endpoint when the room already has one. Each app is then added
+to the room and connected to HA Media Apps.
 
 When Control4's own Apple TV or Android TV driver is the room's player, the
-Media Player can serve only to open apps: hide it from the room in Composer and
-set **Room Player** on HA Media Apps to Control4's driver. See the HA Media Apps
+Media Player can serve only to open apps: leave its video output unconnected,
+hide it from the room in Composer, and set **Room Player** on HA Media Apps to
+Control4's driver and **Passthrough Mode** to **Off**. See the HA Media Apps
 guide for both setups.
 
 Selecting an app in the room opens it on the player, waking the player first. An
