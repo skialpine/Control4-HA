@@ -57,6 +57,11 @@ the connections the player had. A player with no video connection is watched on
 HA Media Apps instead, which becomes the room's video endpoint when the room has
 none. Each app is then added to the room and connected to HA Media Apps.
 
+When Control4's own Apple TV or Android TV driver is the room's player, the
+Media Player can serve only to open apps: hide it from the room in Composer and
+set **Room Player** on HA Media Apps to Control4's driver. See the HA Media Apps
+guide for both setups.
+
 Selecting an app in the room opens it on the player, waking the player first. An
 app Home Assistant lists for the player opens as that source. Otherwise it opens
 by its Apple TV or Android TV app ID. Use **Launch App** in Programming to open

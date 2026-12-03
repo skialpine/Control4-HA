@@ -634,6 +634,15 @@ T.eq(
 )
 C4.GetDriverConfigInfo = configInfo
 T.eq("the player is found through Player Video In", { switcher.player() }, { PLAYER, PLAYER_PROXY })
+local shown, shimUpdate = nil, C4.UpdateProperty
+function C4:UpdateProperty(name, value)
+  if name == "Media Player" then
+    shown = value
+  end
+end
+ExecuteCommand("HA_MEDIA_APPS_STATUS", {})
+C4.UpdateProperty = shimUpdate
+T.eq("the Media Player's status refresh names the player Device Setup connected", shown, "Fixture")
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101", OUTPUT = "2110" })
 T.eq("a Media App opens by its name and IDs", sent[#sent], {
   PLAYER,
@@ -655,6 +664,45 @@ T.eq("room controls pass on to the player", sent[#sent], {
   "APP_PASSTHROUGH",
   { COMMAND = "PLAY", ROOMID = "12" },
 })
+
+T.section("Room Player keeps the room on its own player beside a Media Player that only opens apps")
+local NATIVE, ROOM, OTHER_ROOM = 950, 12, 13
+local savedByName, savedVariable = C4.GetDevicesByC4iName, C4.GetDeviceVariable
+function C4:GetDevicesByC4iName(name)
+  return name == "roomdevice.c4i" and { [ROOM] = true, [OTHER_ROOM] = true } or {}
+end
+function C4:GetDeviceVariable(device, variable)
+  return variable == 1000 and (device == ROOM and HBO or 0) or nil
+end
+Properties["Passthrough Mode"] = "Off"
+sent = {}
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
+ShimFireTimers()
+T.eq("with Passthrough Mode off and no Room Player, the room watching the app switches to the Media Player", sent, {
+  { PLAYER, "LAUNCH_APP", { APP_NAME = "HBO Max", APPLE_TV_ID = "com.wbd.stream", ANDROID_TV_ID = "" } },
+  { ROOM, "SELECT_VIDEO_DEVICE", { deviceid = PLAYER_PROXY } },
+})
+Properties["Room Player"] = tostring(NATIVE)
+sent = {}
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
+ShimFireTimers()
+T.eq("with Room Player set, the app still opens through the Media Player and the room switches to Room Player", sent, {
+  { PLAYER, "LAUNCH_APP", { APP_NAME = "HBO Max", APPLE_TV_ID = "com.wbd.stream", ANDROID_TV_ID = "" } },
+  { ROOM, "SELECT_VIDEO_DEVICE", { deviceid = NATIVE } },
+})
+Properties["Passthrough Mode"] = "On"
+sent = {}
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
+ShimFireTimers()
+T.eq("with Passthrough Mode on, the room keeps the app selected", #sent, 1)
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "UP", ROOMID = "12" })
+T.eq("the app's room controls go to Room Player as its own commands", sent[#sent], {
+  NATIVE,
+  "UP",
+  { ROOMID = "12" },
+})
+Properties["Room Player"] = ""
+C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable
 for key, value in pairs({
   GetDeviceID = saved.id,
   GetProxyDevicesById = saved.proxies,
@@ -741,8 +789,22 @@ local function answerRounds(rounds)
     ShimFireTimers()
   end
 end
+local statusAsked = {}
+local shimSend = C4.SendToDevice
+function C4:SendToDevice(device, command, params)
+  if command == "HA_MEDIA_APPS_STATUS" then
+    statusAsked[#statusAsked + 1] = device
+  end
+  return shimSend(self, device, command, params)
+end
 answerRounds(4)
+C4.SendToDevice = shimSend
 local switch = setupApps.switcher()
+T.eq(
+  "HA Media Apps is asked to refresh its Media Player status once it is wired in",
+  statusAsked,
+  { C4:GetBoundProviderDevice(switch, 5001) }
+)
 T.truthy("the player now feeds HA Media Apps", switch)
 T.eq("the display now takes HA Media Apps' output", C4:GetBoundProviderDevice(TV, 3000), switch)
 T.eq("a player feeding a display leaves the room's endpoint alone", C4:GetBoundProviderDevice(C4:RoomGetId(), 1), 0)

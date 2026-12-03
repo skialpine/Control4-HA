@@ -29,6 +29,17 @@
         <description>On keeps the app selected in the room and passes its controls to the player. Off selects the player in the room once the app opens.</description>
       </property>
       <property>
+        <name>Room Player</name>
+        <type>DEVICE_SELECTOR</type>
+        <items>
+          <item>media_player.c4i</item>
+          <item>media_service.c4i</item>
+        </items>
+        <multiselect>false</multiselect>
+        <readonly>false</readonly>
+        <description>The room's own player, such as Control4's Apple TV or Android TV driver, when the Media Player only opens apps. Rooms then switch to it or pass it their controls. Empty uses the Media Player.</description>
+      </property>
+      <property>
         <name>Media Player</name>
         <type>STRING</type>
         <default>Not connected</default>
