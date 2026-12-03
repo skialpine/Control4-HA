@@ -174,8 +174,10 @@ function M.install(owner, publish)
       end
       listsItems = reply.items ~= nil
       local index = reply.current_index
-      -- The playing item moved out of the items read: read from it once.
-      if reply.items and index and not moved and (index < offset or index > offset + #reply.items - 1) then
+      -- The playing item moved out of the items read, or far enough into them
+      -- that fewer than half the upcoming items show: read from it once.
+      local short = index and index > offset + UPCOMING / 2 and offset + #(reply.items or {}) < (reply.total or 0)
+      if reply.items and index and not moved and (index < offset or index > offset + #reply.items - 1 or short) then
         offset, reading = index, false
         return fetch(true)
       end
@@ -205,7 +207,7 @@ function M.install(owner, publish)
   function queue.show(state, asked)
     local id = state and state.queue
     if id ~= queueId then
-      queueId, kept, offset, images, seen = id, nil, 0, {}, nil
+      queueId, kept, offset, images, seen, listsItems = id, nil, 0, {}, nil, nil
     end
     if not id then
       return rows(state)

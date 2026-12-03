@@ -446,8 +446,11 @@ function M.install(owner, played, queue)
     if not (state and args.cid and state.sources[args.cid]) then
       return reply(params, "", "That source is not available on this player.")
     end
-    local sent = owner:command("select_source", { source = args.cid }, function(status)
-      if status == "accepted" then
+    local sent = owner:command("select_source", { source = args.cid }, function(status, latest)
+      if not latest then
+        -- A newer choice answers for the homeowner.
+        reply(params, "")
+      elseif status == "accepted" then
         reply(params, "<NextScreen>#nowplaying</NextScreen>")
       else
         reply(params, "", "Home Assistant could not choose this source.")

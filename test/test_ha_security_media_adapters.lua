@@ -328,6 +328,17 @@ rig.requests[#rig.requests].promise:resolve({})
 rig.send("state", "unlocked")
 rig.send("state", "locked")
 T.eq("so unlocking and locking it by hand next are the lock's own", lockStatus().MANUAL, true)
+T.truthy("Control4 unlocks", ReceivedFromProxy(5001, "UNLOCK"))
+lock:message("readiness", { entity_id = "lock.fixture", transport = false })
+rig.send("snapshot", "locked")
+rig.send("state", "unlocked")
+T.eq("a request asked before the lock was lost is not waited for after", lockStatus().MANUAL, true)
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+T.truthy("and unlocks before the lock reports moving", ReceivedFromProxy(5001, "UNLOCK"))
+rig.send("state", "locked")
+T.eq("the lock locking first is Control4's change", lockStatus().SOURCE, "Control4")
+rig.send("state", "unlocked")
+T.eq("and unlocking after it too", lockStatus().SOURCE, "Control4")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 params, command = lockStatus()
 T.eq("losing the lock sets unknown without a lock event", { command, params.LOCK_STATUS }, {
@@ -915,6 +926,18 @@ T.eq(
   navigatorEvent("DashboardChanged").EVTARGS,
   "<Items>SkipBack15 Pause SkipFwd30</Items>"
 )
+local unplaced = {}
+for key, value in pairs(seekable) do
+  unplaced[key] = value
+end
+unplaced.media_position = nil
+rig.send("state", "playing", unplaced)
+T.eq(
+  "without a reported position it gets none, as a skip moves from where it is",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>Pause</Items>"
+)
+rig.send("state", "playing", seekable)
 local function seekTo(command, params)
   local count = #rig.requests
   local accepted = command == "Seek" and ExecuteCommand("Seek", params) or ReceivedFromProxy(5001, command, {})
@@ -1250,6 +1273,14 @@ ask("SelectSource", { cid = "Radio" })
 T.eq("choosing a source selects it", rig.lastRequest().service_data, { source = "Radio" })
 rig.requests[#rig.requests].promise:resolve({})
 T.eq("and shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+ask("SelectSource", { cid = "Radio" })
+local firstChoice = rig.requests[#rig.requests]
+answer()
+ask("SelectSource", { cid = "TV" })
+firstChoice.promise:reject({ kind = "rejected" })
+T.eq("a refusal of an earlier source choice shows no failure", answer().ERROR, nil)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("and the newer choice shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
 before = #rig.requests
 ask("SelectSource", { cid = "Phono" })
 T.eq("an unlisted source is refused without a request", { #rig.requests - before, answer().ERROR }, {
@@ -1639,6 +1670,29 @@ do
   T.eq("and keeps reading it that way", rig.lastRequest().service_data, nil)
   rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
   T.eq("a queue that cannot be read shows what plays", titles(queueEvent()), "Now playing, Open Road")
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  local long = codec.decode(codec.encode(recorded))
+  local longReply = long.response["media_player.lab_speaker"]
+  local items = {}
+  for i = 1, 51 do
+    local item = codec.decode(codec.encode(longReply.queue_items[2]))
+    item.queue_item_id = string.format("%032x", i)
+    items[i] = item
+  end
+  longReply.queue_items, longReply.items = codec.array(items), 120
+  longReply.current_index, longReply.current_item = 30, items[31]
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(long, asked))
+  T.eq(
+    "a long queue played well into the items read is read again from the playing item",
+    rig.lastRequest().service_data,
+    {
+      limit = 51,
+      offset = 30,
+    }
+  )
   media:destroy()
 
   media = adapter("ha.media-player-adapter", "media_player.fixture")

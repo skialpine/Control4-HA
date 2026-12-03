@@ -211,7 +211,8 @@ local function dashboard(state, params)
     local key, action, label, skip = unpack(button)
     if
       has(state, action)
-      and (not skip or (state.duration or 0) > 0)
+      -- Skips move from where the player is, so they need its position.
+      and (not skip or ((state.duration or 0) > 0 and state.position ~= nil))
       and (key ~= "PLAY" or state.state ~= "playing")
       and (key ~= "PAUSE" or state.state == "playing" or state.state == "buffering")
     then

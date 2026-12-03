@@ -74,7 +74,7 @@ local function publish(current, previous, kind)
     if current and current.native then
       settled = current.native
     elseif not current then
-      settled = "unknown"
+      settled, pending = "unknown", {}
     end
     local params = {
       LOCK_STATUS = settled,
@@ -149,12 +149,15 @@ local function control(owner, action)
   local code = savedCode()
   local status = action == "lock" and "locked" or "unlocked"
   -- A lock already where Control4 asks may not change at all, so only a move
-  -- is waited for.
-  if state.native ~= status then
-    pending[status] = C4:GetTime()
+  -- is waited for, or one behind another request still moving the lock.
+  local at = C4:GetTime()
+  if state.native ~= status or next(pending) then
+    pending[status] = at
   end
   return owner:command(action, { code = code }, function(result, latest)
-    if latest and result ~= "accepted" then
+    -- A refused request is no longer waited for, unless a newer one asked
+    -- for the same status.
+    if result ~= "accepted" and pending[status] == at then
       pending[status] = nil
     end
     if latest and result == "invalid_code" then
