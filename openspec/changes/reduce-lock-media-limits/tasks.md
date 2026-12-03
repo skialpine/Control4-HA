@@ -190,9 +190,12 @@
   rows that explain Home Assistant 2027.1 is needed, entity IDs in Media group
   and the popup title. The owner checked on a touch screen 2026-12-03 that a
   player that cannot search shows no search button and one that can shows it.
-  Awaiting the owner's visual check: how Composer shows Seek's seconds
-  field and the source, sound mode and join lists while the player is off, and
-  whether Programming saved with a typed source keeps it after the update.
+  In Composer the same day the owner found Seek's Seconds a typed number box,
+  and the Sound Mode list showing the player's modes, also with the player off.
+  The Source list was empty for a test player that reports no sources, so the
+  guide now says the list holds the sources Home Assistant reports. Not checked:
+  Programming saved with a typed source, as no installation has the earlier
+  Select Source.
 - [x] 7.2 Update in place an existing Lock and Media Player with Programming on
   their current actions and events, and confirm that the Programming still runs
   and the new controls appear. Verify: the test results are recorded here. Done

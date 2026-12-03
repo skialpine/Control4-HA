@@ -87,7 +87,9 @@ that cannot turn off just stops the player, or turns it off if it cannot stop.
 
 ## Programming
 
-- **Select Source** switches the player to a source chosen from its list.
+- **Select Source** switches the player to a source chosen from its list. The
+  list holds the sources Home Assistant reports for the player now, so it is
+  empty for a player with no sources, and some players report none while off.
 - **Seek** moves to a position, in seconds, within what is playing.
 - **Sound Mode** sets one of the sound modes the player lists, such as Movie on
   a receiver.
