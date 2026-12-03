@@ -2637,8 +2637,10 @@ do
   end
   local f = fixture()
   local a = lockChild(f)
+  local lastRead
   local function read(arguments)
     local outcome = {}
+    lastRead = arguments.read
     at(21, function()
       a:request("data", "lock.lab", wire(arguments)):next(function(value)
         outcome.value = value
@@ -2656,7 +2658,7 @@ do
   local function answerSlots(event)
     local subscribe = last()
     T.eq("the lock's slots are asked for this lock only", subscribe.lock_entity_id, "lock.lab")
-    T.eq("never revealed", subscribe.reveal, nil)
+    T.eq("PINs are asked for only to list Users", subscribe.reveal, lastRead == "lock_users" and true or nil)
     local count = #f.connection.sent
     f.ack(subscribe.id, true)
     f.packet(subscribe.id, event)
@@ -2675,7 +2677,10 @@ do
 
   local listed = read({ read = "lock_users" })
   T.eq("users start with the lock's slots", last().type, "lock_code_manager/subscribe_lock_codes")
-  answerSlots(forLab(recorded.lock_codes_lcm_back_door))
+  local revealed = forLab(recorded.lock_codes_lcm_back_door)
+  revealed.slots[1].configured_code = "2580"
+  revealed.slots[2].configured_code = "not a PIN"
+  answerSlots(revealed)
   local entry = last()
   T.eq("then the entry's locks", entry.type, "lock_code_manager/get_config_entry_data")
   T.eq("of the lock's own entry", entry.config_entry_id, recorded.entry_data.config_entry.entry_id)
@@ -2690,6 +2695,11 @@ do
   T.eq("a user whose condition is off is not active", got.users and got.users[2].active, false)
   T.eq("and only what Users shows reaches the child", got.users and got.users[2].enabled, nil)
   T.eq("and in step with the lock", got.users and got.users[1].in_sync, true)
+  T.eq(
+    "each user's PIN as Lock Code Manager holds it, and none that is not digits",
+    { got.users and got.users[1].pin, got.users and got.users[2].pin },
+    { "2580", nil }
+  )
   T.eq("the other locks that share the users", got.shared and got.shared[1], "LCM Back Door")
   T.eq("no entry id reaches the child", codec.encode(got):find("config_entry", 1, true), nil)
 
@@ -2894,7 +2904,7 @@ do
   end
   shown = table.concat(shown)
   T.eq(
-    "no PIN reaches a child",
+    "no PIN sent in a change comes back to a child",
     shown:find("4321", 1, true) or shown:find("8642", 1, true) or shown:find("9753", 1, true),
     nil
   )

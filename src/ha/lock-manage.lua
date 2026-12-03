@@ -1,10 +1,11 @@
 -- The Lock's Manage Lock screen in Control4 (a long press on the lock).
 --
 -- Users come from Lock Code Manager, from the Home Assistant marketplace, when
--- it manages the lock: the Coordinator reads them with codes masked and runs
--- each change through Lock Code Manager's actions (see ha.lock-code-manager).
--- A user's Control4 ID is their Lock Code Manager slot. No PIN is kept, shown
--- or logged here; one typed in Users goes only to the Coordinator's change.
+-- it manages the lock: the Coordinator reads them, with the PIN Lock Code
+-- Manager holds for each, every time Users opens, and runs each change through
+-- Lock Code Manager's actions (see ha.lock-code-manager). A user's Control4 ID
+-- is their Lock Code Manager slot. PINs are shown only in Users, held in
+-- memory until the next read, and never saved or logged.
 -- Without Lock Code Manager, Users answers empty and offers no changes.
 --
 -- History lists the lock's recent changes from Home Assistant's history, each
@@ -27,8 +28,6 @@ local HISTORY_ITEMS = 50
 -- Lock Code Manager places users in slots itself and reports no count, so
 -- Control4 is offered a fixed room for users, above any lock's slots.
 local USER_LIMIT = 250
--- How long Users shows back the code the app just set (see `held`).
-local HOLD_SECONDS = 60
 -- How many refused user changes History shows, and for how long.
 local REFUSALS_KEPT = 10
 local REFUSAL_SECONDS = 86400
@@ -66,7 +65,7 @@ local function message(value)
   values:update("Last Command Result", value, "STRING")
 end
 
--- A user as Users and its notifications show it: no code unless given, every day, with
+-- A user as Users and its notifications show it: their PIN, every day, with
 -- every field Snap One's lock template sends and its defaults (from 1 January
 -- of year 0 to 31 December 9999, all day). The app waits for USER_CHANGED
 -- with all of them after an add or edit.
@@ -225,6 +224,7 @@ local function usersOf(found)
         users[#users + 1] = {
           slot = user.slot,
           name = user.name,
+          pin = type(user.pin) == "string" and user.pin:match("^%d+$") or nil,
           active = user.active == true,
           in_sync = user.in_sync ~= false,
         }
@@ -251,21 +251,10 @@ function M.install(owner, label)
   local limit
   -- Who used a code, for the live source.
   local codeUses = lockSources.tracker()
-  -- The code the app just set for one user, shown back in Users for
-  -- HOLD_SECONDS: the app reports an add or PIN change as failed unless Users
-  -- shows the code it sent. Held in memory only, never logged or saved.
-  local held
   local refusals = refusalLog()
   -- The lock's changes from the last History read, so a refusal can be shown
   -- without reading the week's history again.
   local lastChanges
-
-  local function heldPin(slot)
-    if held and os.time() - held.at > HOLD_SECONDS then
-      held = nil
-    end
-    return held and held.slot == slot and held.pin or nil
-  end
 
   local function status()
     UpdateProperty("User codes", statusText(known, unread, managed, users, shared))
@@ -287,7 +276,7 @@ function M.install(owner, label)
   local function sendUsers()
     local list = {}
     for _, user in ipairs(users) do
-      list[#list + 1] = userXml(user, heldPin(user.slot))
+      list[#list + 1] = userXml(user, user.pin)
     end
     SendSecretToProxy(LOCK, "USERS", node("lock_users", table.concat(list)), "NOTIFY")
   end
@@ -394,7 +383,6 @@ function M.install(owner, label)
           end
         end
         message("Added user " .. name)
-        held = user and { slot = user.slot, pin = pin, at = os.time() } or nil
         if user then
           -- As the template does: the new user arrives as a change.
           notify("USER_ADDED", echo(params, user.slot))
@@ -429,9 +417,9 @@ function M.install(owner, label)
     if name ~= user.name then
       list[#list + 1] = { action = "rename", slot = slot, name = name }
     end
-    -- The code Users still shows the user is theirs already: an edit that
-    -- leaves it as it was keeps it.
-    if pin ~= "" and pin ~= heldPin(slot) then
+    -- The app sends a PIN with every edit: the one Users shows is theirs
+    -- already, so an edit that leaves it as it was keeps it.
+    if pin ~= "" and pin ~= user.pin then
       list[#list + 1] = { action = "pin", slot = slot, pin = pin }
     end
     -- Against what Users showed: a user on but outside their schedule shows
@@ -446,9 +434,6 @@ function M.install(owner, label)
       refresh(function()
         local now = find(slot)
         message("Saved user " .. slot .. " (" .. name .. ")")
-        if pin ~= "" and pin ~= heldPin(slot) then
-          held = { slot = slot, pin = pin, at = os.time() }
-        end
         if now then
           notify("USER_CHANGED", echo(params, slot))
         else
@@ -471,9 +456,6 @@ function M.install(owner, label)
       end
       refresh(function()
         message("Deleted user " .. slot .. " (" .. user.name .. ")")
-        if held and held.slot == slot then
-          held = nil
-        end
         notify("USER_DELETED", echo(params, slot))
       end)
     end)

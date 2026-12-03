@@ -6,7 +6,7 @@ Home Assistant has no general lock-code action: its `lock` domain offers only lo
 
 ## What Changes
 
-- When Lock Code Manager is installed and manages the lock, Control4's Manage Lock › **Users** lists the lock's users read back from Home Assistant, and adds, edits (name, PIN, on or off) and deletes them through Lock Code Manager's actions. No PIN ever reaches Control4.
+- When Lock Code Manager is installed and manages the lock, Control4's Manage Lock › **Users** lists the lock's users read back from Home Assistant, and adds, edits (name, PIN, on or off) and deletes them through Lock Code Manager's actions. Users shows each user's current PIN, read from Home Assistant each time it opens and never saved or logged in Control4, as the Schlage app shows them.
 - **History** and Control4's own lock history name the user who used a code ("Unlocked by Alice with a PIN"), from Lock Code Manager's credential-used event.
 - A new **Code used** Programming event on the Lock, with the user's name and whether they locked or unlocked, for each use Lock Code Manager reports.
 - **User codes** in Properties says whether Lock Code Manager manages the lock, which other locks share its users, and when a change has not reached a lock yet (sync status and failures).

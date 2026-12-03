@@ -32,26 +32,27 @@ When Lock Code Manager manages the lock, Users SHALL list each of its user slots
 - **WHEN** a user is added, renamed or turned off in Home Assistant
 - **THEN** Users shows the change the next time the installer opens it
 
-### Requirement: No PIN reaches Control4 or a log
-The Lock and Coordinator SHALL never read a PIN back from Home Assistant, save one, log one, or send one anywhere but to Lock Code Manager's add-user and set-PIN actions and back to the app that set it (see the next requirement). Debug output SHALL suppress user commands that carry a PIN.
+### Requirement: PINs only in Users, read fresh
+Users SHALL show each user's current PIN as Lock Code Manager holds it, read from Home Assistant every time Users is listed. The Lock and Coordinator SHALL never save a PIN, log one, or send one anywhere but to Users, to Lock Code Manager's add-user and set-PIN actions, and back to the app in its own reply. Debug output SHALL suppress user commands and replies that carry a PIN.
 
 #### Scenario: Users listed
-- **WHEN** Users lists the lock's users more than a minute after any add or PIN change
-- **THEN** no reply, variable, property or log line carries a PIN
+- **WHEN** Users lists Alice, whose PIN in Lock Code Manager is 1357
+- **THEN** Users shows Alice with 1357, and no variable, property, History item or log line carries it
+
+#### Scenario: PIN changed in Home Assistant
+- **WHEN** Alice's PIN is changed in Home Assistant and Users is listed again
+- **THEN** Users shows the new PIN
 
 #### Scenario: PIN set with debug on
 - **WHEN** the installer sets a user's PIN with Debug Mode on
 - **THEN** the debug output shows the command without its PIN
 
-### Requirement: The app sees the PIN it set
-The app reports an add or PIN change as failed unless it sees the PIN it set. The Lock SHALL answer the change with the app's own request, and SHALL show that PIN in Users for that user only, held in memory, for one minute. An edit that sends the PIN Users shows SHALL keep the user's PIN.
-
 #### Scenario: User just added
-- **WHEN** the app adds Sam with a PIN and Users is listed within a minute
-- **THEN** Users shows Sam with that PIN, no other user with a PIN, and a minute later no PIN
+- **WHEN** the app adds Sam with a PIN
+- **THEN** the reply echoes the app's request in Sam's slot and Users shows Sam with that PIN, so the app reports success
 
 #### Scenario: Edit keeps the shown PIN
-- **WHEN** the app renames Sam within a minute of adding them and sends the PIN Users shows
+- **WHEN** the app renames Sam and sends the PIN Users shows
 - **THEN** only the name changes
 
 ### Requirement: Users added, edited and deleted from Control4

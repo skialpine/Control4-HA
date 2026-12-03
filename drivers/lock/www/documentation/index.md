@@ -51,11 +51,11 @@ with this lock (see Known limits). With it, **Users** lists the lock's users
 from Home Assistant, and you can add a user, change a name or PIN, turn a user
 on or off, or delete a user. Each user keeps the number Lock Code Manager gave
 them. A PIN is 1 to 16 digits, and a new user needs one; it goes to Lock Code
-Manager and is never saved or logged in Control4. The app needs to see the PIN
-it set, so **Users** shows a new PIN for one minute after you add a user or
-change their PIN, and no PIN at other times. The app asks for a PIN on every
-edit: enter the user's current PIN to keep it. A user whose Lock Code Manager
-condition (such as a schedule) is off shows as not active.
+Manager. **Users** shows each user's current PIN, read from Home Assistant each
+time you open it, so a PIN changed there shows here too; Control4 never saves or
+logs it. Anyone who can open Manage Lock in the app sees the PINs. The app asks
+for a PIN on every edit: leave the one shown to keep it. A user whose Lock Code
+Manager condition (such as a schedule) is off shows as not active.
 
 When Home Assistant or the Lock refuses a change, such as a PIN another user
 already has, the app only says it failed. The reason appears at the top of this

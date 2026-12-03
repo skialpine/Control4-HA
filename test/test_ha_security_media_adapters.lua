@@ -2309,10 +2309,19 @@ renamed.promise:resolve(codec.object({ done = true, slot = 2 }))
 T.eq("and does not turn them off", pendingRead("lock_users").rpc.read, "lock_users")
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 
--- A clock the test moves, for how long Users shows a new code.
+-- A clock the test moves, for how long History keeps a refusal.
 local realTime, clock = os.time, os.time()
 os.time = function(date)
   return date and realTime(date) or clock
+end
+-- Users as Lock Code Manager holds them, with each user's PIN.
+local function withPin(user, pin)
+  local copy = codec.object({})
+  for key, value in pairs(user) do
+    copy[key] = value
+  end
+  copy.pin = pin
+  return copy
 end
 command("ADD_USER", { USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" })
 local add = pendingRead("lock_user_change")
@@ -2322,37 +2331,38 @@ T.eq("adding goes to Lock Code Manager with the name, PIN and state", {
   add.arguments.parameters.pin,
   add.arguments.parameters.enabled,
 }, { "add", "Carol", "8642", true })
-add.promise:resolve(codec.object({ done = true, slot = 3 }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+add.promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, withPin(carol, "8642") }))
 local added = rig.lastNote("USER_ADDED")
 -- As Control4's own lock drivers answer: the app's request back, in the slot.
 T.eq(
-  "Control4 hears the new user was added, with the app's own request in their slot",
+  "Control4 hears the new user was added, with the app's own request in the slot Lock Code Manager gave",
   added,
   { USER_ID = 3, USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" }
 )
 T.eq("and is told it was added", values:getValue("Last Command Result").value, "Added user Carol")
--- The app reports the add as failed unless Users shows the code it sent.
-clock = clock + 60
 command("REQUEST_USERS")
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
-local heldNote = #rig.notes
+pendingRead("lock_users").promise:resolve(usersReply({ withPin(alice, "1357"), bob, withPin(carol, "8642") }))
 listed = rig.lastNote("USERS")
-T.eq("for a minute Users shows the new user the code the app sent", {
+T.eq("Users shows each user's PIN as Home Assistant has it", {
   listed:find("<user_name>Carol</user_name><passcode>8642</passcode>", 1, true) ~= nil,
-  listed:find("<user_name>Alice</user_name><passcode></passcode>", 1, true) ~= nil,
-}, { true, true })
--- The app sends back the code Users shows: it is Carol's already.
+  listed:find("<user_name>Alice</user_name><passcode>1357</passcode>", 1, true) ~= nil,
+  listed:find("<user_name>Bob</user_name><passcode></passcode>", 1, true) ~= nil,
+}, { true, true, true })
+command("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({ withPin(alice, "2468"), bob, withPin(carol, "8642") }))
+T.eq(
+  "read again each time, so a PIN changed in Home Assistant shows at once",
+  rig.lastNote("USERS"):find("<user_name>Alice</user_name><passcode>2468</passcode>", 1, true) ~= nil,
+  true
+)
+-- The app sends back the PIN Users shows: it is Carol's already.
 command("EDIT_USER", { USER_ID = "3", USER_NAME = "Caroline", PASSCODE = "8642", IS_ACTIVE = "true" })
 local kept = pendingRead("lock_user_change")
-T.eq("an edit that keeps the code Users shows does not set it again", kept.arguments.parameters.action, "rename")
+T.eq("an edit that keeps the PIN Users shows does not set it again", kept.arguments.parameters.action, "rename")
 kept.promise:resolve(codec.object({ done = true, slot = 3 }))
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, withPin(carol, "8642") }))
 T.eq("and is saved", values:getValue("Last Command Result").value, "Saved user 3 (Caroline)")
-clock = clock + 1
-command("REQUEST_USERS")
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
-T.eq("and then no code", rig.lastNote("USERS"):find("8642", 1, true), nil)
 
 command("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
 local steps = {}
@@ -2368,15 +2378,6 @@ pendingRead("lock_users").promise:resolve(usersReply({
   carol,
 }))
 T.eq("Control4 hears of the change", rig.lastNote("USER_CHANGED").USER_NAME, "Alicia")
-command("REQUEST_USERS")
-pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
-local pinNote = #rig.notes
-T.eq(
-  "a new PIN shows in Users for a minute too",
-  rig.lastNote("USERS"):find("<passcode>1111</passcode>", 1, true) ~= nil,
-  true
-)
-clock = clock + 61
 
 local notesBefore, readsBefore = #rig.notes, #rig.requests
 command("EDIT_USER", { USER_ID = "2", USER_NAME = "Bob", PASSCODE = "8642", IS_ACTIVE = "true" })
@@ -2496,14 +2497,14 @@ T.eq("a day on, History no longer shows it", rig.lastNote("HISTORY"):find("faile
 local others = {}
 os.time = realTime
 for index, note in ipairs(rig.notes) do
-  if note.command ~= "USER_CHANGED" and note.command ~= "USER_ADDED" and index ~= heldNote and index ~= pinNote then
+  if note.command ~= "USER_CHANGED" and note.command ~= "USER_ADDED" and note.command ~= "USERS" then
     others[#others + 1] = note
   end
 end
 local shown = codec.encode(others)
 T.eq(
-  "no PIN reaches Control4 but the app's own, in its reply and for a minute in Users",
-  shown:find("8642", 1, true) or shown:find("1111", 1, true),
+  "no PIN reaches Control4 but in Users and the app's own reply",
+  shown:find("8642", 1, true) or shown:find("1111", 1, true) or shown:find("2468", 1, true),
   nil
 )
 

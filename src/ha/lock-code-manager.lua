@@ -5,11 +5,12 @@
 -- managed. Only the Coordinator loads this module, and
 -- it is the only one that knows Lock Code Manager.
 --
--- Reads take Lock Code Manager's masked replies and never ask for revealed
--- codes; each shaper keeps an allowlist of fields, so no PIN leaves here. A
--- user change names a slot of the child's own lock: the lock's slots are read
--- first, and a slot Lock Code Manager does not manage on that lock is refused
--- before anything is sent.
+-- Only the Users read asks for each user's PIN, which goes to that Lock's
+-- Users list and nowhere else; every other read takes Lock Code Manager's
+-- masked replies. Each shaper keeps an allowlist of fields. A user change
+-- names a slot of the child's own lock: the lock's slots are read first, and a
+-- slot Lock Code Manager does not manage on that lock is refused before
+-- anything is sent.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local deferred = require("deferred")
@@ -32,8 +33,9 @@ end
 
 -- The lock's slots from the first `subscribe_lock_codes` event: the users
 -- Lock Code Manager manages on it, each with its entry (a lock may be in more
--- than one), and those entries in order. Slots it does not manage (codes set
--- on the lock some other way), and any without a name to act on, are left out.
+-- than one) and, in a revealed reply, the PIN it holds for them; and those
+-- entries in order. Slots it does not manage (codes set on the lock some other
+-- way), and any without a name to act on, are left out.
 function M.lockSlots(event)
   if not codec.isObject(event) or not codec.isArray(event.slots) then
     return nil
@@ -51,6 +53,7 @@ function M.lockSlots(event)
         slot = number,
         name = user,
         entry = slot.config_entry_id,
+        pin = type(slot.configured_code) == "string" and slot.configured_code:match("^%d+$") or nil,
         active = slot.active == true,
         in_sync = slot.in_sync ~= false,
       }
@@ -92,8 +95,11 @@ function M.reason(failure, pin)
   return said ~= "" and said or "Home Assistant refused the change."
 end
 
-local function slotsOf(entity, context)
-  return context.first({ type = "lock_code_manager/subscribe_lock_codes", lock_entity_id = entity }):next(M.lockSlots)
+-- The lock's slots; with `reveal`, each user's PIN too (for Users only).
+local function slotsOf(entity, context, reveal)
+  return context
+    .first({ type = "lock_code_manager/subscribe_lock_codes", lock_entity_id = entity, reveal = reveal or nil })
+    :next(M.lockSlots)
 end
 
 -- The entries that manage the lock: those its users are in, or for a lock
@@ -137,14 +143,15 @@ local function notManaged(failure)
   return type(failure) == "table" and (failure.kind == "not_found" or failure.code == "unknown_command")
 end
 
--- Whether Lock Code Manager manages the lock, and its users there. A lock it
+-- Whether Lock Code Manager manages the lock, and its users there with the
+-- PIN Lock Code Manager holds for each, read fresh every time. A lock it
 -- does not know, or a Home Assistant without it, is not managed; any other
 -- failure fails the read.
 function M.users(entity, _, context)
   local function unmanaged()
     return codec.object({ managed = false, users = codec.array({}) })
   end
-  return slotsOf(entity, context):next(function(found)
+  return slotsOf(entity, context, true):next(function(found)
     -- Lock Code Manager answers a lock that one of its entries lists, users
     -- or not, so a lock with no users yet is managed too.
     return entriesFor(entity, found, context):next(function(entries)
@@ -156,8 +163,13 @@ function M.users(entity, _, context)
       context.credentialEvents()
       local users = {}
       for index, user in ipairs(found and found.users or {}) do
-        users[index] =
-          codec.object({ slot = user.slot, name = user.name, active = user.active, in_sync = user.in_sync })
+        users[index] = codec.object({
+          slot = user.slot,
+          name = user.name,
+          pin = user.pin,
+          active = user.active,
+          in_sync = user.in_sync,
+        })
       end
       -- The other locks that share these users, from each entry; an entry
       -- that cannot be read adds none.

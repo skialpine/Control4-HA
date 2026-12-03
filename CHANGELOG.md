@@ -46,8 +46,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   changes with who made them, and Control4's own lock history names who changed
   it.
 - Lock Users under Manage Lock with Lock Code Manager from the Home Assistant
-  marketplace, a **Code used** Programming event that names the user, and the
-  reason for a refused user change in the lock's History.
+  marketplace, showing each user's current PIN, a **Code used** Programming
+  event that names the user, and the reason for a refused user change in the
+  lock's History.
 
 ### Fixed
 
