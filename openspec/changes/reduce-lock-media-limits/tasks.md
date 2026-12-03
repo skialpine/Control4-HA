@@ -134,13 +134,13 @@
   artwork.
   Done 2026-12-02: integration logos came through the controller and Radio
   Browser flags loaded as public pictures on the lab touch screen.
-- [ ] 5.3 Add search through `media_player/search_media` for players with
+- [x] 5.3 Add search through `media_player/search_media` for players with
   SEARCH_MEDIA, using the MSP SEARCH and SEARCH_FILTER parameters. Verify:
   tests, plus a lab search where a player supports it; otherwise record that no
   lab device does.
   2026-12-02: the touch screen shows search for a Media Player bound to a Music
-  Assistant player, whose entity reports SEARCH_MEDIA. Open until a search's
-  results are checked on the touch screen.
+  Assistant player, whose entity reports SEARCH_MEDIA; a search listed results
+  and tapping one played it.
 - [x] 5.4 Show the queue for Music Assistant players through `get_queue` with
   the playing item marked, and play an item through `play_queue_item`. Verify:
   tests with a recorded `get_queue` response, plus a check on a Music Assistant
@@ -150,10 +150,12 @@
   2026.12 returns only the playing and next items, which tests cover. Choosing
   an item needs Home Assistant 2027.1; on 2026.12 the room showed the message
   that says so.
-- [ ] 5.5 Update the Media Player guide, Known limits and CHANGELOG for 5.1–5.4.
+- [x] 5.5 Update the Media Player guide, Known limits and CHANGELOG for 5.1–5.4.
   Verify: `make check` passes, and the Known limits list only the Control4 and
   Home Assistant limits: no native seek bar and no room grouping in Control4; no
   queue outside Music Assistant in Home Assistant.
+  Done 2026-12-02: the guide covers browsing, search and the queue with their
+  Home Assistant versions, and Known limits list only those three.
 
 ## 6. Lock users and history
 

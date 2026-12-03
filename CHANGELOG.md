@@ -37,6 +37,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Light keypad links for white temperature and hue, and Coordinator actions to
   list Home Assistant's services and run one.
 - A Quick Start and an Installation Manual, as PDFs with every release.
+- Media Player browsing from the room: Browse, Favorites and Sources tabs with
+  pictures, folders of any size, Play next and Add to queue, and search for
+  players that can search, such as Music Assistant.
+- A Music Assistant player's queue in Now Playing: the whole queue on Home
+  Assistant 2026.12 and later, and choosing an item to play on 2027.1 and later.
 
 ### Fixed
 
@@ -60,6 +65,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   touch screen says why.
 - Media Player Programming chooses sources and sound modes from the player's
   lists, and adds Seek, Clear Playlist, Join and Unjoin.
+- Now Playing shows a station's logo, or the Media Player's icon, when Home
+  Assistant has no picture, instead of keeping the previous item's cover.
 - Each driver says in Last Command Result why it declined a command.
 - Every driver's Log Level offers 5 - Trace, which shows the commands it
   handles.

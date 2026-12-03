@@ -20,7 +20,31 @@ why.
 Now Playing shows the cover or picture Home Assistant has for what is playing.
 The Coordinator reads it from Home Assistant and the controller serves it, so it
 appears on every touch screen and app, at home or away. The picture is deleted
-once playback stops.
+once playback stops. When Home Assistant has no picture, such as for a radio
+station without a logo, Now Playing shows the station's logo if the browse list
+had one, and otherwise the Media Player's icon.
+
+## Browse, search and the queue
+
+A player that Home Assistant can browse gets **Browse** and, when it has
+favorites, **Favorites** tabs in the room's media controls. A player with a list
+of sources gets a **Sources** tab, where choosing a source switches to it. Open
+folders to find music, stations or other media and tap an item to play it. A
+player that can queue also offers **Play next** and **Add to queue**. Folders of
+any size load a page at a time as the list scrolls. Pictures from Home Assistant
+come through the controller; pictures from public services load directly, so
+touch screens need internet access to show them.
+
+A player that can search its media, such as a Music Assistant player, shows a
+search button. Results can be narrowed to artists, albums, tracks, playlists or
+podcasts, and tapping one plays it.
+
+For a Music Assistant player, Now Playing lists the queue: the playing item and
+up to 50 that play after it, with pictures and lengths. Tap an upcoming item to
+play it. The whole queue needs Home Assistant 2026.12 or later; earlier versions
+show the playing and next items. Choosing an item from the queue needs Home
+Assistant 2027.1 or later; earlier versions show a message saying so. Other
+players show only what is playing now.
 
 ## Apps
 
@@ -89,13 +113,10 @@ room. Check the room's media controls after assigning the audio connections.
 
 ## Known limits
 
-- The room's media controls show what is playing now, not a queue of upcoming
-  items, and cannot browse the player's library or favorites.
+- Home Assistant offers a queue only for Music Assistant players, so other
+  players show only what is playing now.
 - The progress bar cannot be dragged; move within what is playing with the skip
   buttons or **Seek**.
-- The room has no list of the player's sources. Add apps under **Apps** to
-  select them in the room; select any other source with **Select Source** in
-  Programming.
 - Players are grouped from Programming, not from the room.
 
 ## Updating a BP Media Player
