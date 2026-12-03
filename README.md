@@ -435,6 +435,17 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Media Apps beside Control4's own Apple TV or Android TV driver: set **Room
+  Player** on HA Media Apps to that driver, and rooms open apps through Home
+  Assistant while keeping Control4's driver as their player.
+
+### Fixed
+
+- HA Media Apps shows its Media Player as soon as Device Setup connects it,
+  instead of "Not connected" until the controller restarts.
+
 ## v2026120301 - 2026-12-03
 
 ### Added

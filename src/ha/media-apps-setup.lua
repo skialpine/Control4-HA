@@ -368,6 +368,11 @@ local function installSwitcher(run)
     end
     run.switcher = proxy
     companions:afterAdd():next(function()
+      -- Control4 doesn't tell HA Media Apps its player input was connected.
+      local driver = topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY))
+      if driver then
+        C4:SendToDevice(driver, "HA_MEDIA_APPS_STATUS", {})
+      end
       addApp(run, 1)
     end)
   end

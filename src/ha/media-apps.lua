@@ -77,16 +77,28 @@ local function hideInRooms()
   end
 end
 
--- With Passthrough Mode off, rooms showing the app switch to the player.
-local function selectPlayer(app)
+-- The player rooms hand the app to: Room Player when set, such as Control4's
+-- own Apple TV or Android TV driver beside a hidden Media Player that only
+-- opens apps, otherwise the Media Player.
+function M.roomPlayer()
+  local chosen = number(tostring(Properties["Room Player"] or ""):match("%d+"))
+  if chosen then
+    return chosen
+  end
   local _, playerProxy = M.player()
-  if (Properties["Passthrough Mode"] or "On") == "On" or not playerProxy then
+  return playerProxy
+end
+
+-- With Passthrough Mode off, rooms showing the app switch to the room player.
+local function selectPlayer(app)
+  local target = M.roomPlayer()
+  if (Properties["Passthrough Mode"] or "On") == "On" or not target then
     return
   end
   SetTimer("HA.MediaApps.Select", 500, function()
     for room in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
       if number(C4:GetDeviceVariable(room, topology.ROOM_VIDEO_DEVICE)) == app.device then
-        C4:SendToDevice(room, "SELECT_VIDEO_DEVICE", { deviceid = playerProxy })
+        C4:SendToDevice(room, "SELECT_VIDEO_DEVICE", { deviceid = target })
       end
     end
   end)
@@ -108,17 +120,28 @@ function M.launch(input)
   return true
 end
 
+-- The app's room controls go to Room Player as its own commands when set,
+-- otherwise to the Media Player, which maps them to the device.
 function M.passthrough(command, params)
-  local player = M.player()
-  if not player or type(command) ~= "string" or command == "" then
+  if type(command) ~= "string" or command == "" then
     return false
   end
-  local forwarded = { COMMAND = command }
+  local forwarded = {}
   for key, value in pairs(params or {}) do
     if key ~= "PASSTHROUGH_COMMAND" then
       forwarded[key] = value
     end
   end
+  local chosen = number(tostring(Properties["Room Player"] or ""):match("%d+"))
+  if chosen then
+    C4:SendToDevice(chosen, command, forwarded)
+    return true
+  end
+  local player = M.player()
+  if not player then
+    return false
+  end
+  forwarded.COMMAND = command
   C4:SendToDevice(player, "APP_PASSTHROUGH", forwarded)
   return true
 end
@@ -136,6 +159,9 @@ function M.install()
     end
   end
   OBC[PLAYER_IN] = status
+  -- Control4 doesn't report proxy video connections to the driver, so the
+  -- Media Player asks for a status refresh after Device Setup wires this in.
+  EC.HA_MEDIA_APPS_STATUS = status
   local started = false
   require("ha.running-version").install(function()
     return started
