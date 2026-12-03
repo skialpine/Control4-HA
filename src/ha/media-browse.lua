@@ -401,10 +401,11 @@ function M.install(owner, played, queue)
     if image then
       played(image, state and state.item)
     end
-    local sent = owner:command("play_media", service, function(status)
+    local sent = owner:command("play_media", service, function(status, latest)
       if status == "accepted" and service.enqueue and queue then
         queue.refresh()
-      elseif status ~= "accepted" then
+      elseif status ~= "accepted" and latest then
+        -- A refusal of an earlier choice leaves the homeowner's newer one be.
         if image then
           played(nil)
         end

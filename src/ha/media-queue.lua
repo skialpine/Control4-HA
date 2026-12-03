@@ -120,12 +120,18 @@ function M.install(owner, publish)
     if #wanted == 0 then
       return done()
     end
+    -- A picture not read now is asked for again when the queue is next read.
     owner:read("thumbnails", { ids = codec.array(wanted) }):next(function(found)
       for _, id in ipairs(wanted) do
-        images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+        images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or nil
       end
       done()
-    end, done)
+    end, function()
+      for _, id in ipairs(wanted) do
+        images[id] = nil
+      end
+      done()
+    end)
   end
 
   local function finished()
