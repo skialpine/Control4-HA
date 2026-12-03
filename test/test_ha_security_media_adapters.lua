@@ -1,6 +1,7 @@
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 local operations = require("ha.operations")
 local values = require("lib.values")
 require("drivers-common-public.global.handlers")
@@ -2020,6 +2021,30 @@ do
     { { state = "unlocked", at = 200 }, { state = "locked", at = 100, by = "Keypad 1" } }
   )
   T.eq("a reply without the lock has no changes", history.result(codec.object({})).changes, {})
+  -- Recorded from a Schlage lock: an hourly refresh resets changed_by to
+  -- "unknown" without a new change.
+  T.eq(
+    "a refresh without a change keeps the change's time and drops its unknown source",
+    history.result(codec.object({
+      ["lock.fixture"] = codec.array({
+        codec.object({ s = "unlocked", a = codec.object({ changed_by = "thumbturn" }), lu = 1000 }),
+        codec.object({ s = "locked", a = codec.object({ changed_by = "thumbturn" }), lu = 1200 }),
+        codec.object({ s = "locked", a = codec.object({ changed_by = "unknown" }), lu = 4800, lc = 1200 }),
+      }),
+    })).changes,
+    {
+      { state = "locked", at = 1200 },
+      { state = "locked", at = 1200, by = "Thumbturn" },
+      { state = "unlocked", at = 1000, by = "Thumbturn" },
+    }
+  )
+  T.eq("who changed a lock reads as a name, and Schlage's unknown as no one", {
+    contract.lockChangedBy("thumbturn"),
+    contract.lockChangedBy("apple nfc device"),
+    contract.lockChangedBy("unknown"),
+    contract.lockChangedBy(" "),
+    contract.lockChangedBy(7),
+  }, { "Thumbturn", "Apple nfc device" })
 end
 
 T.section("Manage Lock: users set write-only codes through Home Assistant, and History lists recent changes")

@@ -183,6 +183,10 @@
   lock's changes with time and source. History lists settled states only
   (locked, unlocked, open, jammed); the app shows Users and Settings tabs
   whatever the capabilities say, so Settings gets an empty reply.
+  A real Schlage lock's week of history, read only on 2026-12-02, comes from
+  Schlage's cloud integration, which has no code actions, so its Users are not
+  offered. Its hourly refresh resets changed_by to "unknown"; History keeps the
+  change's own source, and sources are capitalized ("Thumbturn").
 - [x] 6.3 Update the Lock guide, Known limits and CHANGELOG for 6.1–6.2. Verify:
   `make check` passes. Done 2026-12-02; the guide also explains the Door Lock
   connection the app needs to list a lock, and Manage Lock (press and hold).

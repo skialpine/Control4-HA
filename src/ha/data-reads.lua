@@ -390,7 +390,8 @@ local READS = {
         local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
         if at and name(row.s) then
           local attributes = codec.isObject(row.a) and row.a or {}
-          changes[#changes + 1] = codec.object({ state = row.s, at = math.floor(at), by = name(attributes.changed_by) })
+          changes[#changes + 1] =
+            codec.object({ state = row.s, at = math.floor(at), by = contract.lockChangedBy(attributes.changed_by) })
           if #changes == HISTORY_MAX then
             break
           end

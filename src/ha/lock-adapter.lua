@@ -48,8 +48,7 @@ local function decode(state, attributes)
     label = status.label,
     native = status.native,
     moving = status.moving,
-    changedBy = type(attributes.changed_by) == "string" and attributes.changed_by ~= "" and attributes.changed_by
-      or nil,
+    changedBy = contract.lockChangedBy(attributes.changed_by),
     toggle = status.toggle,
     relay = status.relay,
     battery = batteryStatus,

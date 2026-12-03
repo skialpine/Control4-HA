@@ -488,4 +488,18 @@ function M.decodeEventNames(value)
   return names
 end
 
+-- Who changed a lock, from its changed_by attribute, as Control4 shows it:
+-- capitalized, and nil when the lock does not say (Schlage reports "unknown"
+-- once a change is old).
+function M.lockChangedBy(value)
+  if type(value) ~= "string" or #value > 1024 then
+    return nil
+  end
+  value = value:match("^%s*(.-)%s*$")
+  if value == "" or value:lower() == "unknown" then
+    return nil
+  end
+  return value:sub(1, 1):upper() .. value:sub(2)
+end
+
 return M
