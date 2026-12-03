@@ -288,14 +288,21 @@ installs them on request. The app list, app IDs and icons come from one source
 file, resources/media-apps/apps.json, and the icons from Simple Icons (CC0)
 where it has the mark.
 
-Media Apps serve two room setups, and both are supported and tested. In the
+Media Apps are planned for two room setups, both awaiting qualification (task
+8.6). In the
 first, the suite Media Player is the room's Apple TV or Android TV player. In
 the second, common in existing projects, Control4's own Apple TV or Android TV
 driver is the room's player because it already handles video, the remote and
 Now Playing, and the suite only opens apps: the Media Player is the launch
 target for the same Home Assistant entity, HA Media Apps is the room's
 additional video endpoint with nothing on its outputs, and the installer can
-hide the Media Player from the room in Composer. The legacy suite was used both
+hide the Media Player from the room in Composer. Today HA Media Apps hands the
+room to the suite Media Player after an app opens (Passthrough Mode off) or
+sends the room's controls to it (Passthrough Mode on), so the second setup needs
+a **Room Player** setting on HA Media Apps naming the room's own player: with
+Passthrough Mode off the room switches to that player after the app opens, and
+with it on the room's controls go to that player rather than to the hidden
+Media Player. Left empty, HA Media Apps works as it does now. The legacy suite was used both
 ways, so its migration recognizes each shape from the Virtual Switcher's
 connections.
 
