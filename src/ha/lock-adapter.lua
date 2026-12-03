@@ -82,6 +82,9 @@ local function publish(current, previous, kind)
       end
     elseif not current then
       settled, pending = "unknown", {}
+      if kind == "reset" then
+        manage.reset()
+      end
     end
     local params = {
       LOCK_STATUS = settled,

@@ -2545,6 +2545,20 @@ T.eq(
 rig.send("state", "unlocked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice }))
 T.eq("and the lock's next report reads them again", Properties["User codes"]:find("Not managed", 1, true), nil)
+rig.send("snapshot", "unavailable")
+local before = #rig.notes
+rig.send("snapshot", "locked")
+pendingRead("lock_users").promise:reject({ kind = "timeout" })
+T.eq("a failed read offers none of the users an earlier read found", lockCapabilities(before).max_users, "0")
+rig.send("state", "unlocked")
+pendingRead("lock_users").promise:resolve(usersReply({ alice }))
+before = #rig.notes
+rig.bind("lock.other")
+T.eq(
+  "choosing another lock keeps nothing from the last one",
+  { lockCapabilities(before).max_users, Properties["User codes"] },
+  { "0", "Checking with Home Assistant" }
+)
 lock:destroy()
 
 T.section("Manage Lock checks each user change at its limits and keeps every refusal's reason")
@@ -2587,12 +2601,14 @@ T.eq(
 command("REQUEST_HISTORY")
 answer(#rig.requests - 1)
 
+local nameRule = "Enter a name for the user: up to 64 characters, and not a link."
 local limits = {
   { "a 16-digit PIN is sent", "Dana", string.rep("1", 16), "add" },
   { "a 17-digit PIN is refused", "Dana", string.rep("1", 17), "A PIN is up to 16 digits." },
   { "a 64-character name is sent", string.rep("n", 64), "2468", "add" },
-  { "a 65-character name is refused", string.rep("n", 65), "2468", "Enter a name for the user, up to 64 characters." },
-  { "a name of spaces is refused", "   ", "2468", "Enter a name for the user, up to 64 characters." },
+  { "a 65-character name is refused", string.rep("n", 65), "2468", nameRule },
+  { "a name of spaces is refused", "   ", "2468", nameRule },
+  { "a name Users would hide as a link is refused", "https://example.test/Alice", "2468", nameRule },
 }
 for _, case in ipairs(limits) do
   local sent = run("ADD_USER", { USER_NAME = case[2], PASSCODE = case[3], IS_ACTIVE = "true" })

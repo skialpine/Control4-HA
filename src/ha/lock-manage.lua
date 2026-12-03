@@ -240,6 +240,8 @@ local function usersOf(found)
 end
 
 local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
+-- Why a name was refused: contract.lockName's rule, as the installer reads it.
+local NAME_RULE = "Enter a name for the user: up to " .. contract.LOCK_NAME_MAX .. " characters, and not a link."
 
 -- `label` names a Home Assistant lock state as the Lock shows it.
 function M.install(owner, label)
@@ -300,7 +302,10 @@ function M.install(owner, label)
         done(true)
       end
     end, function()
+      -- Nothing from an earlier read stands in for the lock's users now.
+      managed, users, shared = false, {}, {}
       unread = true
+      capabilities()
       status()
       if done then
         done(false)
@@ -358,7 +363,7 @@ function M.install(owner, label)
     end
     local name = contract.lockName(params.USER_NAME)
     if not name then
-      return refused("Enter a name for the user, up to " .. contract.LOCK_NAME_MAX .. " characters.", "Adding a user")
+      return refused(NAME_RULE, "Adding a user")
     end
     local what = "Adding " .. name
     local pin, problem = pinOf(params)
@@ -402,10 +407,7 @@ function M.install(owner, label)
     end
     local name = contract.lockName(params.USER_NAME)
     if not name then
-      return refused(
-        "Enter a name for the user, up to " .. contract.LOCK_NAME_MAX .. " characters.",
-        "Saving " .. user.name
-      )
+      return refused(NAME_RULE, "Saving " .. user.name)
     end
     local what = "Saving " .. name
     local pin, problem = pinOf(params)
@@ -520,6 +522,15 @@ function M.install(owner, label)
       if first or unread then
         refresh()
       end
+    end,
+    -- Another lock is chosen: nothing read or reported for the last one
+    -- carries over.
+    reset = function()
+      managed, users, shared = false, {}, {}
+      known, unread = false, false
+      codeUses, refusals, lastChanges = lockSources.tracker(), refusalLog(), nil
+      capabilities()
+      status()
     end,
     -- Lock Code Manager reported a code use on this lock.
     notice = function(data)

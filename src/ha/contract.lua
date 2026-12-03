@@ -1,5 +1,6 @@
 -- Shared validation for the versioned Coordinator/consumer boundary; AGPL-3.0.
 local codec = require("ha.codec")
+local endpointState = require("ha.endpoint-state")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
 local metrics = require("ha.performance").shared
@@ -506,7 +507,10 @@ end
 -- A user's name without surrounding spaces, or nil when it is not one.
 function M.lockName(value)
   local name = type(value) == "string" and value:match("^%s*(.-)%s*$")
-  return name and name ~= "" and #name <= M.LOCK_NAME_MAX and not name:find("%c") and name or nil
+  local shown = name and name ~= "" and #name <= M.LOCK_NAME_MAX and not name:find("%c")
+  -- Users shows a name only if it passes the safe-text rule, so a name it
+  -- would hide is refused here.
+  return shown and endpointState.safeText(name) == name and name or nil
 end
 
 return M
