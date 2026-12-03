@@ -322,6 +322,12 @@ rig.send("state", "locked")
 T.eq("the lock finishing the first request is Control4's change", lockStatus().SOURCE, "Control4")
 rig.send("state", "unlocked")
 T.eq("and so is the toggle's", lockStatus().SOURCE, "Control4")
+rig.send("state", "locked")
+T.truthy("Control4 locks a lock that is already locked", ReceivedFromProxy(5001, "LOCK"))
+rig.requests[#rig.requests].promise:resolve({})
+rig.send("state", "unlocked")
+rig.send("state", "locked")
+T.eq("so unlocking and locking it by hand next are the lock's own", lockStatus().MANUAL, true)
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 params, command = lockStatus()
 T.eq("losing the lock sets unknown without a lock event", { command, params.LOCK_STATUS }, {
@@ -1324,6 +1330,14 @@ T.eq("a picture that cannot be read leaves the row without one", {
   list.DATA:find("<image_list", 1, true),
   list.ERROR,
 }, { "Later", nil, nil })
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "2", count = "2" })
+T.eq("that picture is asked for again when its row next shows", {
+  #rig.requests - before,
+  rig.lastRequest().read,
+}, { 1, "thumbnails" })
+rig.requests[#rig.requests].promise:resolve({ [LATER_ID] = THUMB })
+T.eq("and shows once read", answer().DATA:match("<title>Later</title><image_list[^>]*>(.-)</image_list>"), THUMB)
 local stationClock = 1796242504500
 ShimSetClock(function()
   return stationClock
@@ -1423,6 +1437,14 @@ ask("Browse", { tabId = "Browse" })
 T.eq("and its list refuses", answer().ERROR, "This player cannot browse its media.")
 ask("Search", { search = "Beatles", search_filter = "all" })
 T.eq("nor can it search", answer().ERROR, "This player cannot search its media.")
+media:destroy()
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq(
+  "a player Home Assistant has not reported says it is not connected",
+  answer().ERROR,
+  "Home Assistant is not connected."
+)
 media:destroy()
 
 T.section("A room searches a player that can search and opens or plays a result")

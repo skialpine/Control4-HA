@@ -40,6 +40,9 @@ local SEARCH_CLASSES = {
 }
 
 local RECENT_SEARCHES = 10
+-- The commands that need the player's state to answer.
+local NEEDS_PLAYER = { Browse = true, Search = true, PlayItem = true, SelectSource = true }
+
 -- The most pictures one thumbnails read may ask for (ha.data-reads).
 local THUMBNAIL_IDS = 64
 
@@ -291,11 +294,17 @@ function M.install(owner, played, queue)
     for from = 1, #wanted, THUMBNAIL_IDS do
       local batch = { unpack(wanted, from, math.min(#wanted, from + THUMBNAIL_IDS - 1)) }
       owner:read("thumbnails", { ids = codec.array(batch) }):next(function(found)
+        -- A picture not read now is asked for again when its row next shows.
         for _, id in ipairs(batch) do
-          images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or false
+          images[id] = type(found) == "table" and type(found[id]) == "string" and found[id] or nil
         end
         settled()
-      end, settled)
+      end, function()
+        for _, id in ipairs(batch) do
+          images[id] = nil
+        end
+        settled()
+      end)
     end
   end
 
@@ -487,6 +496,12 @@ function M.install(owner, played, queue)
     local handler = commands[command]
     if not handler or not (params and params.NAVID) then
       return false
+    end
+    -- Without the player's state, its capabilities are unknown: say why
+    -- rather than that the player cannot.
+    if not state and NEEDS_PLAYER[command] then
+      reply(params, "", READ_FAILURES.disconnected)
+      return true
     end
     handler(state, params, args or {})
     return true

@@ -148,7 +148,11 @@ local function control(owner, action)
   -- let Home Assistant apply the default code configured on that entity.
   local code = savedCode()
   local status = action == "lock" and "locked" or "unlocked"
-  pending[status] = C4:GetTime()
+  -- A lock already where Control4 asks may not change at all, so only a move
+  -- is waited for.
+  if state.native ~= status then
+    pending[status] = C4:GetTime()
+  end
   return owner:command(action, { code = code }, function(result, latest)
     if latest and result ~= "accepted" then
       pending[status] = nil
