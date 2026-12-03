@@ -73,6 +73,10 @@ local function publish(current, previous, kind)
     local before = settled
     if current and current.native then
       settled = current.native
+      if settled == "fault" then
+        -- A jam ends whatever Control4 asked for.
+        pending = {}
+      end
     elseif not current then
       settled, pending = "unknown", {}
     end
