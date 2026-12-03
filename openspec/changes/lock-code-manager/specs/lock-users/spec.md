@@ -11,7 +11,7 @@ The Lock SHALL control the lock, list History and name the system History source
 
 #### Scenario: Lock Code Manager not installed
 - **WHEN** Home Assistant has no Lock Code Manager entry that lists the lock
-- **THEN** lock, unlock and History work as before, Users answers empty at once, and **User codes** in Properties says users are not managed
+- **THEN** lock, unlock and History work as before, Users answers empty, and **User codes** in Properties says users are not managed
 
 #### Scenario: Lock Code Manager removed later
 - **WHEN** Lock Code Manager stops managing a lock that it managed before
@@ -113,7 +113,7 @@ When Lock Code Manager reports that a user's code locked or unlocked the lock, t
 
 #### Scenario: Action not reported
 - **WHEN** Lock Code Manager reports a code use without saying whether it locked or unlocked
-- **THEN** LAST_CODE_ACTION is Used, Code used fires once, and the next lock change within a few seconds names the user as its source
+- **THEN** LAST_CODE_ACTION is Used, Code used fires once, and the next lock change within 15 seconds names the user as its source
 
 #### Scenario: History after a restart
 - **WHEN** History opens after the Lock or Coordinator restarted, and Alice's code unlocked the lock earlier in the week
@@ -128,15 +128,15 @@ When Lock Code Manager reports that a user's code locked or unlocked the lock, t
 - **THEN** Control4's own lock history keeps the changed-by source, History names Alice, and her code use names no later change
 
 ### Requirement: User code status in Properties
-The Lock SHALL show in **User codes** whether Lock Code Manager manages the lock, the other locks that share its users, and whether every user is in step with the lock. When a change has not reached the lock, it SHALL name the user slot that is out of step.
+The Lock SHALL show in **User codes** whether Lock Code Manager manages the lock, the other locks that share its users, and whether every user is on the lock. When a change has not reached the lock, it SHALL name each user still waiting for it, with their user number.
 
-#### Scenario: In step
+#### Scenario: All users on the lock
 - **WHEN** Lock Code Manager reports every slot in step with the lock
-- **THEN** User codes says users are managed by Lock Code Manager and in step
+- **THEN** User codes says users are managed by Lock Code Manager and all users are on the lock
 
-#### Scenario: Out of step
+#### Scenario: A user not yet on the lock
 - **WHEN** a slot's PIN has not reached the lock
-- **THEN** User codes names that slot as waiting for the lock
+- **THEN** User codes says that user, by name and user number, is not yet on the lock
 
 #### Scenario: Shared users
 - **WHEN** the lock's Lock Code Manager entry also lists the back door lock

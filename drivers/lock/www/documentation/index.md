@@ -81,8 +81,10 @@ when Home Assistant reports the change first, only **History** names them.
 **History** lists each time the lock locked, unlocked, opened or jammed in the
 last 7 days, up to 50, newest first, with who made each change: the user whose
 code was used, as Lock Code Manager recorded it in Home Assistant, or who Home
-Assistant reports. A tap on the lock opens Control4's own history, which names
-who changed it the same way.
+Assistant reports. If History cannot be read from Home Assistant, it says so in
+its first row. A tap on the lock opens Control4's own history, which names who
+changed it as the lock changed, so a change Home Assistant reported before the
+code use is not named there.
 
 ## Known limits
 

@@ -34,7 +34,7 @@ Lock SHALL tell Control4 whether each locked or unlocked change came from a Cont
 - **THEN** Control4 shows that state without firing a locked, unlocked or manual event
 
 ### Requirement: Lock history
-Lock SHALL answer Control4's lock history request with the lock's recent locked, unlocked and jammed changes from Home Assistant, newest first, with their time and source.
+Lock SHALL answer Control4's lock history request with the lock's recent locked, unlocked, open and jammed changes from Home Assistant, newest first, with their time and source.
 
 #### Scenario: A homeowner opens the lock history
 - **WHEN** Control4 asks for the lock's history
