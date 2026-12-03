@@ -2110,6 +2110,23 @@ do
     { asked[#asked].entity_ids, got.changes },
     { { "lock.fixture" }, { { state = "locked", at = 1000 } } }
   )
+  got, asked = fetch({
+    ["lock_code_manager/subscribe_lock_codes"] = codec.object({
+      lock_entity_id = "lock.fixture",
+      slots = codec.array({}),
+    }),
+    ["config_entries/get"] = codec.array({ codec.object({ entry_id = "entry-1", state = "loaded" }) }),
+    ["lock_code_manager/get_config_entry_data"] = codec.object({
+      locks = codec.array({ codec.object({ entity_id = "lock.fixture" }) }),
+    }),
+    ["search/related"] = codec.object({ entity = codec.array({ "event.doors_alice_credential_used" }) }),
+    ["history/history_during_period"] = lockRows({ codec.object({ s = "locked", a = codec.object({}), lu = 1000 }) }),
+  })
+  T.eq(
+    "a lock with no users left still finds its entry's code-use entities",
+    asked[#asked].entity_ids,
+    { "lock.fixture", "event.doors_alice_credential_used" }
+  )
   T.eq("a code use counts from 2 seconds before a change to 15 after, in its direction", {
     lockSources.codeUseMade("unlock", 100, "unlocked", 98),
     lockSources.codeUseMade("unlock", 100, "unlocked", 97),
