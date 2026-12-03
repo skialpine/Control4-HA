@@ -250,10 +250,10 @@ local function usersOf(found)
 end
 
 local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
--- Whether Lock Code Manager holds `pin` for the user in `slot`; a reply
--- without that user's PIN (an older Lock Code Manager) does not deny it.
+-- Whether the read shows Lock Code Manager holding `pin` for the user in
+-- `slot`: only the PIN itself confirms it.
 local function pinHeld(pins, slot, pin)
-  return not pins or pins[slot] == nil or pins[slot] == pin
+  return pins ~= nil and pins[slot] == pin
 end
 -- Why a name was refused: contract.lockName's rule, as the installer reads it.
 local NAME_RULE = "Enter a name of up to " .. contract.LOCK_NAME_MAX .. " characters, without a link or web address."
@@ -420,20 +420,27 @@ function M.install(owner, label)
       return refused(problem, what)
     end
     local active = tostring(params.IS_ACTIVE):lower() ~= "false"
+    -- The slots in use before the add: the new user is in none of them.
+    local taken = {}
+    for _, user in ipairs(users) do
+      taken[user.slot] = true
+    end
     changes({ { action = "add", name = name, pin = pin, enabled = active } }, function(reason)
       if reason then
         return refused(reason, what)
       end
       refresh(function(ok, pins)
-        -- Lock Code Manager keeps names unique, so the new user is the one
-        -- with that name.
+        -- The new user has that name in a slot that was free: Lock Code
+        -- Manager keeps names unique in an entry, not across entries.
         local user
         for _, candidate in ipairs(ok and users or {}) do
-          if candidate.name == name then
+          if candidate.name == name and not taken[candidate.slot] then
             user = candidate
           end
         end
-        if not user or not pinHeld(pins, user.slot, pin) then
+        -- Added as asked: an add turned off must read back off (one turned on
+        -- may still be off for a schedule).
+        if not user or not pinHeld(pins, user.slot, pin) or (not active and user.active) then
           return refused(UNCONFIRMED, what)
         end
         message("Added user " .. user.slot .. " (" .. name .. ")")

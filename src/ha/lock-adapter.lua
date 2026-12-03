@@ -82,9 +82,6 @@ local function publish(current, previous, kind)
       end
     elseif not current then
       settled, pending = "unknown", {}
-      if kind == "reset" then
-        manage.reset()
-      end
     end
     local params = {
       LOCK_STATUS = settled,
@@ -252,6 +249,13 @@ return {
       notice = function(_, data)
         if manage then
           manage.notice(data)
+        end
+      end,
+      -- Another lock is chosen: nothing read or reported for the last one
+      -- carries over.
+      rebound = function()
+        if manage then
+          manage.reset()
         end
       end,
     })

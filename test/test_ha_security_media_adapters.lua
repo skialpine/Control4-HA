@@ -2590,6 +2590,33 @@ command("REQUEST_HISTORY")
 rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
 T.eq("a day on, History no longer shows it", rig.lastNote("HISTORY"):find("failed", 1, true), nil)
 
+local addsFrom = #rig.notes
+command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, dana }))
+T.eq("nor one whose PIN the read does not show", rig.lastNote("USER_ADDED", addsFrom), nil)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "false" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(dana, "9753") }))
+T.eq("nor one added off that reads back on", rig.lastNote("USER_ADDED", addsFrom), nil)
+-- Another entry of the lock already has a Dana, in slot 5.
+local otherDana = codec.object({ slot = 5, name = "Dana", active = true, in_sync = true })
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol, withPin(otherDana, "9753") }))
+command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ done = true }))
+pendingRead("lock_users").promise:resolve(usersReply({
+  alice,
+  carol,
+  withPin(otherDana, "9753"),
+  withPin(codec.object({ slot = 6, name = "Dana", active = true, in_sync = true }), "9753"),
+}))
+T.eq(
+  "the new user is the one in a slot that was free, not another entry's user of the same name",
+  (rig.lastNote("USER_ADDED", addsFrom) or {}).USER_ID,
+  6
+)
+
 local others = {}
 os.time = realTime
 for index, note in ipairs(rig.notes) do
@@ -2643,6 +2670,16 @@ before = #rig.notes
 rig.bind("lock.other")
 T.eq(
   "choosing another lock keeps nothing from the last one",
+  { lockCapabilities(before).max_users, Properties["User codes"] },
+  { "0", "Checking with Home Assistant" }
+)
+rig.send("snapshot", "locked", nil, "lock.other")
+pendingRead("lock_users").promise:resolve(usersReply({ alice }))
+rig.send("snapshot", "unavailable", nil, "lock.other")
+before = #rig.notes
+rig.bind()
+T.eq(
+  "nor does choosing another lock while the last one is unavailable",
   { lockCapabilities(before).max_users, Properties["User codes"] },
   { "0", "Checking with Home Assistant" }
 )

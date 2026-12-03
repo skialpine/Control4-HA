@@ -182,9 +182,15 @@ function Adapter:bind(consumer, entity, onResult, _, feedbackChanged)
     return
   end
   self:lost()
+  local before = self.entity
   self.consumer, self.onResult, self.feedbackChanged = consumer, onResult, feedbackChanged
   self.feedbackUnavailable = nil
   self.entity = self.definition.supports(entity) and entity or nil
+  -- Another entity is chosen, whether or not the last one had a state: a
+  -- definition drops what it kept for that one.
+  if self.entity ~= before and self.definition.rebound then
+    self.definition.rebound(self)
+  end
   self:_resetHelpers()
 end
 
