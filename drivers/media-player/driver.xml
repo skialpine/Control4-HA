@@ -608,7 +608,30 @@
       <command>
         <name>Select Source</name>
         <description>Switch NAME to source PARAM1</description>
-        <params><param><name>Source</name><type>STRING</type></param></params>
+        <params><param><name>Source</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Seek</name>
+        <description>Move NAME to PARAM1 seconds into what is playing</description>
+        <params><param><name>Seconds</name><type>RANGED_INTEGER</type><minimum>0</minimum><maximum>864000</maximum></param></params>
+      </command>
+      <command>
+        <name>Sound Mode</name>
+        <description>Set NAME's sound mode to PARAM1</description>
+        <params><param><name>Mode</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Clear Playlist</name>
+        <description>Clear NAME's playlist</description>
+      </command>
+      <command>
+        <name>Join</name>
+        <description>Group PARAM1 with NAME</description>
+        <params><param><name>Player</name><type>DYNAMIC_LIST</type></param></params>
+      </command>
+      <command>
+        <name>Unjoin</name>
+        <description>Take NAME out of its group</description>
       </command>
       <command>
         <name>Launch App</name>
@@ -631,10 +654,217 @@
     <can_scan_media>False</can_scan_media>
     <list_nowplaying_non_c4>True</list_nowplaying_non_c4>
     <ui_selects_device>True</ui_selects_device>
-    <UI proxybindingid="5001">
+    <UI xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" proxybindingid="5001">
       <DeviceIcon>device</DeviceIcon>
-      <NowPlaying><ActionIds>Shuffle Repeat RepeatOne</ActionIds></NowPlaying>
+      <BrandingIcon>device</BrandingIcon>
+      <Icons>
+        <IconGroup id="device">
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/device/experience_70.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/device/experience_90.png</Icon>
+          <Icon width="300" height="300">controller://driver/HA.Media.Player/icons/device/experience_300.png</Icon>
+          <Icon width="512" height="512">controller://driver/HA.Media.Player/icons/device/experience_512.png</Icon>
+          <Icon width="1024" height="1024">controller://driver/HA.Media.Player/icons/device/experience_1024.png</Icon>
+        </IconGroup>
+        <IconGroup id="skip_back">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/skip_back/skip_back_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/skip_back/skip_back_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/skip_back/skip_back_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/skip_back/skip_back_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/skip_back/skip_back_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/skip_back/skip_back_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/skip_back/skip_back_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/skip_back/skip_back_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/skip_back/skip_back_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/skip_back/skip_back_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/skip_back/skip_back_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/skip_back/skip_back_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/skip_back/skip_back_140.png</Icon>
+        </IconGroup>
+        <IconGroup id="skip_forward">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/skip_forward/skip_forward_140.png</Icon>
+        </IconGroup>
+        <IconGroup id="tab_browse">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/tab_browse/tab_browse_140.png</Icon>
+        </IconGroup>
+        <IconGroup id="tab_favorites">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/tab_favorites/tab_favorites_140.png</Icon>
+        </IconGroup>
+        <IconGroup id="tab_sources">
+          <Icon width="20" height="20">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_20.png</Icon>
+          <Icon width="30" height="30">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_30.png</Icon>
+          <Icon width="40" height="40">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_40.png</Icon>
+          <Icon width="50" height="50">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_50.png</Icon>
+          <Icon width="60" height="60">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_60.png</Icon>
+          <Icon width="70" height="70">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_70.png</Icon>
+          <Icon width="80" height="80">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_80.png</Icon>
+          <Icon width="90" height="90">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_90.png</Icon>
+          <Icon width="100" height="100">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_100.png</Icon>
+          <Icon width="110" height="110">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_110.png</Icon>
+          <Icon width="120" height="120">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_120.png</Icon>
+          <Icon width="130" height="130">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_130.png</Icon>
+          <Icon width="140" height="140">controller://driver/HA.Media.Player/icons/tab_sources/tab_sources_140.png</Icon>
+        </IconGroup>
+      </Icons>
+      <!-- Search, for players Home Assistant can search (Music Assistant). -->
+      <Search>
+        <Filters>
+          <SearchFilter><Id>all</Id><Name>All</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>artists</Id><Name>Artists</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>albums</Id><Name>Albums</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>tracks</Id><Name>Tracks</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>playlists</Id><Name>Playlists</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+          <SearchFilter><Id>podcasts</Id><Name>Podcasts</Name><ScreenId>SearchScreen</ScreenId></SearchFilter>
+        </Filters>
+        <History>
+          <DataCommand>
+            <Name>GetSearchHistory</Name>
+            <Type>PROTOCOL</Type>
+            <Params><Param><Name>filter</Name><Type>SEARCH_FILTER</Type></Param></Params>
+          </DataCommand>
+          <TextProperty>name</TextProperty>
+        </History>
+      </Search>
+      <!-- The player's tabs: GetTabs answers with those it supports. -->
+      <Tabs>
+        <Command><Name>GetTabs</Name><Type>PROTOCOL</Type></Command>
+      </Tabs>
+      <Screens>
+        <Screen xsi:type="ListScreenType">
+          <Id>BrowseScreen</Id>
+          <DataCommand>
+            <Name>Browse</Name>
+            <Type>PROTOCOL</Type>
+            <Params>
+              <Param><Name>tabId</Name><Type>SYSTEM</Type><Value>tabId</Value></Param>
+              <Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param>
+              <Param><Name>start</Name><Type>DATA_OFFSET</Type></Param>
+              <Param><Name>count</Name><Type>DATA_COUNT</Type></Param>
+            </Params>
+          </DataCommand>
+          <PaginationStyle>OFFSET</PaginationStyle>
+          <List>
+            <ItemDefaultActionProperty>default_action</ItemDefaultActionProperty>
+            <ItemActionIdsProperty>actions_list</ItemActionIdsProperty>
+            <TitleProperty>title</TitleProperty>
+            <SubTitleProperty>subtitle</SubTitleProperty>
+            <ImageProperty>image_list</ImageProperty>
+            <IsLink><Property>isLink</Property><ValidValues><Value>true</Value></ValidValues></IsLink>
+          </List>
+        </Screen>
+        <Screen xsi:type="ListScreenType">
+          <Id>SearchScreen</Id>
+          <DataCommand>
+            <Name>Search</Name>
+            <Type>PROTOCOL</Type>
+            <Params>
+              <Param><Name>search</Name><Type>SEARCH</Type></Param>
+              <Param><Name>search_filter</Name><Type>SEARCH_FILTER</Type></Param>
+              <Param><Name>start</Name><Type>DATA_OFFSET</Type></Param>
+              <Param><Name>count</Name><Type>DATA_COUNT</Type></Param>
+            </Params>
+          </DataCommand>
+          <PaginationStyle>OFFSET</PaginationStyle>
+          <List>
+            <ItemDefaultActionProperty>default_action</ItemDefaultActionProperty>
+            <ItemActionIdsProperty>actions_list</ItemActionIdsProperty>
+            <TitleProperty>title</TitleProperty>
+            <SubTitleProperty>subtitle</SubTitleProperty>
+            <ImageProperty>image_list</ImageProperty>
+            <IsLink><Property>isLink</Property><ValidValues><Value>true</Value></ValidValues></IsLink>
+          </List>
+        </Screen>
+      </Screens>
+      <NowPlaying>
+        <ActionIds>Shuffle Repeat RepeatOne</ActionIds>
+        <!-- The queue: what plays now and, for a Music Assistant player, what plays next. -->
+        <List>
+          <ItemDefaultActionProperty>default_action</ItemDefaultActionProperty>
+          <ItemActionIdsProperty>actions_list</ItemActionIdsProperty>
+          <TitleProperty>title</TitleProperty>
+          <SubTitleProperty>subtitle</SubTitleProperty>
+          <ImageProperty>image_list</ImageProperty>
+          <LengthProperty>duration</LengthProperty>
+          <IsHeader><Property>isHeader</Property><ValidValues><Value>true</Value></ValidValues></IsHeader>
+        </List>
+      </NowPlaying>
+      <DriverNotifications>
+        <Notification>
+          <Id>ActionFailed</Id>
+          <Buttons>
+            <Button>
+              <Name>OK</Name>
+              <Command><Name>DismissNotification</Name><Type>PROTOCOL</Type></Command>
+            </Button>
+          </Buttons>
+        </Notification>
+      </DriverNotifications>
       <Actions>
+        <Action>
+          <Id>Open</Id>
+          <Name>Open</Name>
+          <Command><Name>OpenItem</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>Play</Id>
+          <Name>Play</Name>
+          <Command><Name>PlayItem</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>PlayNext</Id>
+          <Name>Play next</Name>
+          <Command><Name>PlayItem</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param><Param><Name>enqueue</Name><Type>DEFAULT</Type><Value>next</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>AddToQueue</Id>
+          <Name>Add to queue</Name>
+          <Command><Name>PlayItem</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param><Param><Name>enqueue</Name><Type>DEFAULT</Type><Value>add</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>PlayQueueItem</Id>
+          <Name>Play</Name>
+          <Command><Name>PlayQueueItem</Name><Type>PROTOCOL</Type><Params><Param><Name>qid</Name><Type>FIRST_SELECTED</Type><Value>qid</Value></Param></Params></Command>
+        </Action>
+        <Action>
+          <Id>SelectSource</Id>
+          <Name>Select</Name>
+          <Command><Name>SelectSource</Name><Type>PROTOCOL</Type><Params><Param><Name>cid</Name><Type>FIRST_SELECTED</Type><Value>cid</Value></Param><Param><Name>ctype</Name><Type>FIRST_SELECTED</Type><Value>ctype</Value></Param></Params></Command>
+        </Action>
         <Action>
           <Id>Shuffle</Id>
           <Name>Turn shuffle on</Name>
@@ -688,6 +918,20 @@
           <Id>SkipFwd</Id>
           <ButtonType>SKIP_FWD</ButtonType>
           <ReleaseCommand><Name>SKIP_FWD</Name><Type>PROTOCOL</Type></ReleaseCommand>
+        </Transport>
+        <Transport>
+          <Id>SkipBack15</Id>
+          <ButtonType>CUSTOM</ButtonType>
+          <Name>Back 15 seconds</Name>
+          <IconId>skip_back</IconId>
+          <ReleaseCommand><Name>SKIP_BACK_15</Name><Type>PROTOCOL</Type></ReleaseCommand>
+        </Transport>
+        <Transport>
+          <Id>SkipFwd30</Id>
+          <ButtonType>CUSTOM</ButtonType>
+          <Name>Forward 30 seconds</Name>
+          <IconId>skip_forward</IconId>
+          <ReleaseCommand><Name>SKIP_FWD_30</Name><Type>PROTOCOL</Type></ReleaseCommand>
         </Transport>
       </Dashboard>
     </UI>

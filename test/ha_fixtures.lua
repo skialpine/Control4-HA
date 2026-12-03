@@ -78,6 +78,12 @@ function M.consumer(requests, ready, options)
   function consumer:request(operation, entity, arguments)
     local promise = deferred.new()
     local rpc = operations.build(operation, entity, arguments)
+    if operation == "data" then
+      -- A read the Coordinator runs: its Home Assistant request, or the read
+      -- itself when the Coordinator answers it without one.
+      local read = require("ha.data-reads").build(entity, arguments)
+      rpc = read and (read.rpc or { read = arguments.read, parameters = arguments.parameters })
+    end
     if not options.unchecked then
       assert(rpc, "the adapter sent a request the Coordinator would refuse")
     end

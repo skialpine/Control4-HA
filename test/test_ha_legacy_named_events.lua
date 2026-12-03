@@ -88,7 +88,12 @@ local drivers = {
     metadata = {},
   },
   [94] = {
-    row = { roomId = 5, deviceName = "Front door (new driver)", driverFileName = "Control4.HA.Lock.c4z", proxies = {} },
+    row = {
+      roomId = 5,
+      deviceName = "Front door (new driver)",
+      driverFileName = "Control4.HA.Lock.c4z",
+      proxies = { [95] = { driverFileName = "lock.c4i" } },
+    },
     metadata = {},
   },
   [92] = {
@@ -298,7 +303,7 @@ T.eq(
   {}
 )
 
-T.section("A legacy Lock's Set Lock State actions carry over with their state")
+T.section("A legacy Lock's Set Lock State actions match the replacement's own Lock, Unlock and Toggle")
 local function lockActions(device)
   local actions = {}
   for slot, state in ipairs({ "Lock", "Unlock", "Toggle" }) do
@@ -326,10 +331,18 @@ T.eq("every action is named with its state, so none is left unverified", {
   },
 })
 assessment.programmingSnapshot = function()
-  return lockActions(94)
+  local actions = {}
+  for slot, command in ipairs({ "LOCK", "UNLOCK", "TOGGLE" }) do
+    actions[slot] = action(
+      95,
+      '<devicecommand owneridtype="" owneriditem="-1"><command>' .. command .. "</command><params/></devicecommand>",
+      7 + slot
+    )
+  end
+  return { event_mgr = { eventScript(99, 3, actions) } }
 end
 T.eq(
-  "the replacement's actions read the same",
+  "the lock proxy's Lock, Unlock and Toggle read the same",
   assessment.deviceProgramming(94, "lock").incoming[1].positions,
   lockIncoming.positions
 )

@@ -20,6 +20,21 @@ local function notification(command)
   return rig.lastNote(command) or {}
 end
 
+-- The Lock proxy's last status notice: a change, or the quiet one the driver
+-- sends on start, reconnect and loss.
+local function lockStatus()
+  for i = #rig.notes, 1, -1 do
+    local command = rig.notes[i].command
+    if command == "LOCK_STATUS_CHANGED" or command == "LOCK_STATUS_INITIALIZE" then
+      return rig.notes[i].params, command
+    end
+  end
+  return {}
+end
+
+-- What Now Playing shows for an item without a picture: the player's icon,
+-- so the last item's picture does not stay.
+local PLAYER_ICON = "controller://driver/HA.Media.Player/icons/device/experience_512.png"
 local function navigatorEvent(name)
   for i = #rig.notes, 1, -1 do
     local note = rig.notes[i]
@@ -34,9 +49,9 @@ T.section("Native Lock uses only the selected endpoint and reports confirmed fee
 local lock = adapter("ha.lock-adapter", "lock.fixture")
 T.eq("no lock request before feedback", ReceivedFromProxy(5001, "LOCK"), false)
 rig.send("snapshot", "locked", nil, "lock.foreign")
-T.eq("foreign lock does not update native state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+T.eq("foreign lock does not update native state", lockStatus().LOCK_STATUS, "unknown")
 rig.send("snapshot", "unlocked", { lock_battery = 0 })
-T.eq("unlocked", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("unlocked", lockStatus().LOCK_STATUS, "unlocked")
 T.eq("zero battery is a reported critical state", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "critical")
 T.eq("native toggle transitions from confirmed unlocked", ReceivedFromProxy(5001, "TOGGLE"), true)
 T.eq(
@@ -45,15 +60,14 @@ T.eq(
   { "lock.fixture", "lock" }
 )
 rig.requests[1].promise:resolve({})
-T.eq("acceptance does not publish locked state", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("acceptance does not publish locked state", lockStatus().LOCK_STATUS, "unlocked")
 rig.send("state", "locking")
-T.eq(
-  "transition maps to native unknown and explicit label",
-  notification("LOCK_STATUS_CHANGED").LAST_ACTION_DESCRIPTION,
-  "Locking"
-)
+T.eq("a moving lock keeps its settled status and names the movement", {
+  lockStatus().LOCK_STATUS,
+  lockStatus().LAST_ACTION_DESCRIPTION,
+}, { "unlocked", "Locking…" })
 rig.send("state", "jammed")
-T.eq("jam is a native fault", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "fault")
+T.eq("jam is a native fault", lockStatus().LOCK_STATUS, "fault")
 T.eq("jam condition true", TestCondition("IS_JAMMED"), true)
 rig.send("state", "jammed")
 T.eq("one jam event for one transition", rig.events, { 1000 })
@@ -86,15 +100,15 @@ Properties["Lock Code"] = nil
 table.remove(rig.requests)
 table.remove(rig.results)
 rig.send("state", "opening", { lock_battery = 50 })
-T.eq("opening remains unknown to the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unknown")
+T.eq("opening keeps the settled status", lockStatus().LOCK_STATUS, "locked")
 T.eq("50 percent is a battery warning", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "warning")
 rig.send("state", "open", { lock_battery = 51 })
-T.eq("open maps to a native unlocked Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "unlocked")
+T.eq("open maps to a native unlocked Lock", lockStatus().LOCK_STATUS, "unlocked")
 T.eq("51 percent is a normal battery", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 T.eq("explicit Lock accepts the open endpoint", ReceivedFromProxy(5001, "LOCK"), true)
 T.eq("explicit Lock has one selected target", rig.requests[3].rpc.target, { entity_id = "lock.fixture" })
 rig.send("state", "locked", { lock_battery = -1 })
-T.eq("confirmed lock feedback reaches the native Lock", notification("LOCK_STATUS_CHANGED").LOCK_STATUS, "locked")
+T.eq("confirmed lock feedback reaches the native Lock", lockStatus().LOCK_STATUS, "locked")
 T.eq("invalid battery level is ignored", notification("BATTERY_STATUS_CHANGED").BATTERY_STATUS, "normal")
 lock:message("readiness", { entity_id = "lock.fixture", transport = false })
 rig.requests[3].promise:reject({ kind = "timeout" })
@@ -116,7 +130,7 @@ T.eq("each loss of the lock fired the unavailable event", rig.events[#rig.events
 lock:destroy()
 T.eq("destroy removes native lock control", ReceivedFromProxy(5001, "LOCK"), nil)
 
-T.section("The legacy lock's relay, Set Lock State and battery level are on every Lock")
+T.section("The legacy lock's relay and battery level are on every Lock")
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
@@ -158,15 +172,193 @@ T.truthy("an opened relay unlocks", ReceivedFromProxy(10, "OPEN"))
 T.eq("the relay sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
 T.truthy("a relay pulse toggles from unlocked", ReceivedFromProxy(10, "PULSE"))
 T.eq("the pulse locks the unlocked lock", rig.requests[#rig.requests].rpc.service, "lock")
-T.truthy("Set Lock State Unlock is a Programming command", ExecuteCommand("Set Lock State", { State = "Unlock" }))
-T.eq("it sends Unlock", rig.requests[#rig.requests].rpc.service, "unlock")
-rig.send("state", "locked", { battery_level = 64 })
-T.truthy("Set Lock State Toggle flips a locked lock", ExecuteCommand("Set Lock State", { State = "Toggle" }))
-T.eq("the toggle unlocks", rig.requests[#rig.requests].rpc.service, "unlock")
-T.falsy("an unknown state sends nothing", ExecuteCommand("Set Lock State", { State = "Open" }))
+local sentBefore = #rig.requests
+ExecuteCommand("Set Lock State", { State = "Unlock" })
+T.eq("Set Lock State is gone; the lock's own Lock, Unlock and Toggle replace it", #rig.requests, sentBefore)
 lock:destroy()
 T.eq("destroy removes the relay handler", RFP[10], nil)
 Properties["Lock state"], Properties["Battery level"] = nil, nil
+
+T.section("Toggle acts in every state, and the saved Lock Code goes with each request")
+lock = adapter("ha.lock-adapter", "lock.fixture")
+local function lastService()
+  return rig.requests[#rig.requests].rpc.service
+end
+for _, case in ipairs({
+  { "locked", "unlock" },
+  { "unlocked", "lock" },
+  { "open", "lock" },
+  { "locking", "unlock" },
+  { "unlocking", "lock" },
+  { "opening", "lock" },
+  { "jammed", "lock" },
+}) do
+  rig.send("snapshot", case[1])
+  local before = #rig.requests
+  ReceivedFromProxy(5001, "TOGGLE")
+  T.eq(
+    "Toggle on a " .. case[1] .. " lock sends " .. case[2],
+    { #rig.requests - before, lastService() },
+    { 1, case[2] }
+  )
+end
+rig.send("snapshot", "unknown")
+T.eq("a lock Home Assistant reports unknown shows unknown", lockStatus().LOCK_STATUS, "unknown")
+local beforeUnknown = #rig.requests
+T.falsy("Toggle on an unknown lock is declined, as every unknown device is", ReceivedFromProxy(5001, "TOGGLE"))
+T.eq("and sends nothing", #rig.requests, beforeUnknown)
+
+Properties["Lock Code"] = "4821"
+rig.send("snapshot", "locked")
+ReceivedFromProxy(5001, "UNLOCK")
+T.eq("the saved Lock Code goes with the request", rig.requests[#rig.requests].rpc.service_data, { code = "4821" })
+rig.requests[#rig.requests].promise:reject({ kind = "invalid_code" })
+T.eq(
+  "a rejected code points to Lock Code",
+  values:getValue("Last Command Result").value,
+  "Home Assistant rejected the lock code. Check Lock Code in Properties."
+)
+do
+  local log = require("lib.logging")
+  Properties["Lock Code"] = "FAKE-CODE-5150"
+  log:setLogLevel("5 - Trace")
+  log:setLogMode("Print")
+  local debugPrint = DEBUGPRINT
+  DEBUGPRINT = true
+  local ok, err, output = T.capture(function()
+    OnPropertyChanged("Lock Code")
+    ReceivedFromProxy(5001, "LOCK")
+  end)
+  DEBUGPRINT = debugPrint
+  log:setLogMode("")
+  T.truthy("the traced request runs", ok, err)
+  T.eq("with the saved code", rig.requests[#rig.requests].rpc.service_data, { code = "FAKE-CODE-5150" })
+  T.excludes("and the trace never shows the code", output, "FAKE-CODE-5150")
+  T.falsy(
+    "nor Last Command Result",
+    tostring(values:getValue("Last Command Result").value):find("FAKE-CODE-5150", 1, true)
+  )
+end
+Properties["Lock Code"] = nil
+lock:destroy()
+
+T.section("A lock first seen moving after a reconnect shows unknown and names the movement")
+lock = adapter("ha.lock-adapter", "lock.fixture")
+rig.send("snapshot", "locking")
+T.eq("unknown status, with the movement as the last action", {
+  lockStatus().LOCK_STATUS,
+  lockStatus().LAST_ACTION_DESCRIPTION,
+}, { "unknown", "Locking…" })
+rig.send("state", "locked")
+T.eq("then the settled status", lockStatus().LOCK_STATUS, "locked")
+Properties["Lock Code"] = nil
+lock:destroy()
+
+T.section("The Lock tells Control4 whether a change came from a Control4 request or from the lock")
+local now = 1000000
+ShimSetClock(function()
+  return now
+end)
+lock = adapter("ha.lock-adapter", "lock.fixture")
+rig.send("snapshot", "unlocked")
+local params, command = lockStatus()
+T.eq("the first state after start sets the status without a lock event", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "unlocked",
+})
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+rig.requests[#rig.requests].promise:resolve({})
+rig.send("state", "locking")
+params, command = lockStatus()
+T.eq("the movement is a change with no source", { command, params.MANUAL, params.SOURCE }, {
+  "LOCK_STATUS_CHANGED",
+  nil,
+  nil,
+})
+now = now + 3000
+rig.send("state", "locked")
+params = lockStatus()
+T.eq("the change Control4 asked for comes from Control4", { params.MANUAL, params.SOURCE }, { false, "Control4" })
+rig.send("state", "unlocked", { changed_by = "Thumbturn" })
+params = lockStatus()
+T.eq(
+  "a change no request asked for was made at the lock, with who changed it",
+  { params.MANUAL, params.SOURCE, params.LAST_ACTION_DESCRIPTION },
+  { true, "Home Assistant", "Unlocked by Thumbturn" }
+)
+T.truthy("Control4 locks again", ReceivedFromProxy(5001, "LOCK"))
+now = now + 31000
+rig.send("state", "locked")
+T.eq("a change long after the request is the lock's own", lockStatus().MANUAL, true)
+T.truthy("Control4 unlocks", ReceivedFromProxy(5001, "UNLOCK"))
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+rig.send("state", "unlocked")
+T.eq("after a declined request, the change is the lock's own", lockStatus().MANUAL, true)
+rig.send("state", "open")
+rig.send("state", "unlocked")
+params = lockStatus()
+T.eq("an open lock settling to unlocked is no one's change", { params.LOCK_STATUS, params.MANUAL }, {
+  "unlocked",
+  nil,
+})
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+rig.send("state", "locking")
+rig.send("state", "unlocked")
+T.eq("a lock that fails back to unlocked is no one's change either", lockStatus().MANUAL, nil)
+rig.send("state", "locked", { changed_by = "https://example.com/?token=1" })
+params = lockStatus()
+T.eq("so locking it by hand next is the lock's own change", params.MANUAL, true)
+T.eq(
+  "a changed_by that could carry a link is dropped before it reaches the driver",
+  params.LAST_ACTION_DESCRIPTION,
+  "Locked"
+)
+rig.send("state", "unlocked")
+T.truthy("Control4 locks once more", ReceivedFromProxy(5001, "LOCK"))
+rig.send("state", "locking")
+T.truthy("and toggles while it moves", ReceivedFromProxy(5001, "TOGGLE"))
+T.eq("which unlocks", rig.lastRequest().service, "unlock")
+rig.send("state", "locked")
+T.eq("the lock finishing the first request is Control4's change", lockStatus().SOURCE, "Control4")
+rig.send("state", "unlocked")
+T.eq("and so is the toggle's", lockStatus().SOURCE, "Control4")
+rig.send("state", "locked")
+T.truthy("Control4 locks a lock that is already locked", ReceivedFromProxy(5001, "LOCK"))
+rig.requests[#rig.requests].promise:resolve({})
+rig.send("state", "unlocked")
+rig.send("state", "locked")
+T.eq("so unlocking and locking it by hand next are the lock's own", lockStatus().MANUAL, true)
+T.truthy("Control4 unlocks", ReceivedFromProxy(5001, "UNLOCK"))
+lock:message("readiness", { entity_id = "lock.fixture", transport = false })
+rig.send("snapshot", "locked")
+rig.send("state", "unlocked")
+T.eq("a request asked before the lock was lost is not waited for after", lockStatus().MANUAL, true)
+T.truthy("Control4 locks", ReceivedFromProxy(5001, "LOCK"))
+T.truthy("and unlocks before the lock reports moving", ReceivedFromProxy(5001, "UNLOCK"))
+rig.send("state", "locked")
+T.eq("the lock locking first is Control4's change", lockStatus().SOURCE, "Control4")
+rig.send("state", "unlocked")
+T.eq("and unlocking after it too", lockStatus().SOURCE, "Control4")
+T.truthy("Control4 locks a lock that then jams", ReceivedFromProxy(5001, "LOCK"))
+rig.send("state", "locking")
+rig.send("state", "jammed")
+rig.send("state", "unlocked")
+rig.send("state", "locked")
+T.eq("so locking it by hand after clearing the jam is the lock's own", lockStatus().MANUAL, true)
+lock:message("readiness", { entity_id = "lock.fixture", transport = false })
+params, command = lockStatus()
+T.eq("losing the lock sets unknown without a lock event", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "unknown",
+})
+rig.send("snapshot", "locked")
+params, command = lockStatus()
+T.eq("the first state after reconnecting sets the status quietly", { command, params.LOCK_STATUS }, {
+  "LOCK_STATUS_INITIALIZE",
+  "locked",
+})
+lock:destroy()
+ShimSetClock(nil)
 
 T.section("A superseded security reply cannot replace the current result")
 lock = adapter("ha.lock-adapter", "lock.fixture")
@@ -457,7 +649,7 @@ T.eq("Now Playing retains supported text and omits media URLs", notification("UP
   TITLE = "Fixture Track",
   ARTIST = "Fixture Artist",
   ALBUM = "",
-  IMAGEURL = "",
+  IMAGEURL = C4:Base64Encode(PLAYER_ICON),
 })
 T.eq("volume readback preserves zero", ReceivedFromProxy(7000, "GET_VOLUME_LEVEL"), 0)
 ReceivedFromProxy(5001, "GetDashboard")
@@ -466,6 +658,11 @@ T.eq("discrete volume accepts bounded level", ReceivedFromProxy(7000, "SET_VOLUM
 T.eq("normalized volume", rig.requests[1].rpc.service_data, { volume_level = 0.4 })
 T.eq("invalid level rejected", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = -1 }), false)
 T.eq("unsupported skip rejected", ReceivedFromProxy(5001, "SKIP_FWD"), false)
+T.eq(
+  "Select Source lists the player's sources in Home Assistant's order, without unsafe names",
+  GetCommandParamList("Select Source", "Source"),
+  { "Radio", "Line In" }
+)
 T.eq("valid source forwarded", ExecuteCommand("Select Source", { Source = "Radio" }), true)
 T.eq("exact source parameter", rig.requests[2].rpc.service_data, { source = "Radio" })
 T.eq("unlisted source rejected", ExecuteCommand("Select Source", { Source = "Line Out" }), false)
@@ -493,7 +690,7 @@ T.eq(
 )
 rig.send("state", "idle", { media_title = "Stale title" })
 T.eq("idle clears stale Now Playing", notification("UPDATE_MEDIA_INFO").TITLE, "")
-T.eq("and its artwork", notification("UPDATE_MEDIA_INFO").IMAGEURL, "")
+T.eq("and its artwork, for the player's icon", notification("UPDATE_MEDIA_INFO").IMAGEURL, C4:Base64Encode(PLAYER_ICON))
 T.eq("a stopped player asks for no picture, so its file goes", asked[#asked][2], nil)
 rig.artwork = nil
 T.eq("capability loss drops source choices", ExecuteCommand("Select Source", { Source = "Radio" }), false)
@@ -636,7 +833,7 @@ T.eq("source preview exact-match rejects different case", ExecuteCommand("Select
 T.eq(
   "and Last Command Result says to use the listed name",
   values:getValue("Last Command Result").value,
-  "Use a source name exactly as Home Assistant lists it for this player."
+  "That source is not available on this player."
 )
 T.eq("foreign player state cannot change Now Playing", values:getValue("MEDIA_APP_NAME").value, "Fixture App")
 rig.send("state", "playing", { app_name = "Foreign App" }, "media_player.foreign")
@@ -662,6 +859,1041 @@ T.eq("warm player recovery does not add a command by itself", #rig.requests, #co
 media:destroy()
 T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_ON"), nil)
 
+T.section("The progress bar moves on from Home Assistant's last position while the player plays")
+local endpointState = require("ha.endpoint-state")
+local function projectedItem(entity, state, contentId)
+  return endpointState.project({
+    entity_id = entity,
+    state = state,
+    attributes = { media_content_id = contentId },
+  }, "media_player").attributes.media_item
+end
+local fingerprint = projectedItem("media_player.lab", "playing", "https://radio.example/stream?token=0a1b")
+T.truthy("the room gets a fingerprint of what plays", type(fingerprint) == "string" and #fingerprint == 16)
+T.falsy("never its address", fingerprint:find("radio", 1, true) or fingerprint:find("token", 1, true))
+T.eq(
+  "the same item keeps it",
+  projectedItem("media_player.lab", "playing", "https://radio.example/stream?token=0a1b"),
+  fingerprint
+)
+T.eq("a stopped player has none", projectedItem("media_player.lab", "idle", "https://radio.example/stream"), nil)
+T.eq("Home Assistant's time is read as seconds since the epoch", {
+  endpointState.isoSeconds("1970-01-01T00:00:00+00:00"),
+  endpointState.isoSeconds("2026-12-02T20:15:04.5+00:00"),
+  endpointState.isoSeconds("2026-12-02T13:15:04.5-07:00"),
+  endpointState.isoSeconds("2026-12-02T20:15:04Z"),
+  endpointState.isoSeconds("yesterday"),
+}, { 0, 1796242504.5, 1796242504.5, 1796242504, nil })
+local clockMs = 1796242504500 + 10000
+ShimSetClock(function()
+  return clockMs
+end)
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local playing = {
+  supported_features = 1 + 16384,
+  media_title = "Fixture Track",
+  media_duration = 200,
+  media_position = 60,
+  media_position_updated_at = "2026-12-02T20:15:04.5+00:00",
+}
+rig.send("snapshot", "playing", playing)
+local function offset()
+  return tonumber(navigatorEvent("ProgressChanged").EVTARGS:match("<offset>([%d.]+)</offset>"))
+end
+T.eq("ten seconds after Home Assistant read 60 s, the bar shows 70 s", offset(), 70)
+clockMs = clockMs + 5000
+ShimFireTimers()
+T.eq("and keeps moving once a second without a new report", offset(), 75)
+clockMs = clockMs + 500000
+ShimFireTimers()
+T.eq("never past the item's end", offset(), 200)
+local paused = {}
+for key, value in pairs(playing) do
+  paused[key] = value
+end
+paused.media_position = 80
+rig.send("state", "paused", paused)
+T.eq("paused shows the reported position", offset(), 80)
+local before = #rig.notes
+ShimFireTimers()
+T.eq("and the bar stops while paused", #rig.notes, before)
+media:destroy()
+
+T.section("Skip buttons and Seek move within the playing item")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local seekable = {}
+for key, value in pairs(playing) do
+  seekable[key] = value
+end
+seekable.supported_features = 1 + 2 + 16384
+rig.send("snapshot", "playing", seekable)
+T.eq(
+  "a player that can seek gets the skip buttons",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>SkipBack15 Pause SkipFwd30</Items>"
+)
+local unplaced = {}
+for key, value in pairs(seekable) do
+  unplaced[key] = value
+end
+unplaced.media_position = nil
+rig.send("state", "playing", unplaced)
+T.eq(
+  "without a reported position it gets none, as a skip moves from where it is",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>Pause</Items>"
+)
+rig.send("state", "playing", seekable)
+local function seekTo(command, params)
+  local count = #rig.requests
+  local accepted = command == "Seek" and ExecuteCommand("Seek", params) or ReceivedFromProxy(5001, command, {})
+  local request = rig.requests[#rig.requests]
+  if #rig.requests == count then
+    return accepted
+  end
+  request.promise:resolve({})
+  return request.rpc.service .. " " .. request.rpc.service_data.seek_position
+end
+clockMs = 1796242504500 + 10000
+T.eq("skip forward moves 30 s on from where playback is now", seekTo("SKIP_FWD_30"), "media_seek 100")
+T.eq("skip back moves 15 s back", seekTo("SKIP_BACK_15"), "media_seek 55")
+clockMs = clockMs + 125000
+T.eq("skip forward near the end stops at the end", seekTo("SKIP_FWD_30"), "media_seek 200")
+clockMs = 1796242504500 - 50000
+T.eq("skip back near the start stops at the start", seekTo("SKIP_BACK_15"), "media_seek 45")
+T.eq("Seek in Programming goes to the position", seekTo("Seek", { Seconds = "90" }), "media_seek 90")
+T.eq("and never past the end", seekTo("Seek", { Seconds = "5000" }), "media_seek 200")
+local fixed = {}
+for key, value in pairs(seekable) do
+  fixed[key] = value
+end
+fixed.supported_features = 1 + 16384
+rig.send("state", "playing", fixed)
+T.eq(
+  "a player that cannot seek gets no skip buttons",
+  navigatorEvent("DashboardChanged").EVTARGS,
+  "<Items>Pause</Items>"
+)
+local sent = #rig.requests
+seekTo("SKIP_FWD_30")
+seekTo("Seek", { Seconds = "90" })
+T.eq("and its skip and Seek send nothing", #rig.requests, sent)
+media:destroy()
+ShimSetClock(nil)
+
+T.section("Sound modes, Clear Playlist and grouping in Programming")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local receiver = {
+  supported_features = 1 + 8192 + 65536 + 524288,
+  sound_mode = "Stereo",
+  sound_mode_list = codec.array({ "Stereo", "Movie", "/secret", "Movie" }),
+  group_members = codec.array({ "media_player.fixture", "media_player.den", "https://not.a.player" }),
+}
+rig.send("snapshot", "playing", receiver)
+T.eq("Sound Mode lists the player's modes", GetCommandParamList("Sound Mode", "Mode"), { "Stereo", "Movie" })
+T.eq("the current sound mode and group are shown", {
+  values:getValue("Sound mode").value,
+  values:getValue("Media group").value,
+}, { "Stereo", "media_player.fixture, media_player.den" })
+receiver.group_members = codec.array({})
+rig.send("state", "playing", receiver)
+T.eq(
+  "a player that can group but lists no members shows itself",
+  values:getValue("Media group").value,
+  "media_player.fixture"
+)
+local function lastRequest()
+  local request = rig.requests[#rig.requests]
+  request.promise:resolve({})
+  return { request.rpc.service, request.rpc.service_data }
+end
+ExecuteCommand("Sound Mode", { Mode = "Movie" })
+T.eq("Sound Mode sets a listed mode", lastRequest(), { "select_sound_mode", { sound_mode = "Movie" } })
+local count = #rig.requests
+ExecuteCommand("Sound Mode", { Mode = "Night" })
+T.eq("an unlisted mode sends nothing and says why", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+}, { count, "Choose a sound mode Home Assistant lists for this player." })
+ExecuteCommand("Clear Playlist", {})
+T.eq("Clear Playlist clears it", lastRequest(), { "clear_playlist", {} })
+ShimSetDevices({
+  [301] = {
+    deviceName = "Kitchen Player",
+    driverFileName = "HA.Media.Player.c4z",
+    variables = { ["1"] = { name = "Media group", value = "media_player.kitchen" } },
+  },
+  [302] = {
+    deviceName = "Garage Radio",
+    driverFileName = "HA.Media.Player.c4z",
+    variables = { ["1"] = { name = "Media group", value = "" } },
+  },
+})
+ShimSetUIRequest(function(id, request)
+  if request:find("GET_PROPERTIES", 1, true) then
+    local entity = id == 301 and "media_player.kitchen" or "media_player.garage"
+    return "<properties><property><name>Player Type</name><value>Other</value></property>"
+      .. "<property><name>Entity ID</name><value>"
+      .. entity
+      .. "</value></property></properties>"
+  end
+  return ""
+end)
+T.eq("Join lists only the other players that can group", GetCommandParamList("Join", "Player"), { "Kitchen Player" })
+ExecuteCommand("Join", { Player = "Kitchen Player" })
+T.eq("Join groups that player with this one", lastRequest(), {
+  "join",
+  { group_members = { "media_player.kitchen" } },
+})
+count = #rig.requests
+ExecuteCommand("Join", { Player = "Garage Radio" })
+T.eq("a player that cannot group is refused", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+}, { count, "Choose another HA Media Player whose player can group." })
+ExecuteCommand("Unjoin", {})
+T.eq("Unjoin takes this player out of its group", lastRequest(), { "unjoin", {} })
+rig.send("state", "playing", { supported_features = 1 })
+count = #rig.requests
+ExecuteCommand("Clear Playlist", {})
+ExecuteCommand("Join", { Player = "Kitchen Player" })
+T.eq("a player without these actions sends nothing and says why", {
+  #rig.requests,
+  values:getValue("Last Command Result").value,
+  values:getValue("Sound mode").value,
+  values:getValue("Media group").value,
+  GetCommandParamList("Sound Mode", "Mode"),
+}, { count, "This player cannot group.", "", "", {} })
+ShimSetUIRequest(nil)
+ShimResetDevices()
+media:destroy()
+
+T.section("A failed room action tells the touch screen why")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+rig.send("snapshot", "paused", {
+  supported_features = 1 + 2048 + 16384,
+  source_list = codec.array({ "Radio" }),
+})
+local navigator = { NAVID = "fixture-nav", ROOMID = "fixture-room" }
+local function failures()
+  local found = 0
+  for _, note in ipairs(rig.notes) do
+    if note.command == "SEND_EVENT" and note.params.NAME == "DriverNotification" then
+      found = found + 1
+    end
+  end
+  return found
+end
+ReceivedFromProxy(
+  5001,
+  "SELECT_SOURCE",
+  { PATH_TYPE = "AUDIO", MEDIA_ID = "1", NAVID = "fixture-nav", ROOMID = "fixture-room" }
+)
+T.eq("a room choosing the player is not a failed action", failures(), 0)
+ReceivedFromProxy(5001, "SelectSource", {
+  NAVID = "fixture-nav",
+  ROOMID = "fixture-room",
+  SEQ = "1",
+  ARGS = '<args><arg name="cid">Spotify</arg></args>',
+})
+local notice = navigatorEvent("DriverNotification")
+T.eq("an unknown source shows its reason on that Navigator", {
+  notice.NAVID,
+  notice.ROOMS,
+  notice.EVTARGS:match("<Message>(.-)</Message>"),
+}, { "fixture-nav", "fixture-room", "That source is not available on this player." })
+ReceivedFromProxy(5001, "PLAY", navigator)
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("a request Home Assistant refuses shows too", failures(), 2)
+rig.send("state", "playing", {
+  supported_features = 1 + 2 + 2048 + 16384,
+  source_list = codec.array({ "Radio" }),
+  media_duration = 200,
+  media_position = 10,
+})
+ReceivedFromProxy(5001, "SKIP_FWD_30", navigator)
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("so does a refused skip", failures(), 3)
+ReceivedFromProxy(5001, "PLAY", navigator)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("an accepted one shows nothing", failures(), 3)
+ExecuteCommand("Select Source", { Source = "Spotify" })
+T.eq("Programming's failures stay in Last Command Result", failures(), 3)
+media:destroy()
+
+T.section("A room browses the player's library, favorites and sources and plays a choice")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local BROWSE, PLAY, ENQUEUE, SOURCE = 131072, 512, 2097152, 2048
+rig.send("snapshot", "idle", {
+  supported_features = BROWSE + PLAY + ENQUEUE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+local seq = 0
+local function ask(command, args)
+  seq = seq + 1
+  local list = {}
+  for name, value in pairs(args or {}) do
+    list[#list + 1] = '<arg name="' .. name .. '">' .. XMLEncode(value) .. "</arg>"
+  end
+  table.sort(list)
+  local handled = ReceivedFromProxy(5001, command, {
+    NAVID = "nav-1",
+    SEQ = tostring(seq),
+    ROOMID = "12",
+    ARGS = "<args>" .. table.concat(list) .. "</args>",
+  })
+  return handled
+end
+local function answer()
+  local note = rig.lastNote("DATA_RECEIVED") or {}
+  rig.notes = {}
+  return note
+end
+local function folder(children)
+  for i, child in ipairs(children) do
+    children[i] = codec.object(child)
+  end
+  -- A page from the Coordinator: the rows from the start, with the folder's length.
+  return { title = "Library", children = codec.array(children), children_total = #children, start = 0 }
+end
+local root = folder({
+  { title = "Favorites", media_content_id = "fav", media_content_type = "favorites", can_expand = true },
+  { title = "Radio", media_content_id = "media-source://radio", media_content_type = "app", can_expand = true },
+  { title = "Song", media_content_id = "song-1", media_content_type = "music", can_play = true },
+})
+local before = #rig.requests
+T.truthy("the touch screen asks which tabs to show", ask("GetTabs"))
+T.eq("the player's library is read to look for favorites", rig.lastRequest(), {
+  type = "media_player/browse_media",
+  entity_id = "media_player.fixture",
+})
+rig.requests[#rig.requests].promise:resolve(root)
+local tabs = answer()
+T.eq("a player that browses and has sources shows all three tabs, for that touch screen", {
+  tabs.NAVID,
+  tabs.SEQ,
+  select(2, tabs.DATA:gsub("<Tab>", "")),
+}, { "nav-1", tostring(seq), 3 })
+T.eq("in the order Browse, Favorites, Sources", { tabs.DATA:match("<Id>(%w+)</Id>.-<Id>(%w+)</Id>.-<Id>(%w+)</Id>") }, {
+  "Browse",
+  "Favorites",
+  "Sources",
+})
+ask("Browse", { tabId = "Browse", start = "0", count = "50" })
+local list = answer()
+T.eq("the library's top level is read once and listed", {
+  #rig.requests - before,
+  list.DATA:match('^<List length="(%d+)">'),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 1, "3", 3 })
+T.truthy(
+  "a folder opens, and a playable item plays with queue choices",
+  list.DATA:find(
+    "<title>Radio</title><cid>media-source://radio</cid><ctype>app</ctype><isLink>true</isLink>"
+      .. "<default_action>Open</default_action><actions_list>Open</actions_list>",
+    1,
+    true
+  )
+    and list.DATA:find(
+      "<default_action>Play</default_action><actions_list>Play PlayNext AddToQueue</actions_list>",
+      1,
+      true
+    )
+)
+rig.send("state", "idle", {
+  supported_features = BROWSE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+ask("Browse", { tabId = "Browse", start = "0", count = "50" })
+T.falsy("a player that can browse but not play offers no Play", answer().DATA:find("Play", 1, true))
+rig.send("state", "idle", {
+  supported_features = BROWSE + PLAY + ENQUEUE + SOURCE,
+  source_list = codec.array({ "Radio", "TV" }),
+  source = "TV",
+})
+ask("Browse", { tabId = "Browse", start = "1", count = "1" })
+list = answer()
+T.eq("a later page comes from the kept folder", {
+  #rig.requests - before,
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>(.-)</title>"),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 1, "3", "Radio", 1 })
+ask("OpenItem", { cid = "media-source://radio", ctype = "app" })
+T.eq("opening a folder shows the list screen again", answer().DATA, "<NextScreen>BrowseScreen</NextScreen>")
+ask("Browse", { tabId = "Browse", cid = "media-source://radio", ctype = "app", start = "0", count = "50" })
+T.eq("the next list reads that folder", rig.lastRequest(), {
+  type = "media_player/browse_media",
+  entity_id = "media_player.fixture",
+  media_content_id = "media-source://radio",
+  media_content_type = "app",
+})
+rig.requests[#rig.requests].promise:reject({ kind = "too_large" })
+local tooLarge = rig.lastNote("SEND_EVENT") or {}
+T.eq("a folder too large to read says so", answer().ERROR, "This folder is too large to show here.")
+T.eq("and shows that in the player's notice on that touch screen", {
+  tooLarge.NAME,
+  tooLarge.NAVID,
+  tooLarge.ROOMS,
+  tooLarge.EVTARGS:match("<Message>(.-)</Message>"),
+}, { "DriverNotification", "nav-1", "12", "This folder is too large to show here." })
+ask("Browse", { tabId = "Favorites", start = "0", count = "50" })
+T.eq("the Favorites tab opens the favorites folder found at the top", {
+  rig.lastRequest().media_content_id,
+  rig.lastRequest().media_content_type,
+}, { "fav", "favorites" })
+rig.requests[#rig.requests].promise:resolve(
+  folder({ { title = "Café Jazz", media_content_id = "fav-1", media_content_type = "playlist", can_play = true } })
+)
+T.eq("and lists them", answer().DATA:match("<title>(.-)</title>"), "Café Jazz")
+ask("PlayItem", { cid = "fav-1", ctype = "playlist" })
+T.eq("Play sends exactly the chosen item", rig.lastRequest().service_data, {
+  media_content_id = "fav-1",
+  media_content_type = "playlist",
+})
+T.eq(
+  "and shows Now Playing without waiting for the player to start",
+  answer().DATA,
+  "<NextScreen>#nowplaying</NextScreen>"
+)
+rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "fav-1", ctype = "playlist", enqueue = "next" })
+T.eq("Play next queues it next", rig.lastRequest().service_data.enqueue, "next")
+T.eq("and leaves the list open", { answer().DATA }, { "" })
+rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "fav-1", ctype = "playlist" })
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.truthy(
+  "a play Home Assistant refuses later says why on the touch screen",
+  (navigatorEvent("DriverNotification").EVTARGS:match("<Message>(.-)</Message>") or "") ~= ""
+)
+ask("Browse", { tabId = "Sources", start = "0", count = "50" })
+list = answer()
+T.eq("Sources lists the player's sources and marks the one playing", {
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>TV</title><subtitle>(%w+)</subtitle>"),
+}, { "2", "Playing" })
+ask("SelectSource", { cid = "Radio" })
+T.eq("choosing a source selects it", rig.lastRequest().service_data, { source = "Radio" })
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("and shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+ask("SelectSource", { cid = "Radio" })
+local firstChoice = rig.requests[#rig.requests]
+answer()
+ask("SelectSource", { cid = "TV" })
+firstChoice.promise:reject({ kind = "rejected" })
+T.eq("a refusal of an earlier source choice shows no failure", answer().ERROR, nil)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("and the newer choice shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+before = #rig.requests
+ask("SelectSource", { cid = "Phono" })
+T.eq("an unlisted source is refused without a request", { #rig.requests - before, answer().ERROR }, {
+  0,
+  "That source is not available on this player.",
+})
+local longRows = {}
+for i = 1, 50 do
+  longRows[i] = { title = "Row " .. i, media_content_id = "r" .. i, media_content_type = "music" }
+end
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "0", count = "50" })
+local firstAsk = rig.requests[#rig.requests].arguments.parameters
+local longPage = folder(longRows)
+longPage.children_total = 120
+rig.requests[#rig.requests].promise:resolve(longPage)
+list = answer()
+T.eq("a long folder's first page asks the Coordinator for those rows only, and says how long it is", {
+  firstAsk.start,
+  firstAsk.count,
+  list.DATA:match('^<List length="(%d+)">'),
+  select(2, list.DATA:gsub("<item>", "")),
+}, { 0, 50, "120", 50 })
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "50", count = "50" })
+local nextAsk = rig.requests[#rig.requests].arguments.parameters
+T.eq("scrolling asks for the next rows", { nextAsk.start, nextAsk.count }, { 50, 50 })
+local more = {}
+for i = 51, 100 do
+  more[#more + 1] = { title = "Row " .. i, media_content_id = "r" .. i, media_content_type = "music" }
+end
+local nextPage = folder(more)
+nextPage.children_total, nextPage.start = 120, 50
+rig.requests[#rig.requests].promise:resolve(nextPage)
+T.eq("and lists them", answer().DATA:match("<title>(.-)</title>"), "Row 51")
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "40", count = "50" })
+T.eq("rows the touch screen already has come without asking", {
+  #rig.requests - before,
+  answer().DATA:match("<title>(.-)</title>"),
+}, { 0, "Row 41" })
+ask("Browse", { tabId = "Browse", cid = "long", ctype = "app", start = "90", count = "50" })
+local overlap = rig.requests[#rig.requests].arguments.parameters
+T.eq("and only the missing rows are asked for, up to the folder's end", {
+  #rig.requests - before,
+  overlap.start,
+  overlap.count,
+}, { 1, 100, 20 })
+local LOCAL_ID, LATER_ID = string.rep("a", 32), string.rep("b", 32)
+local THUMB = "controller://driver/HA.Coordinator/thumb-1-local.png"
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+rig.requests[#rig.requests].promise:resolve(folder({
+  { title = "Public", media_content_id = "s1", media_content_type = "music", image = "https://img.example/s1.png" },
+  { title = "Local", media_content_id = "s2", media_content_type = "music", image_id = LOCAL_ID },
+  { title = "Later", media_content_id = "s3", media_content_type = "music", image_id = LATER_ID },
+}))
+local asked = rig.lastRequest()
+T.eq("a page asks the Coordinator only for its own rows' Home Assistant pictures", {
+  asked.read,
+  asked.parameters.ids[1],
+  #asked.parameters.ids,
+}, { "thumbnails", LOCAL_ID, 1 })
+rig.requests[#rig.requests].promise:resolve({ [LOCAL_ID] = THUMB })
+list = answer()
+T.eq("a public picture shows as it is, and Home Assistant's through the controller", {
+  list.DATA:match('<title>Public</title><image_list width="512" height="512">(.-)</image_list>'),
+  list.DATA:match("<title>Local</title><image_list[^>]*>(.-)</image_list>"),
+}, { "https://img.example/s1.png", THUMB })
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+T.eq("a picture already given is not asked for again", {
+  #rig.requests - before,
+  answer().DATA:match("<title>Local</title><image_list[^>]*>(.-)</image_list>"),
+}, { 0, THUMB })
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "2", count = "2" })
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+list = answer()
+T.eq("a picture that cannot be read leaves the row without one", {
+  list.DATA:match("<title>(.-)</title>"),
+  list.DATA:find("<image_list", 1, true),
+  list.ERROR,
+}, { "Later", nil, nil })
+before = #rig.requests
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "2", count = "2" })
+T.eq("that picture is asked for again when its row next shows", {
+  #rig.requests - before,
+  rig.lastRequest().read,
+}, { 1, "thumbnails" })
+rig.requests[#rig.requests].promise:resolve({ [LATER_ID] = THUMB })
+T.eq("and shows once read", answer().DATA:match("<title>Later</title><image_list[^>]*>(.-)</image_list>"), THUMB)
+local stationClock = 1796242504500
+ShimSetClock(function()
+  return stationClock
+end)
+-- The picture Now Playing last got; a touch screen's reply clears the notes.
+local lastShown = ""
+local function shownImage()
+  local info = rig.lastNote("UPDATE_MEDIA_INFO")
+  if info then
+    lastShown = info.IMAGEURL ~= "" and C4:Base64Decode(info.IMAGEURL) or ""
+  end
+  return lastShown
+end
+local stationAttrs =
+  { supported_features = BROWSE + PLAY + ENQUEUE + SOURCE, source_list = codec.array({ "Radio", "TV" }) }
+local function playingItem(item, artwork)
+  local attrs = {}
+  for key, value in pairs(stationAttrs) do
+    attrs[key] = value
+  end
+  attrs.media_content_id, attrs.entity_picture = item, artwork
+  rig.send("state", "playing", attrs)
+end
+playingItem("station-a")
+ask("Browse", { tabId = "Browse", cid = "stations", ctype = "app", start = "0", count = "2" })
+answer()
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq("a station played from Browse shows its logo in Now Playing at once", shownImage(), "https://img.example/s1.png")
+answer()
+rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
+T.eq("and takes it back if Home Assistant refuses", shownImage(), PLAYER_ICON)
+ask("PlayItem", { cid = "s2", ctype = "music" })
+answer()
+local earlier = rig.requests[#rig.requests]
+ask("PlayItem", { cid = "s1", ctype = "music" })
+shownImage()
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+earlier.promise:reject({ kind = "rejected" })
+T.eq("a refusal of an earlier choice leaves the newer one's picture", shownImage(), "https://img.example/s1.png")
+T.eq("and says nothing", rig.lastNote("SEND_EVENT"), nil)
+T.eq("an accepted play keeps it", shownImage(), "https://img.example/s1.png")
+playingItem("station-b")
+T.eq("and keeps it once the player starts that station", shownImage(), "https://img.example/s1.png")
+rig.artwork = function(_, picture)
+  return picture and "controller://driver/HA.Coordinator/artwork-1.jpg" or nil
+end
+playingItem("station-b", "/api/media_player_proxy/media_player.fixture?token=0a1b")
+T.eq("the player's own picture comes first", shownImage(), "controller://driver/HA.Coordinator/artwork-1.jpg")
+rig.artwork = nil
+playingItem("station-b")
+T.eq("and the logo returns without it", shownImage(), "https://img.example/s1.png")
+playingItem("station-c")
+T.eq("another item playing drops the logo", shownImage(), PLAYER_ICON)
+playingItem("station-b")
+T.eq("for good", shownImage(), PLAYER_ICON)
+ask("PlayItem", { cid = "s1", ctype = "music" })
+shownImage()
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("playing the station already playing shows its logo", shownImage(), "https://img.example/s1.png")
+stationClock = stationClock + 15001
+playingItem("station-b")
+T.eq("and keeps it while that station plays", shownImage(), "https://img.example/s1.png")
+playingItem("station-d")
+T.eq("a later change is something else playing, so the logo goes", shownImage(), PLAYER_ICON)
+ShimSetClock(nil)
+playingItem(nil)
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq("a player that reports no item yet shows the logo at once too", shownImage(), "https://img.example/s1.png")
+answer()
+rig.requests[#rig.requests].promise:resolve({})
+ask("PlayItem", { cid = "s1", ctype = "music" })
+answer()
+local refused = rig.requests[#rig.requests]
+local sentBefore = #rig.requests
+ask("SelectSource", { cid = "Radio" })
+T.eq("another command goes to the player meanwhile", #rig.requests - sentBefore, 1)
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("its own choice still shows Now Playing", answer().DATA, "<NextScreen>#nowplaying</NextScreen>")
+refused.promise:reject({ kind = "rejected" })
+T.truthy("and a refused play still says why", rig.lastNote("SEND_EVENT"))
+rig.notes = {}
+do
+  local many = {}
+  for i = 1, 70 do
+    many[i] = {
+      title = "Local " .. i,
+      media_content_id = "l" .. i,
+      media_content_type = "music",
+      image_id = string.format("%032x", i),
+    }
+  end
+  local thumbAsks = #rig.requests
+  ask("Browse", { tabId = "Browse", cid = "pictured", ctype = "app", start = "0", count = "70" })
+  rig.requests[#rig.requests].promise:resolve(folder(many))
+  T.eq("a page with more pictures than one read takes asks in reads the Coordinator accepts", {
+    #rig.requests - thumbAsks - 1,
+    #rig.requests[#rig.requests - 1].arguments.parameters.ids,
+    #rig.requests[#rig.requests].arguments.parameters.ids,
+  }, { 2, 64, 6 })
+  rig.requests[#rig.requests - 1].promise:resolve({})
+  rig.requests[#rig.requests].promise:resolve({ [string.format("%032x", 70)] = THUMB })
+  T.truthy("and the page shows once both answer", answer().DATA:find(THUMB, 1, true))
+end
+before = #rig.requests
+rig.send("state", "idle", { supported_features = PLAY })
+ask("GetTabs")
+T.eq("a player that neither browses nor has sources shows no tabs, without a read", {
+  #rig.requests - before,
+  answer().DATA,
+}, { 0, "<Tabs></Tabs>" })
+ask("Browse", { tabId = "Browse" })
+T.eq("and its list refuses", answer().ERROR, "This player cannot browse its media.")
+ask("Search", { search = "Beatles", search_filter = "all" })
+T.eq("nor can it search", answer().ERROR, "This player cannot search its media.")
+media:destroy()
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+ask("PlayItem", { cid = "s1", ctype = "music" })
+T.eq(
+  "a player Home Assistant has not reported says it is not connected",
+  answer().ERROR,
+  "Home Assistant is not connected."
+)
+media:destroy()
+
+T.section("A room searches a player that can search and opens or plays a result")
+media = adapter("ha.media-player-adapter", "media_player.fixture")
+local SEARCH = 4194304
+rig.send("snapshot", "idle", { supported_features = BROWSE + PLAY + SEARCH })
+before = #rig.requests
+ask("Search", { search_filter = "all", start = "0", count = "50" })
+T.eq("the results screen opens empty until something is typed, without a read", {
+  #rig.requests - before,
+  answer().DATA,
+}, { 0, '<List length="0"></List>' })
+ask("Search", { search = "  The Beatles\n", search_filter = "albums", start = "0", count = "50" })
+T.eq("a search asks Home Assistant with the trimmed words and the filter's class", rig.lastRequest(), {
+  type = "media_player/search_media",
+  entity_id = "media_player.fixture",
+  search_query = "The Beatles",
+  media_filter_classes = { "album" },
+})
+rig.requests[#rig.requests].promise:resolve({
+  children = codec.array({
+    codec.object({
+      title = "Abbey Road",
+      media_content_id = "album/1",
+      media_content_type = "album",
+      can_expand = true,
+      can_play = true,
+    }),
+    codec.object({
+      title = "Help!",
+      media_content_id = "album/2",
+      media_content_type = "album",
+      can_expand = true,
+      can_play = true,
+    }),
+  }),
+  children_total = 2,
+  start = 0,
+})
+list = answer()
+T.eq("the results are listed like a folder", {
+  list.DATA:match('^<List length="(%d+)">'),
+  list.DATA:match("<title>(.-)</title>"),
+  list.DATA:match("<default_action>(.-)</default_action>"),
+}, { "2", "Abbey Road", "Open" })
+before = #rig.requests
+ask("Search", { search = "The Beatles", search_filter = "albums", start = "1", count = "1" })
+T.eq("a later page of the results comes from those kept", {
+  #rig.requests - before,
+  answer().DATA:match("<title>(.-)</title>"),
+}, { 0, "Help!" })
+ask("Search", { search = "Beatles", search_filter = "all", start = "0", count = "50" })
+T.eq("All narrows to no class", rig.lastRequest().media_filter_classes, nil)
+ask("GetSearchHistory", { filter = "all" })
+T.eq(
+  "opening search offers the recent searches, newest first, each once",
+  answer().DATA,
+  "<List><item><name>Beatles</name></item><item><name>The Beatles</name></item></List>"
+)
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+T.eq("a search that fails says why", answer().ERROR, "Home Assistant did not answer. Try again.")
+media:destroy()
+
+T.section("Now Playing lists a Music Assistant queue, and a room plays an item from it")
+do
+  local dataReads = require("ha.data-reads")
+  local directory = arg[0]:match("^(.*[/])") or ""
+  -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
+  local function fromCoordinator(reply, parameters)
+    local copy = codec.decode(codec.encode(reply))
+    copy.response = codec.object({ ["media_player.fixture"] = copy.response["media_player.lab_speaker"] })
+    local read = dataReads.build(
+      "media_player.fixture",
+      codec.object({ read = "get_queue", parameters = codec.object(parameters or {}) })
+    )
+    return codec.decode(codec.encode(read.result(copy, {})))
+  end
+  local function queueEvent()
+    return navigatorEvent("QueueChanged").EVTARGS or ""
+  end
+  local function titles(list)
+    local found = {}
+    for title in list:gmatch("<title>(.-)</title>") do
+      found[#found + 1] = title
+    end
+    return table.concat(found, ", ")
+  end
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  local playing = {
+    supported_features = PLAY,
+    media_title = "Morning",
+    media_artist = "Lab Quartet",
+    media_duration = 40,
+  }
+  before = #rig.requests
+  rig.send("snapshot", "playing", playing)
+  T.eq("a player without a Music Assistant queue reads none", #rig.requests - before, 0)
+  T.eq("and its queue is what it plays", titles(queueEvent()), "Now playing, Morning")
+  T.truthy("marked as playing", queueEvent():find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.eq("which cannot be chosen", queueEvent():find("default_action", 1, true), nil)
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  local queued = {}
+  for key, value in pairs(playing) do
+    queued[key] = value
+  end
+  queued.active_queue = "02:00:00:c4:1a:b1"
+  rig.send("snapshot", "playing", queued)
+  T.eq("a Music Assistant player's queue is read with its upcoming items", rig.lastRequest().service_data, {
+    limit = 51,
+    offset = 0,
+  })
+  local asked = rig.lastRequest().service_data
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+  local list = queueEvent()
+  T.eq(
+    "Now Playing lists the playing item, then what plays next",
+    titles(list),
+    "Now playing, Morning, Up next, Open Road, Harbor, Last Call"
+  )
+  T.truthy("with the playing item marked", list:find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.truthy("each with its artists and length", list:find("<subtitle>Lab Quartet</subtitle>.-<duration>0:40</duration>"))
+  local rows, pictured = 0, 0
+  for item in list:gmatch("<item>(.-)</item>") do
+    rows = rows + 1
+    pictured = pictured + (item:find("<image_list", 1, true) and 1 or 0)
+  end
+  T.eq("and every row a picture, as the SDK's queue has", pictured, rows)
+  T.truthy(
+    "the player's icon where an item has none",
+    list:find("controller://driver/HA.Media.Player/icons/device/experience_300.png", 1, true)
+  )
+  T.truthy("a public picture shows as it is", list:find("imageproxy?path=cover.jpg&amp;size=256", 1, true))
+  T.truthy(
+    "an upcoming item plays when chosen",
+    list:find("<qid>b779381cd7734c2fa1e63dfdcfe9fba7</qid><default_action>PlayQueueItem</default_action>", 1, true)
+  )
+
+  before = #rig.requests
+  rig.send("state", "playing", queued)
+  T.eq("an unchanged item reads nothing more", #rig.requests - before, 0)
+  ReceivedFromProxy(5001, "GetQueue", { NAVID = "nav-1", ROOMID = "12" })
+  T.eq("a room opening Now Playing reads it again", rig.lastRequest().service, "get_queue")
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+
+  local moved = codec.decode(codec.encode(recorded))
+  local reply = moved.response["media_player.lab_speaker"]
+  reply.current_index, reply.current_item = 2, reply.queue_items[3]
+  -- A stream's title can carry control characters, which a list cannot show.
+  reply.queue_items[4].media_item.name = "Last\27Call"
+  queued.media_title = "Harbor"
+  rig.send("state", "playing", queued)
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(moved, asked))
+  T.eq("a new item shows what is left to play", titles(queueEvent()), "Now playing, Harbor, Up next, Last Call")
+
+  ask("PlayQueueItem", { qid = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  T.eq("choosing an item plays it from the queue", rig.lastRequest().service, "play_queue_item")
+  T.eq("by its ID", rig.lastRequest().service_data, { queue_item_id = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  rig.requests[#rig.requests].promise:resolve({ played = true })
+  T.eq("the room's choice is answered", answer().ERROR, nil)
+  T.eq("and the queue is read again", rig.lastRequest().service, "get_queue")
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(recorded, asked))
+
+  ask("PlayQueueItem", { qid = "b779381cd7734c2fa1e63dfdcfe9fba7" })
+  rig.requests[#rig.requests].promise:reject({ kind = "not_found" })
+  T.eq(
+    "a Home Assistant without play_queue_item says what it needs",
+    answer().ERROR,
+    "Choosing an item in the queue needs Home Assistant 2027.1 or later."
+  )
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  rig.requests[#rig.requests].promise:reject({ kind = "unsupported" })
+  T.eq("before Home Assistant 2026.12 the queue is read without items", rig.lastRequest().service_data, nil)
+  local older = codec.decode(codec.encode(recorded))
+  older.response["media_player.lab_speaker"].queue_items = nil
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(older))
+  T.eq("and shows the playing and next items", titles(queueEvent()), "Now playing, Morning, Up next, Open Road")
+  queued.media_title = "Open Road"
+  rig.send("state", "playing", queued)
+  T.eq("and keeps reading it that way", rig.lastRequest().service_data, nil)
+  rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+  T.eq("a queue that cannot be read shows what plays", titles(queueEvent()), "Now playing, Open Road")
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  local long = codec.decode(codec.encode(recorded))
+  local longReply = long.response["media_player.lab_speaker"]
+  local items = {}
+  for i = 1, 51 do
+    local item = codec.decode(codec.encode(longReply.queue_items[2]))
+    item.queue_item_id = string.format("%032x", i)
+    items[i] = item
+  end
+  longReply.queue_items, longReply.items = codec.array(items), 120
+  longReply.current_index, longReply.current_item = 30, items[31]
+  rig.requests[#rig.requests].promise:resolve(fromCoordinator(long, asked))
+  T.eq(
+    "a long queue played well into the items read is read again from the playing item",
+    rig.lastRequest().service_data,
+    {
+      limit = 51,
+      offset = 30,
+    }
+  )
+  media:destroy()
+
+  media = adapter("ha.media-player-adapter", "media_player.fixture")
+  rig.send("snapshot", "playing", queued)
+  local pendingRead = rig.requests[#rig.requests]
+  local leaving = {}
+  for key, value in pairs(queued) do
+    leaving[key] = value
+  end
+  leaving.active_queue = nil
+  rig.send("state", "playing", leaving)
+  pendingRead.promise:resolve(fromCoordinator(recorded, asked))
+  T.eq(
+    "a queue read that answers after the player left that queue is dropped",
+    titles(queueEvent()),
+    "Now playing, Open Road"
+  )
+  media:destroy()
+end
+
+T.section("The Coordinator keeps only what the lists use from a browse reply")
+local dataReads = require("ha.data-reads")
+local browseRead = dataReads.build("media_player.fixture", codec.object({ read = "browse_media" }))
+local function browsed(reply, context, read)
+  read = read or browseRead
+  return read.slice(read.keep(reply), context)
+end
+T.eq(
+  "a browse reply is trimmed to the listed fields",
+  browsed(codec.object({
+    title = "Top",
+    can_search = false,
+    children_media_class = "app",
+    thumbnail = codec.null,
+    children = codec.array({
+      codec.object({
+        title = "A",
+        media_content_id = "a",
+        media_content_type = "app",
+        can_expand = true,
+        search_media_classes = codec.null,
+      }),
+    }),
+  })),
+  {
+    title = "Top",
+    children = { { title = "A", media_content_id = "a", media_content_type = "app", can_expand = true } },
+    children_total = 1,
+    start = 0,
+  }
+)
+local rows = {}
+for i = 1, 450 do
+  rows[i] = codec.object({ title = "Station " .. i, media_content_id = "s" .. i, media_content_type = "music" })
+end
+local paged = dataReads.build(
+  "media_player.fixture",
+  codec.object({ read = "browse_media", parameters = codec.object({ start = 200, count = 50 }) })
+)
+local slice = browsed(codec.object({ title = "Germany", children = codec.array(rows) }), {}, paged)
+T.eq("a page holds only the rows asked for, with the folder's length", {
+  #slice.children,
+  slice.children[1].title,
+  slice.children[50].title,
+  slice.children_total,
+  slice.start,
+}, { 50, "Station 201", "Station 250", 450, 200 })
+T.truthy("the first page is read fresh, a later one from the kept folder", browseRead.fresh and not paged.fresh)
+T.eq("the same folder has the same key whatever the page", paged.key, browseRead.key)
+for _, refused in ipairs({ { count = 201 }, { start = -1 }, { start = 1.5 }, { count = "50" } }) do
+  T.eq(
+    "a page outside the limits is refused",
+    dataReads.build("media_player.fixture", codec.object({ read = "browse_media", parameters = codec.object(refused) })),
+    nil
+  )
+end
+local function searchRead(parameters)
+  return dataReads.build(
+    "media_player.fixture",
+    codec.object({ read = "search_media", parameters = codec.object(parameters) })
+  )
+end
+local searching = searchRead({ search_query = "Beatles", media_filter_classes = codec.array({ "track" }) })
+T.eq("a search asks Home Assistant to search this player", searching.rpc, {
+  type = "media_player/search_media",
+  entity_id = "media_player.fixture",
+  search_query = "Beatles",
+  media_filter_classes = { "track" },
+})
+local found = browsed(
+  codec.object({
+    result = codec.array({
+      codec.object({ title = "Yesterday", media_content_id = "track/1", media_content_type = "track", can_play = true }),
+    }),
+  }),
+  {},
+  searching
+)
+T.eq("its results are kept and paged like a folder", {
+  #found.children,
+  found.children[1].title,
+  found.children_total,
+}, { 1, "Yesterday", 1 })
+T.truthy(
+  "a search is kept apart from a folder and from the same words in another filter",
+  searching.key ~= browseRead.key and searching.key ~= searchRead({ search_query = "Beatles" }).key
+)
+for _, refused in ipairs({
+  {},
+  { search_query = "" },
+  { search_query = string.rep("a", 257) },
+  { search_query = "a", media_filter_classes = codec.array({ "movie" }) },
+  { search_query = "a", media_filter_classes = codec.array({ "track", "album" }) },
+  { search_query = "a", media_content_id = "x" },
+}) do
+  T.eq("a search outside the limits is refused", searchRead(refused), nil)
+end
+local kept = dataReads.folders()
+local big = { children = {} }
+for i = 1, 30000 do
+  big.children[i] = {}
+end
+kept.put("a", big)
+kept.put("b", big)
+T.eq("kept folders stay within the row limit, dropping the oldest", { kept.get("a"), kept.get("b") == big }, {
+  nil,
+  true,
+})
+kept.put("c", { children = {} })
+for i = 1, 8 do
+  kept.put("f" .. i, { children = {} })
+end
+T.eq("and within the folder limit", { kept.get("b"), kept.get("f8") ~= nil }, { nil, true })
+kept.put("huge", { children = setmetatable({}, {
+  __len = function()
+    return 60000
+  end,
+}) })
+T.truthy("the newest folder is kept even when it alone is over the limit", kept.get("huge") ~= nil)
+
+local images = {}
+local context = {
+  origin = "https://ha.example:8123",
+  images = {
+    register = function(_, entity, path)
+      images[#images + 1] = { entity, path }
+      return "id-" .. #images
+    end,
+  },
+}
+local function shownAs(thumbnail)
+  local item = browsed(
+    codec.object({ children = codec.array({ codec.object({ title = "T", thumbnail = thumbnail }) }) }),
+    context
+  ).children[1]
+  return { item.image, item.image_id }
+end
+T.eq("a public picture is passed on as it is", shownAs("https://cdn.example/a.png?w=300"), {
+  "https://cdn.example/a.png?w=300",
+})
+T.eq("Home Assistant's own path becomes an ID", shownAs("/api/brands/integration/radio_browser/logo.png"), {
+  nil,
+  "id-1",
+})
+T.eq("as does an address on Home Assistant itself", shownAs("https://HA.example:8123/api/media_player_proxy/x"), {
+  nil,
+  "id-2",
+})
+T.eq("the ID is registered for this player's path only", images[2], {
+  "media_player.fixture",
+  "/api/media_player_proxy/x",
+})
+for _, private in ipairs({
+  "https://cdn.example/a.png?token=0a1b",
+  "https://cdn.example/a.png?X-Amz-Signature=abc",
+  "https://cdn.example/a.png?%74oken=abc",
+  "https://user:pass@cdn.example/a.png",
+  "file:///etc/passwd",
+  "//cdn.example/a.png",
+  "https://cdn.example/a b.png",
+}) do
+  T.eq("a picture address that is private or not a web address is not shown: " .. private, shownAs(private), {})
+end
+
 T.section("Coordinator allowlist rejects malformed credentials and media parameters")
 for _, case in ipairs({
   { "alarm_control_panel.fixture", "alarm_trigger", {} },
@@ -673,6 +1905,11 @@ for _, case in ipairs({
   { "media_player.fixture", "volume_set", { volume_level = 1.01 } },
   { "media_player.fixture", "volume_mute", { is_volume_muted = "false" } },
   { "media_player.fixture", "repeat_set", { ["repeat"] = "loop" } },
+  {
+    "media_player.fixture",
+    "play_media",
+    { media_content_id = "x", media_content_type = "music", enqueue = "later" },
+  },
 }) do
   local entity, action, params = unpack(case)
   T.eq(

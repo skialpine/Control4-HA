@@ -198,6 +198,7 @@ function Consumer:request(operation, entity, arguments)
   local verifying = operation == "verify_target"
   local reading = operation == "read_load"
   local installing = operation == "install_apps"
+  local dataRead = operation == "data"
   local files = installing and mediaAppPackages.files(arguments.files)
   local setup = isSetupOperation(operation)
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
@@ -210,7 +211,14 @@ function Consumer:request(operation, entity, arguments)
     or (verifying and not operations.verifyTarget(entity, arguments))
     or (reading and not operations.readLoad(entity, arguments))
     or (installing and not files)
-    or (not setup and not reading and not installing and not operations.build(operation, entity, arguments))
+    or (dataRead and not (codec.isObject(arguments) and type(arguments.read) == "string"))
+    or (
+      not setup
+      and not reading
+      and not installing
+      and not dataRead
+      and not operations.build(operation, entity, arguments)
+    )
   then
     promise:reject({ kind = "invalid_request" })
     return promise
@@ -240,7 +248,7 @@ function Consumer:request(operation, entity, arguments)
   end
   SetTimer(
     self.prefix .. id,
-    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or 15000,
+    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or dataRead and 40000 or 15000,
     function()
       if self.pending[id] == request then
         self.pending[id] = nil
@@ -312,6 +320,9 @@ local RESULT_FAILURES = {
   indicator_unavailable = true,
   invalid_code = true,
   unsupported_preparation_version = true,
+  too_large = true,
+  invalid_request = true,
+  unsupported = true,
 }
 
 local function decodeWire(message)
@@ -515,7 +526,7 @@ function Consumer:_receiveResult(data)
   local request = self.pending[data.request_id]
   if
     not contract.integer(data.request_id)
-    or (not isSetupOperation(operation) and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps")
+    or (not isSetupOperation(operation) and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps" and operation ~= "data")
     or type(data.status) ~= "string"
   then
     return false
@@ -526,9 +537,32 @@ function Consumer:_receiveResult(data)
   if request.entity ~= data.entity_id or request.operation ~= data.operation then
     return false
   end
+  if data.status == "data" then
+    -- A read's result arrives in pages; settle once they are all in.
+    local page = data.page
+    if operation ~= "data" or not contract.dataPage(page) or (request.count and request.count ~= page.count) then
+      return false
+    end
+    request.count, request.chunks = page.count, request.chunks or {}
+    request.chunks[page.index] = page.chunk
+    for index = 1, page.count do
+      if not request.chunks[index] then
+        return true
+      end
+    end
+  end
   self.pending[data.request_id] = nil
   pcall(CancelTimer, self.prefix .. data.request_id)
-  self:_settleResult(request, data)
+  if data.status ~= "data" then
+    self:_settleResult(request, data)
+  else
+    local ok, value = pcall(codec.decode, table.concat(request.chunks))
+    if ok then
+      request.promise:resolve(value)
+    else
+      request.promise:reject({ kind = "invalid_response" })
+    end
+  end
   return true
 end
 
@@ -669,7 +703,7 @@ function Consumer:receive(message)
   if message.kind == "commission_offer" or message.kind == "commission_apply" then
     return self:_receiveCommission(message)
   end
-  return self:_receiveRouted(message)
+  return self:_receiveRouted(message) or self:_dropped("not taken", message)
 end
 
 function Consumer:destroy()

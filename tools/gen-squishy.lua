@@ -133,6 +133,7 @@ table.insert(lines, 'Option "minify" "true"')
 table.insert(lines, 'Option "minify_level" "none"')
 table.insert(lines, 'Option "minify_comments" "true"')
 table.insert(lines, 'Option "minify_emptylines" "true"')
+table.insert(lines, 'Option "minify_whitespace" "true"')
 table.insert(lines, "")
 
 -- Write squishy file

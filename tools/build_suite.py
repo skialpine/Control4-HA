@@ -135,7 +135,19 @@ def main():
         raise SystemExit(
             "OSS release unexpectedly substituted a secret; inspect local build inputs"
         )
-    run("make", "docs-html", "package")
+    run("make", "docs-html")
+    # The Coordinator carries every package within Control4's size limit, so
+    # each ships lean: setup pages without comments or indentation, and guides
+    # as the HTML Composer shows, without their Markdown source.
+    drivers = ROOT / "build/oss/drivers"
+    run(
+        str(ROOT / ".venv/bin/python3"),
+        "tools/minify_pages.py",
+        *map(str, sorted(drivers.glob("*/www/html/*.html"))),
+    )
+    for source in sorted(drivers.glob("*/www/documentation/index.md")):
+        source.unlink()
+    run("make", "package")
     for path in sorted((ROOT / "dist/oss/c4z").glob("*.c4z")):
         canonicalize(path)
     # Each BP Fan variant updates in place from the same suite Fan package.

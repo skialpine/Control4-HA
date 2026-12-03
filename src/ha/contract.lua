@@ -274,6 +274,21 @@ function M.sha256(value)
 end
 local catalogRevision = M.sha256
 
+-- A read's result crosses the Device Link in pages (ha.data-reads): each page
+-- well under what a Device Link message carries, and the whole result bounded.
+M.DATA_PAGE_BYTES = 12288
+M.DATA_MAX_BYTES = 262144
+M.DATA_MAX_PAGES = math.ceil(M.DATA_MAX_BYTES / (M.DATA_PAGE_BYTES - 3))
+function M.dataPage(value)
+  return codec.isObject(value)
+    and M.integer(value.count)
+    and value.count <= M.DATA_MAX_PAGES
+    and M.integer(value.index)
+    and value.index <= value.count
+    and type(value.chunk) == "string"
+    and #value.chunk <= M.DATA_PAGE_BYTES
+end
+
 -- The most rows a catalog may hold.
 M.CATALOG_MAX_ROWS = 5000
 function M.catalogSensor(value)

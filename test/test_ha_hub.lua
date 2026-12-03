@@ -3,6 +3,7 @@
 local T = require("testlib")
 local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
+local directory = arg[0]:match("^(.*[/])") or ""
 local ids = require("ha.identities")
 local deferred = require("deferred")
 local haFixtures = require("ha_fixtures")
@@ -2328,6 +2329,279 @@ do
   installed[21] = { driverFileName = "Control4.HA.Humidifier.c4z", model = "Control4.HA.Humidifier" }
   T.eq("a family without a retained input cannot use the legacy wire", contract.provider(21), nil)
   f.close()
+end
+
+T.section("A read returns its data to the child in pages")
+do
+  local dataReads = require("ha.data-reads")
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "media_player.lab", "lock.lab" }))
+  end)
+  clock.run(5)
+  f.ack(1)
+  f.ack(2)
+  f.connection.reads[1].promise:resolve(state("media_player.lab", "playing"))
+  f.connection.reads[2].promise:resolve(state("lock.lab", "locked"))
+  local function read(entity, arguments)
+    local outcome = {}
+    at(21, function()
+      a:request("data", entity, wire(arguments)):next(function(value)
+        outcome.value = value
+      end, function(failure)
+        outcome.failure = failure.kind
+      end)
+    end)
+    return outcome, f.connection.sent[#f.connection.sent]
+  end
+  local function pages()
+    local count = 0
+    for _, delivery in ipairs(f.deliveries) do
+      local data = delivery.message.data
+      if delivery.message.kind == "result" and data.operation == "data" and data.status == "data" then
+        count = count + 1
+      end
+    end
+    return count
+  end
+
+  local small, sent = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "library" } })
+  T.eq("browsing asks Home Assistant for that player's library", sent.type, "media_player/browse_media")
+  T.eq("for the child's own player", sent.entity_id, "media_player.lab")
+  T.eq("at the level the child chose", sent.media_content_id, "library")
+  f.ack(sent.id, true, { title = "Library", children = { { title = "Albums" } } })
+  T.eq("a small result arrives whole", small.value and small.value.title, "Library")
+  T.eq("in one page", pages(), 1)
+
+  local children = {}
+  for i = 1, 400 do
+    children[i] = { title = "Café album " .. i, media_content_id = string.rep("x", 80) .. i }
+  end
+  local large, largeSent = read("media_player.lab", { read = "browse_media", parameters = { start = 0, count = 200 } })
+  f.ack(largeSent.id, true, { title = "Albums", children = children })
+  T.truthy("a larger page comes in several pages", pages() > 2)
+  T.eq("and is put back together: the rows asked for, with the folder's length", {
+    large.value and #large.value.children,
+    large.value and large.value.children_total,
+  }, { 200, 400 })
+  T.eq("characters split across pages survive", large.value and large.value.children[200].title, "Café album 200")
+  local sentBeforePage = #f.connection.sent
+  local nextPage = read("media_player.lab", { read = "browse_media", parameters = { start = 200, count = 200 } })
+  T.eq("a later page comes from the kept folder, without asking Home Assistant", {
+    #f.connection.sent - sentBeforePage,
+    nextPage.value and nextPage.value.children[200].title,
+  }, { 0, "Café album 400" })
+  local reopened = read("media_player.lab", { read = "browse_media", parameters = { start = 0, count = 50 } })
+  T.eq("opening the folder again reads it fresh", #f.connection.sent - sentBeforePage, 1)
+  local alsoOpening = read("media_player.lab", { read = "browse_media", parameters = { start = 50, count = 50 } })
+  T.eq("a page asked for meanwhile shares that read", #f.connection.sent - sentBeforePage, 1)
+  f.ack(f.connection.sent[#f.connection.sent].id, true, { title = "Albums", children = children })
+  T.eq("and both get their rows", {
+    reopened.value and reopened.value.children[1].title,
+    alsoOpening.value and alsoOpening.value.children[1].title,
+  }, { "Café album 1", "Café album 51" })
+
+  -- A child that restarts while a folder is read leaves that folder readable.
+  local abandoned = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "radio" } })
+  local abandonedSent = f.connection.sent[#f.connection.sent]
+  f.hub:_retireRequests(f.hub.consumers[21])
+  f.ack(abandonedSent.id, true, { title = "Radio", children = { { title = "Station" } } })
+  T.eq("a shared folder read still settles when the child that asked restarts", abandoned.value.title, "Radio")
+  local sentBeforeRetry = #f.connection.sent
+  local retried = read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "radio" } })
+  T.eq("and opening that folder again asks Home Assistant", #f.connection.sent - sentBeforeRetry, 1)
+  f.ack(f.connection.sent[#f.connection.sent].id, true, { title = "Radio", children = {} })
+  T.eq("which answers it", retried.value and retried.value.title, "Radio")
+
+  local huge = {}
+  for i = 1, 12000 do
+    huge[i] = { title = "Station " .. i, media_content_id = "https://radio.example/" .. i }
+  end
+  local country, countrySent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "country/US" } })
+  f.ack(countrySent.id, true, { title = "United States", children = huge })
+  T.eq("a folder of thousands of stations is served a page at a time", {
+    country.value and #country.value.children,
+    country.value and country.value.children_total,
+  }, { 200, 12000 })
+
+  local long = {}
+  for i = 1, 200 do
+    long[i] = { title = string.rep("y", 2000) .. i }
+  end
+  local before = pages()
+  local oversized, oversizedSent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "long" } })
+  f.ack(oversizedSent.id, true, { children = long })
+  T.eq("a page over the limit is refused", oversized.failure, "too_large")
+  T.eq("and sends no pages", pages(), before)
+
+  local missing, missingSent =
+    read("media_player.lab", { read = "browse_media", parameters = { media_content_id = "gone" } })
+  at(10, function()
+    f.connection.onMessage(
+      wire({ type = "result", id = missingSent.id, success = false, error = { code = "not_found" } })
+    )
+  end)
+  T.eq("a Home Assistant error reaches the child", missing.failure, "not_found")
+
+  local slow = read("media_player.lab", { read = "browse_media" })
+  clock.run(30000)
+  T.eq("a read Home Assistant does not answer times out", slow.failure, "timeout")
+
+  -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
+  local function queueReply(reply)
+    local copy = codec.decode(codec.encode(reply))
+    copy.response = { ["media_player.lab"] = copy.response["media_player.lab_speaker"] }
+    return copy
+  end
+  local queue, queueSent = read("media_player.lab", { read = "get_queue", parameters = { limit = 51, offset = 0 } })
+  T.eq("the queue is a service that returns a response", queueSent.service, "get_queue")
+  T.eq("from Music Assistant", queueSent.domain, "music_assistant")
+  T.eq("asking for the response", queueSent.return_response, true)
+  T.eq(
+    "for the items from where the room asks",
+    queueSent.service_data.limit .. "/" .. queueSent.service_data.offset,
+    "51/0"
+  )
+  f.ack(queueSent.id, true, queueReply(recorded))
+  local got = queue.value or {}
+  T.eq("the child gets its own player's queue", got.items and #got.items, 4)
+  T.eq("with where it plays and how long it is", got.current_index .. "/" .. got.total, "0/4")
+  T.eq("each item with its title", got.items and got.items[2].title, "Open Road")
+  T.eq("its artists", got.items and got.items[2].artist, "Lab Quartet")
+  T.eq("its length", got.items and got.items[2].duration, 40)
+  T.eq("and the ID that plays it", got.items and got.items[2].id, "b779381cd7734c2fa1e63dfdcfe9fba7")
+  T.eq(
+    "a public picture as it is",
+    got.items and got.items[2].image,
+    "http://music-assistant.local:8095/imageproxy?path=cover.jpg&size=256"
+  )
+  T.eq("never Home Assistant's own address", got.items and got.items[3].image, nil)
+  T.eq("the playing item", got.current and got.current.title, "Morning")
+  T.eq("and the next", got.next and got.next.title, "Open Road")
+  T.eq("but not how Music Assistant streams it", got.current and got.current.stream_details, nil)
+
+  local older, olderSent = read("media_player.lab", { read = "get_queue" })
+  T.eq("without a limit Home Assistant is asked for no items", olderSent.service_data, nil)
+  local before = queueReply(recorded)
+  before.response["media_player.lab"].queue_items = nil
+  f.ack(olderSent.id, true, before)
+  T.eq("a reply without items has none", older.value and older.value.items, nil)
+  T.eq("but has the next item", older.value and older.value.next and older.value.next.title, "Open Road")
+
+  local refused, refusedSent = read("media_player.lab", { read = "get_queue", parameters = { limit = 51 } })
+  at(10, function()
+    f.connection.onMessage(wire({
+      type = "result",
+      id = refusedSent.id,
+      success = false,
+      error = { code = "invalid_format", message = "extra keys not allowed @ data['limit']" },
+    }))
+  end)
+  T.eq("a Home Assistant without the limit says so", refused.failure, "unsupported")
+  local other, otherSent = read("media_player.lab", { read = "get_queue" })
+  at(10, function()
+    f.connection.onMessage(wire({
+      type = "result",
+      id = otherSent.id,
+      success = false,
+      error = {
+        code = "home_assistant_error",
+        message = "Service call requested response data but did not match any entities",
+      },
+    }))
+  end)
+  T.eq("another player's refusal is a plain one", other.failure, "rejected")
+
+  local chosen, chosenSent = read(
+    "media_player.lab",
+    { read = "play_queue_item", parameters = { queue_item_id = "b779381cd7734c2fa1e63dfdcfe9fba7" } }
+  )
+  T.eq("choosing an item plays it from the queue", chosenSent.service, "play_queue_item")
+  T.eq("of Music Assistant", chosenSent.domain, "music_assistant")
+  T.eq("on the child's own player", chosenSent.target.entity_id, "media_player.lab")
+  f.ack(chosenSent.id, true, { context = {} })
+  T.eq("and tells the child it played", chosen.value and chosen.value.played, true)
+
+  -- Home Assistant's own picture addresses stay in the Coordinator.
+  f.connection.config = { token = "fixture-token", origin = "https://ha.example:8123" }
+  local imageReads = {}
+  function f.connection:readImage(path)
+    local pending = deferred.new()
+    imageReads[#imageReads + 1] = { path = path, pending = pending }
+    return pending
+  end
+  local savedName = C4.GetDriverFileName
+  C4.GetDriverFileName = function()
+    return "HA.Coordinator.c4z"
+  end
+  local pictured, picturedSent = read("media_player.lab", { read = "browse_media" })
+  f.ack(picturedSent.id, true, {
+    title = "Radio",
+    children = {
+      { title = "Logo", thumbnail = "/api/brands/integration/radio_browser/logo.png" },
+      { title = "Station", thumbnail = "https://cdn.example/station.png" },
+    },
+  })
+  local logo = pictured.value and pictured.value.children[1]
+  T.eq("a browse gives Home Assistant's picture as an ID and a public one as it is", {
+    logo and type(logo.image_id),
+    logo and logo.image,
+    pictured.value and pictured.value.children[2].image,
+  }, { "string", nil, "https://cdn.example/station.png" })
+  local thumbs = read("media_player.lab", { read = "thumbnails", parameters = { ids = { logo.image_id } } })
+  T.eq(
+    "asking for it reads that path through the Coordinator",
+    imageReads[1] and imageReads[1].path,
+    "/api/brands/integration/radio_browser/logo.png"
+  )
+  imageReads[1].pending:resolve("\137PNG\r\n\26\nlogo")
+  local served = thumbs.value and thumbs.value[logo.image_id]
+  T.truthy(
+    "and the child gets the controller's address for it",
+    type(served) == "string" and served:match("^controller://driver/HA%.Coordinator/thumb%-")
+  )
+  C4.GetDriverFileName = savedName
+
+  local sentBefore = #f.connection.sent
+  local lockRead = read("lock.lab", { read = "browse_media" })
+  T.eq("a lock cannot browse", lockRead.failure, "invalid_request")
+  local unknown = read("media_player.lab", { read = "call_service", parameters = { domain = "lock" } })
+  T.eq("a read that is not listed is refused", unknown.failure, "invalid_request")
+  local extra = read("media_player.lab", { read = "get_queue", parameters = { entity_id = "media_player.other" } })
+  T.eq("a parameter the read does not take is refused", extra.failure, "invalid_request")
+  local tooMany = read("media_player.lab", { read = "get_queue", parameters = { limit = 101 } })
+  T.eq("a queue page past its most is refused", tooMany.failure, "invalid_request")
+  local offsetAlone = read("media_player.lab", { read = "get_queue", parameters = { offset = 5 } })
+  T.eq("an offset needs a limit, as Home Assistant says", offsetAlone.failure, "invalid_request")
+  local strangeId = read("media_player.lab", { read = "play_queue_item", parameters = { queue_item_id = "a b" } })
+  T.eq("a queue item ID that is not one is refused", strangeId.failure, "invalid_request")
+  T.eq("and none reaches Home Assistant", #f.connection.sent, sentBefore)
+  local notString = read("media_player.lab", { read = 5 })
+  T.eq("the child refuses a read that is not named", notString.failure, "invalid_request")
+  T.eq(
+    "the Coordinator refuses an unlisted read sent to it directly",
+    dataReads.build("media_player.lab", wire({ read = "call_service" })),
+    nil
+  )
+  f.close()
+end
+
+T.section("A read's pages split between characters and stay within their limits")
+do
+  local dataReads = require("ha.data-reads")
+  local value = { text = string.rep("é", 20000) }
+  local parts = dataReads.pages(value)
+  T.truthy("a large result needs several pages", #parts > 2)
+  for index, chunk in ipairs(parts) do
+    T.truthy("each page is valid", contract.dataPage(wire({ index = index, count = #parts, chunk = chunk })))
+    T.truthy("and does not start inside a character", chunk:byte(1) < 0x80 or chunk:byte(1) >= 0xC0)
+  end
+  T.eq("joined, the pages are the result", codec.decode(table.concat(parts)).text, value.text)
+  T.eq("a page past its count is invalid", contract.dataPage(wire({ index = 5, count = 4, chunk = "" })), false)
 end
 
 T.eq("no swallowed callback failures", clock.errors, {})

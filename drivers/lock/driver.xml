@@ -58,23 +58,6 @@
       </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
-    <commands>
-      <command>
-        <name>Set Lock State</name>
-        <description>Set NAME to PARAM1</description>
-        <params>
-          <param>
-            <name>State</name>
-            <type>LIST</type>
-            <items>
-              <item>Lock</item>
-              <item>Unlock</item>
-              <item>Toggle</item>
-            </items>
-          </param>
-        </params>
-      </command>
-    </commands>
     <actions>
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
     </actions>

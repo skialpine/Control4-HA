@@ -58,6 +58,46 @@ local function debug(message, ...)
   end
 end
 
+-- Saves a picture as a controller-served file named from a hash of the token,
+-- `key` and the picture, and returns its name and address, or nil when it is
+-- not a JPEG, PNG or GIF or could not be saved. Browse thumbnails use it too.
+function Artwork.save(prefix, token, key, body)
+  local root = package()
+  local kind = type(body) == "string" and format(body)
+  if not root or not kind then
+    return nil
+  end
+  local salted = token .. "\0" .. key .. "\0" .. body
+  local name = prefix .. C4:Hash("SHA256", salted, { return_encoding = "HEX" }):lower():sub(1, 32) .. "." .. kind
+  local written = inFolder(function()
+    FileWrite(name, body, true)
+    return FileRead(name) == body
+  end)
+  if not written then
+    Artwork.remove(name)
+    return nil
+  end
+  return name, "controller://driver/" .. root .. "/" .. name
+end
+
+function Artwork.remove(name)
+  inFolder(function()
+    return C4:FileDelete(name)
+  end)
+end
+
+-- Deletes the files a power cut or crash left behind under `prefix`.
+function Artwork.sweep(prefix)
+  inFolder(function()
+    for _, name in pairs(C4:FileList() or {}) do
+      if type(name) == "string" and name:sub(1, #prefix) == prefix then
+        C4:FileDelete(name)
+      end
+    end
+    return true
+  end)
+end
+
 function Artwork.new(connection, ready)
   local self = setmetatable({
     connection = connection,
@@ -66,19 +106,8 @@ function Artwork.new(connection, ready)
     prefix = "artwork-" .. tostring(C4:GetDeviceID()) .. "-",
   }, Artwork)
   -- A power cut or crash can leave a file behind; only this Coordinator's go.
-  self:_sweep()
+  Artwork.sweep(self.prefix)
   return self
-end
-
-function Artwork:_sweep()
-  inFolder(function()
-    for _, name in pairs(C4:FileList() or {}) do
-      if type(name) == "string" and name:sub(1, #self.prefix) == self.prefix then
-        C4:FileDelete(name)
-      end
-    end
-    return true
-  end)
 end
 
 -- The controller address of the player's current picture, or nil while there
@@ -118,24 +147,11 @@ function Artwork:_read(entityId, picture)
     if self.destroyed or self.players[entityId] ~= player then
       return
     end
-    local kind = type(body) == "string" and format(body)
-    if not kind then
-      return failed("Now Playing artwork for %s is not a JPEG, PNG or GIF")
+    local name, address = Artwork.save(self.prefix, token, entityId, body)
+    if not name then
+      return failed("Now Playing artwork for %s is not a JPEG, PNG or GIF, or could not be saved")
     end
-    local salted = token .. "\0" .. entityId .. "\0" .. body
-    local hash = C4:Hash("SHA256", salted, { return_encoding = "HEX" }):lower():sub(1, 32)
-    local name = self.prefix .. hash .. "." .. kind
-    local written = inFolder(function()
-      FileWrite(name, body, true)
-      return FileRead(name) == body
-    end)
-    if not written then
-      inFolder(function()
-        return C4:FileDelete(name)
-      end)
-      return failed("Now Playing artwork for %s could not be saved")
-    end
-    player.file, player.address = name, "controller://driver/" .. root .. "/" .. name
+    player.file, player.address = name, address
     self.ready(entityId)
   end, function(failure)
     failed("Now Playing artwork for %s was not read: %s", tostring(failure and failure.kind))
@@ -147,9 +163,7 @@ function Artwork:forget(entityId)
   local player = self.players[entityId]
   self.players[entityId] = nil
   if player and player.file then
-    inFolder(function()
-      return C4:FileDelete(player.file)
-    end)
+    Artwork.remove(player.file)
   end
 end
 

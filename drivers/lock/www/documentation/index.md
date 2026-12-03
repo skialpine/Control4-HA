@@ -1,9 +1,13 @@
 # Home Assistant Lock
 
 Choose a lock in Device Setup. Use the lock controls in Control4 to lock or
-unlock it. The current state comes from Home Assistant. A reported jam marks the
-lock as faulted and makes the **Lock jammed** Programming event and **Lock is
-jammed** condition available.
+unlock it. The current state comes from Home Assistant. While the lock is
+locking, unlocking or opening, Control4 keeps showing it as it was and says what
+it is doing; right after the driver starts or reconnects it shows unknown until
+the lock settles. A reported jam marks the lock as faulted and makes the **Lock
+jammed** Programming event and **Lock is jammed** condition available. Toggle
+unlocks a locked or locking lock and locks it in any other reported state, so
+toggling a jammed lock tries to lock it again.
 
 If your lock needs a code, enter it in **Lock Code** in Properties. The code is
 sent only with this lock's requests and is never shown or logged. You can
@@ -18,21 +22,26 @@ room. To reconnect an existing driver, choose the lock in **Device Setup**.
 **Lock State** in Composer Connections is a relay output for Control4 relay
 drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
 switches the lock. The relay shows closed while Home Assistant reports the lock
-locked and open while it reports it unlocked. In Programming, **Set Lock State**
-locks, unlocks or toggles the lock, **Battery Level** reports the lock's battery
-percentage when Home Assistant provides it (-1 once it stops), and **Device
-became unavailable** fires once when Home Assistant stops reporting the lock.
+locked and open while it reports it unlocked. In Programming, the Lock's own
+**Lock**, **Unlock** and **Toggle** actions control it. A lock or unlock that no
+Control4 request asked for, such as a key, keypad, thumb turn, the Home
+Assistant app or an automation, also fires the Lock's **Locked manually** or
+**Unlocked manually** event, and its last action names who changed it when Home
+Assistant reports that. Starting or reconnecting the driver fires no lock event.
+**Battery Level** reports the lock's battery percentage when Home Assistant
+provides it (-1 once it stops), and **Device became unavailable** fires once
+when Home Assistant stops reporting the lock.
 
 ## Known limits
 
 - User codes, the admin code and the lock's own settings are not managed from
   Control4. Set them in Home Assistant or the lock's app.
-- One **Lock Code** is used for every lock and unlock request.
-- There is no command to unlatch (open) a lock. The lock controls show a lock
-  Home Assistant reports open as unlocked.
-- While the lock is locking, unlocking or opening, the lock controls show its
-  state as unknown until Home Assistant reports the result. Toggle does nothing
-  then, or while the lock is jammed.
+- Every request uses **Lock Code**, or Home Assistant's default code when it is
+  empty; Programming cannot give a code for one request.
+- Control4 cannot unlatch a lock; open it from Home Assistant. The lock controls
+  show a lock Home Assistant reports open as unlocked.
+- Control4's lock battery badge keeps its last level once Home Assistant stops
+  reporting the battery.
 
 ## Updating a BP Lock
 

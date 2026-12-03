@@ -1,18 +1,22 @@
 -- Media Service transport and confirmed Now Playing feedback.
 require("drivers-common-public.global.lib")
 local bit = require("bit")
+local browse = require("ha.media-browse")
+local codec = require("ha.codec")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
 local endpointState = require("ha.endpoint-state")
 local features = require("ha.media-features")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
+local mediaQueues = require("ha.media-queue")
 local rooms = require("ha.media-rooms")
 local values = require("lib.values")
 
 local has = features.has
 
 local PROXY, ROOM_OUTPUT = 5001, 7000
+local PLAYER_ICON = "controller://driver/HA.Media.Player/icons/device/experience_512.png"
 -- Settings that only act through the player's remote, shown once one is set.
 -- Player Type stays visible: it also chooses the app IDs apps open with.
 -- The button map needs a remote; Room Off does not, since Turn Off needs none.
@@ -30,19 +34,27 @@ local labels = {
   off = "Off",
   standby = "Standby",
 }
+-- The room's transport buttons in order: the command each sends, the action
+-- it needs, its Dashboard Id and, for the skip buttons, how far it moves.
 local dashboardButtons = {
   { "SKIP_REV", "media_previous_track", "SkipRev" },
+  { "SKIP_BACK_15", "media_seek", "SkipBack15", -15 },
   { "PLAY", "media_play", "Play" },
   { "PAUSE", "media_pause", "Pause" },
   { "STOP", "media_stop", "Stop" },
+  { "SKIP_FWD_30", "media_seek", "SkipFwd30", 30 },
   { "SKIP_FWD", "media_next_track", "SkipFwd" },
 }
-local transport = {
+local transport, skips = {
   PULSE_VOL_UP = "volume_up",
   PULSE_VOL_DOWN = "volume_down",
-}
+}, {}
 for _, button in ipairs(dashboardButtons) do
-  transport[button[1]] = button[2]
+  if button[4] then
+    skips[button[1]] = button[4]
+  else
+    transport[button[1]] = button[2]
+  end
 end
 
 -- Commands from a selected app's room controls that reach the player. A
@@ -87,6 +99,25 @@ local function displayText(value)
   return ""
 end
 
+-- Up to 64 distinct entries of a list Home Assistant reports, in its order.
+local function textList(list, keep)
+  local found, seen = {}, {}
+  if type(list) == "table" then
+    for i = 1, math.min(#list, 64) do
+      local item = displayText(list[i])
+      if item ~= "" and not seen[item] and (not keep or keep(item)) then
+        seen[item] = true
+        found[#found + 1] = item
+      end
+    end
+  end
+  return found, seen
+end
+
+local function isPlayer(entity)
+  return entity:match("^media_player%.[%w_]+$") ~= nil
+end
+
 local function decode(state, attrs)
   local label = labels[state]
   if not label then
@@ -102,15 +133,12 @@ local function decode(state, attrs)
   if type(attrs.shuffle) == "boolean" then
     shuffle = attrs.shuffle
   end
-  local sources = {}
-  if bit.band(availableFeatures, features.bits.select_source) ~= 0 and type(attrs.source_list) == "table" then
-    for i = 1, math.min(#attrs.source_list, 64) do
-      local source = displayText(attrs.source_list[i])
-      if source ~= "" then
-        sources[source] = true
-      end
-    end
+  local function supported(action, list)
+    return bit.band(availableFeatures, features.bits[action]) ~= 0 and list or nil
   end
+  local sourceList, sources = textList(supported("select_source", attrs.source_list))
+  local soundModes = textList(supported("select_sound_mode", attrs.sound_mode_list))
+  local group = textList(supported("join", attrs.group_members), isPlayer)
   return {
     label = label,
     state = state,
@@ -122,35 +150,46 @@ local function decode(state, attrs)
     -- The Coordinator's controller://driver/... address of its own copy of
     -- the picture, which it read from Home Assistant.
     artwork = active and type(attrs.artwork) == "string" and attrs.artwork or "",
+    -- A fingerprint of the item playing, to tell when it changes.
+    item = active and type(attrs.media_item) == "string" and attrs.media_item or nil,
     duration = active and bounded(attrs.media_duration, 864000) or nil,
     position = active and bounded(attrs.media_position, 864000) or nil,
+    -- When Home Assistant read that position, in seconds since the epoch.
+    positionAt = active and type(attrs.media_position_updated_at) == "number" and attrs.media_position_updated_at
+      or nil,
     volume = selectedVolume and math.floor(selectedVolume * 100 + 0.5) or nil,
     muted = muted,
     shuffle = shuffle,
     repeatMode = attrs["repeat"] == "all" and "all" or attrs["repeat"] == "one" and "one" or "off",
     source = displayText(attrs.source),
     sources = sources,
+    -- The same sources in the order Home Assistant lists them.
+    sourceList = sourceList,
+    soundMode = supported("select_sound_mode", displayText(attrs.sound_mode)) or "",
+    soundModes = soundModes,
+    canGroup = supported("join", true) == true,
+    -- The Music Assistant queue the player plays from, if it has one.
+    queue = type(attrs.active_queue) == "string" and attrs.active_queue ~= "" and attrs.active_queue or nil,
+    -- The players grouped with this one, as Home Assistant lists them.
+    group = table.concat(group, ", "),
   }
 end
 
+-- Lists compare by their entries; the sources set follows sourceList.
+local lists = { sourceList = true, soundModes = true }
+
 local function same(current, previous)
   for key, value in pairs(current) do
-    if key ~= "sources" and previous[key] ~= value then
+    if lists[key] then
+      if table.concat(value, "\n") ~= table.concat(previous[key], "\n") then
+        return false
+      end
+    elseif key ~= "sources" and previous[key] ~= value then
       return false
     end
   end
   for key in pairs(previous) do
     if current[key] == nil then
-      return false
-    end
-  end
-  for source in pairs(current.sources) do
-    if not previous.sources[source] then
-      return false
-    end
-  end
-  for source in pairs(previous.sources) do
-    if not current.sources[source] then
       return false
     end
   end
@@ -169,9 +208,11 @@ end
 local function dashboard(state, params)
   local labels = {}
   for _, button in ipairs(dashboardButtons) do
-    local key, action, label = unpack(button)
+    local key, action, label, skip = unpack(button)
     if
       has(state, action)
+      -- Skips move from where the player is, so they need its position.
+      and (not skip or ((state.duration or 0) > 0 and state.position ~= nil))
       and (key ~= "PLAY" or state.state ~= "playing")
       and (key ~= "PAUSE" or state.state == "playing" or state.state == "buffering")
     then
@@ -181,21 +222,26 @@ local function dashboard(state, params)
   sendEvent("DashboardChanged", XMLTag("Items", table.concat(labels, " ")), params)
 end
 
-local function queue(state, params)
+-- The player's queue (ha.media-queue), set when the driver starts.
+local mediaQueue
+
+-- The Now Playing screen's queue and its shuffle and repeat buttons. `asked`
+-- when a room opens Now Playing.
+local function queue(state, params, asked)
   local repeatMode = state and state.repeatMode
   local repeatSupported = has(state, "repeat_set") == true
-  sendEvent(
-    "QueueChanged",
-    XMLTag("NowPlaying", {
-      can_shuffle = has(state, "shuffle_set") == true and state.shuffle ~= nil,
-      can_repeat = repeatSupported,
-      can_repeat_one = repeatSupported,
-      shufflemode = state and state.shuffle == true or false,
-      repeatmode = repeatMode == "all",
-      repeatonemode = repeatMode == "one",
-    }),
-    params
-  )
+  local list, index = "<List></List>", nil
+  if mediaQueue then
+    list, index = mediaQueue.show(state, asked)
+  end
+  sendEvent("QueueChanged", (index and XMLTag("NowPlayingIndex", index) or "") .. list .. XMLTag("NowPlaying", {
+    can_shuffle = has(state, "shuffle_set") == true and state.shuffle ~= nil,
+    can_repeat = repeatSupported,
+    can_repeat_one = repeatSupported,
+    shufflemode = state and state.shuffle == true or false,
+    repeatmode = repeatMode == "all",
+    repeatonemode = repeatMode == "one",
+  }), params)
 end
 
 local function timeLabel(seconds)
@@ -203,9 +249,24 @@ local function timeLabel(seconds)
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+-- Where playback is now: the reported position, moved on by the time since
+-- Home Assistant read it while the player plays, within the item's length.
+local function livePosition(state)
+  local duration = state and state.duration or 0
+  local position = state and state.position or 0
+  if state and state.state == "playing" and state.positionAt then
+    position = position + math.max(0, C4:GetTime() / 1000 - state.positionAt)
+  end
+  return math.min(position, duration)
+end
+
+local PROGRESS_TIMER = "MediaProgress"
+-- The player the progress timer follows.
+local live
+
 local function progress(state, params)
   local duration = state and state.duration or 0
-  local position = state and math.min(state.position or 0, duration) or 0
+  local position = livePosition(state)
   sendEvent(
     "ProgressChanged",
     XMLTag({
@@ -217,21 +278,64 @@ local function progress(state, params)
   )
 end
 
-local function publish(current, previous)
+-- A position kept within the playing item's length.
+local function within(state, position)
+  position = math.max(0, position)
+  return state and state.duration and math.min(position, state.duration) or position
+end
+
+-- How long after a play the player's first new item is taken as what was
+-- played: the lab's MPD took about 5 s to start a stream.
+local PLAY_SETTLE_MS = 15000
+
+-- A station played from Browse shows its logo in Now Playing while that item
+-- plays and the player has no picture of its own, as radio streams do not.
+local function playedImage(owner, state)
+  local played = owner.played
+  if not played then
+    return ""
+  end
+  local item = state.item
+  if not played.item then
+    if C4:GetTime() - played.at > PLAY_SETTLE_MS then
+      played.item = played.before
+    elseif item and item ~= played.before then
+      played.item = item
+    end
+  end
+  -- A player that reports no item, as one that was idle, shows the picture
+  -- until it reports one.
+  if item == (played.item or played.before) then
+    return played.image
+  end
+  if played.item then
+    owner.played = nil
+  end
+  return ""
+end
+
+local function publish(current, previous, _, owner)
   local state = current or {}
   values:update("MEDIA_TITLE", state.title or "", "STRING")
   values:update("MEDIA_ARTIST", state.artist or "", "STRING")
   values:update("MEDIA_ALBUM", state.album or "", "STRING")
   values:update("MEDIA_APP_NAME", state.app or "", "STRING")
   values:update("Media source", state.source or "", "STRING")
-  local title, image = state.title ~= "" and state.title or state.app or "", state.artwork or ""
-  -- A device's Now Playing image address must be Base64, or Navigator shows its icon.
+  values:update("Sound mode", state.soundMode or "", "STRING")
+  -- A player that can group but lists no members plays on its own. Other
+  -- players' Join lists look for a group here.
+  values:update("Media group", state.canGroup and (state.group ~= "" and state.group or owner.entity) or "", "STRING")
+  local title = state.title ~= "" and state.title or state.app or ""
+  local image = state.artwork ~= nil and state.artwork ~= "" and state.artwork or playedImage(owner, state)
+  -- A device's Now Playing image address must be Base64, or Navigator shows its
+  -- icon. Without a picture the player's own icon goes: an empty address
+  -- leaves the last item's picture on the touch screen.
   C4:SendToProxy(PROXY, "UPDATE_MEDIA_INFO", {
     STATE = state.state or "offline",
     TITLE = title,
     ARTIST = state.artist or "",
     ALBUM = state.album or "",
-    IMAGEURL = image ~= "" and C4:Base64Encode(image) or "",
+    IMAGEURL = C4:Base64Encode(image ~= "" and image or PLAYER_ICON),
   }, "COMMAND", true)
   if log:isEnabled() and log:getLogLevel() >= log.LogLevel.DEBUG then
     -- What was sent, never the title or the picture's address: the title is
@@ -260,24 +364,100 @@ local function publish(current, previous)
   dashboard(current)
   progress(current)
   queue(current)
+  -- Most players report their position only when it jumps, so the bar moves
+  -- on from the last report once a second while playing, as Navigators allow.
+  live = current
+  if current and current.state == "playing" and current.position and (current.duration or 0) > 0 then
+    SetTimer(PROGRESS_TIMER, 1000, function()
+      progress(live)
+    end, true)
+  else
+    CancelTimer(PROGRESS_TIMER)
+  end
   rooms.changed(current, previous)
+end
+
+local PACKAGE = "HA.Media.Player.c4z"
+
+-- The other HA Media Players whose players can group, by name, with the
+-- entity each follows. Only a player that can group fills its Media group.
+local function groupablePlayers()
+  local found = {}
+  local me = tonumber(C4:GetDeviceID())
+  for id, name in pairs(C4:GetDevicesByC4iName(PACKAGE) or {}) do
+    if tonumber(id) ~= me and type(name) == "string" then
+      local group
+      for _, variable in pairs(C4:GetDeviceVariables(id) or {}) do
+        if type(variable) == "table" and variable.name == "Media group" then
+          group = variable.value
+        end
+      end
+      local entity = type(group) == "string" and group ~= "" and GetDeviceProperties(id)["Entity ID"]
+      if type(entity) == "string" and isPlayer(entity) then
+        found[name] = entity
+      end
+    end
+  end
+  return found
+end
+
+local function listed(list, item)
+  for _, entry in ipairs(list) do
+    if entry == item then
+      return true
+    end
+  end
+  return false
 end
 
 -- Commands that toggle from the player's current state, so they need one.
 local TOGGLES = { MUTE = true, MUTE_TOGGLE = true, ToggleShuffle = true, ToggleRepeat = true, ToggleRepeatOne = true }
 
 local function install(owner)
-  local function send(state, action, params)
-    if not state then
-      return owner:unready()
+  -- The Navigator and room of the room action being handled, which hear why
+  -- it failed as well as Last Command Result.
+  local room
+  local function tellRoom(target)
+    if target then
+      local result = values:getValue("Last Command Result")
+      log:trace("Failure shown on Navigator %s in room %s", target.NAVID, target.ROOMID)
+      sendEvent(
+        "DriverNotification",
+        XMLTag({ Id = "ActionFailed", Title = "Media Player", Message = result and result.value or "" }),
+        target
+      )
     end
-    return has(state, action) and owner:command(action, params or {}) or false
   end
-  local function proxy(_, command, params)
+  local function send(state, action, params)
+    local target = room
+    if not state then
+      local declined = owner:unready()
+      tellRoom(target)
+      return declined
+    end
+    return has(state, action)
+        and owner:command(action, params or {}, function(status, latest)
+          if latest and status ~= "accepted" then
+            tellRoom(target)
+          end
+        end)
+      or false
+  end
+  mediaQueue = mediaQueues.install(owner, function()
+    queue(owner:confirmed())
+  end)
+  local browsing = browse.install(owner, function(image, before)
+    owner.played = image and { image = image, before = before, at = C4:GetTime() } or nil
     local state = owner:confirmed()
-    if command == "GetDashboard" or command == "GetQueue" then
+    publish(state, state, nil, owner)
+  end, mediaQueue)
+  local function proxy(_, command, params, args)
+    local state = owner:confirmed()
+    if browsing(command, params, args, state) then
+      return true
+    elseif command == "GetDashboard" or command == "GetQueue" then
       if command == "GetQueue" then
-        queue(state, params)
+        queue(state, params, true)
       end
       dashboard(state, params)
       progress(state, params)
@@ -309,6 +489,8 @@ local function install(owner)
       return launch.wake(owner)
     elseif transport[command] then
       return send(state, transport[command])
+    elseif skips[command] then
+      return send(state, "media_seek", { seek_position = within(state, livePosition(state) + skips[command]) })
     elseif launch.remoteCommand(command) then
       return launch.navigate(owner, command)
     elseif command == "GET_VOLUME_LEVEL" then
@@ -329,20 +511,15 @@ local function install(owner)
     elseif command == "ToggleRepeat" or command == "ToggleRepeatOne" then
       local mode = command == "ToggleRepeat" and "all" or "one"
       return send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
-    elseif command == "SELECT_SOURCE" then
-      local source = params.Source
-      if state and not state.sources[source] then
-        values:update(
-          "Last Command Result",
-          "Use a source name exactly as Home Assistant lists it for this player.",
-          "STRING"
-        )
-        return false
-      end
-      return send(state, "select_source", { source = source })
     end
   end
-  owner:handle(RFP, PROXY, proxy)
+  owner:handle(RFP, PROXY, function(binding, command, params, args)
+    room = params and params.NAVID and params or nil
+    log:trace("Room command %s", command)
+    local result = proxy(binding, command, params, args)
+    room = nil
+    return result
+  end)
   owner:handle(RFP, ROOM_OUTPUT, function(binding, command, params)
     if
       command == "SET_VOLUME_LEVEL"
@@ -358,8 +535,71 @@ local function install(owner)
       return proxy(binding, command, params)
     end
   end)
+  -- The room's SELECT_SOURCE only says a room chose this player; the player's
+  -- own sources are chosen here and on the room's Sources tab.
   owner:handle(EC, "Select_Source", function(params)
-    return proxy(PROXY, "SELECT_SOURCE", params)
+    local state = owner:confirmed()
+    if state and not state.sources[params.Source] then
+      values:update("Last Command Result", "That source is not available on this player.", "STRING")
+      return false
+    end
+    return send(state, "select_source", { source = params.Source })
+  end)
+  owner:handle(EC, "Seek", function(params)
+    local seconds = tonumber(params.Seconds)
+    local state = owner:confirmed()
+    return seconds ~= nil and send(state, "media_seek", { seek_position = within(state, seconds) })
+  end)
+  -- A Programming action says why when the player cannot take it.
+  local function refuse(why)
+    values:update("Last Command Result", why, "STRING")
+    return false
+  end
+  local function action(state, name, why, params)
+    if state and not has(state, name) then
+      return refuse(why)
+    end
+    return send(state, name, params)
+  end
+  owner:handle(EC, "Sound_Mode", function(params)
+    local state = owner:confirmed()
+    if state and has(state, "select_sound_mode") and not listed(state.soundModes, params.Mode) then
+      return refuse("Choose a sound mode Home Assistant lists for this player.")
+    end
+    return action(state, "select_sound_mode", "This player has no sound modes.", { sound_mode = params.Mode })
+  end)
+  owner:handle(GCPL, "Sound_Mode", function(parameter)
+    local state = owner:confirmed()
+    return parameter == "Mode" and state and state.soundModes or {}
+  end)
+  owner:handle(EC, "Clear_Playlist", function()
+    return action(owner:confirmed(), "clear_playlist", "This player cannot clear its playlist.")
+  end)
+  owner:handle(EC, "Join", function(params)
+    local state = owner:confirmed()
+    if state and not state.canGroup then
+      return refuse("This player cannot group.")
+    end
+    local member = state and groupablePlayers()[params.Player]
+    if state and not member then
+      return refuse("Choose another HA Media Player whose player can group.")
+    end
+    return send(state, "join", { group_members = codec.array({ member }) })
+  end)
+  owner:handle(GCPL, "Join", function(parameter)
+    local names = {}
+    for name in pairs(parameter == "Player" and groupablePlayers() or {}) do
+      names[#names + 1] = name
+    end
+    table.sort(names)
+    return names
+  end)
+  owner:handle(EC, "Unjoin", function()
+    return action(owner:confirmed(), "unjoin", "This player cannot group.")
+  end)
+  owner:handle(GCPL, "Select_Source", function(parameter)
+    local state = owner:confirmed()
+    return parameter == "Source" and state and state.sourceList or {}
   end)
   owner:handle(EC, "Launch_App", function(params)
     rooms.commanded()
@@ -405,6 +645,10 @@ return {
       end,
       publish = publish,
       install = install,
+      destroy = function()
+        live = nil
+        CancelTimer(PROGRESS_TIMER)
+      end,
       managedProperties = remoteProperties,
       offersProperty = function(_, name)
         return remoteOnly[name] == true and launch.remoteEntity() ~= nil

@@ -2249,6 +2249,51 @@ do
   PersistData = nil
 end
 
+T.section("A connected device light without button reporting is not told to reconnect")
+do
+  local deviceId, registryId = string.rep("c", 32), string.rep("0", 32)
+  local id = "device:" .. deviceId .. ":" .. registryId
+  local load = { entity_id = "light.kitchen", registry_id = registryId, domain = "light", name = "Kitchen Lights" }
+  local row = {
+    entity_id = id,
+    name = "Kitchen",
+    domain = "light",
+    attributes = {
+      device_choice = {
+        type = "device_choice",
+        version = 1,
+        choice_id = id,
+        device_id = deviceId,
+        name = "Kitchen",
+        kind = "dimmer",
+        source_load = load,
+      },
+    },
+  }
+  local c = fixture("light")
+  browse("kitchen-browse")
+  c:reply("get_devices", result({ row }, false))
+  choose("kitchen-choose", id, last("HA_SETUP_PAGE", "kitchen-browse").revision)
+  local resolved = wire(load)
+  resolved.available = true
+  c:reply("prepare_device", {
+    response = {
+      version = 1,
+      device_id = deviceId,
+      input_ready = false,
+      source_load = load,
+      controlled_load = resolved,
+      controlled_load_origin = "selected_endpoint",
+    },
+  })
+  c:snapshot(load.entity_id, "on", { friendly_name = "Kitchen Lights" })
+  T.eq("the light is connected", view().status, "Device connected")
+  T.truthy(
+    "the page says Home Assistant reports no indicators, not to reconnect",
+    (view().indicator_hint or ""):find("hasn’t reported adjustable indicators", 1, true)
+  )
+end
+
 T.section("An in-place Light update restores only an established direct target")
 do
   local entity = "light.original"

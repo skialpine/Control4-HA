@@ -28,7 +28,7 @@ def manifest(directory, revision):
         with ZipFile(path) as archive:
             members = archive.infolist()
             if (
-                not 2 <= len(members) <= 64
+                not 2 <= len(members) <= 128
                 or sum(item.filename == "driver.xml" for item in members) != 1
                 or sum(item.filename == "driver.lua" for item in members) != 1
             ):

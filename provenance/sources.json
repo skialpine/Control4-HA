@@ -293,8 +293,8 @@
         {
           "path": "tools/gen-squishy.lua",
           "source_path": "template/tools/gen-squishy.lua",
-          "sha256": "a9d21e2902191cd49d34701b5bcfcfa903df81af357512e4d738897f65a68853",
-          "changes": "Unmodified copy"
+          "sha256": "53fbd0b85607d869a1d38180bb59f832f87285f6c3d4628fe11388609894cd26",
+          "changes": "Also trims whitespace when squishing, so the Coordinator's carried packages fit Control4's size limit"
         },
         {
           "path": "tools/globals.lua",

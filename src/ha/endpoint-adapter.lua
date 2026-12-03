@@ -1,4 +1,5 @@
 -- Shared feedback and handler lifecycle for native Home Assistant endpoints.
+local codec = require("ha.codec")
 local contract = require("ha.contract")
 local events = require("lib.events")
 local loadCommand = require("ha.load-command")
@@ -334,6 +335,16 @@ function Adapter:command(action, parameters, onResult)
   end, function()
     return not self.destroyed and self.generation == generation and self.consumer:_current()
   end, self.definition.family .. ".dispatch")
+end
+
+-- Run one of the reads in ha.data-reads on this device's entity. Returns a
+-- promise for the reassembled result; it rejects with { kind } on failure.
+function Adapter:read(name, parameters)
+  return self.consumer:request(
+    "data",
+    self.entity,
+    codec.object({ read = name, parameters = codec.object(parameters or {}) })
+  )
 end
 
 function Adapter:message(kind, data)
