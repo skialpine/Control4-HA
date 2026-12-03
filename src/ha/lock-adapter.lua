@@ -1,6 +1,7 @@
 -- Native lock commands and state projection.
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
+local lockUsers = require("ha.lock-users")
 local values = require("lib.values")
 
 local LOCK = 5001
@@ -29,6 +30,8 @@ local settled = "unknown"
 -- change after this long is the lock's own.
 local pending = {}
 local PENDING_MS = 30000
+-- The Manage Lock screen's Users and History (ha.lock-users), for this lock.
+local users
 
 local function decode(state, attributes)
   local status = states[state]
@@ -100,7 +103,8 @@ local function publish(current, previous, kind)
       local at = pending[current.native]
       local commanded = at ~= nil and C4:GetTime() - at <= PENDING_MS
       pending[current.native] = nil
-      params.SOURCE = commanded and "Control4" or "Home Assistant"
+      -- Control4's History reads "Unlocked manually by: <source>".
+      params.SOURCE = commanded and "Control4" or current.changedBy or "Home Assistant"
       params.MANUAL = not commanded
       if not commanded and current.changedBy then
         params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. current.changedBy
@@ -128,6 +132,9 @@ local function publish(current, previous, kind)
   end
   if kind == "lost" then
     C4:FireEventByID(1002)
+  elseif current and kind ~= "state" and users then
+    -- Home Assistant is answering: learn whether this lock takes codes.
+    users.detect()
   end
 end
 
@@ -181,6 +188,12 @@ end
 
 local function install(owner)
   settled, pending = "unknown", {}
+  -- History lists where the lock settled, not its moves between.
+  users = lockUsers.install(owner, function(state)
+    local status = states[state]
+    return status and not status.moving and status.label or nil
+  end)
+  owner:handle(OPC, "User_Code_Slots", users.changed)
   OPC.suppressDebug = OPC.suppressDebug or {}
   OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}
@@ -188,12 +201,13 @@ local function install(owner)
     RFP.suppressDebug[LOCK][command] = true
   end
   local setState
-  owner:handle(RFP, LOCK, function(_, command)
+  owner:handle(RFP, LOCK, function(_, command, params)
     if command == "LOCK" or command == "UNLOCK" then
       return control(owner, command:lower())
     elseif command == "TOGGLE" then
       return setState("toggle")
     end
+    return users.handle(command, params)
   end)
   function setState(action)
     if action == "toggle" then

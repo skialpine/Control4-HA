@@ -1,6 +1,7 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
--- search, the queue and, later, lock users and history, and playing an item of
--- the queue, which Home Assistant offers only beside it. The Coordinator runs
+-- search and the queue, a lock's history and integration, and the requests
+-- Home Assistant offers only beside them: playing an item of the queue and
+-- setting or clearing a lock's user codes. The Coordinator runs
 -- one named read and sends its result back over the Device Link in pages; the
 -- child's consumer reassembles them. Only the reads listed here run, each on
 -- its own device's entity, so a child cannot send Home Assistant arbitrary
@@ -178,6 +179,32 @@ local function queueItem(item, entity, context)
   return codec.object(kept)
 end
 
+-- The integrations whose locks take user codes by slot, and the actions each
+-- names for them. Matter stores a user per slot with one PIN credential.
+local CODE_INTEGRATIONS = { zwave_js = true, zha = true, matter = true }
+local function codeSlot(value)
+  return type(value) == "number" and value == math.floor(value) and value >= 1 and value <= 250
+end
+local function pin(value)
+  return type(value) == "string" and value:match("^%d+$") ~= nil and #value >= 4 and #value <= 10
+end
+local function lockService(entity, domain, service, data, response)
+  return {
+    type = "call_service",
+    domain = domain,
+    service = service,
+    service_data = data,
+    target = { entity_id = entity },
+    return_response = response or nil,
+  }
+end
+local function done()
+  return codec.object({ done = true })
+end
+
+-- The most changes a lock's history returns, newest first.
+local HISTORY_MAX = 50
+
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
 local READS = {
@@ -315,6 +342,125 @@ local READS = {
     result = function()
       return codec.object({ played = true })
     end,
+  },
+  -- The integration that provides a lock, when it is one whose codes the
+  -- Lock can manage; an empty result otherwise, as for a lock with no registry
+  -- entry, which get_entries answers with null rather than an error.
+  lock_integration = {
+    domain = "lock",
+    keys = {},
+    valid = function()
+      return true
+    end,
+    request = function(entity)
+      return { type = "config/entity_registry/get_entries", entity_ids = codec.array({ entity }) }
+    end,
+    result = function(reply, entity)
+      local entry = codec.isObject(reply) and reply[entity]
+      local platform = codec.isObject(entry) and entry.platform
+      return codec.object({ integration = CODE_INTEGRATIONS[platform] and platform or nil })
+    end,
+  },
+  -- A lock's changes since `since` (seconds since the epoch), newest first:
+  -- the state, when it changed and who changed it, where the lock says.
+  lock_history = {
+    domain = "lock",
+    keys = { since = true },
+    valid = function(p)
+      return type(p.since) == "number" and p.since == math.floor(p.since) and p.since >= 0 and p.since < 2 ^ 32
+    end,
+    request = function(entity, p)
+      return {
+        type = "history/history_during_period",
+        start_time = os.date("!%Y-%m-%dT%H:%M:%SZ", p.since),
+        entity_ids = codec.array({ entity }),
+        minimal_response = false,
+        no_attributes = false,
+        significant_changes_only = false,
+      }
+    end,
+    result = function(reply, entity)
+      local rows = codec.isObject(reply) and reply[entity]
+      local changes = {}
+      for index = codec.isArray(rows) and #rows or 0, 1, -1 do
+        local row = rows[index]
+        local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
+        if at and name(row.s) then
+          local attributes = codec.isObject(row.a) and row.a or {}
+          changes[#changes + 1] = codec.object({ state = row.s, at = math.floor(at), by = name(attributes.changed_by) })
+          if #changes == HISTORY_MAX then
+            break
+          end
+        end
+      end
+      return codec.object({ changes = codec.array(changes) })
+    end,
+  },
+  -- Sets the code in a lock's slot.
+  lock_set_code = {
+    domain = "lock",
+    keys = { integration = true, slot = true, code = true },
+    valid = function(p)
+      return CODE_INTEGRATIONS[p.integration] == true and codeSlot(p.slot) and pin(p.code)
+    end,
+    request = function(entity, p)
+      if p.integration == "zwave_js" then
+        return lockService(entity, "zwave_js", "set_lock_usercode", { code_slot = p.slot, usercode = p.code })
+      elseif p.integration == "zha" then
+        return lockService(entity, "zha", "set_lock_user_code", { code_slot = p.slot, user_code = p.code })
+      end
+      return lockService(
+        entity,
+        "matter",
+        "set_lock_credential",
+        { credential_type = "pin", credential_data = p.code, user_index = p.slot },
+        true
+      )
+    end,
+    result = done,
+  },
+  -- Clears a lock's slot: its code, and on Matter the slot's user too.
+  lock_clear_code = {
+    domain = "lock",
+    keys = { integration = true, slot = true },
+    valid = function(p)
+      return CODE_INTEGRATIONS[p.integration] == true and codeSlot(p.slot)
+    end,
+    request = function(entity, p)
+      if p.integration == "zwave_js" then
+        return lockService(entity, "zwave_js", "clear_lock_usercode", { code_slot = p.slot })
+      elseif p.integration == "zha" then
+        return lockService(entity, "zha", "clear_lock_user_code", { code_slot = p.slot })
+      end
+      return lockService(entity, "matter", "clear_lock_user", { user_index = p.slot })
+    end,
+    result = done,
+  },
+  -- Names a Matter lock's user in a slot, creating the user if needed.
+  lock_set_user = {
+    domain = "lock",
+    keys = { slot = true, name = true },
+    valid = function(p)
+      return codeSlot(p.slot) and type(p.name) == "string" and #p.name <= 64
+    end,
+    request = function(entity, p)
+      return lockService(entity, "matter", "set_lock_user", { user_index = p.slot, user_name = p.name })
+    end,
+    result = done,
+  },
+  -- Turns a ZHA lock's code in a slot on or off without clearing it.
+  lock_enable_code = {
+    domain = "lock",
+    keys = { slot = true, enabled = true },
+    valid = function(p)
+      return codeSlot(p.slot) and type(p.enabled) == "boolean"
+    end,
+    request = function(entity, p)
+      return lockService(entity, "zha", p.enabled and "enable_lock_user_code" or "disable_lock_user_code", {
+        code_slot = p.slot,
+      })
+    end,
+    result = done,
   },
 }
 

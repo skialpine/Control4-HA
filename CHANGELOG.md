@@ -42,6 +42,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   players that can search, such as Music Assistant.
 - A Music Assistant player's queue in Now Playing: the whole queue on Home
   Assistant 2026.12 and later, and choosing an item to play on 2027.1 and later.
+- Lock Users and History under Manage Lock (press and hold the lock): add,
+  change and remove user codes on Z-Wave JS, ZHA and Matter locks, with codes
+  never shown or kept in Control4, and the lock's recent changes with who made
+  them.
 
 ### Fixed
 

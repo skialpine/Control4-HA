@@ -159,7 +159,7 @@
 
 ## 6. Lock users and history
 
-- [ ] 6.1 Detect the lock's integration and, for zwave_js, matter and zha, map
+- [x] 6.1 Detect the lock's integration and, for zwave_js, matter and zha, map
   ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS onto that integration's
   user-code services. Set `max_users` and the supported schedule capabilities
   through CAPABILITY_CHANGED. Add a Device Setup switch that turns user
@@ -167,12 +167,25 @@
   the integration has no user actions. Verify: tests per integration with
   recorded service schemas, plus the sentinel-code check from 1.4. Real-lock
   checks stay open until a Z-Wave or Matter lock is in the lab.
-- [ ] 6.2 Answer REQUEST_HISTORY with the lock's recent changes from
+  Done 2026-12-02 as write-only codes: Home Assistant cannot read codes back, so
+  the Lock keeps each slot's name and on/off state, never the code. A **User
+  Code Slots** property (0 = off) replaces the Device Setup switch, and a
+  read-only **User codes** property says whether the lock offers it. Users have
+  no schedules, so no schedule capabilities are set. A Home Assistant refusal is
+  reported in Last Command Result without naming the cause. The wire format is
+  Snap One's lock template (XML strings), verified with a probe in the app on
+  OS 3. The lab lock is a demo lock, so it reports "Not offered"; real Z-Wave,
+  ZHA and Matter checks stay open.
+- [x] 6.2 Answer REQUEST_HISTORY with the lock's recent changes from
   `history/history_during_period`, newest first, with time and source. Verify:
   tests with a recorded history response, and the lab lock's history appears in
-  Control4.
-- [ ] 6.3 Update the Lock guide, Known limits and CHANGELOG for 6.1–6.2. Verify:
-  `make check` passes.
+  Control4. Done 2026-12-02: Manage Lock › History in the app listed the lab
+  lock's changes with time and source. History lists settled states only
+  (locked, unlocked, open, jammed); the app shows Users and Settings tabs
+  whatever the capabilities say, so Settings gets an empty reply.
+- [x] 6.3 Update the Lock guide, Known limits and CHANGELOG for 6.1–6.2. Verify:
+  `make check` passes. Done 2026-12-02; the guide also explains the Door Lock
+  connection the app needs to list a lock, and Manage Lock (press and hold).
 
 ## 7. Qualification
 
