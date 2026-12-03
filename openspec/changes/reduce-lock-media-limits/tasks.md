@@ -188,8 +188,9 @@
   the lock is moving as the driver starts. Kept: "Home Assistant" as the source
   of a change no one is reported for (it is what Home Assistant knows), queue
   rows that explain Home Assistant 2027.1 is needed, entity IDs in Media group
-  and the popup title. Awaiting the owner's visual check: whether the search
-  button shows on a player that cannot search, how Composer shows Seek's seconds
+  and the popup title. The owner checked on a touch screen 2026-12-03 that a
+  player that cannot search shows no search button and one that can shows it.
+  Awaiting the owner's visual check: how Composer shows Seek's seconds
   field and the source, sound mode and join lists while the player is off, and
   whether Programming saved with a typed source keeps it after the update.
 - [x] 7.2 Update in place an existing Lock and Media Player with Programming on
