@@ -7,7 +7,7 @@ Light and Switch have established a working pattern for Control4 setup, scoped H
 ## What Changes
 
 - Add Binary Sensor, Generic Sensor, Fan, Blinds, Garage Door, Thermostat, Lock, Alarm Panel and Media Player to the suite. Deliver them in waves so the first additions exercise both read-only feedback and native commands.
-- Add Event, Select and Humidifier so every driver in the separate legacy driver suite has a suite destination. Add mini-app launching and remote navigation for Apple TV and Android TV players to Media Player.
+- Add Event, Select and Humidifier so every driver in the separate legacy driver suite has a suite destination. Add mini-app launching and remote navigation for Apple TV and Android TV players to Media Player, both where the suite Media Player is the room's player and where Control4's own Apple TV or Android TV driver is the room's player and the suite only opens apps.
 - Offer every released family in the Coordinator’s Quick Setup. Suggest the Control4 room from a unique HA area match, then create, bind and configure the driver after preview and confirmation. Use the shared Device Setup, diagnostics and package workflow from Light and Switch. Keep native proxy mappings and family-specific capabilities in adapters.
 - Improve native Control4 controls, feedback and Programming for each family according to its reported capabilities. Use standard Home Assistant APIs for ordinary operation. Extend HA Gesture Bridge when a named user task needs provider-specific information or behavior that the standard APIs do not expose.
 - Use pinned BP sources and package contracts as behavioral references. Establish redistribution terms for each upstream work before copying any of its code or assets.

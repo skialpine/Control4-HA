@@ -288,6 +288,24 @@ installs them on request. The app list, app IDs and icons come from one source
 file, resources/media-apps/apps.json, and the icons from Simple Icons (CC0)
 where it has the mark.
 
+Media Apps are planned for two room setups, both awaiting qualification (task
+8.6). In the
+first, the suite Media Player is the room's Apple TV or Android TV player. In
+the second, common in existing projects, Control4's own Apple TV or Android TV
+driver is the room's player because it already handles video, the remote and
+Now Playing, and the suite only opens apps: the Media Player is the launch
+target for the same Home Assistant entity, HA Media Apps is the room's
+additional video endpoint with nothing on its outputs, and the installer can
+hide the Media Player from the room in Composer. Today HA Media Apps hands the
+room to the suite Media Player after an app opens (Passthrough Mode off) or
+sends the room's controls to it (Passthrough Mode on), so the second setup needs
+a **Room Player** setting on HA Media Apps naming the room's own player: with
+Passthrough Mode off the room switches to that player after the app opens, and
+with it on the room's controls go to that player rather than to the hidden
+Media Player. Left empty, HA Media Apps works as it does now. The legacy suite was used both
+ways, so its migration recognizes each shape from the Virtual Switcher's
+connections.
+
 ## Risks / Trade-offs
 
 - **Shared refactoring can break working drivers.** Add coverage to the existing
@@ -356,7 +374,8 @@ where it has the mark.
    | Legacy suite light, switch                                                                | Migration → Light, Switch                       |
    | Legacy suite binary sensor, sensor, climate, blind, lock, 2–6 speed fans                  | Migration → matching family; blind on a garage door → Garage Door |
    | Legacy suite alarm                                                                        | Migration → Alarm Panel, in a later release (task 9.6) |
-   | Legacy suite Android TV and Apple TV media players and their mini-apps                    | Migration → Media Player with mini-app inputs, in a later release (task 9.7) |
+   | Legacy suite Android TV and Apple TV players that only launch apps, and their mini-apps   | Migration → Media Player as launch target and HA Media Apps (task 9.7) |
+   | Legacy suite Android TV and Apple TV players that are the room's player, and their mini-apps | Migration → Media Player and HA Media Apps (task 9.11) |
    | Legacy suite event, select, humidifier                                                    | Migration → Event, Select, Humidifier           |
 
    Migration of a legacy-suite driver first verifies that its gateway reaches

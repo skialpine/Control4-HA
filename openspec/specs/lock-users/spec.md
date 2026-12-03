@@ -32,24 +32,16 @@ When Lock Code Manager manages the lock, Users SHALL list each of its user slots
 - **WHEN** a user is added, renamed or turned off in Home Assistant
 - **THEN** Users shows the change the next time the installer opens it
 
-### Requirement: PINs only in Users, read fresh
-Users SHALL show each user's current PIN as Lock Code Manager holds it, read from Home Assistant every time Users is listed. PINs SHALL be read only for Users and for a change that compares or confirms one; the read when the lock is first reported, or after a failed read, SHALL ask for none. The Lock SHALL keep a PIN only for the reply it was read for. The Lock and Coordinator SHALL never save a PIN, log one, or send one anywhere but to Users, to Lock Code Manager's add-user and set-PIN actions, and back to the app in its own reply. Debug output SHALL suppress user commands and replies that carry a PIN.
+### Requirement: PINs shown in Users, read fresh
+Users SHALL show each user's current PIN as Lock Code Manager holds it, read from Home Assistant every time Users is listed. PINs SHALL be read only for Users and for a change that compares or confirms one; the read when the lock is first reported, or after a failed read, SHALL ask for none. The Lock SHALL keep a PIN only for the reply it was read for.
 
 #### Scenario: Background read
 - **WHEN** the lock is first reported and the Lock reads its users
 - **THEN** the read asks Home Assistant for no PINs
 
-#### Scenario: Users listed
-- **WHEN** Users lists Alice, whose PIN in Lock Code Manager is 1357
-- **THEN** Users shows Alice with 1357, and no variable, property, History item or log line carries it
-
 #### Scenario: PIN changed in Home Assistant
 - **WHEN** Alice's PIN is changed in Home Assistant and Users is listed again
 - **THEN** Users shows the new PIN
-
-#### Scenario: PIN set with debug on
-- **WHEN** the installer sets a user's PIN with Debug Mode on
-- **THEN** the debug output shows the command without its PIN
 
 #### Scenario: User just added
 - **WHEN** the app adds Sam with a PIN
@@ -59,12 +51,19 @@ Users SHALL show each user's current PIN as Lock Code Manager holds it, read fro
 - **WHEN** the app renames Sam and sends the PIN Users shows
 - **THEN** only the name changes
 
-### Requirement: Users added, edited and deleted from Control4
-When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, active), edit a user's name, PIN or active state, and delete a user through Lock Code Manager's actions. The change SHALL apply to every lock in that Lock Code Manager entry, and Users SHALL show the result read back after the action. The Lock SHALL report a change done (USER_ADDED, USER_CHANGED or USER_DELETED) only once a fresh read shows it; when the read does not answer or does not show it, History and Last Command Result SHALL say Home Assistant did not confirm the change. Of two Users reads under way, only the newer one's answer SHALL count. A Users reply from Home Assistant without a list of slots SHALL fail the read, distinct from a managed lock with no users and from a lock Lock Code Manager does not manage.
+### Requirement: PINs never saved, logged or sent elsewhere
+The Lock and Coordinator SHALL never save a PIN, log one, or send one anywhere but to Users, to Lock Code Manager's add-user and set-PIN actions, and back to the app in its own reply. Debug output SHALL suppress user commands and replies that carry a PIN.
 
-#### Scenario: Change not confirmed
-- **WHEN** Home Assistant takes a delete but the read that follows does not answer
-- **THEN** the app is not told the user was deleted, and History says Home Assistant did not confirm the change
+#### Scenario: Users listed
+- **WHEN** Users lists Alice, whose PIN in Lock Code Manager is 1357
+- **THEN** Users shows Alice with 1357, and no variable, property, History item or log line carries it
+
+#### Scenario: PIN set with debug on
+- **WHEN** the installer sets a user's PIN with Debug Mode on
+- **THEN** the debug output shows the command without its PIN
+
+### Requirement: Users added, edited and deleted from Control4
+When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, active), edit a user's name, PIN or active state, and delete a user through Lock Code Manager's actions. The change SHALL apply to every lock in that Lock Code Manager entry, and Users SHALL show the result read back after the action.
 
 #### Scenario: User added
 - **WHEN** the installer adds "Alice" with a PIN in Users
@@ -81,6 +80,17 @@ When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, a
 #### Scenario: Action refused
 - **WHEN** Home Assistant refuses a user change
 - **THEN** Users shows the list as Home Assistant reports it and Last Command Result says what failed, without the PIN
+
+### Requirement: User changes reported only once read back
+The Lock SHALL report a change done (USER_ADDED, USER_CHANGED or USER_DELETED) only once a fresh read shows it; when the read does not answer or does not show it, History and Last Command Result SHALL say Home Assistant did not confirm the change. Of two Users reads under way, only the newer one's answer SHALL count. A Users reply without a list of slots SHALL fail the read, distinct from a managed lock with no users and from a lock Lock Code Manager does not manage.
+
+#### Scenario: Change not confirmed
+- **WHEN** Home Assistant takes a delete but the read that follows does not answer
+- **THEN** the app is not told the user was deleted, and History says Home Assistant did not confirm the change
+
+#### Scenario: Two Users reads under way
+- **WHEN** Users is requested twice and the older read answers last
+- **THEN** Users shows the newer read's answer
 
 ### Requirement: PIN checked before sending
 Control4 SHALL refuse a new user without a PIN, and any PIN that is not 1 to 16 digits, and say why in Last Command Result, sending nothing to Home Assistant. An edit without a PIN SHALL keep the user's PIN. A PIN that Lock Code Manager or the lock refuses for another reason, such as the lock's own length limits or a PIN another user holds, SHALL be reported in Last Command Result with Home Assistant's reason, without the PIN.

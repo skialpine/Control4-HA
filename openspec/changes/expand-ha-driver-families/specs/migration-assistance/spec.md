@@ -21,10 +21,17 @@ Every pinned original BP driver and every driver in the separate legacy driver s
 - **THEN** assessment identifies the unqualified feature and pauses that device's migration with the original still working
 - **AND** the gap blocks qualification of that family's migration path until an equivalent passes the task
 
-#### Scenario: A legacy media player has mini-app connections
-- **WHEN** the installer migrates a legacy Apple TV or Android TV media player with mini-apps connected to its numbered inputs
+#### Scenario: A legacy media player only launches apps
+- **WHEN** the installer migrates a legacy Apple TV or Android TV media player whose Virtual Switcher is the room's additional video endpoint with nothing on its outputs, beside another driver as the room's player
 - **THEN** the preview lists each mini-app with its app name and launch type
-- **AND** cutover moves each verified mini-app connection to the same-numbered input on the suite Media Player and verifies a launch before the original is released
+- **AND** the migration adds a Media Player for the same entity with its Remote Entity ID and button map, and HA Media Apps in the Virtual Switcher's room role
+- **AND** cutover moves each verified mini-app connection to the same-numbered HA Media Apps input, verifies a launch before the original is released and leaves the room's other player unchanged
+
+#### Scenario: A legacy media player is the room's player
+- **WHEN** the installer migrates a legacy Apple TV or Android TV media player that is the room's player, with mini-apps connected to its numbered inputs
+- **THEN** the preview lists each mini-app with its app name and launch type
+- **AND** the migration adds a Media Player in the player's room role, carrying and reading back the Remote Entity ID and button map, and HA Media Apps with the player's display connections
+- **AND** cutover moves each verified mini-app connection to the same-numbered HA Media Apps input and verifies a launch before the original is released
 
 #### Scenario: Legacy Programming uses runtime-created events
 - **WHEN** a legacy Event or Select driver has Programming on events it created for event types or options
