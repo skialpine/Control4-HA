@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120301 - 2026-12-03
+
 ### Added
 
 - New drivers for Home Assistant alarm panels, binary sensors, blinds,
