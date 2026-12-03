@@ -583,6 +583,13 @@ function M.install(owner, label)
   }
 
   status()
+  -- Code used's variables exist from the start, so Programming can test them
+  -- before anyone has used a code.
+  for _, name in ipairs({ "LAST_CODE_USER", "LAST_CODE_ACTION" }) do
+    if not values:getValue(name) then
+      values:update(name, "", "STRING")
+    end
+  end
   return {
     handle = function(command, params)
       local handler = handlers[command]

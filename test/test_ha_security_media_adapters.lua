@@ -2514,6 +2514,11 @@ older.promise:resolve(usersReply({ alice, withPin(carol, "1111"), withPin(dana, 
 T.eq("an older Users answer arriving late changes nothing", #rig.notes, afterNewer)
 T.eq("and both requests are answered with the newer users", rig.lastNote("USERS"):find("Dana", 1, true), nil)
 
+T.eq(
+  "Code used's variables exist before any code is used, for Programming",
+  { values:getValue("LAST_CODE_USER") ~= nil, values:getValue("LAST_CODE_ACTION") ~= nil },
+  { true, true }
+)
 local eventsBefore = #rig.events
 lock:message("notice", { entity_id = "lock.fixture", notice = "credential_used", user = "Alice", operation = "unlock" })
 T.eq("Code used fires when Lock Code Manager reports a code", rig.events[#rig.events], 1003)
