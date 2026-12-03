@@ -1940,67 +1940,13 @@ T.eq("the readiness that follows keeps that reason", declined(), "unavailable")
 unavailableLock:message("readiness", { entity_id = "lock.first_unavailable", transport = false })
 T.eq("losing the connection says disconnected", declined(), "disconnected")
 unavailableLock:destroy()
-T.section("Lock reads: user codes go to the lock's own integration, history comes back newest first")
+T.section("Lock reads: history comes back newest first, with who changed the lock")
 do
   local reads = require("ha.data-reads")
   local function build(name, parameters, entity)
     return reads.build(entity or "lock.fixture", codec.object({ read = name, parameters = codec.object(parameters) }))
   end
-  T.eq("the integration comes from the entity registry", build("lock_integration", {}).rpc, {
-    type = "config/entity_registry/get_entries",
-    entity_ids = { "lock.fixture" },
-  })
-  local function platform(entry)
-    return build("lock_integration", {}).result(codec.object({ ["lock.fixture"] = entry })).integration
-  end
-  T.eq("a code-capable integration is named", platform(codec.object({ platform = "zha" })), "zha")
-  T.eq("any other integration is not", platform(codec.object({ platform = "template" })), nil)
-  T.eq("nor is a lock with no registry entry", platform(codec.null), nil)
-  local function set(integration)
-    local rpc = build("lock_set_code", { integration = integration, slot = 3, code = "1234" }).rpc
-    return { rpc.domain, rpc.service, rpc.service_data, rpc.target, rpc.return_response }
-  end
-  T.eq("Z-Wave JS sets the slot's user code", set("zwave_js"), {
-    "zwave_js",
-    "set_lock_usercode",
-    { code_slot = 3, usercode = "1234" },
-    { entity_id = "lock.fixture" },
-  })
-  T.eq("ZHA sets the slot's user code", set("zha"), {
-    "zha",
-    "set_lock_user_code",
-    { code_slot = 3, user_code = "1234" },
-    { entity_id = "lock.fixture" },
-  })
-  T.eq("Matter sets a PIN credential for the slot's user and asks for the reply", set("matter"), {
-    "matter",
-    "set_lock_credential",
-    { credential_type = "pin", credential_data = "1234", user_index = 3 },
-    { entity_id = "lock.fixture" },
-    true,
-  })
-  for _, refused in ipairs({
-    { "a code with letters", { integration = "zha", slot = 3, code = "12a4" } },
-    { "a short code", { integration = "zha", slot = 3, code = "123" } },
-    { "slot 0", { integration = "zha", slot = 0, code = "1234" } },
-    { "a fractional slot", { integration = "zha", slot = 1.5, code = "1234" } },
-    { "another integration", { integration = "template", slot = 3, code = "1234" } },
-  }) do
-    T.eq("a lock read refuses " .. refused[1], build("lock_set_code", refused[2]), nil)
-  end
-  T.eq("a lock read is only for a lock", build("lock_integration", {}, "light.fixture"), nil)
-  T.eq(
-    "Matter clears the slot's user",
-    build("lock_clear_code", { integration = "matter", slot = 2 }).rpc.service_data,
-    {
-      user_index = 2,
-    }
-  )
-  T.eq(
-    "ZHA turns a slot's code off without clearing it",
-    build("lock_enable_code", { slot = 2, enabled = false }).rpc.service,
-    "disable_lock_user_code"
-  )
+  T.eq("a lock read is only for a lock", build("lock_history", { since = 0 }, "light.fixture"), nil)
   local history = build("lock_history", { since = 0 })
   T.eq("history asks for this lock's changes with who made them", {
     history.rpc.type,
@@ -2047,117 +1993,15 @@ do
   }, { "Thumbturn", "Apple nfc device" })
 end
 
-T.section("Manage Lock: users set write-only codes through Home Assistant, and History lists recent changes")
-require("lib.persist")._persist.LockUsers = nil
-Properties["User Code Slots"], Properties["User codes"] = "0", ""
+T.section("Manage Lock lists History from Home Assistant, and answers Users and Settings empty")
 lock = adapter("ha.lock-adapter", "lock.fixture")
 rig.send("snapshot", "locked")
-local function users(since)
-  return rig.lastNote("USERS", since)
-end
-local function capability()
-  local note = rig.lastNote("CAPABILITY_CHANGED")
-  return note and note.NAME == "max_users" and note.VALUE
-end
-T.eq("user codes are off until User Code Slots is set", { Properties["User codes"], capability() }, { "Off", "0" })
-T.eq("no integration is asked for while user codes are off", #rig.requests, 0)
-Properties["User Code Slots"] = "10"
-OnPropertyChanged("User Code Slots")
-T.eq("turning them on asks which integration holds the lock", {
-  rig.lastRequest().type,
-  Properties["User codes"],
-}, { "config/entity_registry/get_entries", "Waiting for Home Assistant" })
-rig.requests[#rig.requests].promise:resolve(codec.object({ integration = "zwave_js" }))
-T.eq("a Z-Wave JS lock offers its slots in Manage Lock", { Properties["User codes"], capability() }, {
-  "On (Z-Wave JS)",
-  "10",
-})
 local function command(name, params)
   return ReceivedFromProxy(5001, name, params)
 end
-local function result()
-  return values:getValue("Last Command Result").value
-end
-local before = #rig.requests
-command("ADD_USER", { USER_ID = "3", USER_NAME = "Bob", PASSCODE = "", IS_ACTIVE = "true" })
-T.eq("a new user needs a code, as Home Assistant cannot read one back", { #rig.requests, result() }, {
-  before,
-  "Enter a code for Bob.",
-})
-T.truthy("a refused change shows the users as they are", users())
-command("ADD_USER", { USER_ID = "3", USER_NAME = "Bob", PASSCODE = "12a4", IS_ACTIVE = "true" })
-T.eq("a code is digits", { #rig.requests, result() }, { before, "A code is 4 to 10 digits." })
-command("ADD_USER", { USER_ID = "11", USER_NAME = "Bob", PASSCODE = "4821", IS_ACTIVE = "true" })
-T.eq("a user beyond User Code Slots is refused", #rig.requests, before)
-local notesBefore = #rig.notes
-command("ADD_USER", { USER_ID = "3", USER_NAME = "Alice", PASSCODE = "4821", IS_ACTIVE = "true" })
-T.eq(
-  "adding a user sets the code in the lock's slot",
-  rig.lastRequest().service_data,
-  { code_slot = 3, usercode = "4821" }
-)
-T.eq("the user is listed only once Home Assistant confirms", rig.lastNote("USER_ADDED", notesBefore), nil)
-rig.requests[#rig.requests].promise:resolve({ done = true })
-T.eq("the confirmed user is added without its code", {
-  rig.lastNote("USER_ADDED", notesBefore).USER_ID,
-  rig.lastNote("USER_ADDED", notesBefore).USER_NAME,
-  rig.lastNote("USER_ADDED", notesBefore).PASSCODE,
-  result(),
-}, { 3, "Alice", "", "Added user 3 (Alice)" })
+T.eq("the lock asks Home Assistant nothing for Manage Lock until it opens", #rig.requests, 0)
 command("REQUEST_USERS")
-T.truthy("the Users list names the user", users():find("<user_name>Alice</user_name>", 1, true))
-command("EDIT_USER", { USER_ID = "3", USER_NAME = "Alice", PASSCODE = "", IS_ACTIVE = "false" })
-T.eq("turning a user off clears the slot's code", rig.lastRequest().service, "clear_lock_usercode")
-rig.requests[#rig.requests].promise:resolve({ done = true })
-T.eq("the user stays listed, off", rig.lastNote("USER_CHANGED").IS_ACTIVE, "false")
-before = #rig.requests
-command("EDIT_USER", { USER_ID = "3", USER_NAME = "Alice", PASSCODE = "", IS_ACTIVE = "true" })
-T.eq("turning a user back on needs a code", { #rig.requests, result() }, { before, "Enter a code for Alice." })
-command("EDIT_USER", { USER_ID = "3", USER_NAME = "Alice", PASSCODE = "5932", IS_ACTIVE = "true" })
-rig.requests[#rig.requests].promise:resolve({ done = true })
-T.eq("with a code the user is on again", rig.lastNote("USER_CHANGED").IS_ACTIVE, "true")
-lock:destroy()
-lock = adapter("ha.lock-adapter", "lock.fixture")
-rig.send("snapshot", "locked")
-rig.requests[#rig.requests].promise:resolve(codec.object({ integration = "zwave_js" }))
-command("REQUEST_USERS")
-T.truthy("users are kept across a restart", users():find("<user_id>3</user_id><user_name>Alice</user_name>", 1, true))
-Properties["User Code Slots"] = "2"
-OnPropertyChanged("User Code Slots")
-before = #rig.requests
-command("REQUEST_USERS")
-T.eq("a user beyond fewer User Code Slots is not listed", users(), "<lock_users></lock_users>")
-command("DELETE_USER", { USER_ID = "3" })
-T.eq("nor can it be deleted", { #rig.requests, result() }, { before, "No user 3 to delete." })
-Properties["User Code Slots"] = "10"
-OnPropertyChanged("User Code Slots")
-notesBefore = #rig.notes
-command("DELETE_USER", { USER_ID = "3" })
-T.eq("deleting a user clears the slot", rig.lastRequest().service_data, { code_slot = 3 })
-rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
-T.eq("a failed delete keeps the user and says so", {
-  rig.lastNote("USER_DELETED", notesBefore),
-  result(),
-}, { nil, "Home Assistant did not clear user 3. Check the lock in Home Assistant." })
-command("DELETE_USER", { USER_ID = "3" })
-rig.requests[#rig.requests].promise:resolve({ done = true })
-T.eq(
-  "a confirmed delete removes the user",
-  rig.lastNote("USER_DELETED", notesBefore),
-  { USER_ID = 3, USER_NAME = "Alice" }
-)
-local leaked = {}
-for _, note in ipairs(rig.notes) do
-  local params = note.params
-  local text = type(params) == "table" and codec.encode(codec.object(params)) or tostring(params)
-  for _, code in ipairs({ "4821", "5932" }) do
-    if text:find(code, 1, true) then
-      leaked[#leaked + 1] = note.command
-    end
-  end
-end
-T.eq("no code reaches Control4", leaked, {})
-
+T.eq("Users ends its wait with no users", rig.lastNote("USERS"), "<lock_users></lock_users>")
 command("REQUEST_HISTORY")
 T.eq("History asks Home Assistant for the last week", rig.lastRequest().type, "history/history_during_period")
 rig.requests[#rig.requests].promise:resolve(codec.object({
@@ -2204,39 +2048,5 @@ T.eq(
   "<lock_history></lock_history>"
 )
 lock:destroy()
-
-T.section("Manage Lock on a Matter lock names the slot's user before setting its PIN")
-require("lib.persist")._persist.LockUsers = nil
-lock = adapter("ha.lock-adapter", "lock.fixture")
-rig.send("snapshot", "locked")
-rig.requests[#rig.requests].promise:resolve(codec.object({ integration = "matter" }))
-before = #rig.requests
-ReceivedFromProxy(5001, "ADD_USER", { USER_ID = "2", USER_NAME = "Carol", PASSCODE = "7710", IS_ACTIVE = "true" })
-local services = {}
-for _ = 1, 3 do
-  services[#services + 1] = rig.lastRequest().service
-  rig.requests[#rig.requests].promise:resolve({ done = true })
-end
-T.eq("the slot is cleared, its user named, then its PIN set, one after another", {
-  services,
-  #rig.requests - before,
-  rig.lastNote("USER_ADDED").USER_NAME,
-}, { { "clear_lock_user", "set_lock_user", "set_lock_credential" }, 3, "Carol" })
-ReceivedFromProxy(5001, "EDIT_USER", { USER_ID = "2", USER_NAME = "Carol", PASSCODE = "8821", IS_ACTIVE = "true" })
-rig.requests[#rig.requests].promise:resolve(codec.object({ done = true }))
-rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
-T.eq("a Matter user whose code was cleared but not replaced is shown off", {
-  rig.lastNote("USER_CHANGED").IS_ACTIVE,
-  values:getValue("Last Command Result").value,
-}, {
-  "false",
-  "Home Assistant cleared user 2's code but did not set the new one. Enter a code to turn the user on again.",
-})
-rig.bind("lock.other")
-ReceivedFromProxy(5001, "REQUEST_USERS")
-T.eq("another lock does not show this lock's users", rig.lastNote("USERS"), "<lock_users></lock_users>")
-lock:destroy()
-Properties["User Code Slots"], Properties["User codes"] = nil, nil
-require("lib.persist")._persist.LockUsers = nil
 
 T.finish()

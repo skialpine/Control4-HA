@@ -1,7 +1,7 @@
 -- Native lock commands and state projection.
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
-local lockUsers = require("ha.lock-users")
+local lockManage = require("ha.lock-manage")
 local values = require("lib.values")
 
 local LOCK = 5001
@@ -30,8 +30,8 @@ local settled = "unknown"
 -- change after this long is the lock's own.
 local pending = {}
 local PENDING_MS = 30000
--- The Manage Lock screen's Users and History (ha.lock-users), for this lock.
-local users
+-- The Manage Lock screen (ha.lock-manage) for this lock.
+local manage
 
 local function decode(state, attributes)
   local status = states[state]
@@ -131,9 +131,6 @@ local function publish(current, previous, kind)
   end
   if kind == "lost" then
     C4:FireEventByID(1002)
-  elseif current and kind ~= "state" and users then
-    -- Home Assistant is answering: learn whether this lock takes codes.
-    users.detect()
   end
 end
 
@@ -188,11 +185,10 @@ end
 local function install(owner)
   settled, pending = "unknown", {}
   -- History lists where the lock settled, not its moves between.
-  users = lockUsers.install(owner, function(state)
+  manage = lockManage.install(owner, function(state)
     local status = states[state]
     return status and not status.moving and status.label or nil
   end)
-  owner:handle(OPC, "User_Code_Slots", users.changed)
   OPC.suppressDebug = OPC.suppressDebug or {}
   OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}
@@ -200,13 +196,13 @@ local function install(owner)
     RFP.suppressDebug[LOCK][command] = true
   end
   local setState
-  owner:handle(RFP, LOCK, function(_, command, params)
+  owner:handle(RFP, LOCK, function(_, command)
     if command == "LOCK" or command == "UNLOCK" then
       return control(owner, command:lower())
     elseif command == "TOGGLE" then
       return setState("toggle")
     end
-    return users.handle(command, params)
+    return manage.handle(command)
   end)
   function setState(action)
     if action == "toggle" then

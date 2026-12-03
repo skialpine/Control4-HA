@@ -11,7 +11,7 @@ The Lock and Media Player guides now list known limits. Most of these limits com
 - Toggle works in every state: it unlocks a lock that is locking, locks one that is unlocking or opening, and retries locking a jammed lock.
 - Remove **Set Lock State**: it repeats the Lock proxy's own Lock, Unlock and Toggle. Migration from Chowmain's Home Assistant Lock moves its steps to those actions. Unlatching and a code for one request went with it (decided 2026-12-02); they return if installers ask.
 - Tell Control4 whether a change came from Control4 or from someone at the lock, so the manual lock and unlock events fire. Start without firing a movement event.
-- Manage user codes from Control4 for Z-Wave, Matter and ZHA locks through their Home Assistant services. Offer this only when the lock's integration and the Home Assistant account allow it.
+- Manage lock users from Control4 through Lock Code Manager when it is installed in Home Assistant and manages the lock, with no per-integration code. Without it, the lock keeps control and history.
 - Fill Control4's lock history from Home Assistant's history for the lock.
 
 **Media Player**

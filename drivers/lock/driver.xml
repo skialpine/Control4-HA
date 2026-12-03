@@ -56,20 +56,6 @@
         <default />
         <tooltip>Optional. The code Home Assistant needs to lock or unlock this lock. Leave it empty to use the default code set in Home Assistant.</tooltip>
       </property>
-      <property>
-        <name>User Code Slots</name>
-        <type>RANGED_INTEGER</type>
-        <minimum>0</minimum>
-        <maximum>250</maximum>
-        <default>0</default>
-        <tooltip>How many user codes Control4 manages on this lock, in slots 1 to this number. 0 turns user codes off. Works with Z-Wave JS, ZHA and Matter locks; leave room for codes set elsewhere.</tooltip>
-      </property>
-      <property>
-        <name>User codes</name>
-        <type>STRING</type>
-        <readonly>true</readonly>
-        <default>Off</default>
-      </property>
     </properties>
     <tabs><tab name="Device Setup" file="html/index.html" /></tabs>
     <actions>

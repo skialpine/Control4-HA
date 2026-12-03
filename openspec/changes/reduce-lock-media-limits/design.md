@@ -80,7 +80,7 @@ An unknown lock takes no commands. The suite treats every unknown device as not 
 - Browse uses `media_player/browse_media`.
 - Search uses `media_player/search_media`.
 - The queue uses `music_assistant.get_queue`.
-- User codes use the integration's `get_*` services.
+- User codes use Lock Code Manager's actions and WebSocket commands.
 - History uses `history/history_during_period`, limited to the lock entity and a recent window.
 
 **Why:** one path, with one limit on payload size and one way to time out. It extends the existing "prepare" relay instead of adding plumbing per feature.
@@ -127,13 +127,12 @@ Thumbnails at Home Assistant's own addresses use the artwork path in `media-artw
 
 ### Lock user codes
 **Decision:**
-- Detect the lock's integration from the entity registry.
-- For zwave_js, matter and zha, map the user commands onto the integration's services. These are ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS (Lock proxy reference, section 67).
-- Set `max_users`, plus the schedule capabilities the integration supports, through CAPABILITY_CHANGED.
-- ZHA cannot read codes back, so Control4 keeps the list of slots it set. Codes themselves are never stored in Control4.
-- zwave_js needs an admin Home Assistant account. When the token is not admin, Device Setup says so and user management stays off.
+- Use Lock Code Manager (from the Home Assistant marketplace) when it is installed and manages the lock; the Lock carries no per-integration code tables. Home Assistant has no general lock-code action (only lock, unlock and open; architecture discussion 1000 is open), and Lock Code Manager puts Z-Wave JS, Matter, ZHA, Zigbee2MQTT, Schlage and other locks behind one set of actions, reads each write back from the lock and never touches codes it did not create.
+- The Coordinator finds the lock's Lock Code Manager entry, lists its users and runs its actions. A read that needs several Home Assistant requests runs in the Coordinator, which strips every PIN before the result reaches the Lock.
+- Map ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS (Lock proxy reference, section 67) onto Lock Code Manager's add, change, enable or disable, and delete actions, and set `max_users` through CAPABILITY_CHANGED while it manages the lock.
+- Without Lock Code Manager the Users list is empty, and the lock keeps lock control and history.
 
-**Alternative rejected:** a general Home Assistant integration such as Keymaster. It is not part of core and is not always installed.
+**Alternative rejected:** mapping each integration's own code actions (zwave_js, matter, zha, schlage). A first version did this; it is per-integration knowledge that Lock Code Manager already maintains, and each integration's actions keep changing.
 
 ### Messages on the touch screen
 **Decision:** send the MSP DriverNotification event with the same text Lock and Media Player already write to Last Command Result, for room actions only.
@@ -144,7 +143,7 @@ Thumbnails at Home Assistant's own addresses use the artwork path in `media-artw
 - **Navigators render browse screens differently** → qualify on the touch screen and the app, and keep List screens simple.
 - **`LOCK_STATUS_INITIALIZE` is undocumented** → verify on the lab controller first, with a fallback that suppresses events.
 - **Manual detection can be wrong** when someone moves the lock by hand within the window of a Control4 request → keep the window short and log the match at Trace.
-- **User codes with an admin token** widen what the token is used for → offer user management only when the installer turns it on in Device Setup, and never log codes.
+- **Lock Code Manager is a community integration** → the Lock works fully without it, and gains Users only when it is installed and manages the lock; codes are never logged.
 - **The lab may lack devices:** no Z-Wave lock, no Music Assistant player → use Home Assistant demo entities and template entities where they exist. Record which claims rest on real devices, and leave those checks open until a real device is available.
 
 ## Migration Plan

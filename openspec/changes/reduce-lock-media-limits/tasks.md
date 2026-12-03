@@ -159,23 +159,21 @@
 
 ## 6. Lock users and history
 
-- [x] 6.1 Detect the lock's integration and, for zwave_js, matter and zha, map
-  ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS onto that integration's
-  user-code services. Set `max_users` and the supported schedule capabilities
-  through CAPABILITY_CHANGED. Add a Device Setup switch that turns user
-  management on, and explain when the Home Assistant account is not an admin or
-  the integration has no user actions. Verify: tests per integration with
-  recorded service schemas, plus the sentinel-code check from 1.4. Real-lock
-  checks stay open until a Z-Wave or Matter lock is in the lab.
-  Done 2026-12-02 as write-only codes: Home Assistant cannot read codes back, so
-  the Lock keeps each slot's name and on/off state, never the code. A **User
-  Code Slots** property (0 = off) replaces the Device Setup switch, and a
-  read-only **User codes** property says whether the lock offers it. Users have
-  no schedules, so no schedule capabilities are set. A Home Assistant refusal is
-  reported in Last Command Result without naming the cause. The wire format is
-  Snap One's lock template (XML strings), verified with a probe in the app on
-  OS 3. The lab lock is a demo lock, so it reports "Not offered"; real Z-Wave,
-  ZHA and Matter checks stay open.
+- [ ] 6.1 Manage lock users through Lock Code Manager (from the Home Assistant marketplace) when it is
+  installed and manages the lock, using only its general actions, so the Lock
+  has no per-integration code tables. Without it the Lock keeps lock control,
+  History and Settings, and the Users tab stays empty. Find the lock's Lock Code
+  Manager entry, list its users (no PIN ever reaches Control4), and map
+  ADD_USER, EDIT_USER and DELETE_USER onto its add, change, enable or disable,
+  and delete actions; set `max_users` through CAPABILITY_CHANGED while it
+  manages the lock. Verify: tests with recorded Lock Code Manager replies and
+  the sentinel-code check, and a lab run with its virtual lock. A real-lock
+  check stays open.
+  2026-12-02: a first version mapped Z-Wave JS, ZHA and Matter code actions
+  directly, as write-only codes. It was removed for this general design:
+  Home Assistant has no general lock-code action yet (architecture discussion
+  1000), and Lock Code Manager covers Z-Wave JS, Matter, ZHA, Zigbee2MQTT,
+  Schlage and more behind one set of actions.
 - [x] 6.2 Answer REQUEST_HISTORY with the lock's recent changes from
   `history/history_during_period`, newest first, with time and source. Verify:
   tests with a recorded history response, and the lab lock's history appears in
