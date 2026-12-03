@@ -1,5 +1,6 @@
 -- Shared validation for the versioned Coordinator/consumer boundary; AGPL-3.0.
 local codec = require("ha.codec")
+local endpointState = require("ha.endpoint-state")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
 local metrics = require("ha.performance").shared
@@ -486,6 +487,36 @@ function M.decodeEventNames(value)
     names[#names + 1] = name
   end
   return names
+end
+
+-- A lock user's PIN and name, as the Lock checks them before sending and the
+-- Coordinator before acting: Lock Code Manager reports the configured code's
+-- length, not the lock's limits, so the lock's own limits are Home Assistant's.
+M.LOCK_PIN_MAX = 16
+-- What the Lock and Coordinator say when Lock Code Manager does not manage a
+-- lock.
+M.LOCK_NOT_MANAGED =
+  "Lock Code Manager does not manage this lock. Install it from the Home Assistant marketplace and set it up with this lock."
+M.LOCK_NAME_MAX = 64
+-- The most changes a Lock's History lists.
+M.LOCK_HISTORY_ITEMS = 50
+
+-- Why a PIN (a non-empty string) cannot be sent, or nil when it can.
+function M.lockPinProblem(pin)
+  if not pin:match("^%d+$") then
+    return "A PIN can only contain digits."
+  elseif #pin > M.LOCK_PIN_MAX then
+    return "A PIN is up to " .. M.LOCK_PIN_MAX .. " digits."
+  end
+end
+
+-- A user's name without surrounding spaces, or nil when it is not one.
+function M.lockName(value)
+  local name = type(value) == "string" and value:match("^%s*(.-)%s*$")
+  local shown = name and name ~= "" and #name <= M.LOCK_NAME_MAX
+  -- Users shows a name only if it passes the safe-text rule, so a name it
+  -- would hide is refused here.
+  return shown and endpointState.safeText(name) == name and name or nil
 end
 
 return M

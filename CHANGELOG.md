@@ -42,6 +42,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   players that can search, such as Music Assistant.
 - A Music Assistant player's queue in Now Playing: the whole queue on Home
   Assistant 2026.12 and later, and choosing an item to play on 2027.1 and later.
+- Lock History under Manage Lock (press and hold the lock): the lock's recent
+  changes with who made them, and Control4's own lock history names who changed
+  it.
+- Lock Users under Manage Lock with Lock Code Manager from the Home Assistant
+  marketplace, showing each user's current PIN, a **Code used** Programming
+  event that names the user, and the reason for a refused user change in the
+  lock's History.
 
 ### Fixed
 

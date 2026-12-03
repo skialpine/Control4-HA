@@ -545,11 +545,6 @@ local function install(owner)
     end
     return send(state, "select_source", { source = params.Source })
   end)
-  owner:handle(EC, "Seek", function(params)
-    local seconds = tonumber(params.Seconds)
-    local state = owner:confirmed()
-    return seconds ~= nil and send(state, "media_seek", { seek_position = within(state, seconds) })
-  end)
   -- A Programming action says why when the player cannot take it.
   local function refuse(why)
     values:update("Last Command Result", why, "STRING")
@@ -561,6 +556,12 @@ local function install(owner)
     end
     return send(state, name, params)
   end
+  owner:handle(EC, "Seek", function(params)
+    local seconds = tonumber(params.Seconds)
+    local state = owner:confirmed()
+    return seconds ~= nil
+      and action(state, "media_seek", "This player cannot seek.", { seek_position = within(state, seconds) })
+  end)
   owner:handle(EC, "Sound_Mode", function(params)
     local state = owner:confirmed()
     if state and has(state, "select_sound_mode") and not listed(state.soundModes, params.Mode) then

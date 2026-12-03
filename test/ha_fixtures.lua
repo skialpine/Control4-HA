@@ -87,6 +87,13 @@ function M.consumer(requests, ready, options)
     if not options.unchecked then
       assert(rpc, "the adapter sent a request the Coordinator would refuse")
     end
+    -- Reads a test answers at once by name, kept out of the request list.
+    local answer = operation == "data" and options.answers and options.answers[arguments.read]
+    if answer then
+      local codec = require("ha.codec")
+      promise:resolve(codec.decode(codec.encode(answer)))
+      return promise
+    end
     local list = type(requests) == "function" and requests() or requests
     list[#list + 1] = {
       rpc = rpc,
@@ -162,7 +169,8 @@ function M.adapter(module, entity, opts)
   function C4:FireEventByID(id)
     rig.events[#rig.events + 1] = id
   end
-  rig.consumer = opts.consumer or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked })
+  rig.consumer = opts.consumer
+    or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked, answers = opts.answers })
   rig.owner = require(module).new()
   rig.owner:start()
   -- Binds the rig's entity, `target`, or no entity when passed an explicit nil.
@@ -218,6 +226,17 @@ function M.whileSuiteUpdatePending(fn)
     error(result, 0)
   end
   return result
+end
+
+--- Lock Code Manager's replies as recorded from a test Home Assistant, decoded;
+--- with `entity`, the recorded front door is that lock.
+function M.lockCodeManager(entity)
+  local here = debug.getinfo(1, "S").source:match("^@(.*[/])") or ""
+  local text = assert(io.open(here .. "fixtures/lock-code-manager.json")):read("*a")
+  if entity then
+    text = text:gsub("lock%.lcm_front_door", entity)
+  end
+  return require("ha.codec").decode(text)
 end
 
 return M

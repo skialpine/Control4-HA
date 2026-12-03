@@ -20,9 +20,11 @@ local endpointState = require("ha.endpoint-state")
 local Filtered = require("ha.filtered-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
+local lockCodes = require("ha.lock-code-manager")
 local mediaAppPackages = require("ha.media-app-packages")
 local SuiteUpdate = require("ha.release-install")
 local dataReads = require("ha.data-reads")
+local deferred = require("deferred")
 -- Home Assistant's reasons for refusing an alarm or lock code, so a refused
 -- code is told apart from other refusals.
 local codeRefusals = { invalid_code = true, invalid_code_format = true, add_default_code = true }
@@ -42,6 +44,8 @@ function Hub.new(connection, emit)
     leases = {},
     entities = {},
     pending = {},
+    -- Reads waiting for a subscription's first event, by request id.
+    firstEvents = {},
     snapshotQueue = SnapshotQueue.new(),
     scopedCatalogs = {},
     switchServices = {},
@@ -396,6 +400,33 @@ function Hub:_readFailed(entry, kind)
   end
 end
 
+-- Lock Code Manager's code-use events, once a read finds a lock it manages:
+-- one subscription for every lock, each event sent to the children of the
+-- lock it names.
+function Hub:_credentialEvents()
+  if self.credentialSubscription or not self.online then
+    return
+  end
+  self.credentialSubscription = true
+  self:_request({ type = "subscribe_events", event_type = lockCodes.USED_EVENT }, function(ok)
+    if not ok then
+      self.credentialSubscription = nil
+    end
+  end, function(id)
+    self.credentialSubscription = id
+  end, nil, "subscription.confirm")
+end
+
+function Hub:_credentialUsed(event)
+  local target, notice = lockCodes.used(event)
+  local entry = target and self.entities[target]
+  if not entry or not entry.ready then
+    return
+  end
+  notice.entity_id = entry.entity
+  self:_members(entry, "notice", notice)
+end
+
 function Hub:_start(entry)
   if not self.online or entry.subscription or entry.filteredDenied or (entry.subFailures or 0) >= MAX_FAILURES then
     return
@@ -557,6 +588,9 @@ end
 
 function Hub:_retireRequests(consumer)
   for id in pairs(consumer.requests or {}) do
+    if self.firstEvents[id] then
+      self.firstEvents[id](false, { kind = "retired" })
+    end
     if self.pendingTimings then
       metrics:finish(self.pendingTimings[id], "retired")
       self.pendingTimings[id] = nil
@@ -947,15 +981,86 @@ local DATA_READ_MS = 30000
 
 -- Why a read failed. A field this Home Assistant does not know yet means the
 -- read is unsupported there, as before 2026.12 for the queue's limit.
-local function readFailure(result)
-  return result.code == "invalid_format" and "unsupported" or result.kind or "rejected"
+local function readFailure(failure)
+  if type(failure) ~= "table" then
+    return "rejected"
+  end
+  return failure.code == "invalid_format" and "unsupported" or failure.kind or "rejected"
+end
+
+-- One Home Assistant request for a child's read: a promise for its reply. It
+-- is the child's request and ends with it.
+function Hub:_dataCall(consumer, request)
+  local result, id = deferred.new(), nil
+  self:_request(request, function(ok, value)
+    consumer.requests[id] = nil
+    if ok then
+      result:resolve(value)
+    else
+      result:reject(value)
+    end
+  end, function(sent)
+    id = sent
+    consumer.requests[id] = true
+  end, DATA_READ_MS, "data.read")
+  return result
+end
+
+-- The first event of a subscription for a child's read, which then ends: a
+-- promise for the event. It is the child's request and ends with it.
+function Hub:_firstEvent(consumer, request)
+  local result, id = deferred.new(), nil
+  local function settle(ok, value)
+    if self.firstEvents[id] ~= settle then
+      return
+    end
+    self.firstEvents[id] = nil
+    consumer.requests[id] = nil
+    pcall(CancelTimer, self.prefix .. "first." .. id)
+    -- Released even before Home Assistant acknowledges it, as when the
+    -- child goes away first: Home Assistant handles requests in order, so
+    -- one it accepts late still ends, and one it refused answers not_found.
+    self:_unsubscribe(id, true)
+    if ok then
+      result:resolve(value)
+    else
+      result:reject(value)
+    end
+  end
+  self:_request(request, function(ok, value)
+    if not ok then
+      settle(false, value)
+    end
+  end, function(sent)
+    id = sent
+    consumer.requests[id] = true
+    self.firstEvents[id] = settle
+    SetTimer(self.prefix .. "first." .. id, DATA_READ_MS, function()
+      settle(false, { kind = "timeout" })
+    end)
+  end, DATA_READ_MS, "data.read")
+  return result
 end
 
 -- Run a read that returns data and send its result to the child in pages.
 function Hub:_readData(consumer, message, reply, read)
   local context = { images = self.images, origin = self.connection.config and self.connection.config.origin }
+  function context.credentialEvents()
+    self:_credentialEvents()
+  end
+  -- A read the Coordinator answers itself may ask Home Assistant: `call` for
+  -- one reply, `first` for the first event of a subscription.
+  function context.call(request)
+    return self:_dataCall(consumer, request)
+  end
+  function context.first(request)
+    return self:_firstEvent(consumer, request)
+  end
+  local function current()
+    return self.consumers[consumer.device] == consumer
+  end
   local function deliver(value)
-    if self.consumers[consumer.device] ~= consumer then
+    if not current() then
       return
     end
     local pages, problem
@@ -977,30 +1082,22 @@ function Hub:_readData(consumer, message, reply, read)
       })
     end
   end
+  local function failed(failure)
+    if current() then
+      reply(readFailure(failure))
+    end
+  end
   if read.fetch then
-    return read.fetch(context):next(deliver, function(failure)
-      if self.consumers[consumer.device] == consumer then
-        reply(failure and failure.kind or "rejected")
-      end
-    end)
+    return read.fetch(context):next(deliver, failed)
   end
   if read.keep then
     return self:_readFolder(consumer, read, context, deliver, reply)
   end
-  local id
-  self:_request(read.rpc, function(ok, result)
-    consumer.requests[id] = nil
-    if self.consumers[consumer.device] ~= consumer then
-      return
+  self:_dataCall(consumer, read.rpc):next(function(result)
+    if current() then
+      deliver(read.result(result, context))
     end
-    if not ok then
-      return reply(readFailure(result))
-    end
-    deliver(read.result(result, context))
-  end, function(request)
-    id = request
-    consumer.requests[id] = true
-  end, DATA_READ_MS, "data.read")
+  end, failed)
 end
 
 -- A page of a browsed folder: from the kept folder, or from one Home Assistant
@@ -1371,11 +1468,22 @@ function Hub:_message(message, bytes)
       or codeRefusals[reason] and "invalid_code"
       or "rejected"
     if callback then
-      callback(message.success == true, message.success == true and message.result or { kind = kind, code = code })
+      local said = codec.isObject(message.error) and message.error.message
+      callback(
+        message.success == true,
+        message.success == true and message.result
+          or { kind = kind, code = code, message = type(said) == "string" and said:sub(1, 300) or nil }
+      )
     else
       self.filtered:reject(message.id, kind)
     end
   elseif message.type == "event" then
+    if self.firstEvents[message.id] then
+      return self.firstEvents[message.id](true, message.event)
+    end
+    if message.id == self.credentialSubscription then
+      return self:_credentialUsed(message.event)
+    end
     if self.filtered:event(message.id, message.event, bytes) then
       return
     end
@@ -1421,6 +1529,10 @@ function Hub:_transport(online)
     pcall(CancelTimer, self.prefix .. id)
     callback(false, { kind = "disconnected" })
   end
+  for _, settle in pairs(self.firstEvents) do
+    settle(false, { kind = "disconnected" })
+  end
+  self.credentialSubscription = nil
   for _, entry in pairs(self.entities) do
     pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
     pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)

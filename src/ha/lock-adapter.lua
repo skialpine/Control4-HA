@@ -1,9 +1,11 @@
 -- Native lock commands and state projection.
 local contract = require("ha.contract")
+local lockSources = require("ha.lock-sources")
 local Endpoint = require("ha.endpoint-adapter")
+local lockManage = require("ha.lock-manage")
 local values = require("lib.values")
 
-local LOCK = 5001
+local LOCK = lockManage.LOCK
 -- The legacy lock's relay output: a closed relay locks and an open one unlocks.
 local RELAY = 10
 local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
@@ -29,6 +31,8 @@ local settled = "unknown"
 -- change after this long is the lock's own.
 local pending = {}
 local PENDING_MS = 30000
+-- The Manage Lock screen (ha.lock-manage) for this lock.
+local manage
 
 local function decode(state, attributes)
   local status = states[state]
@@ -45,8 +49,7 @@ local function decode(state, attributes)
     label = status.label,
     native = status.native,
     moving = status.moving,
-    changedBy = type(attributes.changed_by) == "string" and attributes.changed_by ~= "" and attributes.changed_by
-      or nil,
+    changedBy = lockSources.changedBy(attributes.changed_by),
     toggle = status.toggle,
     relay = status.relay,
     battery = batteryStatus,
@@ -100,13 +103,19 @@ local function publish(current, previous, kind)
       local at = pending[current.native]
       local commanded = at ~= nil and C4:GetTime() - at <= PENDING_MS
       pending[current.native] = nil
-      params.SOURCE = commanded and "Control4" or "Home Assistant"
+      -- Control4's History reads "Unlocked manually by: <source>": the user
+      -- whose code Lock Code Manager just reported, else the lock's own word.
+      local by = not commanded and (manage.source(current.native) or current.changedBy)
+      params.SOURCE = commanded and "Control4" or by or "Home Assistant"
       params.MANUAL = not commanded
-      if not commanded and current.changedBy then
-        params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. current.changedBy
+      if by then
+        params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. by
       end
     end
     C4:SendToProxy(LOCK, initialize and "LOCK_STATUS_INITIALIZE" or "LOCK_STATUS_CHANGED", params, "NOTIFY")
+    if current then
+      manage.refresh(initialize)
+    end
   end
   if current and current.battery and (not previous or current.battery ~= previous.battery) then
     C4:SendToProxy(LOCK, "BATTERY_STATUS_CHANGED", { BATTERY_STATUS = current.battery }, "NOTIFY")
@@ -181,6 +190,11 @@ end
 
 local function install(owner)
   settled, pending = "unknown", {}
+  -- History lists where the lock settled, not its moves between.
+  manage = lockManage.install(owner, function(state)
+    local status = states[state]
+    return status and not status.moving and status.label or nil
+  end)
   OPC.suppressDebug = OPC.suppressDebug or {}
   OPC.suppressDebug["Lock Code"] = true
   RFP.suppressDebug[LOCK] = RFP.suppressDebug[LOCK] or {}
@@ -188,12 +202,13 @@ local function install(owner)
     RFP.suppressDebug[LOCK][command] = true
   end
   local setState
-  owner:handle(RFP, LOCK, function(_, command)
+  owner:handle(RFP, LOCK, function(_, command, params)
     if command == "LOCK" or command == "UNLOCK" then
       return control(owner, command:lower())
     elseif command == "TOGGLE" then
       return setState("toggle")
     end
+    return manage.handle(command, params)
   end)
   function setState(action)
     if action == "toggle" then
@@ -231,6 +246,9 @@ return {
       same = same,
       publish = publish,
       install = install,
+      notice = function(_, data)
+        manage.notice(data)
+      end,
     })
   end,
 }

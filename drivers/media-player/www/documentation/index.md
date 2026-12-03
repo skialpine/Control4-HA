@@ -13,9 +13,9 @@ transport controls reflect the selected player's capabilities. Volume, mute,
 shuffle and repeat depend on support from the player. The progress bar moves
 during playback, even for a player that reports its position only when it jumps.
 A player that can seek also gets skip back 15 seconds and skip forward 30
-seconds buttons, which stop at the start or end of what is playing. When a room
-action fails, such as on a player that has gone offline, the touch screen shows
-why.
+seconds buttons while it plays something with a known length, so not live radio.
+They stop at the start or end of what is playing. When a room action fails, such
+as on a player that has gone offline, the touch screen shows why.
 
 Now Playing shows the cover or picture Home Assistant has for what is playing.
 The Coordinator reads it from Home Assistant and the controller serves it, so it
@@ -87,7 +87,9 @@ that cannot turn off just stops the player, or turns it off if it cannot stop.
 
 ## Programming
 
-- **Select Source** switches the player to a source chosen from its list.
+- **Select Source** switches the player to a source chosen from its list. The
+  list holds the sources Home Assistant reports for the player now, so it is
+  empty for a player with no sources, and some players report none while off.
 - **Seek** moves to a position, in seconds, within what is playing.
 - **Sound Mode** sets one of the sound modes the player lists, such as Movie on
   a receiver.

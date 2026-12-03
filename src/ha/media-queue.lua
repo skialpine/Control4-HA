@@ -18,6 +18,9 @@ local function timeLabel(seconds)
   if type(seconds) ~= "number" or seconds <= 0 then
     return nil
   end
+  if seconds >= 3600 then
+    return string.format("%d:%02d:%02d", math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
+  end
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 

@@ -1,12 +1,14 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
--- search, the queue and, later, lock users and history, and playing an item of
--- the queue, which Home Assistant offers only beside it. The Coordinator runs
--- one named read and sends its result back over the Device Link in pages; the
--- child's consumer reassembles them. Only the reads listed here run, each on
--- its own device's entity, so a child cannot send Home Assistant arbitrary
--- commands. Only the Coordinator loads this module.
+-- search and the queue, a lock's history and users, and the requests Home
+-- Assistant offers only beside them: playing an item of the queue and
+-- changing a lock's users. The Coordinator runs one named read and sends its
+-- result back over the Device Link in pages; the child's consumer reassembles
+-- them. Only the reads listed here run, each on its own device's entity, so a
+-- child cannot send Home Assistant arbitrary commands. Only the Coordinator
+-- loads this module.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
+local lockCodes = require("ha.lock-code-manager")
 
 local M = {}
 
@@ -316,6 +318,37 @@ local READS = {
       return codec.object({ played = true })
     end,
   },
+  -- The lock's users where Lock Code Manager manages it (see
+  -- ha.lock-code-manager): whether it does, each user's slot, name and state,
+  -- and with `pins` the PIN Lock Code Manager holds, for that Lock only.
+  lock_users = {
+    domain = "lock",
+    keys = { pins = true },
+    -- PINs only when asked for: Users, or a change that compares one.
+    valid = function(p)
+      return p.pins == nil or p.pins == true
+    end,
+    fetch = lockCodes.users,
+  },
+  -- A change to one of the lock's users through Lock Code Manager: add,
+  -- delete, enable, disable, a new PIN or a new name. The PIN goes only to
+  -- Lock Code Manager.
+  lock_user_change = {
+    domain = "lock",
+    keys = { action = true, slot = true, name = true, pin = true, enabled = true },
+    valid = lockCodes.validChange,
+    fetch = lockCodes.change,
+  },
+  -- A lock's changes since `since` (seconds since the epoch), newest first:
+  -- the state, when it changed and who changed it, where the lock says.
+  lock_history = {
+    domain = "lock",
+    keys = { since = true },
+    valid = function(p)
+      return type(p.since) == "number" and p.since == math.floor(p.since) and p.since >= 0 and p.since < 2 ^ 32
+    end,
+    fetch = lockCodes.history,
+  },
 }
 
 -- The read a child asked for, or nil when it is not one this module runs.
@@ -342,8 +375,8 @@ function M.build(entity, arguments)
     return nil
   end
   -- `context` holds the Coordinator's thumbnail store and Home Assistant's
-  -- address. A read that Home Assistant answers has an rpc; one the
-  -- Coordinator answers itself has fetch.
+  -- address. A read that is one Home Assistant request has an rpc; one the
+  -- Coordinator builds from several, or answers itself, has fetch.
   if read.fetch then
     return {
       fetch = function(context)

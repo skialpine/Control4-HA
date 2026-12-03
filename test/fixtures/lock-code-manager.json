@@ -1,0 +1,139 @@
+{
+ "code_slot_alice": {
+  "active": true,
+  "conditions": {},
+  "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+  "config_entry_title": "Front Doors",
+  "enabled": true,
+  "entities": {
+   "active": "binary_sensor.front_doors_alice_active",
+   "enabled": "switch.front_doors_alice_enabled",
+   "name": "text.front_doors_alice_name",
+   "pin": "text.front_doors_alice_pin"
+  },
+  "event_entity_id": "event.front_doors_alice_credential_used",
+  "locks": [
+   {
+    "code": null,
+    "code_length": 4,
+    "entity_id": "lock.lcm_front_door",
+    "in_sync": true,
+    "last_synced": "2026-12-03T07:33:38.747211+00:00",
+    "name": "LCM Front Door",
+    "sync_status": "in_sync"
+   },
+   {
+    "code": null,
+    "code_length": 4,
+    "entity_id": "lock.lcm_back_door",
+    "in_sync": true,
+    "last_synced": "2026-12-03T07:33:38.750767+00:00",
+    "name": "LCM Back Door",
+    "sync_status": "in_sync"
+   }
+  ],
+  "name": "Alice",
+  "pin": null,
+  "pin_length": 4,
+  "slot_num": 1
+ },
+ "entries": [
+  {
+   "domain": "lock_code_manager",
+   "entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+   "state": "loaded",
+   "title": "Front Doors"
+  }
+ ],
+ "entry_data": {
+  "config_entry": {
+   "domain": "lock_code_manager",
+   "entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+   "state": "loaded",
+   "title": "Front Doors"
+  },
+  "locks": [
+   {
+    "entity_id": "lock.lcm_front_door",
+    "name": "LCM Front Door"
+   },
+   {
+    "entity_id": "lock.lcm_back_door",
+    "name": "LCM Back Door"
+   }
+  ],
+  "slots": {
+   "1": {
+    "condition": null,
+    "name": "Alice"
+   },
+   "2": {
+    "condition": null,
+    "name": "Bob"
+   }
+  }
+ },
+ "lock_codes_lcm_back_door": {
+  "lock_entity_id": "lock.lcm_back_door",
+  "lock_name": "LCM Back Door",
+  "slots": [
+   {
+    "active": true,
+    "code": null,
+    "code_length": 4,
+    "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+    "config_entry_title": "Front Doors",
+    "configured_code_length": 4,
+    "enabled": true,
+    "in_sync": true,
+    "managed": true,
+    "name": "Alice",
+    "slot": 1
+   },
+   {
+    "active": false,
+    "code": "empty",
+    "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+    "config_entry_title": "Front Doors",
+    "configured_code_length": 4,
+    "enabled": true,
+    "in_sync": true,
+    "managed": true,
+    "name": "Bob",
+    "slot": 2
+   }
+  ]
+ },
+ "lock_codes_lcm_front_door": {
+  "lock_entity_id": "lock.lcm_front_door",
+  "lock_name": "LCM Front Door",
+  "slots": [
+   {
+    "active": true,
+    "code": null,
+    "code_length": 4,
+    "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+    "config_entry_title": "Front Doors",
+    "configured_code_length": 4,
+    "enabled": true,
+    "in_sync": true,
+    "managed": true,
+    "name": "Alice",
+    "slot": 1
+   },
+   {
+    "active": true,
+    "code": null,
+    "code_length": 4,
+    "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
+    "config_entry_title": "Front Doors",
+    "configured_code_length": 4,
+    "enabled": true,
+    "in_sync": true,
+    "managed": true,
+    "name": "Bob",
+    "slot": 2
+   }
+  ]
+ }
+}
