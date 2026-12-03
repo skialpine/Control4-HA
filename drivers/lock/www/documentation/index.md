@@ -41,18 +41,29 @@ the lock's state and locks and unlocks it.
 
 ## Users and History
 
-Press and hold the lock in the app and choose **Manage Lock**.
+Press and hold the lock in the app and choose **Manage Lock**. Its **Users** tab
+adds and changes the lock's users, and its **History** tab shows this lock's own
+history, including any user change that was refused and why.
 
 **Users** manages the people who can open the lock with a PIN. It needs **Lock
 Code Manager**, which you install from the Home Assistant marketplace and set up
 with this lock. Without it the lock works as usual and **Users** stays empty.
 With it, **Users** lists the lock's users from Home Assistant, and you can add a
 user, change a name or PIN, turn a user on or off, or delete a user. Each user
-keeps the number Lock Code Manager gave them. A PIN is digits only; it goes only
-to Lock Code Manager and is never shown, saved or logged in Control4. When Home
-Assistant refuses a change, such as a PIN the lock does not accept, **Last
-Command Result** says why. A user whose Lock Code Manager condition (such as a
-schedule) is off shows as not active; set conditions in Home Assistant.
+keeps the number Lock Code Manager gave them. A PIN is digits only; it goes to
+Lock Code Manager and is never saved or logged in Control4. The app needs to see
+the PIN it set, so **Users** shows a new PIN for one minute after you add a user
+or change their PIN, and no PIN at other times. The app asks for a PIN on every
+edit: enter the user's current PIN to keep it. A user whose Lock Code Manager
+condition (such as a schedule) is off shows as not active; set conditions in
+Home Assistant.
+
+When Home Assistant or the Lock refuses a change, such as a PIN another user
+already has, the app only says it failed. The reason appears at the top of this
+lock's **History** in Manage Lock, from **Control4 app**, for example "Adding
+Sam failed: Sam has a PIN another user already has", and in **Last Command
+Result**. The Lock keeps the last 10 for a day; a driver restart clears them.
+Control4's own history, from a tap on the lock, does not show them.
 
 When Lock Code Manager sets up several locks together, they share their users: a
 change made on one lock applies to all of them. **User codes** in Properties

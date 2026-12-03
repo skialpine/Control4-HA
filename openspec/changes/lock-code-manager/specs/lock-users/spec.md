@@ -33,15 +33,26 @@ When Lock Code Manager manages the lock, Users SHALL list each of its user slots
 - **THEN** Users shows the change the next time the installer opens it
 
 ### Requirement: No PIN reaches Control4 or a log
-The Lock and Coordinator SHALL never read a PIN back from Home Assistant, store one, log one, show one in Users, or send one anywhere but to Lock Code Manager's set action. Debug output SHALL suppress user commands that carry a PIN.
+The Lock and Coordinator SHALL never read a PIN back from Home Assistant, save one, log one, or send one anywhere but to Lock Code Manager's set action and back to the app that set it (see the next requirement). Debug output SHALL suppress user commands that carry a PIN.
 
 #### Scenario: Users listed
-- **WHEN** Users lists the lock's users
+- **WHEN** Users lists the lock's users more than a minute after any add or PIN change
 - **THEN** no reply, variable, property or log line carries a PIN
 
 #### Scenario: PIN set with debug on
 - **WHEN** the installer sets a user's PIN with Debug Mode on
 - **THEN** the debug output shows the command without its PIN
+
+### Requirement: The app sees the PIN it set
+The app reports an add or PIN change as failed unless it sees the PIN it set. The Lock SHALL answer the change with the app's own request, and SHALL show that PIN in Users for that user only, held in memory, for one minute. An edit that sends the PIN Users shows SHALL keep the user's PIN.
+
+#### Scenario: User just added
+- **WHEN** the app adds Sam with a PIN and Users is listed within a minute
+- **THEN** Users shows Sam with that PIN, no other user with a PIN, and a minute later no PIN
+
+#### Scenario: Edit keeps the shown PIN
+- **WHEN** the app renames Sam within a minute of adding them and sends the PIN Users shows
+- **THEN** only the name changes
 
 ### Requirement: Users added, edited and deleted from Control4
 When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, active), edit a user's name, PIN or active state, and delete a user through Lock Code Manager's actions. The change SHALL apply to every lock in that Lock Code Manager entry, and Users SHALL show the result read back after the action.
@@ -72,6 +83,13 @@ Control4 SHALL refuse a PIN that is empty or not all digits and say why in Last 
 #### Scenario: PIN refused by Home Assistant
 - **WHEN** the installer sets a PIN that another user already holds
 - **THEN** Last Command Result gives Home Assistant's reason without the PIN, and Users still lists the user as Home Assistant reports them
+
+### Requirement: Refused changes in the lock's History
+The app shows only that a user change failed. Every refused user change SHALL appear in the lock's History in Manage Lock, from "Control4 app", naming the change and the reason, for a day (the last 10, in memory), and the Lock SHALL send History again at once.
+
+#### Scenario: Reason in History
+- **WHEN** the app adds Sam with a PIN another user already holds
+- **THEN** the lock's History shows "Adding Sam failed:" with Home Assistant's reason, from "Control4 app", without reopening Manage Lock
 
 ### Requirement: Who used a code
 When Lock Code Manager reports that a user's code locked or unlocked the lock, the Lock SHALL name that user as the source in Control4's own lock history and in History, and fire a **Code used** Programming event with the user's name and whether they locked or unlocked in variables.

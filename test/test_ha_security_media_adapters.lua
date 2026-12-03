@@ -38,6 +38,18 @@ local function lockStatus()
   return {}
 end
 
+-- The capabilities the Lock last sent Control4, by name, from note `from` on.
+local function lockCapabilities(from)
+  local found = {}
+  for i = (from or 0) + 1, #rig.notes do
+    local note = rig.notes[i]
+    if note.command == "CAPABILITY_CHANGED" then
+      found[note.params.NAME] = note.params.VALUE
+    end
+  end
+  return found
+end
+
 -- What Now Playing shows for an item without a picture: the player's icon,
 -- so the last item's picture does not stay.
 local PLAYER_ICON = "controller://driver/HA.Media.Player/icons/device/experience_512.png"
@@ -2200,8 +2212,12 @@ T.eq(
   Properties["User codes"],
   "Checking with Home Assistant"
 )
+-- The newest request for `name`: a refused change also reads History.
 local function pendingRead(name)
   local request = rig.requests[#rig.requests]
+  if request and request.rpc.read == "lock_history" and name ~= "lock_history" then
+    request = rig.requests[#rig.requests - 1]
+  end
   T.eq("the Lock asks for " .. name, request and request.rpc.read, name)
   return request
 end
@@ -2220,9 +2236,9 @@ local notesBefore = #rig.notes
 rig.send("snapshot", "locked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }, { "LCM Back Door" }))
 T.eq(
-  "a managed lock offers users to Control4",
-  rig.lastNote("CAPABILITY_CHANGED", notesBefore),
-  { NAME = "max_users", VALUE = "250" }
+  "a managed lock offers users to Control4, to add, edit and give a PIN",
+  lockCapabilities(notesBefore),
+  { max_users = "250", can_add_remove_user = "true", can_edit_user = "true", can_edit_user_pin = "true" }
 )
 T.eq(
   "User codes says who manages the users, what waits and what shares them",
@@ -2270,6 +2286,11 @@ renamed.promise:resolve(codec.object({ done = true, slot = 2 }))
 T.eq("and does not turn them off", pendingRead("lock_users").rpc.read, "lock_users")
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 
+-- A clock the test moves, for how long Users shows a new code.
+local realTime, clock = os.time, os.time()
+os.time = function(date)
+  return date and realTime(date) or clock
+end
 lockCommand("ADD_USER", { USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" })
 local add = pendingRead("lock_user_change")
 T.eq("adding goes to Lock Code Manager with the name, PIN and state", {
@@ -2280,8 +2301,35 @@ T.eq("adding goes to Lock Code Manager with the name, PIN and state", {
 }, { "add", "Carol", "8642", true })
 add.promise:resolve(codec.object({ done = true, slot = 3 }))
 pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
-T.eq("Control4 hears of the new user in their slot", rig.lastNote("USER_ADDED").USER_ID, 3)
+local added = rig.lastNote("USER_ADDED")
+-- As Control4's own lock drivers answer: the app's request back, in the slot.
+T.eq(
+  "Control4 hears the new user was added, with the app's own request in their slot",
+  added,
+  { USER_ID = 3, USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" }
+)
 T.eq("and is told it was added", values:getValue("Last Command Result").value, "Added user Carol")
+-- The app reports the add as failed unless Users shows the code it sent.
+clock = clock + 60
+lockCommand("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+local heldNote = #rig.notes
+listed = rig.lastNote("USERS")
+T.eq("for a minute Users shows the new user the code the app sent", {
+  listed:find("<user_name>Carol</user_name><passcode>8642</passcode>", 1, true) ~= nil,
+  listed:find("<user_name>Alice</user_name><passcode></passcode>", 1, true) ~= nil,
+}, { true, true })
+-- The app sends back the code Users shows: it is Carol's already.
+lockCommand("EDIT_USER", { USER_ID = "3", USER_NAME = "Caroline", PASSCODE = "8642", IS_ACTIVE = "true" })
+local kept = pendingRead("lock_user_change")
+T.eq("an edit that keeps the code Users shows does not set it again", kept.arguments.parameters.action, "rename")
+kept.promise:resolve(codec.object({ done = true, slot = 3 }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+T.eq("and is saved", values:getValue("Last Command Result").value, "Saved user 3 (Caroline)")
+clock = clock + 1
+lockCommand("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+T.eq("and then no code", rig.lastNote("USERS"):find("8642", 1, true), nil)
 
 lockCommand("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
 local steps = {}
@@ -2297,6 +2345,15 @@ pendingRead("lock_users").promise:resolve(usersReply({
   carol,
 }))
 T.eq("Control4 hears of the change", rig.lastNote("USER_CHANGED").USER_NAME, "Alicia")
+lockCommand("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+local pinNote = #rig.notes
+T.eq(
+  "a new PIN shows in Users for a minute too",
+  rig.lastNote("USERS"):find("<passcode>1111</passcode>", 1, true) ~= nil,
+  true
+)
+clock = clock + 61
 
 lockCommand("EDIT_USER", { USER_ID = "2", USER_NAME = "Bob", PASSCODE = "8642", IS_ACTIVE = "true" })
 pendingRead("lock_user_change").promise:resolve(codec.object({ refused = "PIN **** is already used by Carol" }))
@@ -2307,6 +2364,17 @@ T.eq(
 )
 pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
 T.eq("and Users shows the users as Home Assistant has them", rig.lastNote("USERS"):find("Carol", 1, true) ~= nil, true)
+T.eq(
+  "History is read again at once: the app reads it only when Manage Lock opens",
+  rig.lastRequest().read,
+  "lock_history"
+)
+rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
+T.eq(
+  "and Control4 is sent it with the reason",
+  rig.lastNote("HISTORY"):find("Saving Bob failed: PIN **** is already used by Carol", 1, true) ~= nil,
+  true
+)
 
 lockCommand("DELETE_USER", { USER_ID = "9" })
 T.eq(
@@ -2315,12 +2383,18 @@ T.eq(
   "User 9 was not found on this lock."
 )
 pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
+T.eq(
+  "History says why even when Home Assistant does not answer its read",
+  rig.lastNote("HISTORY"):find("Deleting a user failed: User 9 was not found on this lock.", 1, true) ~= nil,
+  true
+)
 lockCommand("DELETE_USER", { USER_ID = "2" })
 local delete = pendingRead("lock_user_change")
 T.eq("deleting names the slot", delete.arguments.parameters.action .. delete.arguments.parameters.slot, "delete2")
 delete.promise:resolve(codec.object({ done = true, slot = 2 }))
 pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
-T.eq("Control4 hears the user was deleted", rig.lastNote("USER_DELETED"), { USER_ID = 2, USER_NAME = "Bob" })
+T.eq("Control4 hears the user was deleted, with the app's own request", rig.lastNote("USER_DELETED"), { USER_ID = 2 })
 
 local eventsBefore = #rig.events
 lock:message("notice", { entity_id = "lock.fixture", notice = "credential_used", user = "Alice", operation = "unlock" })
@@ -2361,17 +2435,59 @@ T.eq(
   history:find("<message>Locked</message><source>Home Assistant</source>", 1, true) ~= nil,
   true
 )
+-- The app shows only "Failed": History says why.
+T.eq(
+  "History says why a change from the app was refused",
+  history:find(
+    "<message>Saving Bob failed: PIN **** is already used by Carol</message><source>Control4 app</source>",
+    1,
+    true
+  ) ~= nil,
+  true
+)
+T.eq(
+  "including a change the Lock refused itself",
+  history:find("<message>Adding Carol failed: A PIN is up to 16 digits.</message>", 1, true) ~= nil,
+  true
+)
+T.eq(
+  "by time among the lock's changes, after a change of the same second",
+  history:find("<message>Unlocked</message>", 1, true) < history:find("Saving Bob failed", 1, true)
+    and history:find("Saving Bob failed", 1, true) < history:find("<message>Locked</message>", 1, true),
+  true
+)
+local realTimeNow = os.time
+local dayOn = os.time() + 86401
+os.time = function(date)
+  return date and realTimeNow(date) or dayOn
+end
+lockCommand("REQUEST_HISTORY")
+rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
+os.time = realTimeNow
+T.eq("a day on, History no longer shows it", rig.lastNote("HISTORY"):find("failed", 1, true), nil)
 
-local shown = codec.encode(rig.notes)
-T.eq("no PIN reaches Control4", shown:find("8642", 1, true) or shown:find("1111", 1, true), nil)
+local others = {}
+os.time = realTime
+for index, note in ipairs(rig.notes) do
+  if note.command ~= "USER_CHANGED" and note.command ~= "USER_ADDED" and index ~= heldNote and index ~= pinNote then
+    others[#others + 1] = note
+  end
+end
+local shown = codec.encode(others)
+T.eq(
+  "no PIN reaches Control4 but the app's own, in its reply and for a minute in Users",
+  shown:find("8642", 1, true) or shown:find("1111", 1, true),
+  nil
+)
 
 rig.send("snapshot", "unavailable")
 rig.send("snapshot", "locked")
 pendingRead("lock_users").promise:resolve(codec.object({ managed = false, users = codec.array({}) }))
+local stopped = lockCapabilities(#rig.notes - 4)
 T.eq(
   "a lock Lock Code Manager stops managing offers no users",
-  rig.lastNote("CAPABILITY_CHANGED"),
-  { NAME = "max_users", VALUE = "0" }
+  stopped,
+  { max_users = "0", can_add_remove_user = "false", can_edit_user = "false", can_edit_user_pin = "false" }
 )
 T.eq(
   "and says how to manage them",

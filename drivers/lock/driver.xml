@@ -89,6 +89,9 @@
     <has_custom_settings>False</has_custom_settings>
     <has_internal_history>True</has_internal_history>
     <max_users>0</max_users>
+    <can_edit_user>True</can_edit_user>
+    <can_edit_user_pin>True</can_edit_user_pin>
+    <can_add_remove_user>True</can_add_remove_user>
   </capabilities>
   <proxies qty="1">
     <proxy proxybindingid="5001" primary="True" name="Home Assistant Lock">lock</proxy>

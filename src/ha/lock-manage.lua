@@ -12,6 +12,7 @@
 -- Manager recorded there, else the lock's own changed-by. Settings tabs answer empty, so they do not wait.
 -- Replies are the XML strings Snap One's lock template sends.
 local codec = require("ha.codec")
+local log = require("lib.logging")
 local contract = require("ha.contract")
 local values = require("lib.values")
 local xml = require("ha.msp-xml")
@@ -25,6 +26,13 @@ local HISTORY_ITEMS = 50
 -- Lock Code Manager places users in slots itself, so Control4 is offered
 -- room for as many users as a lock's slots hold.
 local USER_LIMIT = 250
+-- How long Users shows back the code the app just set (see `held`).
+local HOLD_SECONDS = 60
+-- How many refused user changes History shows, and for how long.
+local REFUSALS_KEPT = 10
+local REFUSAL_SECONDS = 86400
+-- Refusals' History ids, clear of the lock's changes.
+local REFUSAL_IDS = 1000000
 local CODE_USED_EVENT = 1003
 
 local function node(tag, inner)
@@ -37,33 +45,67 @@ local function reply(command, tag)
   C4:SendToProxy(LOCK, command, node(tag, ""), "NOTIFY")
   return true
 end
+-- A user notification to the proxy, logged without the code.
+local function notify(name, params)
+  log:debug("Manage Lock sent %s: user %s (%s)", name, tostring(params.USER_ID), tostring(params.USER_NAME))
+  C4:SendToProxy(LOCK, name, params, "NOTIFY")
+end
+-- The app's own request, as its reply: Control4's lock drivers answer a user
+-- change with the params the app sent, in the user's slot.
+local function echo(params, slot)
+  local reply = {}
+  for key, value in pairs(params) do
+    reply[key] = value
+  end
+  reply.USER_ID = slot
+  return reply
+end
 local function message(value)
   values:update("Last Command Result", value, "STRING")
 end
 
--- A user as Users and its notifications show it: no code, every day.
-local function fields(user)
+-- A user as Users and its notifications show it: no code unless given, every day, with
+-- every field Snap One's lock template sends and its defaults (from 1 January
+-- of year 0 to 31 December 9999, all day). The app waits for USER_CHANGED
+-- with all of them after an add or edit.
+local function fields(user, pin)
   return {
     USER_ID = user.slot,
     USER_NAME = user.name,
-    PASSCODE = "",
+    PASSCODE = pin or "",
     IS_ACTIVE = tostring(user.active),
     SCHEDULED_DAYS = "true,true,true,true,true,true,true",
+    START_DAY = 1,
+    START_MONTH = 1,
+    START_YEAR = 0,
+    END_DAY = 31,
+    END_MONTH = 12,
+    END_YEAR = 9999,
+    START_TIME = 0,
+    END_TIME = 24 * 60 - 1,
     SCHEDULE_TYPE = "daily",
     IS_RESTRICTED_SCHEDULE = "false",
   }
 end
 
-local function userXml(user)
-  local f = fields(user)
+local function userXml(user, pin)
+  local f = fields(user, pin)
   return node(
     "user",
     text("user_id", f.USER_ID)
       .. text("user_name", f.USER_NAME)
-      .. text("passcode", "")
+      .. text("passcode", f.PASSCODE)
       .. text("is_active", f.IS_ACTIVE)
-      .. text("is_restricted_schedule", "false")
-      .. text("schedule_type", "daily")
+      .. text("is_restricted_schedule", f.IS_RESTRICTED_SCHEDULE)
+      .. text("start_time", f.START_TIME)
+      .. text("end_time", f.END_TIME)
+      .. text("schedule_type", f.SCHEDULE_TYPE)
+      .. text("start_day", f.START_DAY)
+      .. text("start_month", f.START_MONTH)
+      .. text("start_year", f.START_YEAR)
+      .. text("end_day", f.END_DAY)
+      .. text("end_month", f.END_MONTH)
+      .. text("end_year", f.END_YEAR)
       .. text("scheduled_days", f.SCHEDULED_DAYS)
   )
 end
@@ -80,6 +122,20 @@ function M.install(owner, label)
   local limit
   -- The last code use Lock Code Manager reported, until a change takes it.
   local lastUse
+  -- The code the app just set for one user, shown back in Users for
+  -- HOLD_SECONDS: the app reports an add or PIN change as failed unless Users
+  -- shows the code it sent. Held in memory only, never logged or saved.
+  local held
+  -- User changes Home Assistant or the Lock refused, oldest first: the app
+  -- shows only "Failed", so History says why.
+  local refusals, refusalCount = {}, 0
+
+  local function heldPin(slot)
+    if held and os.time() - held.at > HOLD_SECONDS then
+      held = nil
+    end
+    return held and held.slot == slot and held.pin or nil
+  end
 
   local function status()
     if unread then
@@ -115,13 +171,18 @@ function M.install(owner, label)
     if count ~= limit then
       limit = count
       C4:SendToProxy(LOCK, "CAPABILITY_CHANGED", { NAME = "max_users", VALUE = tostring(count) }, "NOTIFY")
+      -- As Control4's own lock drivers declare: users can be added, edited
+      -- and given a PIN wherever the lock has users.
+      for _, name in ipairs({ "can_add_remove_user", "can_edit_user", "can_edit_user_pin" }) do
+        C4:SendToProxy(LOCK, "CAPABILITY_CHANGED", { NAME = name, VALUE = tostring(managed) }, "NOTIFY")
+      end
     end
   end
 
   local function sendUsers()
     local list = {}
     for _, user in ipairs(users) do
-      list[#list + 1] = userXml(user)
+      list[#list + 1] = userXml(user, heldPin(user.slot))
     end
     C4:SendToProxy(LOCK, "USERS", node("lock_users", table.concat(list)), "NOTIFY")
   end
@@ -198,12 +259,25 @@ function M.install(owner, label)
     step()
   end
 
-  local function refused(reason)
+  local history
+  -- `what` names the change for History, as "Adding Frank".
+  local function refused(reason, what)
     message(reason)
-    -- The list shows the lock's users as Home Assistant has them.
+    refusalCount = refusalCount + 1
+    refusals[#refusals + 1] = {
+      id = refusalCount,
+      at = os.time(),
+      message = what .. " failed: " .. reason:gsub("^Validation error: ", ""),
+    }
+    if #refusals > REFUSALS_KEPT then
+      table.remove(refusals, 1)
+    end
+    -- The list shows the lock's users as Home Assistant has them, and
+    -- History why: the app reads History only when Manage Lock opens.
     refresh(function()
       sendUsers()
     end)
+    history()
     return true
   end
 
@@ -227,28 +301,40 @@ function M.install(owner, label)
 
   local function addUser(params)
     if not managed then
-      return refused("Users are managed by Lock Code Manager, which does not manage this lock.")
+      return refused("Users are managed by Lock Code Manager, which does not manage this lock.", "Adding a user")
     end
     local name = nameOf(params)
     if not name then
-      return refused("Enter a name for the user, up to 64 characters.")
+      return refused("Enter a name for the user, up to 64 characters.", "Adding a user")
     end
+    local what = "Adding " .. name
     local pin, problem = pinOf(params)
     if not pin then
-      return refused(problem)
+      return refused(problem, what)
     end
     local active = tostring(params.IS_ACTIVE):lower() ~= "false"
     changes(
       { { action = "add", name = name, pin = pin ~= "" and pin or nil, enabled = active } },
       function(reason, slot)
         if reason then
-          return refused(reason)
+          return refused(reason, what)
         end
         refresh(function()
           local user = slot and find(slot)
+          if not user then
+            -- The last slot with that name, when the Coordinator could not
+            -- read back which slot it took.
+            for _, candidate in ipairs(users) do
+              if candidate.name == name then
+                user = candidate
+              end
+            end
+          end
           message("Added user " .. name)
+          held = user and pin ~= "" and { slot = user.slot, pin = pin, at = os.time() } or nil
           if user then
-            C4:SendToProxy(LOCK, "USER_ADDED", fields(user), "NOTIFY")
+            -- As the template does: the new user arrives as a change.
+            notify("USER_ADDED", echo(params, user.slot))
           else
             sendUsers()
           end
@@ -262,22 +348,25 @@ function M.install(owner, label)
     local slot = tonumber(params.USER_ID)
     local user = slot and find(slot)
     if not managed or not user then
-      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.")
+      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Saving a user")
     end
     local name = nameOf(params)
     if not name then
-      return refused("Enter a name for the user, up to 64 characters.")
+      return refused("Enter a name for the user, up to 64 characters.", "Saving " .. user.name)
     end
+    local what = "Saving " .. name
     local pin, problem = pinOf(params)
     if not pin then
-      return refused(problem)
+      return refused(problem, what)
     end
     local enable = tostring(params.IS_ACTIVE):lower() ~= "false"
     local list = {}
     if name ~= user.name then
       list[#list + 1] = { action = "rename", slot = slot, name = name }
     end
-    if pin ~= "" then
+    -- The code Users still shows the user is theirs already: an edit that
+    -- leaves it as it was keeps it.
+    if pin ~= "" and pin ~= heldPin(slot) then
       list[#list + 1] = { action = "pin", slot = slot, pin = pin }
     end
     -- Against what Users showed: a user on but outside their schedule shows
@@ -287,13 +376,16 @@ function M.install(owner, label)
     end
     changes(list, function(reason)
       if reason then
-        return refused(reason)
+        return refused(reason, what)
       end
       refresh(function()
         local now = find(slot)
         message("Saved user " .. slot .. " (" .. name .. ")")
+        if pin ~= "" and pin ~= heldPin(slot) then
+          held = { slot = slot, pin = pin, at = os.time() }
+        end
         if now then
-          C4:SendToProxy(LOCK, "USER_CHANGED", fields(now), "NOTIFY")
+          notify("USER_CHANGED", echo(params, slot))
         else
           sendUsers()
         end
@@ -306,49 +398,80 @@ function M.install(owner, label)
     local slot = tonumber(params.USER_ID)
     local user = slot and find(slot)
     if not managed or not user then
-      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.")
+      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Deleting a user")
     end
     changes({ { action = "delete", slot = slot } }, function(reason)
       if reason then
-        return refused(reason)
+        return refused(reason, "Deleting " .. user.name)
       end
       refresh(function()
         message("Deleted user " .. slot .. " (" .. user.name .. ")")
-        C4:SendToProxy(LOCK, "USER_DELETED", { USER_ID = slot, USER_NAME = user.name }, "NOTIFY")
+        if held and held.slot == slot then
+          held = nil
+        end
+        notify("USER_DELETED", echo(params, slot))
       end)
     end)
     return true
   end
 
-  local function history()
-    local since = os.time() - HISTORY_DAYS * 86400
-    owner:read("lock_history", { since = since }):next(function(found)
-      local items, last = {}, nil
-      local changes = codec.isObject(found) and codec.isArray(found.changes) and found.changes or {}
-      for index, change in ipairs(changes) do
-        local shown = type(change.state) == "string" and label(change.state)
-        if shown then
-          local item = node(
-            "history_item",
-            text("history_id", index)
-              .. text("date", os.date("%m/%d/%Y", change.at))
-              .. text("time", os.date("%I:%M:%S %p", change.at))
-              .. text("message", shown)
-              .. text("source", change.by or "Home Assistant")
-          )
-          -- Newest first: of a run of the same state, as after the lock was
-          -- unavailable, keep the earliest, when the lock got there.
-          if shown ~= last and #items == HISTORY_ITEMS then
+  -- Sends History: the lock's `changes`, newest first, and the refusals.
+  local function sendHistory(changes)
+    local entries, last = {}, nil
+    for index, change in ipairs(changes) do
+      local shown = type(change.state) == "string" and label(change.state)
+      if shown then
+        -- Newest first: of a run of the same state, as after the lock was
+        -- unavailable, keep the earliest, when the lock got there.
+        if shown ~= last and #entries == HISTORY_ITEMS then
+          break
+        end
+        entries[shown == last and #entries or #entries + 1] =
+          { id = index, at = change.at, message = shown, source = change.by or "Home Assistant" }
+        last = shown
+      end
+    end
+    -- Each refusal goes in before the first change older than it.
+    local now = os.time()
+    for _, refusal in ipairs(refusals) do
+      if now - refusal.at <= REFUSAL_SECONDS then
+        local at = #entries + 1
+        for position, entry in ipairs(entries) do
+          if entry.at < refusal.at then
+            at = position
             break
           end
-          items[shown == last and #items or #items + 1] = item
-          last = shown
         end
+        table.insert(entries, at, {
+          id = REFUSAL_IDS + refusal.id,
+          at = refusal.at,
+          message = refusal.message,
+          source = "Control4 app",
+        })
       end
-      C4:SendToProxy(LOCK, "HISTORY", node("lock_history", table.concat(items)), "NOTIFY")
+    end
+    local items = {}
+    for index, entry in ipairs(entries) do
+      items[index] = node(
+        "history_item",
+        text("history_id", entry.id)
+          .. text("date", os.date("%m/%d/%Y", entry.at))
+          .. text("time", os.date("%I:%M:%S %p", entry.at))
+          .. text("message", entry.message)
+          .. text("source", entry.source)
+      )
+    end
+    C4:SendToProxy(LOCK, "HISTORY", node("lock_history", table.concat(items)), "NOTIFY")
+  end
+
+  history = function()
+    local since = os.time() - HISTORY_DAYS * 86400
+    owner:read("lock_history", { since = since }):next(function(found)
+      sendHistory(codec.isObject(found) and codec.isArray(found.changes) and found.changes or {})
     end, function()
-      -- An empty list ends the screen's wait.
-      reply("HISTORY", "lock_history")
+      -- Ends the screen's wait, still saying why a change was refused, as
+      -- when Home Assistant did not answer it.
+      sendHistory({})
     end)
     return true
   end
@@ -376,7 +499,16 @@ function M.install(owner, label)
   return {
     handle = function(command, params)
       local handler = handlers[command]
-      return handler and handler(type(params) == "table" and params or {})
+      params = type(params) == "table" and params or {}
+      -- Which command and user Control4 named, never the PIN.
+      log:debug(
+        "Manage Lock %s%s: user %s (%s)",
+        tostring(command),
+        handler and "" or " (unhandled)",
+        tostring(params.USER_ID),
+        tostring(params.USER_NAME)
+      )
+      return handler and handler(params)
     end,
     -- Reads the users when the lock is first reported, so Control4 knows
     -- whether to offer them before Manage Lock opens.
