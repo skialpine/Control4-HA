@@ -17,6 +17,7 @@ local SnapshotQueue = require("ha.snapshot-queue")
 local Artwork = require("ha.media-artwork")
 local Images = require("ha.browse-images")
 local endpointState = require("ha.endpoint-state")
+local Filtered = require("ha.filtered-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
 local mediaAppPackages = require("ha.media-app-packages")
@@ -74,6 +75,10 @@ function Hub.new(connection, emit)
   end, function(rows, active, native, preferred)
     return Choices.enrich(rows, catalogRequest, active, native, preferred)
   end, true)
+  self.filtered = Filtered.new(self)
+  connection.discardMessage = function(raw, invalid)
+    return self.filtered:discardMessage(raw, invalid)
+  end
   local prior = connection.onState
   connection.onState = function(state, detail)
     if prior then
@@ -84,8 +89,8 @@ function Hub.new(connection, emit)
       self:retry()
     end
   end
-  connection.onMessage = function(message)
-    self:_message(message)
+  connection.onMessage = function(message, bytes)
+    self:_message(message, bytes)
   end
   self:_transport(connection.state == "connected")
   return self
@@ -299,11 +304,12 @@ function Hub:_read(entry)
   if entry.reading or not entry.ready or (entry.readFailures or 0) >= MAX_FAILURES then
     return
   end
-  entry.reading = true
+  local read = {}
+  entry.reading = read
   local epoch, queuedRevision = self.epoch, entry.revision
   local queued, ready = metrics:start("snapshot.queue"), metrics:start("snapshot.ready")
   local function current()
-    return not self.destroyed and self.epoch == epoch and self.entities[entry.entity] == entry
+    return not self.destroyed and self.epoch == epoch and self.entities[entry.entity] == entry and entry.reading == read
   end
   local function discard(outcome)
     metrics:finish(queued, outcome)
@@ -391,7 +397,7 @@ function Hub:_readFailed(entry, kind)
 end
 
 function Hub:_start(entry)
-  if not self.online or entry.subscription or (entry.subFailures or 0) >= MAX_FAILURES then
+  if not self.online or entry.subscription or entry.filteredDenied or (entry.subFailures or 0) >= MAX_FAILURES then
     return
   end
   local epoch = self.epoch
@@ -406,6 +412,7 @@ function Hub:_start(entry)
         -- ask again; once the retries run out, modes and fans still work.
         entry.scaleFailures = not unit and (entry.scaleFailures or 0) + 1 or nil
         if unit or entry.scaleFailures >= MAX_FAILURES then
+          entry.climateUnit = unit
           entry.climateEpoch, entry.scaleFailures = epoch, nil
           return self:_start(entry)
         end
@@ -414,6 +421,18 @@ function Hub:_start(entry)
       end)
     end
     return
+  end
+  if self.filtered:eligible(entry) and (contract.endpointDomain(entry.entity) ~= "climate" or entry.climateUnit) then
+    if not entry.filtered then
+      self.filtered:queue(entry)
+    end
+    return
+  end
+  if entry.filtered or entry.filteredNext or self.filtered.queued[entry.entity] then
+    self.filtered:remove(entry)
+    entry.ready, entry.state, entry.reading = false, nil, false
+    entry.revision = entry.revision + 1
+    self:_readiness(entry)
   end
   self:_request({
     type = "subscribe_trigger",
@@ -458,10 +477,10 @@ function Hub:_start(entry)
   end)
 end
 
-function Hub:_unsubscribe(subscription)
+function Hub:_unsubscribe(subscription, missingOk)
   if self.online then
-    self:_request({ type = "unsubscribe_events", subscription = subscription }, function(ok)
-      if not ok and not self.destroyed then
+    self:_request({ type = "unsubscribe_events", subscription = subscription }, function(ok, result)
+      if not ok and not self.destroyed and not (missingOk and result.kind == "not_found") then
         self.connection:recover()
       end
     end)
@@ -470,6 +489,7 @@ end
 
 function Hub:_stop(entry)
   self.entities[entry.entity] = nil
+  self.filtered:remove(entry)
   self.artwork:forget(entry.entity)
   pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
   pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)
@@ -510,7 +530,9 @@ function Hub:watchLegacy(stamps, requested, retireOnly)
         entry.legacyInitialized = false
       end
       entry.readFailures, entry.subFailures = 0, 0
-      if entry.ready then
+      if entry.filtered or entry.filteredNext then
+        self:_start(entry)
+      elseif entry.ready then
         self:_read(entry)
       else
         self:_start(entry)
@@ -1205,10 +1227,14 @@ function Hub:receive(message)
     return false
   end
   local wanted = contract.entities(message.entities)
+  local family = contract.family(message.family) and message.family or nil
   if not wanted then
     return false
   end
   if existing and existing.session == message.session and existing.selection == message.selection then
+    if existing.family ~= family then
+      return false
+    end
     -- The consumer can retry a lost reply. Keep leases, pending requests
     -- and subscriptions intact, and send current evidence only to that peer.
     for entity in pairs(wanted) do
@@ -1252,6 +1278,7 @@ function Hub:receive(message)
     session = message.session,
     selection = message.selection,
     entities = wanted,
+    family = family,
     requests = {},
   }
   self.leases[consumer.device] = { session = consumer.session, selection = consumer.selection }
@@ -1294,7 +1321,34 @@ function Hub:receive(message)
   return true
 end
 
-function Hub:_message(message)
+function Hub:_publishState(entry, state, snapshot)
+  if contract.state(state, entry.entity) then
+    local previous = entry.state
+    local kind = previous and not snapshot and "state" or "snapshot"
+    entry.revision = entry.revision + 1
+    entry.state = state
+    entry.readFailures = 0
+    pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
+    self:_members(entry, kind, state, entry.legacy)
+    if snapshot or not previous or available(previous) ~= available(state) then
+      self:_readiness(entry)
+    end
+    if not available(state) and self.switchServices[entry.entity] then
+      finishWaitingSwitches(self.switchServices[entry.entity], "unavailable")
+    end
+  elseif state == codec.null then
+    entry.revision, entry.state = entry.revision + 1, nil
+    self.artwork:forget(entry.entity)
+    pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
+    self:_members(entry, "failure", { entity_id = entry.entity, boundary = "entity", kind = "removed" })
+    self:_readiness(entry)
+    if self.switchServices[entry.entity] then
+      finishWaitingSwitches(self.switchServices[entry.entity], "unavailable")
+    end
+  end
+end
+
+function Hub:_message(message, bytes)
   if self.destroyed or not self.online or not codec.isObject(message) then
     return
   end
@@ -1303,47 +1357,34 @@ function Hub:_message(message)
     if callback then
       self.pending[message.id] = nil
       pcall(CancelTimer, self.prefix .. message.id)
-      local code = codec.isObject(message.error) and message.error.code
-      local reason = codec.isObject(message.error) and message.error.translation_key
-      local kind = (code == "unauthorized" or code == "not_allowed") and "permission_denied"
-        or code == "not_found" and "not_found"
-        or codeRefusals[reason] and "invalid_code"
-        -- A field this Home Assistant does not know yet.
-        or code == "invalid_format" and "unsupported"
-        or "rejected"
+    elseif message.success ~= false or not self.filtered.groups[message.id] then
+      return
+    end
+    local code = codec.isObject(message.error) and message.error.code
+    local reason = codec.isObject(message.error) and message.error.translation_key
+    local kind = (code == "unauthorized" or code == "not_allowed") and "permission_denied"
+      or code == "not_found" and "not_found"
+      or self.filtered.groups[message.id] and code == "unknown_command" and "unsupported"
+      or codeRefusals[reason] and "invalid_code"
+      -- A field this Home Assistant does not know yet.
+      or code == "invalid_format" and "unsupported"
+      or "rejected"
+    if callback then
       callback(message.success == true, message.success == true and message.result or { kind = kind })
+    else
+      self.filtered:reject(message.id, kind)
     end
   elseif message.type == "event" then
+    if self.filtered:event(message.id, message.event, bytes) then
+      return
+    end
     for _, entry in pairs(self.entities) do
       if entry.subscription == message.id and entry.ready then
         local state = type(message.event) == "table"
           and type(message.event.variables) == "table"
           and type(message.event.variables.trigger) == "table"
           and message.event.variables.trigger.to_state
-        if contract.state(state, entry.entity) then
-          local previous = entry.state
-          local kind = previous and "state" or "snapshot"
-          entry.revision = entry.revision + 1
-          entry.state = state
-          entry.readFailures = 0
-          pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
-          self:_members(entry, kind, state, entry.legacy)
-          if not previous or available(previous) ~= available(state) then
-            self:_readiness(entry)
-          end
-          if not available(state) and self.switchServices[entry.entity] then
-            finishWaitingSwitches(self.switchServices[entry.entity], "unavailable")
-          end
-        elseif state == codec.null then
-          entry.revision, entry.state = entry.revision + 1, nil
-          self.artwork:forget(entry.entity)
-          pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
-          self:_members(entry, "failure", { entity_id = entry.entity, boundary = "entity", kind = "removed" })
-          self:_readiness(entry)
-          if self.switchServices[entry.entity] then
-            finishWaitingSwitches(self.switchServices[entry.entity], "unavailable")
-          end
-        end
+        self:_publishState(entry, state)
         break
       end
     end
@@ -1361,6 +1402,7 @@ function Hub:_transport(online)
   end
   self.online = online
   self.epoch = self.epoch + 1
+  self.filtered:reset()
   self.snapshotQueue:clear()
   self.snapshotQueue = SnapshotQueue.new()
   local switches = self.switchServices
@@ -1417,6 +1459,7 @@ function Hub:diagnostics()
     failedReads = failedReads + (entry.readFailures or 0)
     failedSubscriptions = failedSubscriptions + (entry.subFailures or 0)
   end
+  subscriptions = subscriptions + GetTableSize(self.filtered.groups)
   return {
     connection = self.connection.state,
     linked_drivers = GetTableSize(self.consumers),
@@ -1437,6 +1480,9 @@ function Hub:retry()
   end
   for _, entry in pairs(self.entities) do
     entry.subFailures, entry.readFailures = 0, 0
+    if entry.filteredDenied then
+      entry.filteredDenied, entry.exactFallback = nil, nil
+    end
     if self.online then
       self:_start(entry)
       if entry.ready and (not entry.state or (entry.legacy and not entry.legacyInitialized)) then
@@ -1513,6 +1559,7 @@ function Hub:destroy()
     pcall(CancelTimer, self.prefix .. id)
   end
   self.pending, self.entities, self.consumers, self.leases = {}, {}, {}, {}
+  self.connection.discardMessage = nil
   self.connection:destroy()
 end
 

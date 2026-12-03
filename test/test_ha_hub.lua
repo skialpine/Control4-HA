@@ -144,14 +144,18 @@ local function fixture()
       )
     end)
   end
-  function f.push(id, entity, value)
+  function f.packet(id, event, bytes)
     at(10, function()
-      connection.onMessage(wire({
-        type = "event",
-        id = id,
-        event = { variables = { trigger = { to_state = state(entity, value) } } },
-      }))
+      connection.onMessage(wire({ type = "event", id = id, event = event }), bytes)
     end)
+  end
+  function f.reject(id, code)
+    at(10, function()
+      connection.onMessage(wire({ type = "result", id = id, success = false, error = { code = code } }))
+    end)
+  end
+  function f.push(id, entity, value)
+    f.packet(id, { variables = { trigger = { to_state = state(entity, value) } } })
   end
   function f.close()
     for id, consumer in pairs(consumers) do
@@ -679,7 +683,10 @@ do
       entity_id = key,
       name = "Wall load",
       attributes = {
-        device_choice = { device_id = device, source_load = { entity_id = "light.lab", registry_id = registry } },
+        device_choice = {
+          device_id = device,
+          source_load = { entity_id = "light.lab", registry_id = registry },
+        },
       },
     }
   end
@@ -2777,4 +2784,443 @@ do
   f.close()
 end
 
+clock = require("c4_fixtures").virtualClock()
+
+local function selectFiltered(f, id, family, targets)
+  local consumer = f.consumer(id, { family = family })
+  at(id, function()
+    assert(consumer:select(codec.array(targets)))
+  end)
+  return consumer
+end
+
+local function compressed(value, attributes)
+  return { s = value, a = attributes or codec.object({}), lc = 1700000000.125, c = "initial" }
+end
+
+local function lastRequest(f)
+  return f.connection.sent[#f.connection.sent]
+end
+
+T.section("filtered ownership is limited to explicitly scoped ordinary entities")
+do
+  local f = fixture()
+  local load = selectFiltered(f, 21, "light", { "light.one", "event.gesture" })
+  selectFiltered(f, 22, "light", { "light.one", "light.two" })
+  selectFiltered(f, 23, "event", { "event.doorbell", "binary_sensor.doorbell" })
+  selectFiltered(f, 24, "garage", { "cover.garage", "binary_sensor.garage" })
+  selectFiltered(f, 25, "lock", { "lock.entry" })
+  selectFiltered(f, 26, "alarm_control_panel", { "alarm_control_panel.main" })
+  selectFiltered(f, 27, nil, { "light.unknown_family" })
+  selectFiltered(f, 28, "blinds", { "cover.blind" })
+  selectFiltered(f, 29, "light", { "light.legacy" })
+  selectFiltered(f, 30, "sensor", { "sensor.power" })
+  at(10, function()
+    f.hub:watchLegacy({ ["light.legacy"] = "legacy" })
+    clock.run(1)
+  end)
+  local grouped, exact = lastRequest(f), {}
+  for _, request in ipairs(f.connection.sent) do
+    if request.type == "subscribe_trigger" then
+      exact[#exact + 1] = request.trigger.entity_id
+    else
+      T.eq("the only alternative is filtered", request.type, "subscribe_entities")
+    end
+  end
+  table.sort(exact)
+  table.sort(grouped.entity_ids)
+  T.eq("native light and blind selections deduplicate", grouped.entity_ids, { "cover.blind", "light.one", "light.two" })
+  T.eq("event, legacy, uncertain and sensitive ownership stay exact", exact, {
+    "alarm_control_panel.main",
+    "binary_sensor.doorbell",
+    "binary_sensor.garage",
+    "cover.garage",
+    "event.doorbell",
+    "event.gesture",
+    "light.legacy",
+    "light.unknown_family",
+    "lock.entry",
+    "sensor.power",
+  })
+  f.packet(grouped.id, {
+    a = {
+      ["cover.blind"] = compressed("closed"),
+      ["light.one"] = compressed("off"),
+      ["light.two"] = compressed("on"),
+      ["light.outside"] = compressed("on"),
+    },
+  })
+  T.falsy("snapshot before acknowledgment is not published", f.hub.entities["light.one"].state)
+  f.ack(grouped.id)
+  T.eq("confirmed first state", f.hub.entities["light.one"].state.state, "off")
+  T.falsy("unselected state does not create an entry", f.hub.entities["light.outside"])
+  T.eq("healthy filtered snapshot never uses HTTP", #f.connection.reads, 0)
+  at(21, function()
+    load:release()
+  end)
+  T.eq("shared selection keeps its group", f.hub.entities["light.one"].filtered.id, grouped.id)
+  f.close()
+end
+
+T.section("filtered snapshots and patches preserve ordinary state through handoff")
+do
+  local f = fixture()
+  local a = selectFiltered(f, 21, "switch", { "switch.one" })
+  selectFiltered(f, 22, "media_player", { "media_player.two" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local old = lastRequest(f).id
+  f.ack(old)
+  f.packet(old, {
+    a = {
+      ["switch.one"] = compressed("off"),
+      ["media_player.two"] = compressed("paused", { media_title = "First", media_artist = "Artist" }),
+    },
+  })
+  at(21, function()
+    a:release()
+  end)
+  at(10, function()
+    clock.run(1)
+  end)
+  local replacement = lastRequest(f)
+  T.eq("replacement scopes only surviving entities", replacement.entity_ids, { "media_player.two" })
+  f.packet(old, {
+    c = {
+      ["media_player.two"] = {
+        ["+"] = { s = "playing", lu = 1700000001.25, c = { id = "second", user_id = codec.null } },
+        ["-"] = { a = codec.array({ "media_artist" }) },
+      },
+    },
+  })
+  local entry = f.hub.entities["media_player.two"]
+  T.eq("old subscription continues ordered publication until handoff", entry.state.state, "playing")
+  T.eq("removed attribute disappears", entry.state.attributes.media_artist, nil)
+  T.eq("retained media title", entry.state.attributes.media_title, "First")
+  T.eq("timestamp format matches exact API", entry.state.last_updated, "2023-11-14T22:13:21.250000Z")
+  T.eq("context is retained", entry.state.context.id, "second")
+  f.ack(replacement.id)
+  f.packet(replacement.id, { a = { ["media_player.two"] = compressed("playing", { media_title = "First" }) } })
+  T.eq("old subscription is released after handoff", lastRequest(f).subscription, old)
+  f.ack(lastRequest(f).id)
+  local revision = entry.revision
+  f.packet(old, { c = { ["media_player.two"] = { ["+"] = { s = "paused" } } } })
+  T.eq("old source cannot publish after handoff", entry.revision, revision)
+  f.packet(replacement.id, { r = codec.array({ "media_player.two" }) })
+  T.falsy("removed entity no longer has state", entry.state)
+  f.packet(replacement.id, { a = { ["media_player.two"] = compressed("idle") } })
+  T.eq("re-added entity is fresh snapshot", entry.state.state, "idle")
+  for index = #f.deliveries, 1, -1 do
+    local delivery = f.deliveries[index].message
+    if delivery.kind == "state" or delivery.kind == "snapshot" then
+      T.eq("re-add does not emit a live transition", delivery.kind, "snapshot")
+      break
+    end
+  end
+  f.close()
+end
+
+T.section("filtered failures affect the right IDs and permissions stay distinct")
+do
+  local f = fixture()
+  selectFiltered(f, 21, "switch", { "switch.one", "switch.bad", "switch.absent" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local group = lastRequest(f).id
+  f.ack(group)
+  f.packet(group, { a = { ["switch.one"] = compressed("off"), ["switch.bad"] = compressed(12) } })
+  local exact = {}
+  for _, request in ipairs(f.connection.sent) do
+    if request.type == "subscribe_trigger" then
+      exact[#exact + 1] = request.trigger.entity_id
+    end
+  end
+  table.sort(exact)
+  T.eq("only malformed or omitted IDs fall back", exact, { "switch.absent", "switch.bad" })
+  T.eq("healthy state continues on filtered path", f.hub.entities["switch.one"].filtered.id, group)
+  at(10, function()
+    clock.run(1)
+  end)
+  local replacement = lastRequest(f)
+  T.eq("replacement prunes failed IDs", replacement.entity_ids, { "switch.one" })
+  f.ack(replacement.id)
+  f.packet(replacement.id, { a = { ["switch.one"] = compressed("off") } })
+  f.ack(lastRequest(f).id)
+  at(10, function()
+    local raw = '{"id":' .. replacement.id .. ',"type":"event","event":"' .. string.rep("x", 65536) .. '"}'
+    T.truthy("oversize packet is scoped before decode", f.connection.discardMessage(raw))
+  end)
+  T.eq("oversize falls back exactly", lastRequest(f).trigger.entity_id, "switch.one")
+  f.packet(replacement.id, { c = { ["switch.one"] = { ["+"] = { s = "on" } } } })
+  T.falsy("stale filtered traffic cannot restore discarded state", f.hub.entities["switch.one"].state)
+  local denied = selectFiltered(f, 22, "switch", { "switch.denied" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local permission = lastRequest(f).id
+  f.reject(permission, "unauthorized")
+  at(22, function()
+    denied:refreshSelected()
+  end)
+  T.eq("permission rejection sends no fallback reads or subscriptions", lastRequest(f).id, permission)
+  T.eq("permission rejection sends no HTTP reads", #f.connection.reads, 0)
+  at(10, function()
+    f.hub:retry()
+    clock.run(1)
+  end)
+  local retry = lastRequest(f)
+  T.eq("explicit retry probes the denied selection again", retry.entity_ids, { "switch.denied" })
+  f.reject(retry.id, "unauthorized")
+  local _ = selectFiltered(f, 23, "switch", { "switch.unsupported" })
+  at(10, function()
+    clock.run(1)
+  end)
+  f.reject(lastRequest(f).id, "unknown_command")
+  T.eq("unsupported API falls back exactly", lastRequest(f).trigger.entity_id, "switch.unsupported")
+  selectFiltered(f, 24, "switch", { "switch.future" })
+  T.eq("unsupported API stays exact for this connection", lastRequest(f).trigger.entity_id, "switch.future")
+  f.close()
+end
+
+T.section("a live diff error invalidates the publishing group during a handoff")
+do
+  local f = fixture()
+  local released = selectFiltered(f, 21, "switch", { "switch.retired" })
+  selectFiltered(f, 22, "switch", { "switch.survivor" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local old = lastRequest(f).id
+  f.ack(old)
+  f.packet(old, { a = { ["switch.retired"] = compressed("off"), ["switch.survivor"] = compressed("off") } })
+  at(21, function()
+    released:release()
+  end)
+  at(10, function()
+    clock.run(1)
+  end)
+  local replacement = lastRequest(f).id
+  f.reject(old, "unknown_error")
+  local survivor = f.hub.entities["switch.survivor"]
+  T.falsy("a failed live diff invalidates the old evidence", survivor.state)
+  T.falsy("readiness is withdrawn until the replacement produces evidence", survivor.ready)
+  T.eq("only the failed group is unsubscribed", lastRequest(f).subscription, old)
+  f.ack(lastRequest(f).id)
+  f.ack(replacement)
+  f.packet(replacement, { a = { ["switch.survivor"] = compressed("on") } })
+  T.eq("the pending replacement restores fresh state", survivor.state.state, "on")
+  T.truthy("the healthy replacement restores readiness", survivor.ready)
+  T.eq("no redundant exact read", #f.connection.reads, 0)
+  f.reject(replacement, "unknown_error")
+  T.eq("a failed live diff without a replacement recovers exactly", lastRequest(f).trigger.entity_id, "switch.survivor")
+  f.close()
+end
+
+T.section("filtered subscriptions cap size and concurrency across controller reconnect")
+do
+  local f = fixture()
+  local targets = {}
+  for i = 1, 65 do
+    targets[i] = "switch.item_" .. i
+    selectFiltered(f, 100 + i, "switch", { targets[i] })
+  end
+  at(10, function()
+    clock.run(1)
+  end)
+  T.eq("only two initial packets in flight", #f.connection.sent, 2)
+  for index = 1, 2 do
+    T.eq("groups stop at 32 IDs", #f.connection.sent[index].entity_ids, 32)
+  end
+  local group = f.connection.sent[1]
+  local entries = {}
+  for _, id in ipairs(group.entity_ids) do
+    entries[id] = compressed("off")
+  end
+  f.ack(group.id)
+  f.packet(group.id, { a = entries })
+  at(10, function()
+    clock.run(1)
+  end)
+  T.eq("last group is sent when one completes", #lastRequest(f).entity_ids, 1)
+  local prior = lastRequest(f).id
+  at(10, function()
+    f.connection.onState("retrying")
+    f.connection.onState("connected")
+    clock.run(1)
+  end)
+  f.ack(prior)
+  T.eq("no HTTP after stale acknowledgment", #f.connection.reads, 0)
+  T.eq("reconnect requests fresh bounded groups", #lastRequest(f).entity_ids, 32)
+  f.close()
+end
+
+T.section("retirement and timed-out acknowledgments release wire subscriptions")
+do
+  local f = fixture()
+  local a = selectFiltered(f, 21, "switch", { "switch.retired" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local retired = lastRequest(f).id
+  at(21, function()
+    a:release()
+  end)
+  T.eq("pending release waits for acknowledgment", lastRequest(f).id, retired)
+  f.ack(retired)
+  T.eq("late acknowledgment is followed by unsubscribe", lastRequest(f).subscription, retired)
+  f.ack(lastRequest(f).id)
+  selectFiltered(f, 22, "switch", { "switch.timeout" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local pending = lastRequest(f).id
+  at(10, function()
+    clock.run(5000)
+  end)
+  T.eq("timed out subscription is cleaned up", f.connection.sent[#f.connection.sent - 1].subscription, pending)
+  T.eq("timeout restores exact subscription path", lastRequest(f).trigger.entity_id, "switch.timeout")
+  f.ack(pending)
+  T.eq("late result does not restore filtered ownership", f.hub.entities["switch.timeout"].filtered, nil)
+  f.close()
+end
+
+T.section("filtered recovery preserves climate projection and exact fallback without a unit")
+for _, unitAvailable in ipairs({ true, false }) do
+  local f = fixture()
+  local unitRequests = 0
+  function f.connection:climateScale()
+    unitRequests = unitRequests + 1
+    return deferred.new():resolve(unitAvailable and "°F" or nil)
+  end
+  function f.connection:addClimateScale(value)
+    value.attributes.temperature_unit = unitAvailable and "°F" or nil
+    return value
+  end
+  selectFiltered(f, 21, "climate", { "climate.one" })
+  at(10, function()
+    clock.run(3100)
+  end)
+  if unitAvailable then
+    local group = lastRequest(f)
+    T.eq("filtered climate starts after unit lookup", unitRequests, 1)
+    T.eq("verified unit allows grouped climate", group.entity_ids, { "climate.one" })
+    f.ack(group.id)
+    f.packet(group.id, { a = { ["climate.one"] = compressed("heat", { current_temperature = 69 }) } })
+    local snapshot
+    for _, delivery in ipairs(f.deliveries) do
+      if delivery.message.kind == "snapshot" then
+        snapshot = delivery.message.data
+      end
+    end
+    T.eq(
+      "climate reports the existing unit and value",
+      { snapshot.attributes.temperature_unit, snapshot.attributes.current_temperature },
+      { "°F", 69 }
+    )
+    T.eq("verified filtered climate uses no exact read", #f.connection.reads, 0)
+  else
+    T.eq("the established unit retry budget is preserved", unitRequests, 3)
+    T.eq("missing unit keeps climate on exact recovery", lastRequest(f).trigger.entity_id, "climate.one")
+  end
+  f.close()
+end
+
+T.section("filtered feedback and passive timings preserve command order after reconnect")
+for _, enabled in ipairs({ false, true }) do
+  local metrics = require("ha.performance").shared
+  metrics:reset()
+  metrics:setEnabled(enabled)
+  local f = fixture()
+  local a = selectFiltered(f, 21, "switch", { "switch.one" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local first = lastRequest(f)
+  f.ack(first.id)
+  f.packet(first.id, { a = { ["switch.one"] = compressed("off") } })
+  at(10, function()
+    f.connection.onState("retrying")
+    f.connection.onState("connected")
+    clock.run(1)
+  end)
+  local current = lastRequest(f)
+  clock.run(2)
+  f.ack(current.id)
+  clock.run(3)
+  f.packet(current.id, { a = { ["switch.one"] = compressed("on") } })
+  local accepted
+  at(21, function()
+    a:request("service", "switch.one", wire({ action = "turn_off", parameters = codec.object({}) }))
+      :next(function(value)
+        accepted = value.status
+      end)
+  end)
+  local command = lastRequest(f)
+  T.eq("exact command follows the reconnect snapshot", command.target.entity_id, "switch.one")
+  f.ack(command.id)
+  T.eq("the service response is correlated", accepted, "accepted")
+  T.eq("acceptance retains the observed value", f.hub.entities["switch.one"].state.state, "on")
+  f.packet(current.id, { c = { ["switch.one"] = { ["+"] = { s = "off" } } } })
+  local live, snapshots = {}, {}
+  for _, delivery in ipairs(f.deliveries) do
+    local message = delivery.message
+    if message.kind == "state" then
+      live[#live + 1] = message.data.state
+    elseif message.kind == "snapshot" then
+      snapshots[#snapshots + 1] = message.data.state
+    end
+  end
+  T.eq("outage-time state appears as a snapshot", snapshots, { "off", "on" })
+  T.eq("the next transition is delivered exactly once", live, { "off" })
+  T.eq("diagnostics do not add network requests", #f.connection.sent, 3)
+  local operations = metrics:report().operations
+  if enabled then
+    T.eq("request timing stops at acknowledgment", operations["filtered.subscribe"].max_ms, 2)
+    T.eq("first and last readiness include snapshot receipt", operations["filtered.first_ready"].max_ms, 5)
+    T.eq("the recovery interval includes local scheduling", operations["filtered.recovery"].max_ms, 6)
+  else
+    T.falsy("disabled diagnostics do not record recovery", operations["filtered.recovery"])
+  end
+  f.close()
+  metrics:setEnabled(false)
+  metrics:reset()
+end
+
+T.section("a rebind or reload retires pending state without losing the new scope")
+do
+  local f = fixture()
+  local a = selectFiltered(f, 21, "switch", { "switch.old" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local old = lastRequest(f).id
+  at(21, function()
+    assert(a:select(codec.array({ "switch.new" })))
+  end)
+  at(10, function()
+    clock.run(1)
+  end)
+  local current = lastRequest(f)
+  f.packet(old, { a = { ["switch.old"] = compressed("on") } })
+  f.ack(old)
+  T.eq("the previous rebind scope is unsubscribed", lastRequest(f).subscription, old)
+  T.falsy("the old entity cannot reappear", f.hub.entities["switch.old"])
+  T.falsy("the previous packet cannot satisfy the new readiness", f.hub.entities["switch.new"].state)
+  f.ack(lastRequest(f).id)
+  f.ack(current.id)
+  f.packet(current.id, { a = { ["switch.new"] = compressed("off") } })
+  local retired, oldReceive = f.reload()
+  at(10, function()
+    oldReceive(wire({ type = "event", id = current.id, event = { a = { ["switch.new"] = compressed("on") } } }))
+    clock.run(1)
+  end)
+  T.eq("the old Hub has no subscriptions after reload", retired.filtered.groups, {})
+  T.eq("saved selection registers fresh scope", lastRequest(f).entity_ids, { "switch.new" })
+  T.falsy("old Hub cannot publish into the new session", f.hub.entities["switch.new"].state)
+  f.close()
+end
+
+T.eq("virtual Director observed no timer errors", clock.errors, {})
 T.finish()

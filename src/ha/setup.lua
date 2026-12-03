@@ -130,6 +130,7 @@ function Setup.new(family, publish, adapter)
   self.consumer = Consumer.new(function(kind, data)
     self:message(kind, data)
   end, {
+    family = family,
     mayCommission = function(wantedFamily, key)
       return wantedFamily == family
         and type(key) == "string"
@@ -1199,7 +1200,13 @@ local function browseDevices(self, params, done, nativePicker)
   self.consumer:request("catalog", nil, args):next(function(page)
     self.helper = page.source == "companion"
     if page.unchanged then
-      done({ unchanged = true, view = page.view, revision = page.revision, total = page.total, helper = self.helper })
+      done({
+        unchanged = true,
+        view = page.view,
+        revision = page.revision,
+        total = page.total,
+        helper = self.helper,
+      })
       return
     end
     local ok, response = pcall(setupPage.choices, page, false, nativePicker)

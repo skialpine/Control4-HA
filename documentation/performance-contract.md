@@ -753,3 +753,25 @@ Elapsed time measured with the client’s Python monotonic clock was 51.83 ms
 minimum, 53.74 ms median, and 61.50 ms nearest-rank p95 and maximum. The driver
 used Info, logging off and latency diagnostics off. This measures the Director
 request and reply through the LAN; Composer rendering is outside this interval.
+
+## Filtered selected state recovery
+
+The Coordinator measures recovery through the existing opt-in latency
+diagnostics. `transport.authenticate` records authentication.
+`filtered.subscribe` records the request through its WebSocket result.
+`filtered.first_ready` and `filtered.last_ready` run from the group request
+through publication of its first and last initial state. `filtered.recovery`
+measures from queuing the first selected ID to completion of all pending
+filtered groups. Failed groups record their outcome before exact fallback. The
+exact path keeps its existing snapshot and subscription timings. These intervals
+are local to the driver, and readiness measures confirmed state evidence.
+
+Run paired exact and filtered builds against the same isolated Home Assistant
+fixture at 16, 64, and 128 IDs with the Bridge absent and installed. Include
+realistic media attributes, reconnects with changed state, rapid transitions,
+and changing selections. Record complete reconnect, first and last ready,
+request counts, bytes, largest message, sampled Lua heap, and any fallback.
+Compare p50 and p95 with sample counts and the same logging level. Verify
+commands and event-sensitive behavior separately. Use the exact build for
+rollback and verify selections persist in both directions before enabling the
+filtered route in a release.

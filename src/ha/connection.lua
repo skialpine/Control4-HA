@@ -263,10 +263,16 @@ function Connection:_open()
     if not active() then
       return
     end
+    if phase == "ready" and self.discardMessage and self.discardMessage(raw) then
+      return
+    end
     local timing = metrics:start("transport.decode")
     local decoded, message = pcall(codec.decode, raw)
     metrics:finish(timing, decoded and "ok" or "failed")
     if not decoded or not codec.isObject(message) or type(message.type) ~= "string" then
+      if phase == "ready" and self.discardMessage and self.discardMessage(raw, true) then
+        return
+      end
       self:_fail("Invalid HA protocol message", true)
       return
     end
@@ -294,7 +300,7 @@ function Connection:_open()
       self:_fail("HA rejected the access token; replace it in the protected property", false)
     elseif phase == "ready" then
       if self.onMessage then
-        self.onMessage(message)
+        self.onMessage(message, #raw)
       end
     else
       self:_fail("Unexpected HA authentication response", true)

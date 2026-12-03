@@ -50,6 +50,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- The Coordinator restores selected Home Assistant device states sooner after
+  startup and reconnect.
 - Configured Device Setup names sensors use schema 2 from the names-only Gesture
   Bridge catalog.
 - Device Setup reopens unchanged lists faster and does fewer Home Assistant

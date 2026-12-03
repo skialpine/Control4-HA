@@ -50,6 +50,7 @@ function Consumer:_send(op, request)
   }
   if op == "select" then
     message.entities = codec.array(self.entities)
+    message.family = self.options.family
   end
   if request then
     for _, key in ipairs({ "request_id", "operation", "entity_id", "arguments" }) do

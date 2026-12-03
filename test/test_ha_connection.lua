@@ -129,6 +129,39 @@ do
   finish(connection)
 end
 
+T.section("authenticated message retirement precedes decoding and can recover invalid JSON")
+do
+  local connection, ws = start()
+  upgrade(ws, nil, frame('{"type":"auth_required"}'))
+  deliver(ws, '{"type":"auth_ok"}')
+  local codec = require("ha.codec")
+  local decode, decoded = codec.decode, {}
+  local handled, forwarded = {}, {}
+  codec.decode = function(raw)
+    decoded[#decoded + 1] = raw
+    return decode(raw)
+  end
+  connection.discardMessage = function(raw, invalid)
+    if raw == "discard" or invalid and raw == "invalid" then
+      handled[#handled + 1] = raw
+      return true
+    end
+  end
+  connection.onMessage = function(message, bytes)
+    forwarded = { message.type, bytes }
+  end
+  local regular = '{"type":"event"}'
+  deliver(ws, "discard")
+  deliver(ws, "invalid")
+  deliver(ws, regular)
+  codec.decode = decode
+  T.eq("discarded traffic skips the parser", decoded, { "invalid", regular })
+  T.eq("attributed JSON failures can be retired", handled, { "discard", "invalid" })
+  T.eq("unrelated traffic is forwarded with its wire size", forwarded, { "event", #regular })
+  T.eq("handled failures leave the connection available", connection.state, "connected")
+  finish(connection)
+end
+
 T.section("received messages are traced at Trace by kind, never by content")
 do
   log:setLogLevel("5 - Trace")
