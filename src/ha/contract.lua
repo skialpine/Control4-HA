@@ -493,12 +493,16 @@ end
 -- Coordinator before acting: Lock Code Manager reports the configured code's
 -- length, not the lock's limits, so the lock's own limits are Home Assistant's.
 M.LOCK_PIN_MAX = 16
+-- What the Lock and Coordinator say when Lock Code Manager does not manage a
+-- lock.
+M.LOCK_NOT_MANAGED =
+  "Lock Code Manager does not manage this lock. Install it from the Home Assistant marketplace and set it up with this lock."
 M.LOCK_NAME_MAX = 64
 
 -- Why a PIN (a non-empty string) cannot be sent, or nil when it can.
 function M.lockPinProblem(pin)
   if not pin:match("^%d+$") then
-    return "A PIN is digits only."
+    return "A PIN can only contain digits."
   elseif #pin > M.LOCK_PIN_MAX then
     return "A PIN is up to " .. M.LOCK_PIN_MAX .. " digits."
   end

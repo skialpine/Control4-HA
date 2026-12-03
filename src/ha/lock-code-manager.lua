@@ -343,7 +343,7 @@ function M.change(entity, p, context)
   local function failed(failure)
     local kind = type(failure) == "table" and failure.kind
     if notManaged(failure) then
-      return refused("Lock Code Manager does not manage this lock.")
+      return refused(contract.LOCK_NOT_MANAGED)
     elseif kind == "timeout" or kind == "disconnected" or kind == "retired" then
       -- Not a refusal: the change may still have been made.
       error(failure, 0)
@@ -355,7 +355,7 @@ function M.change(entity, p, context)
       -- A new user goes to the lock's first entry.
       return entriesFor(entity, found, context):next(function(entries)
         if #entries == 0 then
-          return refused("Lock Code Manager does not manage this lock.")
+          return refused(contract.LOCK_NOT_MANAGED)
         end
         local user = { name = p.name, enabled = p.enabled ~= false, pin = p.pin }
         return context
@@ -391,7 +391,7 @@ function M.change(entity, p, context)
         :next(function(event)
           local target = M.nameEntity(event)
           if not target then
-            return refused("Lock Code Manager did not name user " .. p.slot .. "'s name entity.")
+            return refused("Lock Code Manager would not rename user " .. p.slot .. ". Rename them in Home Assistant.")
           end
           return context
             .call({

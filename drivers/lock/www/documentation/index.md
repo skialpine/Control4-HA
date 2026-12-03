@@ -55,15 +55,16 @@ Manager. **Users** shows each user's current PIN, read from Home Assistant each
 time you open it, so a PIN changed there shows here too; Control4 never saves or
 logs it. Anyone who can open Manage Lock in the app sees the PINs. The app asks
 for a PIN on every edit: leave the one shown to keep it. A user whose Lock Code
-Manager condition (such as a schedule) is off shows as not active. The app
-reports a change done only once Home Assistant shows it; if it cannot confirm
-the change, **History** says so: open **Users** again to check the user.
+Manager condition (such as a schedule) is off shows as not active. A change is
+reported done only once Home Assistant shows it; if it cannot be confirmed,
+**History** says "not confirmed": open **Users** again to see whether it was
+made.
 
-When Home Assistant or the Lock refuses a change, such as a PIN another user
+When Home Assistant or this driver refuses a change, such as a PIN another user
 already has, the app only says it failed. The reason appears at the top of this
 lock's **History** in Manage Lock, from **Control4 app**, for example "Adding
 Sam failed: Sam has a PIN another user already has", and in **Last Command
-Result**. The Lock keeps the last 10 for a day; a driver restart clears them.
+Result**. The driver keeps the last 10 for a day; a driver restart clears them.
 Control4's own history, from a tap on the lock, does not show them.
 
 When Lock Code Manager sets up several locks together, they share their users: a
@@ -86,8 +87,8 @@ who changed it the same way.
 ## Known limits
 
 - **Users** needs Lock Code Manager from the Home Assistant marketplace; without
-  it the tab stays empty. Schedules and other conditions are set in Home
-  Assistant, not in Control4.
+  it Users offers no users and no changes. Schedules and other conditions are
+  set in Home Assistant, not in Control4.
 - The admin code and the lock's own settings are not managed from Control4; the
   **Settings** tab in Manage Lock stays empty.
 - History cannot name a user deleted since they used their code; that change

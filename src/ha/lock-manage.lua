@@ -36,6 +36,13 @@ local REFUSAL_SECONDS = 86400
 -- Refusals' History ids, clear of the lock's changes.
 local REFUSAL_IDS = 1000000
 local CODE_USED_EVENT = 1003
+-- A change Home Assistant may have made but no read showed: History says it
+-- was not confirmed rather than that it failed.
+local UNCONFIRMED = "Home Assistant did not confirm it. Open Users to check."
+local NO_ANSWER = "Home Assistant did not answer. Open Users to check."
+local UNSURE = { [UNCONFIRMED] = true, [NO_ANSWER] = true }
+-- A change asked for when the last Users read failed.
+local UNREAD = "Could not read this lock's users from Home Assistant. Open Users again."
 
 local function node(tag, inner)
   return "<" .. tag .. ">" .. inner .. "</" .. tag .. ">"
@@ -123,8 +130,9 @@ local function pinOf(params)
   return pin
 end
 
--- The user changes Home Assistant or the Lock refused, oldest first, for
--- History: the app shows only "Failed". The last REFUSALS_KEPT, in memory.
+-- The user changes Home Assistant or the Lock refused, or that were not
+-- confirmed, oldest first, for History: the app shows only "Failed". The
+-- last REFUSALS_KEPT, in memory.
 local function refusalLog()
   local list, count = {}, 0
   return {
@@ -132,8 +140,8 @@ local function refusalLog()
     -- `what` names the change, as "Adding Frank".
     add = function(reason, what, now)
       count = count + 1
-      list[#list + 1] =
-        { id = count, at = now, message = what .. " failed: " .. reason:gsub("^Validation error: ", "") }
+      local verdict = UNSURE[reason] and " not confirmed: " or " failed: "
+      list[#list + 1] = { id = count, at = now, message = what .. verdict .. reason:gsub("^Validation error: ", "") }
       if #list > REFUSALS_KEPT then
         table.remove(list, 1)
       end
@@ -194,7 +202,7 @@ end
 -- which users still wait for the lock.
 local function statusText(known, unread, managed, users, shared)
   if unread then
-    return "Could not read users from Home Assistant; trying again at the lock's next report"
+    return "Could not read users from Home Assistant; trying again when the lock next changes"
   elseif not known then
     return "Checking with Home Assistant"
   elseif not managed then
@@ -203,12 +211,12 @@ local function statusText(known, unread, managed, users, shared)
   local waiting = {}
   for _, user in ipairs(users) do
     if not user.in_sync then
-      waiting[#waiting + 1] = tostring(user.slot)
+      waiting[#waiting + 1] = user.name .. " (user " .. user.slot .. ")"
     end
   end
   local parts = { "Managed by Lock Code Manager" }
-  parts[#parts + 1] = #waiting == 0 and "all users in step with the lock"
-    or ("waiting for the lock: user " .. table.concat(waiting, ", "))
+  parts[#parts + 1] = #waiting == 0 and "all users are on the lock"
+    or ("not yet on the lock: " .. table.concat(waiting, ", "))
   if #shared > 0 then
     parts[#parts + 1] = "changes here also apply to " .. table.concat(shared, ", ")
   end
@@ -242,16 +250,13 @@ local function usersOf(found)
 end
 
 local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
--- A change Home Assistant took but a fresh read did not show, or a read that
--- did not answer: History says so rather than reporting it done.
-local UNCONFIRMED = "Home Assistant did not confirm the change. Open Users to check the user."
 -- Whether Lock Code Manager holds `pin` for the user in `slot`; a reply
 -- without that user's PIN (an older Lock Code Manager) does not deny it.
 local function pinHeld(pins, slot, pin)
   return not pins or pins[slot] == nil or pins[slot] == pin
 end
 -- Why a name was refused: contract.lockName's rule, as the installer reads it.
-local NAME_RULE = "Enter a name for the user: up to " .. contract.LOCK_NAME_MAX .. " characters, and not a link."
+local NAME_RULE = "Enter a name of up to " .. contract.LOCK_NAME_MAX .. " characters, without a link or web address."
 
 -- `label` names a Home Assistant lock state as the Lock shows it.
 function M.install(owner, label)
@@ -352,7 +357,8 @@ function M.install(owner, label)
   end
 
   -- Runs user changes one after another; `finish(nil, slot)` when all are
-  -- done, `finish(reason)` at the first refused.
+  -- done, `finish(reason, nil, saved)` at the first refused, `saved` when an
+  -- earlier one was made.
   local function changes(list, finish)
     local index, slot = 0, nil
     local function step()
@@ -368,10 +374,12 @@ function M.install(owner, label)
         end
         finish(
           codec.isObject(result) and type(result.refused) == "string" and result.refused
-            or "Home Assistant refused the change."
+            or "Home Assistant refused the change.",
+          nil,
+          index > 1
         )
       end, function()
-        finish("Home Assistant did not answer. Check the lock in Home Assistant.")
+        finish(NO_ANSWER, nil, index > 1)
       end)
     end
     step()
@@ -397,7 +405,7 @@ function M.install(owner, label)
 
   local function addUser(params)
     if not managed then
-      return refused("Users are managed by Lock Code Manager, which does not manage this lock.", "Adding a user")
+      return refused(unread and UNREAD or contract.LOCK_NOT_MANAGED, "Adding a user")
     end
     local name = contract.lockName(params.USER_NAME)
     if not name then
@@ -406,7 +414,7 @@ function M.install(owner, label)
     local what = "Adding " .. name
     local pin, problem = pinOf(params)
     if pin == "" then
-      pin, problem = nil, "Enter a PIN of digits only."
+      pin, problem = nil, "A new user needs a PIN of 1 to " .. contract.LOCK_PIN_MAX .. " digits."
     end
     if not pin then
       return refused(problem, what)
@@ -428,7 +436,7 @@ function M.install(owner, label)
         if not user or not pinHeld(pins, user.slot, pin) then
           return refused(UNCONFIRMED, what)
         end
-        message("Added user " .. name)
+        message("Added user " .. user.slot .. " (" .. name .. ")")
         -- As the template does: the new user arrives as a change.
         notify("USER_ADDED", echo(params, user.slot))
       end, true)
@@ -440,13 +448,16 @@ function M.install(owner, label)
     local slot = tonumber(params.USER_ID)
     local user = slot and find(slot)
     if not managed or not user then
-      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Saving a user")
+      return refused(
+        unread and UNREAD or ("User " .. tostring(params.USER_ID) .. " was not found on this lock."),
+        "Saving a user"
+      )
     end
     local name = contract.lockName(params.USER_NAME)
     if not name then
       return refused(NAME_RULE, "Saving " .. user.name)
     end
-    local what = "Saving " .. name
+    local what = "Saving " .. user.name
     local pin, problem = pinOf(params)
     if not pin then
       return refused(problem, what)
@@ -473,9 +484,10 @@ function M.install(owner, label)
       if enable ~= active then
         list[#list + 1] = { action = enable and "enable" or "disable", slot = slot, shown = shown }
       end
-      changes(list, function(reason)
+      changes(list, function(reason, _, saved)
         if reason then
-          return refused(reason, what)
+          -- Each step is its own action: one before the refused one was made.
+          return refused(saved and reason .. " Some changes were saved; open Users to check." or reason, what)
         end
         refresh(function(ok, pins)
           local now = ok and find(slot)
@@ -499,7 +511,7 @@ function M.install(owner, label)
     refresh(function(ok, pins)
       local now = ok and find(slot)
       if not ok then
-        return refused("Home Assistant did not answer. Check the lock in Home Assistant.", what)
+        return refused(UNREAD, what)
       elseif not now or now.name ~= user.name then
         return refused(user.name .. " is no longer user " .. slot .. " in Home Assistant. Open Users again.", what)
       end
@@ -513,7 +525,10 @@ function M.install(owner, label)
     local slot = tonumber(params.USER_ID)
     local user = slot and find(slot)
     if not managed or not user then
-      return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Deleting a user")
+      return refused(
+        unread and UNREAD or ("User " .. tostring(params.USER_ID) .. " was not found on this lock."),
+        "Deleting a user"
+      )
     end
     changes({ { action = "delete", slot = slot, shown = user.name } }, function(reason)
       if reason then

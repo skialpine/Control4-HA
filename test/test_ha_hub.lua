@@ -2742,7 +2742,7 @@ do
   T.eq(
     "and a change there says Lock Code Manager does not manage the lock",
     absentChange.value and absentChange.value.refused,
-    "Lock Code Manager does not manage this lock."
+    require("ha.contract").LOCK_NOT_MANAGED
   )
 
   -- A lock in two entries: each entry's users, each changed in its own entry.
@@ -2918,7 +2918,7 @@ do
   T.eq(
     "a lock no entry lists is not managed",
     noEntry.value and noEntry.value.refused,
-    "Lock Code Manager does not manage this lock."
+    require("ha.contract").LOCK_NOT_MANAGED
   )
 
   local fresh = read({ read = "lock_users" })

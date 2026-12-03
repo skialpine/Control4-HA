@@ -2295,7 +2295,7 @@ T.eq(
 T.eq(
   "User codes says who manages the users, what waits and what shares them",
   Properties["User codes"],
-  "Managed by Lock Code Manager; waiting for the lock: user 2; changes here also apply to LCM Back Door"
+  "Managed by Lock Code Manager; not yet on the lock: Bob (user 2); changes here also apply to LCM Back Door"
 )
 
 command("REQUEST_USERS")
@@ -2324,7 +2324,7 @@ command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12a4", IS_ACTIVE = "true"
 T.eq(
   "a PIN that is not digits is refused in Control4",
   values:getValue("Last Command Result").value,
-  "A PIN is digits only."
+  "A PIN can only contain digits."
 )
 T.eq("and only the users are read again", rig.requests[requestsBefore + 1].rpc.read, "lock_users")
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
@@ -2336,7 +2336,7 @@ command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "", IS_ACTIVE = "true" })
 T.eq("a new user with no PIN is refused in Control4", {
   values:getValue("Last Command Result").value,
   rig.requests[requestsBefore + 1].rpc.read,
-}, { "Enter a PIN of digits only.", "lock_users" })
+}, { "A new user needs a PIN of 1 to 16 digits.", "lock_users" })
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 
 -- Bob is on, but his schedule is off, so Users shows him as not active.
@@ -2378,7 +2378,7 @@ T.eq(
   added,
   { USER_ID = 3, USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" }
 )
-T.eq("and is told it was added", values:getValue("Last Command Result").value, "Added user Carol")
+T.eq("and is told it was added", values:getValue("Last Command Result").value, "Added user 3 (Carol)")
 command("REQUEST_USERS")
 pendingRead("lock_users").promise:resolve(usersReply({ withPin(alice, "1357"), bob, withPin(carol, "8642") }))
 listed = rig.lastNote("USERS")
@@ -2480,7 +2480,7 @@ pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
 T.eq(
   "History says it could not be confirmed",
   (rig.lastNote("HISTORY", notesBefore) or ""):find(
-    "Deleting Carol failed: Home Assistant did not confirm the change. Open Users to check the user.",
+    "Deleting Carol not confirmed: Home Assistant did not confirm it. Open Users to check.",
     1,
     true
   ) ~= nil,
@@ -2622,7 +2622,7 @@ pendingRead("lock_users").promise:reject({ kind = "timeout" })
 T.eq(
   "a failed users read says when it tries again",
   Properties["User codes"],
-  "Could not read users from Home Assistant; trying again at the lock's next report"
+  "Could not read users from Home Assistant; trying again when the lock next changes"
 )
 rig.send("state", "unlocked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice }))
@@ -2690,12 +2690,12 @@ answer(0)
 T.eq(
   "User codes says every user is in step",
   Properties["User codes"],
-  "Managed by Lock Code Manager; all users in step with the lock"
+  "Managed by Lock Code Manager; all users are on the lock"
 )
 command("REQUEST_HISTORY")
 answer(#rig.requests - 1)
 
-local nameRule = "Enter a name for the user: up to 64 characters, and not a link."
+local nameRule = "Enter a name of up to 64 characters, without a link or web address."
 local limits = {
   { "a 16-digit PIN is sent", "Dana", string.rep("1", 16), "add" },
   { "a 17-digit PIN is refused", "Dana", string.rep("1", 17), "A PIN is up to 16 digits." },
@@ -2756,10 +2756,24 @@ local from = #rig.requests
 command("ADD_USER", { USER_NAME = "Frank", PASSCODE = "1357", IS_ACTIVE = "true" })
 pendingRead("lock_user_change").promise:reject({ kind = "timeout" })
 answer(from)
-T.eq(
-  "a change Home Assistant does not answer says to check the lock, not that it was refused",
+T.eq("a change Home Assistant does not answer says to check Users, not that it was refused", {
   values:getValue("Last Command Result").value,
-  "Home Assistant did not answer. Check the lock in Home Assistant."
+  rig.lastNote("HISTORY"):find("Adding Frank not confirmed", 1, true) ~= nil,
+}, { "Home Assistant did not answer. Open Users to check.", true })
+
+from = #rig.requests
+command("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "", IS_ACTIVE = "true" })
+local renamed = pendingRead("lock_user_change")
+T.eq("an edit's first step", renamed.arguments.parameters.action, "rename")
+renamed.promise:resolve(codec.object({ done = true, slot = 1 }))
+pendingRead("lock_user_change").promise:resolve(codec.object({ refused = "Lock is busy" }))
+answer(from)
+T.eq(
+  "an edit refused after an earlier step was made says some changes were saved, under the name Users showed",
+  rig
+    .lastNote("HISTORY")
+    :find("Saving Alice failed: Lock is busy Some changes were saved; open Users to check.", 1, true) ~= nil,
+  true
 )
 lock:destroy()
 
