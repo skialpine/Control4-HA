@@ -24,6 +24,7 @@
   <events>
     <event><id>1000</id><name>Lock jammed</name><description>When NAME reports a jam</description></event>
     <event><id>1002</id><name>Device became unavailable</name><description>When NAME becomes unavailable in Home Assistant</description></event>
+    <event><id>1003</id><name>Code used</name><description>When Lock Code Manager reports a user's code used at NAME (who in LAST_CODE_USER, Locked, Unlocked or Used in LAST_CODE_ACTION)</description></event>
   </events>
   <config>
     <script file="driver.lua" jit="1" />
@@ -48,6 +49,13 @@
         <type>STRING</type>
         <readonly>true</readonly>
         <default />
+      </property>
+      <property>
+        <name>User codes</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default />
+        <tooltip>Whether Lock Code Manager, from the Home Assistant marketplace, manages this lock's users, which other locks share them, and any change still waiting for the lock.</tooltip>
       </property>
       <property>
         <name>Lock Code</name>

@@ -362,6 +362,12 @@ function Adapter:message(kind, data)
     self:lost(entity)
     return
   end
+  if kind == "notice" then
+    if self.definition.notice then
+      self.definition.notice(self, data)
+    end
+    return
+  end
   if kind == "readiness" and not (data.transport and data.subscription and data.snapshot and data.available) then
     -- Readiness follows the state report it summarizes: with the connection
     -- and state intact, keep that report's reason; otherwise the link is down.

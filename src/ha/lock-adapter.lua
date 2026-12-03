@@ -102,14 +102,19 @@ local function publish(current, previous, kind)
       local at = pending[current.native]
       local commanded = at ~= nil and C4:GetTime() - at <= PENDING_MS
       pending[current.native] = nil
-      -- Control4's History reads "Unlocked manually by: <source>".
-      params.SOURCE = commanded and "Control4" or current.changedBy or "Home Assistant"
+      -- Control4's History reads "Unlocked manually by: <source>": the user
+      -- whose code Lock Code Manager just reported, else the lock's own word.
+      local by = not commanded and (manage.source(current.native) or current.changedBy)
+      params.SOURCE = commanded and "Control4" or by or "Home Assistant"
       params.MANUAL = not commanded
-      if not commanded and current.changedBy then
-        params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. current.changedBy
+      if by then
+        params.LAST_ACTION_DESCRIPTION = current.label .. " by " .. by
       end
     end
     C4:SendToProxy(LOCK, initialize and "LOCK_STATUS_INITIALIZE" or "LOCK_STATUS_CHANGED", params, "NOTIFY")
+    if initialize and current then
+      manage.refresh()
+    end
   end
   if current and current.battery and (not previous or current.battery ~= previous.battery) then
     C4:SendToProxy(LOCK, "BATTERY_STATUS_CHANGED", { BATTERY_STATUS = current.battery }, "NOTIFY")
@@ -196,13 +201,13 @@ local function install(owner)
     RFP.suppressDebug[LOCK][command] = true
   end
   local setState
-  owner:handle(RFP, LOCK, function(_, command)
+  owner:handle(RFP, LOCK, function(_, command, params)
     if command == "LOCK" or command == "UNLOCK" then
       return control(owner, command:lower())
     elseif command == "TOGGLE" then
       return setState("toggle")
     end
-    return manage.handle(command)
+    return manage.handle(command, params)
   end)
   function setState(action)
     if action == "toggle" then
@@ -240,6 +245,11 @@ return {
       same = same,
       publish = publish,
       install = install,
+      notice = function(_, data)
+        if manage then
+          manage.notice(data)
+        end
+      end,
     })
   end,
 }

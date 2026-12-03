@@ -45,6 +45,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Lock History under Manage Lock (press and hold the lock): the lock's recent
   changes with who made them, and Control4's own lock history names who changed
   it.
+- Lock Users under Manage Lock with Lock Code Manager from the Home Assistant
+  marketplace: list, add, rename, change the PIN of, turn on or off and delete
+  the lock's users. A **Code used** Programming event names who used a code, and
+  History and Control4's lock history name that user.
 
 ### Fixed
 

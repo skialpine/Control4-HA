@@ -20,9 +20,11 @@ local endpointState = require("ha.endpoint-state")
 local Filtered = require("ha.filtered-state")
 require("lib.utils")
 local programmedService = require("ha.programmed-service")
+local lockCodes = require("ha.lock-code-manager")
 local mediaAppPackages = require("ha.media-app-packages")
 local SuiteUpdate = require("ha.release-install")
 local dataReads = require("ha.data-reads")
+local deferred = require("deferred")
 -- Home Assistant's reasons for refusing an alarm or lock code, so a refused
 -- code is told apart from other refusals.
 local codeRefusals = { invalid_code = true, invalid_code_format = true, add_default_code = true }
@@ -42,6 +44,8 @@ function Hub.new(connection, emit)
     leases = {},
     entities = {},
     pending = {},
+    -- Reads waiting for a subscription's first event, by request id.
+    firstEvents = {},
     snapshotQueue = SnapshotQueue.new(),
     scopedCatalogs = {},
     switchServices = {},
@@ -396,6 +400,33 @@ function Hub:_readFailed(entry, kind)
   end
 end
 
+-- Lock Code Manager's code-use events, once a read finds a lock it manages:
+-- one subscription for every lock, each event sent to the children of the
+-- lock it names.
+function Hub:_credentialEvents()
+  if self.credentialSubscription or not self.online then
+    return
+  end
+  self.credentialSubscription = true
+  self:_request({ type = "subscribe_events", event_type = lockCodes.USED_EVENT }, function(ok)
+    if not ok then
+      self.credentialSubscription = nil
+    end
+  end, function(id)
+    self.credentialSubscription = id
+  end, nil, "subscription.confirm")
+end
+
+function Hub:_credentialUsed(event)
+  local target, notice = lockCodes.used(event)
+  local entry = target and self.entities[target]
+  if not entry or not entry.ready then
+    return
+  end
+  notice.entity_id = entry.entity
+  self:_members(entry, "notice", notice)
+end
+
 function Hub:_start(entry)
   if not self.online or entry.subscription or entry.filteredDenied or (entry.subFailures or 0) >= MAX_FAILURES then
     return
@@ -557,6 +588,9 @@ end
 
 function Hub:_retireRequests(consumer)
   for id in pairs(consumer.requests or {}) do
+    if self.firstEvents[id] then
+      self.firstEvents[id](false, { kind = "retired" })
+    end
     if self.pendingTimings then
       metrics:finish(self.pendingTimings[id], "retired")
       self.pendingTimings[id] = nil
@@ -954,6 +988,60 @@ end
 -- Run a read that returns data and send its result to the child in pages.
 function Hub:_readData(consumer, message, reply, read)
   local context = { images = self.images, origin = self.connection.config and self.connection.config.origin }
+  function context.credentialEvents()
+    self:_credentialEvents()
+  end
+  -- A read the Coordinator answers itself may ask Home Assistant: `call` for
+  -- one reply, `first` for the first event of a subscription, which it then
+  -- ends. Both are this child's requests and end with it.
+  function context.call(request)
+    local result, id = deferred.new(), nil
+    self:_request(request, function(ok, value)
+      consumer.requests[id] = nil
+      if ok then
+        result:resolve(value)
+      else
+        result:reject(value)
+      end
+    end, function(sent)
+      id = sent
+      consumer.requests[id] = true
+    end, DATA_READ_MS, "data.read")
+    return result
+  end
+  function context.first(request)
+    local result, id, subscribed = deferred.new(), nil, false
+    local function settle(ok, value)
+      if self.firstEvents[id] ~= settle then
+        return
+      end
+      self.firstEvents[id] = nil
+      consumer.requests[id] = nil
+      pcall(CancelTimer, self.prefix .. "first." .. id)
+      if subscribed then
+        self:_unsubscribe(id, true)
+      end
+      if ok then
+        result:resolve(value)
+      else
+        result:reject(value)
+      end
+    end
+    self:_request(request, function(ok, value)
+      subscribed = ok
+      if not ok then
+        settle(false, value)
+      end
+    end, function(sent)
+      id = sent
+      consumer.requests[id] = true
+      self.firstEvents[id] = settle
+      SetTimer(self.prefix .. "first." .. id, DATA_READ_MS, function()
+        settle(false, { kind = "timeout" })
+      end)
+    end, DATA_READ_MS, "data.read")
+    return result
+  end
   local function deliver(value)
     if self.consumers[consumer.device] ~= consumer then
       return
@@ -1371,11 +1459,22 @@ function Hub:_message(message, bytes)
       or codeRefusals[reason] and "invalid_code"
       or "rejected"
     if callback then
-      callback(message.success == true, message.success == true and message.result or { kind = kind, code = code })
+      local said = codec.isObject(message.error) and message.error.message
+      callback(
+        message.success == true,
+        message.success == true and message.result
+          or { kind = kind, code = code, message = type(said) == "string" and said:sub(1, 300) or nil }
+      )
     else
       self.filtered:reject(message.id, kind)
     end
   elseif message.type == "event" then
+    if self.firstEvents[message.id] then
+      return self.firstEvents[message.id](true, message.event)
+    end
+    if message.id == self.credentialSubscription then
+      return self:_credentialUsed(message.event)
+    end
     if self.filtered:event(message.id, message.event, bytes) then
       return
     end
@@ -1421,6 +1520,10 @@ function Hub:_transport(online)
     pcall(CancelTimer, self.prefix .. id)
     callback(false, { kind = "disconnected" })
   end
+  for _, settle in pairs(self.firstEvents) do
+    settle(false, { kind = "disconnected" })
+  end
+  self.credentialSubscription = nil
   for _, entry in pairs(self.entities) do
     pcall(CancelTimer, self.prefix .. "read." .. entry.entity)
     pcall(CancelTimer, self.prefix .. "subscribe." .. entry.entity)

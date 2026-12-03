@@ -159,7 +159,8 @@
 
 ## 6. Lock users and history
 
-- [ ] 6.1 Manage lock users through Lock Code Manager (from the Home Assistant marketplace) when it is
+- [x] 6.1 Moved (2026-12-03) to the `lock-code-manager` change, which plans and
+  tracks this work. Was: manage lock users through Lock Code Manager (from the Home Assistant marketplace) when it is
   installed and manages the lock, using only its general actions, so the Lock
   has no per-integration code tables. Without it the Lock keeps lock control,
   History and Settings, and the Users tab stays empty. Find the lock's Lock Code

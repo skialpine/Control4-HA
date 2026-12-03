@@ -13,6 +13,11 @@ local rig
 local function adapter(module, entity, opts)
   opts = opts or {}
   opts.project = true
+  -- A Lock reads its users when the lock is first reported; unless a test
+  -- answers them itself, Lock Code Manager does not manage it.
+  if opts.answers == nil then
+    opts.answers = { lock_users = { managed = false, users = {} } }
+  end
   rig = fixtures.adapter(module, entity, opts)
   return rig.owner
 end
@@ -1940,49 +1945,181 @@ T.eq("the readiness that follows keeps that reason", declined(), "unavailable")
 unavailableLock:message("readiness", { entity_id = "lock.first_unavailable", transport = false })
 T.eq("losing the connection says disconnected", declined(), "disconnected")
 unavailableLock:destroy()
-T.section("Lock reads: history comes back newest first, with who changed the lock")
+T.section("Lock reads: history comes back newest first, with who changed the lock, including code users")
 do
   local reads = require("ha.data-reads")
   local function build(name, parameters, entity)
     return reads.build(entity or "lock.fixture", codec.object({ read = name, parameters = codec.object(parameters) }))
   end
   T.eq("a lock read is only for a lock", build("lock_history", { since = 0 }, "light.fixture"), nil)
-  local history = build("lock_history", { since = 0 })
-  T.eq("history asks for this lock's changes with who made them", {
-    history.rpc.type,
-    history.rpc.start_time,
-    history.rpc.entity_ids,
-    history.rpc.no_attributes,
-    history.rpc.include_start_time_state,
+  local deferred = require("deferred")
+  -- Runs the History read against canned Home Assistant replies by request
+  -- type; a missing reply fails that request (`first` as not_found).
+  local function fetch(replies, since)
+    local asked = {}
+    local function answer(request)
+      asked[#asked + 1] = request
+      local reply, result = replies[request.type], deferred.new()
+      if reply ~= nil then
+        result:resolve(reply)
+      else
+        result:reject({ kind = request.type:find("subscribe", 1, true) and "not_found" or "rejected" })
+      end
+      return result
+    end
+    local got
+    build("lock_history", { since = since or 0 }).fetch({ first = answer, call = answer }):next(function(value)
+      got = value
+    end, function(failure)
+      got = { failed = failure }
+    end)
+    return got, asked
+  end
+  local function lockRows(rows)
+    return codec.object({ ["lock.fixture"] = codec.array(rows) })
+  end
+  local got, asked = fetch({
+    ["history/history_during_period"] = lockRows({
+      codec.object({ s = "locked", a = codec.object({ changed_by = "Keypad 1" }), lu = 100.5 }),
+      codec.object({ s = "unlocked", a = codec.object({}), lu = 210, lc = 200 }),
+      codec.object({ s = "", lu = 300 }),
+    }),
+  })
+  local request = asked[#asked]
+  T.eq("without Lock Code Manager, history asks only for this lock's changes with who made them", {
+    request.type,
+    request.start_time,
+    request.entity_ids,
+    request.no_attributes,
+    request.include_start_time_state,
   }, { "history/history_during_period", "1970-01-01T00:00:00Z", { "lock.fixture" }, false, false })
   T.eq(
     "history is newest first, uses the change time and keeps who changed it",
-    history.result(codec.object({
-      ["lock.fixture"] = codec.array({
-        codec.object({ s = "locked", a = codec.object({ changed_by = "Keypad 1" }), lu = 100.5 }),
-        codec.object({ s = "unlocked", a = codec.object({}), lu = 210, lc = 200 }),
-        codec.object({ s = "", lu = 300 }),
-      }),
-    })).changes,
+    got.changes,
     { { state = "unlocked", at = 200 }, { state = "locked", at = 100, by = "Keypad 1" } }
   )
-  T.eq("a reply without the lock has no changes", history.result(codec.object({})).changes, {})
+  T.eq(
+    "a reply without the lock has no changes",
+    fetch({ ["history/history_during_period"] = codec.object({}) }).changes,
+    {}
+  )
+  T.eq("a failed history read fails the read", fetch({}).failed.kind, "rejected")
   -- Recorded from a Schlage lock: an hourly refresh resets changed_by to
   -- "unknown" without a new change.
   T.eq(
     "a refresh without a change keeps the change's time and drops its unknown source",
-    history.result(codec.object({
-      ["lock.fixture"] = codec.array({
+    fetch({
+      ["history/history_during_period"] = lockRows({
         codec.object({ s = "unlocked", a = codec.object({ changed_by = "thumbturn" }), lu = 1000 }),
         codec.object({ s = "locked", a = codec.object({ changed_by = "thumbturn" }), lu = 1200 }),
         codec.object({ s = "locked", a = codec.object({ changed_by = "unknown" }), lu = 4800, lc = 1200 }),
       }),
-    })).changes,
+    }).changes,
     {
       { state = "locked", at = 1200 },
       { state = "locked", at = 1200, by = "Thumbturn" },
       { state = "unlocked", at = 1000, by = "Thumbturn" },
     }
+  )
+
+  -- Managed by Lock Code Manager: its users' code uses, as Home Assistant
+  -- records them on each slot's event entity (shape recorded on 9.0.0).
+  local function used(name, operation, target, at)
+    return codec.object({
+      s = "2026-12-03T07:34:18.758+00:00",
+      a = codec.object({ event_type = "pin", name = name, operation = operation, target = target, source = target }),
+      lu = at,
+    })
+  end
+  local slots = codec.object({
+    lock_entity_id = "lock.fixture",
+    slots = codec.array({
+      codec.object({
+        slot = 1,
+        name = "Alice",
+        managed = true,
+        config_entry_id = "entry-1",
+        config_entry_title = "Doors",
+      }),
+    }),
+  })
+  got, asked = fetch({
+    ["lock_code_manager/subscribe_lock_codes"] = slots,
+    ["search/related"] = codec.object({
+      entity = codec.array({
+        "text.doors_alice_pin",
+        "event.doors_alice_credential_used",
+        "event.doors_bob_credential_used",
+      }),
+    }),
+    ["history/history_during_period"] = codec.object({
+      ["lock.fixture"] = codec.array({
+        codec.object({ s = "locked", a = codec.object({}), lu = 1000 }),
+        codec.object({ s = "unlocked", a = codec.object({ changed_by = "keypad" }), lu = 1105 }),
+        codec.object({ s = "locked", a = codec.object({}), lu = 1110 }),
+        codec.object({ s = "unlocked", a = codec.object({}), lu = 1199 }),
+        codec.object({ s = "locked", a = codec.object({}), lu = 1300 }),
+        codec.object({ s = "unlocked", a = codec.object({}), lu = 1500 }),
+      }),
+      ["event.doors_alice_credential_used"] = codec.array({
+        codec.object({ s = "unknown", a = codec.object({ name = "Alice" }), lu = 900 }),
+        used("Alice", "unlock", "lock.fixture", 1100),
+        used("Alice", "unknown", "lock.fixture", 1200),
+        used("Alice", "unlock", "lock.other", 1499),
+      }),
+      ["event.doors_bob_credential_used"] = codec.array({ used("Bob", "lock", "lock.fixture", 1290) }),
+    }),
+  })
+  T.eq("the read finds the entry's code-use entities from the lock's own slots", {
+    asked[1].type,
+    asked[1].lock_entity_id,
+    asked[2].type,
+    asked[2].item_id,
+  }, { "lock_code_manager/subscribe_lock_codes", "lock.fixture", "search/related", "entry-1" })
+  T.eq(
+    "and reads their history with the lock's",
+    asked[#asked].entity_ids,
+    { "lock.fixture", "event.doors_alice_credential_used", "event.doors_bob_credential_used" }
+  )
+  T.eq("each change is named by the code use that made it, once, on this lock only", got.changes, {
+    { state = "unlocked", at = 1500 },
+    { state = "locked", at = 1300, by = "Bob" },
+    { state = "unlocked", at = 1199, by = "Alice" },
+    { state = "locked", at = 1110 },
+    { state = "unlocked", at = 1105, by = "Alice" },
+    { state = "locked", at = 1000 },
+  })
+  got, asked = fetch({
+    ["lock_code_manager/subscribe_lock_codes"] = slots,
+    ["history/history_during_period"] = lockRows({ codec.object({ s = "locked", a = codec.object({}), lu = 1000 }) }),
+  })
+  T.eq(
+    "if Lock Code Manager's entities cannot be found, History still lists the lock's changes",
+    { asked[#asked].entity_ids, got.changes },
+    { { "lock.fixture" }, { { state = "locked", at = 1000 } } }
+  )
+  T.eq("a code use counts from 2 seconds before a change to 15 after, in its direction", {
+    contract.codeUseMade("unlock", 100, "unlocked", 98),
+    contract.codeUseMade("unlock", 100, "unlocked", 97),
+    contract.codeUseMade("unlock", 100, "unlocked", 115),
+    contract.codeUseMade("unlock", 100, "unlocked", 116),
+    contract.codeUseMade("unlock", 100, "locked", 101),
+    contract.codeUseMade("lock", 100, "locked", 101),
+    contract.codeUseMade("unknown", 100, "locked", 101),
+  }, { true, false, true, false, false, true, true })
+  local lockCodes = require("ha.lock-code-manager")
+  local target, notice = lockCodes.used(codec.object({
+    data = codec.object({ name = "Ali\nce", target = "lock.fixture", operation = "open", credential_type = "pin" }),
+  }))
+  T.eq("a code use names its lock and user, without control characters or an operation it does not know", {
+    target,
+    notice.user,
+    notice.operation,
+  }, { "lock.fixture", "Ali ce", "unknown" })
+  T.eq(
+    "a code use with no name is not one",
+    lockCodes.used(codec.object({ data = codec.object({ target = "lock.fixture" }) })),
+    nil
   )
   T.eq("who changed a lock reads as a name, and Schlage's unknown as no one", {
     contract.lockChangedBy("thumbturn"),
@@ -1999,11 +2136,14 @@ rig.send("snapshot", "locked")
 local function command(name, params)
   return ReceivedFromProxy(5001, name, params)
 end
-T.eq("the lock asks Home Assistant nothing for Manage Lock until it opens", #rig.requests, 0)
+T.eq("History asks Home Assistant nothing until Manage Lock opens", #rig.requests, 0)
 command("REQUEST_USERS")
 T.eq("Users ends its wait with no users", rig.lastNote("USERS"), "<lock_users></lock_users>")
 command("REQUEST_HISTORY")
-T.eq("History asks Home Assistant for the last week", rig.lastRequest().type, "history/history_during_period")
+T.eq("History asks the Coordinator for the last week", {
+  rig.lastRequest().read,
+  os.time() - rig.lastRequest().parameters.since,
+}, { "lock_history", 7 * 86400 })
 rig.requests[#rig.requests].promise:resolve(codec.object({
   changes = codec.array({
     codec.object({ state = "unlocked", at = 200, by = "Keypad 1" }),
@@ -2046,6 +2186,197 @@ T.eq(
   "a failed read ends the screen's wait with an empty list",
   rig.lastNote("HISTORY"),
   "<lock_history></lock_history>"
+)
+lock:destroy()
+
+T.section("Manage Lock › Users lists and changes users through Lock Code Manager, and names who used a code")
+Properties["User codes"] = ""
+lock = adapter("ha.lock-adapter", "lock.fixture", { answers = {} })
+local function lockCommand(name, params)
+  return ReceivedFromProxy(5001, name, params)
+end
+T.eq(
+  "until Home Assistant answers, User codes says it is checking",
+  Properties["User codes"],
+  "Checking with Home Assistant"
+)
+local function pendingRead(name)
+  local request = rig.requests[#rig.requests]
+  T.eq("the Lock asks for " .. name, request and request.rpc.read, name)
+  return request
+end
+local function usersReply(list, shared)
+  return codec.object({
+    managed = true,
+    title = "Front Doors",
+    shared = codec.array(shared or {}),
+    users = codec.array(list),
+  })
+end
+local alice = codec.object({ slot = 1, name = "Alice", enabled = true, active = true, in_sync = true })
+local bob = codec.object({ slot = 2, name = "Bob", enabled = true, active = false, in_sync = false })
+local carol = codec.object({ slot = 3, name = "Carol", enabled = true, active = true, in_sync = true })
+local notesBefore = #rig.notes
+rig.send("snapshot", "locked")
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }, { "LCM Back Door" }))
+T.eq(
+  "a managed lock offers users to Control4",
+  rig.lastNote("CAPABILITY_CHANGED", notesBefore),
+  { NAME = "max_users", VALUE = "250" }
+)
+T.eq(
+  "User codes says who manages the users, what waits and what shares them",
+  Properties["User codes"],
+  "Managed by Lock Code Manager; waiting for the lock: user 2; changes here also apply to LCM Back Door"
+)
+
+lockCommand("REQUEST_USERS")
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob }))
+local listed = rig.lastNote("USERS")
+T.eq(
+  "Users lists each user by slot and name",
+  listed:find("<user_id>1</user_id><user_name>Alice</user_name>", 1, true) ~= nil,
+  true
+)
+T.eq(
+  "a user whose condition is off is not active",
+  listed:find(
+    "<user_id>2</user_id><user_name>Bob</user_name><passcode></passcode><is_active>false</is_active>",
+    1,
+    true
+  ) ~= nil,
+  true
+)
+T.eq("no code is shown", listed:find("<passcode></passcode>", 1, true) ~= nil, true)
+
+local requestsBefore = #rig.requests
+lockCommand("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12a4", IS_ACTIVE = "true" })
+T.eq(
+  "a PIN that is not digits is refused in Control4",
+  values:getValue("Last Command Result").value,
+  "A PIN is digits only."
+)
+T.eq("and only the users are read again", rig.requests[requestsBefore + 1].rpc.read, "lock_users")
+rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+lockCommand("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12345678901234567", IS_ACTIVE = "true" })
+T.eq("a PIN over 16 digits says so", values:getValue("Last Command Result").value, "A PIN is up to 16 digits.")
+rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+
+-- Bob is on, but his schedule is off, so Users shows him as not active.
+lockCommand("EDIT_USER", { USER_ID = "2", USER_NAME = "Robert", PASSCODE = "", IS_ACTIVE = "false" })
+local renamed = pendingRead("lock_user_change")
+T.eq("renaming a user whose schedule is off only renames them", renamed.arguments.parameters.action, "rename")
+renamed.promise:resolve(codec.object({ done = true, slot = 2 }))
+T.eq("and does not turn them off", pendingRead("lock_users").rpc.read, "lock_users")
+rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
+
+lockCommand("ADD_USER", { USER_NAME = " Carol ", PASSCODE = "8642", IS_ACTIVE = "true" })
+local add = pendingRead("lock_user_change")
+T.eq("adding goes to Lock Code Manager with the name, PIN and state", {
+  add.arguments.parameters.action,
+  add.arguments.parameters.name,
+  add.arguments.parameters.pin,
+  add.arguments.parameters.enabled,
+}, { "add", "Carol", "8642", true })
+add.promise:resolve(codec.object({ done = true, slot = 3 }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+T.eq("Control4 hears of the new user in their slot", rig.lastNote("USER_ADDED").USER_ID, 3)
+T.eq("and is told it was added", values:getValue("Last Command Result").value, "Added user Carol")
+
+lockCommand("EDIT_USER", { USER_ID = "1", USER_NAME = "Alicia", PASSCODE = "1111", IS_ACTIVE = "false" })
+local steps = {}
+for _ = 1, 3 do
+  local change = pendingRead("lock_user_change")
+  steps[#steps + 1] = change.arguments.parameters.action
+  change.promise:resolve(codec.object({ done = true, slot = 1 }))
+end
+T.eq("an edit renames, sets the PIN and turns the user off, one after another", steps, { "rename", "pin", "disable" })
+pendingRead("lock_users").promise:resolve(usersReply({
+  codec.object({ slot = 1, name = "Alicia", enabled = false, active = false, in_sync = true }),
+  bob,
+  carol,
+}))
+T.eq("Control4 hears of the change", rig.lastNote("USER_CHANGED").USER_NAME, "Alicia")
+
+lockCommand("EDIT_USER", { USER_ID = "2", USER_NAME = "Bob", PASSCODE = "8642", IS_ACTIVE = "true" })
+pendingRead("lock_user_change").promise:resolve(codec.object({ refused = "PIN **** is already used by Carol" }))
+T.eq(
+  "Home Assistant's reason is shown",
+  values:getValue("Last Command Result").value,
+  "PIN **** is already used by Carol"
+)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+T.eq("and Users shows the users as Home Assistant has them", rig.lastNote("USERS"):find("Carol", 1, true) ~= nil, true)
+
+lockCommand("DELETE_USER", { USER_ID = "9" })
+T.eq(
+  "a user not on the lock is not deleted",
+  values:getValue("Last Command Result").value,
+  "User 9 was not found on this lock."
+)
+pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
+lockCommand("DELETE_USER", { USER_ID = "2" })
+local delete = pendingRead("lock_user_change")
+T.eq("deleting names the slot", delete.arguments.parameters.action .. delete.arguments.parameters.slot, "delete2")
+delete.promise:resolve(codec.object({ done = true, slot = 2 }))
+pendingRead("lock_users").promise:resolve(usersReply({ alice, carol }))
+T.eq("Control4 hears the user was deleted", rig.lastNote("USER_DELETED"), { USER_ID = 2, USER_NAME = "Bob" })
+
+local eventsBefore = #rig.events
+lock:message("notice", { entity_id = "lock.fixture", notice = "credential_used", user = "Alice", operation = "unlock" })
+T.eq("Code used fires when Lock Code Manager reports a code", rig.events[#rig.events], 1003)
+T.eq("once", #rig.events, eventsBefore + 1)
+T.eq("naming the user", values:getValue("LAST_CODE_USER").value, "Alice")
+T.eq("and what the code did", values:getValue("LAST_CODE_ACTION").value, "Unlocked")
+rig.send("state", "unlocked")
+T.eq("the unlock that follows is the user's", lockStatus().SOURCE, "Alice")
+T.eq("made at the lock", lockStatus().MANUAL, true)
+rig.send("state", "locked")
+T.eq("a later change is not theirs", lockStatus().SOURCE, "Home Assistant")
+lock:message(
+  "notice",
+  { entity_id = "lock.fixture", notice = "credential_used", user = "Carol", operation = "unknown" }
+)
+T.eq("a code use that does not say what it did is Used", values:getValue("LAST_CODE_ACTION").value, "Used")
+lock:message("notice", { entity_id = "lock.other", notice = "credential_used", user = "Mallory", operation = "unlock" })
+T.eq("another lock's code use is not this lock's", values:getValue("LAST_CODE_USER").value, "Carol")
+
+lockCommand("REQUEST_HISTORY")
+local now = os.time()
+T.eq("History reads the lock's history", rig.lastRequest().read, "lock_history")
+rig.requests[#rig.requests].promise:resolve(codec.object({
+  changes = codec.array({
+    codec.object({ state = "unlocked", at = now, by = "Carol" }),
+    codec.object({ state = "locked", at = now - 3600 }),
+  }),
+}))
+local history = rig.lastNote("HISTORY")
+T.eq(
+  "History shows the user the Coordinator matched to a change",
+  history:find("<message>Unlocked</message><source>Carol</source>", 1, true) ~= nil,
+  true
+)
+T.eq(
+  "and keeps the lock's own word for others",
+  history:find("<message>Locked</message><source>Home Assistant</source>", 1, true) ~= nil,
+  true
+)
+
+local shown = codec.encode(rig.notes)
+T.eq("no PIN reaches Control4", shown:find("8642", 1, true) or shown:find("1111", 1, true), nil)
+
+rig.send("snapshot", "unavailable")
+rig.send("snapshot", "locked")
+pendingRead("lock_users").promise:resolve(codec.object({ managed = false, users = codec.array({}) }))
+T.eq(
+  "a lock Lock Code Manager stops managing offers no users",
+  rig.lastNote("CAPABILITY_CHANGED"),
+  { NAME = "max_users", VALUE = "0" }
+)
+T.eq(
+  "and says how to manage them",
+  Properties["User codes"],
+  "Not managed: install Lock Code Manager from the Home Assistant marketplace to manage users"
 )
 lock:destroy()
 

@@ -39,20 +39,46 @@ Add a **Door Lock** in the same room, then in Composer Connections connect its
 **Relay** input to this lock's **Lock State** output. The Door Lock then shows
 the lock's state and locks and unlocks it.
 
-## History
+## Users and History
 
 Press and hold the lock in the app and choose **Manage Lock**.
 
+**Users** manages the people who can open the lock with a PIN. It needs **Lock
+Code Manager**, which you install from the Home Assistant marketplace and set up
+with this lock. Without it the lock works as usual and **Users** stays empty.
+With it, **Users** lists the lock's users from Home Assistant, and you can add a
+user, change a name or PIN, turn a user on or off, or delete a user. Each user
+keeps the number Lock Code Manager gave them. A PIN is digits only; it goes only
+to Lock Code Manager and is never shown, saved or logged in Control4. When Home
+Assistant refuses a change, such as a PIN the lock does not accept, **Last
+Command Result** says why. A user whose Lock Code Manager condition (such as a
+schedule) is off shows as not active; set conditions in Home Assistant.
+
+When Lock Code Manager sets up several locks together, they share their users: a
+change made on one lock applies to all of them. **User codes** in Properties
+says whether Lock Code Manager manages the lock, which other locks share its
+users, and which users are still waiting to reach the lock.
+
+When Lock Code Manager reports that a user's code was used, the Lock fires
+**Code used** in Programming, with the user in **LAST_CODE_USER** and
+**Locked**, **Unlocked** or **Used** (when the lock does not say) in
+**LAST_CODE_ACTION**. The lock change that follows is named after that user.
+
 **History** lists each time the lock locked, unlocked, opened or jammed in the
-last 7 days, up to 50, newest first, with who made each change when Home
-Assistant reports it. A tap on the lock opens Control4's own history, which
-names who changed it the same way.
+last 7 days, up to 50, newest first, with who made each change: the user whose
+code was used, as Lock Code Manager recorded it in Home Assistant, or who Home
+Assistant reports. A tap on the lock opens Control4's own history, which names
+who changed it the same way.
 
 ## Known limits
 
-- User codes, the admin code and the lock's own settings are not managed from
-  Control4; set them in Home Assistant or the lock's app. The **Users** and
-  **Settings** tabs in Manage Lock stay empty.
+- **Users** needs Lock Code Manager from the Home Assistant marketplace; without
+  it the tab stays empty. Schedules and other conditions are set in Home
+  Assistant, not in Control4.
+- The admin code and the lock's own settings are not managed from Control4; the
+  **Settings** tab in Manage Lock stays empty.
+- History cannot name a user deleted since they used their code; that change
+  shows who Home Assistant reports.
 - Every request uses **Lock Code**, or Home Assistant's default code when it is
   empty; Programming cannot give a code for one request.
 - Control4 cannot unlatch a lock; open it from Home Assistant. The lock controls

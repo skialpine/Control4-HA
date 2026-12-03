@@ -502,4 +502,16 @@ function M.lockChangedBy(value)
   return value:sub(1, 1):upper() .. value:sub(2)
 end
 
+-- How long after a code use (seconds) a lock change is still taken as its
+-- result. Home Assistant may also report the change up to 2 seconds before the
+-- use.
+M.CODE_USE_WINDOW_S = 15
+
+--- Did a code use at `useAt` (`operation` lock, unlock or unknown) make the
+--- lock change to `state` at `at`? One rule for History and the live source.
+function M.codeUseMade(operation, useAt, state, at)
+  local fits = (operation ~= "lock" and operation ~= "unlock") or (operation == "unlock") == (state == "unlocked")
+  return fits and at >= useAt - 2 and at - useAt <= M.CODE_USE_WINDOW_S
+end
+
 return M

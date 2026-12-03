@@ -87,6 +87,13 @@ function M.consumer(requests, ready, options)
     if not options.unchecked then
       assert(rpc, "the adapter sent a request the Coordinator would refuse")
     end
+    -- Reads a test answers at once by name, kept out of the request list.
+    local answer = operation == "data" and options.answers and options.answers[arguments.read]
+    if answer then
+      local codec = require("ha.codec")
+      promise:resolve(codec.decode(codec.encode(answer)))
+      return promise
+    end
     local list = type(requests) == "function" and requests() or requests
     list[#list + 1] = {
       rpc = rpc,
@@ -162,7 +169,8 @@ function M.adapter(module, entity, opts)
   function C4:FireEventByID(id)
     rig.events[#rig.events + 1] = id
   end
-  rig.consumer = opts.consumer or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked })
+  rig.consumer = opts.consumer
+    or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked, answers = opts.answers })
   rig.owner = require(module).new()
   rig.owner:start()
   -- Binds the rig's entity, `target`, or no entity when passed an explicit nil.

@@ -1,6 +1,7 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
--- search and the queue, and a lock's history, and the one request Home
--- Assistant offers only beside them: playing an item of the queue. The
+-- search and the queue, a lock's history and users, and the requests Home
+-- Assistant offers only beside them: playing an item of the queue and
+-- changing a lock's users. The
 -- Coordinator runs
 -- one named read and sends its result back over the Device Link in pages; the
 -- child's consumer reassembles them. Only the reads listed here run, each on
@@ -8,6 +9,7 @@
 -- commands. Only the Coordinator loads this module.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
+local lockCodes = require("ha.lock-code-manager")
 
 local M = {}
 
@@ -321,6 +323,26 @@ local READS = {
       return codec.object({ played = true })
     end,
   },
+  -- The lock's users where Lock Code Manager manages it (see
+  -- ha.lock-code-manager): whether it does, and each user's slot, name and
+  -- state, never a code.
+  lock_users = {
+    domain = "lock",
+    keys = {},
+    valid = function()
+      return true
+    end,
+    fetch = lockCodes.users,
+  },
+  -- A change to one of the lock's users through Lock Code Manager: add,
+  -- delete, enable, disable, a new PIN or a new name. The PIN goes only to
+  -- Lock Code Manager.
+  lock_user_change = {
+    domain = "lock",
+    keys = { action = true, slot = true, name = true, pin = true, enabled = true },
+    valid = lockCodes.validChange,
+    fetch = lockCodes.change,
+  },
   -- A lock's changes since `since` (seconds since the epoch), newest first:
   -- the state, when it changed and who changed it, where the lock says.
   lock_history = {
@@ -329,34 +351,60 @@ local READS = {
     valid = function(p)
       return type(p.since) == "number" and p.since == math.floor(p.since) and p.since >= 0 and p.since < 2 ^ 32
     end,
-    request = function(entity, p)
-      return {
-        type = "history/history_during_period",
-        start_time = os.date("!%Y-%m-%dT%H:%M:%SZ", p.since),
-        entity_ids = codec.array({ entity }),
-        minimal_response = false,
-        no_attributes = false,
-        significant_changes_only = false,
-        -- Only changes in the window, not the state it started in.
-        include_start_time_state = false,
-      }
-    end,
-    result = function(reply, entity)
-      local rows = codec.isObject(reply) and reply[entity]
-      local changes = {}
-      for index = codec.isArray(rows) and #rows or 0, 1, -1 do
-        local row = rows[index]
-        local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
-        if at and name(row.s) then
-          local attributes = codec.isObject(row.a) and row.a or {}
-          changes[#changes + 1] =
-            codec.object({ state = row.s, at = math.floor(at), by = contract.lockChangedBy(attributes.changed_by) })
-          if #changes == HISTORY_MAX then
-            break
-          end
+    -- The lock's changes, newest first, each named by who made it: the user
+    -- whose code Lock Code Manager recorded just before, else the lock's own
+    -- changed-by. Uses come from Home Assistant's history, so the names reach
+    -- back as far as History does.
+    fetch = function(entity, p, context)
+      return lockCodes.useEntities(entity, context):next(function(events)
+        local ids = { entity }
+        for _, id in ipairs(events) do
+          ids[#ids + 1] = id
         end
-      end
-      return codec.object({ changes = codec.array(changes) })
+        return context
+          .call({
+            type = "history/history_during_period",
+            start_time = os.date("!%Y-%m-%dT%H:%M:%SZ", p.since),
+            entity_ids = codec.array(ids),
+            minimal_response = false,
+            no_attributes = false,
+            significant_changes_only = false,
+            -- Only changes in the window, not the state it started in.
+            include_start_time_state = false,
+          })
+          :next(function(reply)
+            local rows = codec.isObject(reply) and reply[entity]
+            local found = {}
+            for index = codec.isArray(rows) and #rows or 0, 1, -1 do
+              local row = rows[index]
+              local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
+              if at and name(row.s) then
+                local attributes = codec.isObject(row.a) and row.a or {}
+                found[#found + 1] = { state = row.s, at = at, by = contract.lockChangedBy(attributes.changed_by) }
+                if #found == HISTORY_MAX then
+                  break
+                end
+              end
+            end
+            -- Oldest change first, so each use names only the first change
+            -- it made.
+            local uses = lockCodes.uses(reply, events, entity)
+            for index = #found, 1, -1 do
+              local change = found[index]
+              for _, use in ipairs(uses) do
+                if not use.named and contract.codeUseMade(use.operation, use.at, change.state, change.at) then
+                  use.named, change.by = true, use.user
+                  break
+                end
+              end
+            end
+            local changes = {}
+            for index, change in ipairs(found) do
+              changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = change.by })
+            end
+            return codec.object({ changes = codec.array(changes) })
+          end)
+      end)
     end,
   },
 }

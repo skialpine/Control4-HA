@@ -608,7 +608,14 @@ local function receiveFailure(self, kind, data)
   return kind
 end
 
+-- Something Home Assistant reported about the entity that is not its state,
+-- such as Lock Code Manager naming who used a code.
+local function receiveNotice(self, kind, data)
+  return type(data.notice) == "string" and kind or nil
+end
+
 local STREAM_HANDLERS = {
+  notice = receiveNotice,
   state = receiveState,
   snapshot = receiveState,
   readiness = receiveReadiness,

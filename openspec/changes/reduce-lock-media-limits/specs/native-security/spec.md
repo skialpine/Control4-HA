@@ -33,17 +33,6 @@ Lock SHALL tell Control4 whether each locked or unlocked change came from a Cont
 - **WHEN** Lock receives the lock's first state after starting
 - **THEN** Control4 shows that state without firing a locked, unlocked or manual event
 
-### Requirement: Lock users from Control4
-When Lock Code Manager is installed in Home Assistant and manages the lock, Lock SHALL let Control4 list, add, change and remove the lock's users through Lock Code Manager's general actions only, with no knowledge of the lock's integration. No PIN SHALL reach Control4. Without Lock Code Manager, Lock SHALL keep lock control and history, and the Users list SHALL be empty. Codes SHALL follow the Security action credentials requirement.
-
-#### Scenario: Lock Code Manager manages the lock
-- **WHEN** an installer adds a user with a code in Control4 for a lock that Lock Code Manager manages
-- **THEN** the user is added through Lock Code Manager and appears in Control4's user list read back from Home Assistant, without its code
-
-#### Scenario: Lock Code Manager is not installed
-- **WHEN** Lock Code Manager is not installed or does not manage the lock
-- **THEN** the lock still locks, unlocks and shows its history, and Control4 lists no users
-
 ### Requirement: Lock history
 Lock SHALL answer Control4's lock history request with the lock's recent locked, unlocked and jammed changes from Home Assistant, newest first, with their time and source.
 

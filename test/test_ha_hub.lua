@@ -2590,6 +2590,346 @@ do
   f.close()
 end
 
+T.section("A lock's users come from Lock Code Manager, and changes stay on the child's own lock")
+do
+  -- Lock Code Manager 9.0.0's masked replies, as the lab returned them.
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
+  local function forLab(value)
+    local text = codec.encode(value):gsub("lock%.lcm_front_door", "lock.lab")
+    return codec.decode(text)
+  end
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "lock.lab" }))
+  end)
+  clock.run(5)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("lock.lab", "locked"))
+  f.ack(f.connection.sent[#f.connection.sent].id)
+  local function read(arguments)
+    local outcome = {}
+    at(21, function()
+      a:request("data", "lock.lab", wire(arguments)):next(function(value)
+        outcome.value = value
+      end, function(failure)
+        outcome.failure = failure.kind
+      end)
+    end)
+    return outcome
+  end
+  local function last()
+    return f.connection.sent[#f.connection.sent]
+  end
+  -- Answers the lock's slots: the subscription, its first event, and the
+  -- release that must follow.
+  local function answerSlots(event)
+    local subscribe = last()
+    T.eq("the lock's slots are asked for this lock only", subscribe.lock_entity_id, "lock.lab")
+    T.eq("never revealed", subscribe.reveal, nil)
+    local count = #f.connection.sent
+    f.ack(subscribe.id, true)
+    f.packet(subscribe.id, event)
+    local release
+    for index = count + 1, #f.connection.sent do
+      local sent = f.connection.sent[index]
+      if sent.type == "unsubscribe_events" and sent.subscription == subscribe.id then
+        release = sent
+      end
+    end
+    T.eq("the subscription ends after its first event", release ~= nil, true)
+    if release then
+      f.ack(release.id, true)
+    end
+  end
+
+  local listed = read({ read = "lock_users" })
+  T.eq("users start with the lock's slots", last().type, "lock_code_manager/subscribe_lock_codes")
+  answerSlots(forLab(recorded.lock_codes_lcm_back_door))
+  local entry = last()
+  T.eq("then the entry's locks", entry.type, "lock_code_manager/get_config_entry_data")
+  T.eq("of the lock's own entry", entry.config_entry_id, recorded.entry_data.config_entry.entry_id)
+  f.ack(entry.id, true, forLab(recorded.entry_data))
+  local got = listed.value or {}
+  T.eq("the lock is managed", got.managed, true)
+  T.eq("by the entry named", got.title, "Front Doors")
+  T.eq(
+    "its users by slot",
+    got.users and (got.users[1].slot .. got.users[1].name .. got.users[2].slot .. got.users[2].name),
+    "1Alice2Bob"
+  )
+  T.eq("a user whose condition is off is not active", got.users and got.users[2].active, false)
+  T.eq("but still on", got.users and got.users[2].enabled, true)
+  T.eq("and in step with the lock", got.users and got.users[1].in_sync, true)
+  T.eq("the other locks that share the users", got.shared and got.shared[1], "LCM Back Door")
+  T.eq("no entry id reaches the child", codec.encode(got):find("config_entry", 1, true), nil)
+
+  local unmanaged = read({ read = "lock_users" })
+  f.reject(last().id, "not_found")
+  T.eq("a lock Lock Code Manager does not know is not managed", unmanaged.value and unmanaged.value.managed, false)
+  T.eq("and has no users", unmanaged.value and #unmanaged.value.users, 0)
+
+  local broken = read({ read = "lock_users" })
+  f.reject(last().id, "unknown_error")
+  T.eq("any other failure fails the read", broken.failure ~= nil, true)
+
+  local sentBefore = #f.connection.sent
+  T.eq(
+    "a PIN that is not digits is refused",
+    read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, pin = "12a4" } }).failure,
+    "invalid_request"
+  )
+  T.eq(
+    "a change without a slot is refused",
+    read({ read = "lock_user_change", parameters = { action = "delete" } }).failure,
+    "invalid_request"
+  )
+  T.eq(
+    "an action that is not one is refused",
+    read({ read = "lock_user_change", parameters = { action = "wipe", slot = 1 } }).failure,
+    "invalid_request"
+  )
+  T.eq("nothing reaches Home Assistant", #f.connection.sent, sentBefore)
+
+  local elsewhere = read({ read = "lock_user_change", parameters = { action = "delete", slot = 9 } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  T.eq(
+    "a slot that is not on the lock is refused",
+    elsewhere.value and elsewhere.value.refused,
+    "User 9 was not found on this lock."
+  )
+  T.eq("before anything changes", last().type, "unsubscribe_events")
+  f.ack(last().id, true)
+
+  local pin = read({ read = "lock_user_change", parameters = { action = "pin", slot = 1, pin = "4321" } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  local set = last()
+  T.eq(
+    "a new PIN is Lock Code Manager's set_credential",
+    set.domain .. "." .. set.service,
+    "lock_code_manager.set_credential"
+  )
+  T.eq("for the slot's user by name", set.service_data.name, "Alice")
+  T.eq("as a PIN", set.service_data.credential_type, "pin")
+  T.eq("on the lock's own entry", set.service_data.config_entry_id, recorded.entry_data.config_entry.entry_id)
+  at(10, function()
+    f.connection.onMessage(wire({
+      type = "result",
+      id = set.id,
+      success = false,
+      error = { code = "service_validation_error", message = "PIN 4321 is already used by Bob" },
+    }))
+  end)
+  T.eq(
+    "Home Assistant's reason comes back without the PIN",
+    pin.value and pin.value.refused,
+    "PIN **** is already used by Bob"
+  )
+
+  local off = read({ read = "lock_user_change", parameters = { action = "disable", slot = 2 } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  T.eq("turning a user off is disable_user", last().service, "disable_user")
+  T.eq("by name", last().service_data.name, "Bob")
+  f.ack(last().id, true)
+  T.eq("and is done", off.value and off.value.done, true)
+
+  local gone = read({ read = "lock_user_change", parameters = { action = "delete", slot = 2 } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  T.eq("deleting a user is delete_user", last().service, "delete_user")
+  T.eq("with its credentials", last().service_data.clear_credentials, true)
+  f.ack(last().id, true)
+  T.eq("and is done", gone.value and gone.value.done, true)
+
+  local renamed = read({ read = "lock_user_change", parameters = { action = "rename", slot = 1, name = "Alicia" } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  local slot = last()
+  T.eq("a new name looks up the slot's entities", slot.type, "lock_code_manager/subscribe_code_slot")
+  T.eq("by entry and slot", slot.config_entry_id .. "/" .. slot.slot, recorded.entry_data.config_entry.entry_id .. "/1")
+  f.ack(slot.id, true)
+  f.packet(slot.id, recorded.code_slot_alice)
+  local named = last()
+  T.eq("and sets the name entity", named.domain .. "." .. named.service, "text.set_value")
+  T.eq("of that user", named.target.entity_id, "text.front_doors_alice_name")
+  T.eq("to the new name", named.service_data.value, "Alicia")
+  f.ack(named.id, true)
+  T.eq("and is done", renamed.value and renamed.value.slot, 1)
+
+  local added =
+    read({ read = "lock_user_change", parameters = { action = "add", name = "Carol", pin = "8642", enabled = true } })
+  answerSlots(forLab(recorded.lock_codes_lcm_front_door))
+  local add = last()
+  T.eq("adding is add_user", add.service, "add_user")
+  T.eq("to the lock's own entry", add.service_data.config_entry_id, recorded.entry_data.config_entry.entry_id)
+  T.eq(
+    "with the user's name, PIN and state",
+    add.service_data.users[1].name .. add.service_data.users[1].pin .. tostring(add.service_data.users[1].enabled),
+    "Carol8642true"
+  )
+  f.ack(add.id, true)
+  local after = forLab(recorded.lock_codes_lcm_front_door)
+  after.slots[3] = {
+    slot = 3,
+    name = "Carol",
+    managed = true,
+    in_sync = false,
+    active = true,
+    enabled = true,
+    config_entry_id = recorded.entry_data.config_entry.entry_id,
+    config_entry_title = "Front Doors",
+    code = codec.null,
+  }
+  answerSlots(after)
+  T.eq("the new user's slot comes back", added.value and added.value.slot, 3)
+
+  local mixed = forLab(recorded.lock_codes_lcm_front_door)
+  mixed.slots[2].managed = false
+  local partly = read({ read = "lock_users" })
+  answerSlots(mixed)
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq("a slot Lock Code Manager does not manage is left out", partly.value and #partly.value.users, 1)
+
+  local firstUser = read({ read = "lock_user_change", parameters = { action = "add", name = "Dana", pin = "9753" } })
+  answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
+  T.eq(
+    "a lock with no users yet looks through the entries",
+    last().type .. "/" .. last().domain,
+    "config_entries/get/lock_code_manager"
+  )
+  f.ack(last().id, true, recorded.entries)
+  T.eq("and reads each one's locks", last().type, "lock_code_manager/get_config_entry_data")
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq(
+    "to add the user to the entry that lists the lock",
+    last().service .. "/" .. last().service_data.config_entry_id,
+    "add_user/" .. recorded.entry_data.config_entry.entry_id
+  )
+  f.ack(last().id, true)
+  answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
+  T.eq("and is done even before the lock shows the user", firstUser.value and firstUser.value.done, true)
+
+  local noEntry = read({ read = "lock_user_change", parameters = { action = "add", name = "Eve", pin = "1111" } })
+  answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
+  f.ack(last().id, true, codec.array({}))
+  T.eq(
+    "a lock no entry lists is not managed",
+    noEntry.value and noEntry.value.refused,
+    "Lock Code Manager does not manage this lock."
+  )
+
+  local fresh = read({ read = "lock_users" })
+  answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
+  f.ack(last().id, true, recorded.entries)
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq(
+    "an entry's lock with no users yet reads its entry again for its other locks",
+    last().type,
+    "lock_code_manager/get_config_entry_data"
+  )
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq(
+    "and is managed, with no users and the entry's name",
+    { fresh.value and fresh.value.managed, fresh.value and #fresh.value.users, fresh.value and fresh.value.title },
+    { true, 0, "Front Doors" }
+  )
+
+  local shown = {}
+  for _, delivery in ipairs(f.deliveries) do
+    shown[#shown + 1] = codec.encode(delivery.message)
+  end
+  shown = table.concat(shown)
+  T.eq(
+    "no PIN reaches a child",
+    shown:find("4321", 1, true) or shown:find("8642", 1, true) or shown:find("9753", 1, true),
+    nil
+  )
+
+  local cut = read({ read = "lock_user_change", parameters = { action = "disable", slot = 1 } })
+  answerSlots(forLab(recorded.lock_codes_lcm_back_door))
+  T.eq("a change is sent", last().service, "disable_user")
+  local first = read({ read = "lock_users" })
+  local waiting = last()
+  f.ack(waiting.id, true)
+  at(10, function()
+    f.connection.onState("retrying")
+  end)
+  T.eq("a read waiting for its first event fails when Home Assistant goes away", first.failure, "disconnected")
+  T.eq(
+    "and a change cut off before Home Assistant answers fails rather than reading as refused",
+    { cut.failure, cut.value },
+    { "disconnected", nil }
+  )
+  f.close()
+end
+
+T.section("Lock Code Manager's code uses reach the children of that lock")
+do
+  local f = fixture()
+  local a, b = f.consumer(21), f.consumer(22)
+  local messages = {}
+  at(21, function()
+    a:select(codec.array({ "lock.lab" }))
+  end)
+  at(22, function()
+    b:select(codec.array({ "lock.lab", "lock.other" }))
+  end)
+  clock.run(5)
+  for _, sent in ipairs(f.connection.sent) do
+    f.ack(sent.id, true)
+  end
+  for _, pending in ipairs(f.connection.reads) do
+    pending.promise:resolve(state(pending.entity, "locked"))
+  end
+  local recorded = codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
+  for _, device in ipairs({ 21, 22 }) do
+    at(device, function()
+      (device == 21 and a or b):request("data", "lock.lab", wire({ read = "lock_users" }))
+    end)
+    local subscribe = f.connection.sent[#f.connection.sent]
+    f.ack(subscribe.id, true)
+    f.packet(subscribe.id, recorded.lock_codes_lcm_front_door)
+  end
+  local subscriptions = {}
+  for _, sent in ipairs(f.connection.sent) do
+    if sent.type == "subscribe_events" and sent.event_type == "lock_code_manager_credential_used" then
+      subscriptions[#subscriptions + 1] = sent
+    end
+  end
+  T.eq("a managed lock starts one subscription for every lock", #subscriptions, 1)
+  local events = subscriptions[1] or {}
+  f.ack(events.id, true)
+  local function notices(device)
+    local found = {}
+    for _, delivery in ipairs(f.deliveries) do
+      if delivery.id == device and delivery.message.kind == "notice" then
+        found[#found + 1] = delivery.message.data
+      end
+    end
+    return found
+  end
+  f.packet(events.id, {
+    event_type = "lock_code_manager_credential_used",
+    data = {
+      name = "Alice",
+      target = "lock.lab",
+      source = "lock.lab",
+      operation = "unlock",
+      credential_type = "pin",
+      config_entry_id = "x",
+    },
+  })
+  local got = notices(21)[1] or {}
+  T.eq("the lock's child hears who used a code", got.notice .. "/" .. tostring(got.user), "credential_used/Alice")
+  T.eq("and what it did", got.operation, "unlock")
+  T.eq("with what", got.credential_type, "pin")
+  T.eq("and no entry id", got.config_entry_id, nil)
+  T.eq("every child of that lock hears it", #notices(22), 1)
+  f.packet(events.id, { data = { name = "Bob", target = "lock.elsewhere", operation = "lock" } })
+  T.eq("a lock no child selects is not told", #notices(21) + #notices(22), 2)
+  f.packet(events.id, { data = { name = "Bob", target = "lock.lab", operation = "jiggle" } })
+  T.eq("an operation it cannot name is unknown", (notices(21)[2] or {}).operation, "unknown")
+  f.close()
+end
+
 T.section("A read's pages split between characters and stay within their limits")
 do
   local dataReads = require("ha.data-reads")

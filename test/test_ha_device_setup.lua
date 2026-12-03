@@ -2818,6 +2818,11 @@ do
     setProperty("Manual entity ID", endpoint.entity)
     c:completeRead(endpoint.entity, endpoint.before, attrs)
     local subscription = c:snapshot(endpoint.entity, endpoint.before, attrs)
+    if c.sent[1] and c.sent[1].type == "lock_code_manager/subscribe_lock_codes" then
+      -- A Lock reads its users once reported; without Lock Code Manager the
+      -- lock is not found.
+      c:reply("lock_code_manager/subscribe_lock_codes", nil, "not_found")
+    end
     T.eq(
       endpoint.folder .. " saved selection is the exact confirmed endpoint",
       selected[#selected],

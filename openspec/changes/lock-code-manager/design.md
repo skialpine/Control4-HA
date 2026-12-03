@@ -1,0 +1,63 @@
+# Design
+
+## Context
+
+- The Lock's Manage Lock screen (`src/ha/lock-manage.lua`) answers History from Home Assistant's history and answers Users, Settings and CustomSettings empty. `drivers/lock/driver.xml` reports `max_users 0`.
+- The Coordinator answers child data reads from `src/ha/data-reads.lua`. Each read is domain-checked with allowlisted keys and is either one `rpc` plus a `result` shaper, or a `fetch(context)` that the Coordinator answers itself. `fetch` cannot make Home Assistant requests today, so a read that needs two steps (find the entry, then read it) has no home.
+- The hub routes `event` messages to entity subscriptions or the filtered event path (`src/ha/hub.lua`). Nothing subscribes to a Home Assistant bus event for a child yet.
+- Lock Code Manager (see proposal) has documented actions for every change, a credential-used bus event, and WebSocket commands that it documents for its own dashboard. Its entities include text entities for names and PINs and sensors for slot state; PIN entities must never be read.
+- `contract.lockChangedBy` is the single place that turns a changed-by value into a source name.
+
+## Goals / Non-Goals
+
+**Goals:**
+- All Lock Code Manager knowledge lives in one Coordinator module, so the Lock only sees a plain users list, actions and events.
+- Reads take only masked data: no request the suite makes can return a PIN.
+- Every write goes through Lock Code Manager's documented actions.
+
+**Non-Goals:**
+- Any per-integration code path (Z-Wave JS, Matter, Schlage and others stay behind Lock Code Manager).
+- Admin code, lock settings and custom settings (Settings tabs stay empty).
+- Creating or editing conditions, or Lock Code Manager entries, from Control4.
+
+## Decisions
+
+### One Coordinator module for Lock Code Manager
+Add `src/ha/lock-code-manager.lua`, used by `data-reads.lua`. It finds the entries that list a lock, shapes users and slot status, and builds action calls. **Alternative:** put the calls in the Lock driver. Rejected: the Coordinator owns the Home Assistant connection, and keeping the dependency in one module limits the blast radius if Lock Code Manager changes its WebSocket shape.
+
+### Requests and first events in the read context
+`Hub:_readData` adds two functions to the read context: `context.call(message)`, a promise for one Home Assistant reply, and `context.first(message)`, which subscribes, resolves on the first event and unsubscribes. Every lock user read and action is a `fetch` built on them. **Alternative:** a fixed rpc chain declared in the READS table. Rejected: actions branch on what the first read finds (the slot, its entry, its name), which a declarative chain would have to grow a language for.
+
+### Users read from the lock's own slots
+Users come from the first event of `lock_code_manager/subscribe_lock_codes` for the lock entity, never asking for revealed codes. Recorded on 9.0.0, it lists each slot on that lock with slot, name, managed, enabled, active (conditions applied), in_sync, the entry's id and title, and code length, with `code: null`. The shaper keeps an allowlist of those fields and drops everything else. **Alternatives:** look the entry up first and read it (rejected: two more requests for what one lock read gives); read the slot entities' states (rejected: the PIN text entity holds the PIN in its state).
+
+### Control4 user ID is the slot number, resolved in the Coordinator
+Slots are stable in Lock Code Manager, while Control4 user IDs must stay fixed across reads. The Lock sends only the slot. Each action first reads the lock's slots (as above), so it acts only on a managed slot of the child's own lock, and takes the entry id and current name from that read; a slot not found is refused before anything is sent. Rename takes the slot's name text entity from the first event of `subscribe_code_slot` for that entry and slot; the shared-lock list comes from `get_config_entry_data`. A lock that an entry lists but that has no users yet is managed too: Lock Code Manager answers `not_found` only for a lock no entry lists, so its entry is found among `config_entries/get` and `get_config_entry_data`. **Alternatives:** a suite-side ID map (rejected: new state that can drift); passing the entry id from the child (rejected: a child could then act on another lock's entry).
+
+### Writes through documented actions only
+Add: `add_user`. Delete: `delete_user` with credentials cleared. On or off: `enable_user` / `disable_user`. PIN: `set_credential` with type PIN. New users go to the lock's entry, found from its existing slots; a lock with no slots yet is found among the entries from `config_entries/get` and `get_config_entry_data`. Each write is followed by a Users re-read, so Control4 shows what Home Assistant reports. Control4 checks only that a PIN is digits: Lock Code Manager reports the configured code's length, not the lock's limits, so length and duplicate PINs are refused by Home Assistant and its reason, without the PIN, goes to Last Command Result. Debug suppression already covers ADD_USER and EDIT_USER.
+
+### Code used from the credential-used event
+The Coordinator subscribes once to `lock_code_manager_credential_used` when a Users read first finds a managed lock, filters by the lock entity in the event target, and forwards as a new `notice` message kind on the Device Link name, operation and credential type to that Lock. The operation is `lock`, `unlock` or `unknown` (always `unknown` for a use recorded with `use_credential`, as on virtual locks); unknown becomes Used. The Lock sets LAST_CODE_USER and LAST_CODE_ACTION, fires Code used, and passes the name as the source of the matching LOCK_STATUS_CHANGED within a short window. **Alternative:** read `changed_by` only. Rejected: most integrations do not set it to a user name.
+
+### max_users through CAPABILITY_CHANGED
+`max_users` stays 0 in `driver.xml`; the Lock sends CAPABILITY_CHANGED with a user limit after a Users read finds the lock managed, and 0 again when it is not. Lock Code Manager 9.0.0 allocates slots itself and reports no fixed count, so the limit is a constant set above any lock's slot range. Locks without Lock Code Manager never offer user changes.
+
+### History source from the same name
+Lock Code Manager records every code use on the user's `event.<entry>_<user>_credential_used` entity, with the user's name, the target lock and the operation, and Home Assistant keeps that in its history. The `lock_history` read finds those entities with one `search/related` request for the lock's entry and asks for their history in the same request as the lock's, so names survive restarts and cover the whole 7 days. The Coordinator names each change with the first code use that made it, oldest first and each use once, by one rule in `contract.codeUseMade` that the Lock also uses for the live source (from 2 seconds before a change to 15 after, in its direction; an unknown operation fits either). If Lock Code Manager is missing or any of its requests fails, History lists the lock's changes with their changed-by values. **Alternative:** keep the last 50 uses in the Lock's memory (the first build). Rejected 2026-12-03: names were lost on every restart or update, and History and the live source matched differently.
+
+## Risks / Trade-offs
+
+- [Lock Code Manager changes its dashboard WebSocket shape] → One module, shaper tests against recorded replies, and Users falls back to empty with a User codes message rather than failing the Lock.
+- [One entry covers several locks] → User codes lists the shared locks, so the installer knows a change here applies there too.
+- [Writes reach the lock later than Home Assistant accepts them] → Users shows Home Assistant's view with sync status in User codes; Last Command Result says when a slot is still waiting.
+- [A PIN leaks through a new field] → The shaper keeps an allowlist of fields, not a blocklist, and tests assert no reply contains a test PIN.
+- [A deleted user's event entity leaves the entry] → Their past uses are no longer found, and those rows show the changed-by value.
+
+## Migration Plan
+
+No migration. The Lock updates in place; without Lock Code Manager it behaves as today. Rollback is the previous Lock and Coordinator build.
+
+## Open Questions
+
+- The limit Control4's Users screen needs for adding users when Lock Code Manager allocates slots itself; checked in the app during qualification, without changing the specs.
