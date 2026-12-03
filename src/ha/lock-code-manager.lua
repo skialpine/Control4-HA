@@ -15,6 +15,7 @@ local codec = require("ha.codec")
 local contract = require("ha.contract")
 local deferred = require("deferred")
 local endpointState = require("ha.endpoint-state")
+local lockSources = require("ha.lock-sources")
 
 local M = {}
 
@@ -118,7 +119,7 @@ end
 -- The entries that manage the lock: those its users are in, or for a lock
 -- with no users yet the first entry that lists it, with its data in `data`.
 local function entriesFor(entity, found, context)
-  if found and #found.entries > 0 then
+  if #found.entries > 0 then
     local result = deferred.new()
     result:resolve(found.entries)
     return result
@@ -176,7 +177,7 @@ function M.users(entity, p, context)
       -- Lock reads its users again.
       context.credentialEvents()
       local users = {}
-      for index, user in ipairs(found and found.users or {}) do
+      for index, user in ipairs(found.users) do
         users[index] = codec.object({
           slot = user.slot,
           name = user.name,
@@ -223,7 +224,7 @@ end
 -- The event entities that record each user's code uses (one per slot) of the
 -- entry managing the lock, for History. A lock it does not manage, or any
 -- failure, gives none, so History still lists the lock's changes.
-function M.useEntities(entity, context)
+local function useEntities(entity, context)
   return slotsOf(entity, context)
     :next(function(found)
       return entriesFor(entity, found, context)
@@ -251,7 +252,7 @@ end
 
 -- The code uses on the lock in a history reply for those entities, oldest
 -- first: who, when (seconds) and lock, unlock or unknown.
-function M.uses(reply, ids, entity)
+local function codeUses(reply, ids, entity)
   local uses = {}
   for _, id in ipairs(ids) do
     local rows = codec.isObject(reply) and reply[id]
@@ -269,6 +270,64 @@ function M.uses(reply, ids, entity)
     return a.at < b.at
   end)
   return uses
+end
+
+-- The most changes a lock's history returns, newest first: enough for the
+-- Lock's settled changes with the moves between them.
+local HISTORY_MAX = 4 * contract.LOCK_HISTORY_ITEMS
+
+-- The lock's changes since `p.since`, newest first, each named by who made it:
+-- the user whose code Lock Code Manager recorded just before, else the lock's
+-- own changed-by. Uses come from Home Assistant's history, so the names reach
+-- back as far as History does.
+function M.history(entity, p, context)
+  return useEntities(entity, context):next(function(events)
+    local ids = { entity }
+    for _, id in ipairs(events) do
+      ids[#ids + 1] = id
+    end
+    return context
+      .call({
+        type = "history/history_during_period",
+        start_time = os.date("!%Y-%m-%dT%H:%M:%SZ", p.since),
+        entity_ids = codec.array(ids),
+        minimal_response = false,
+        no_attributes = false,
+        significant_changes_only = false,
+        -- Only changes in the window, not the state it started in.
+        include_start_time_state = false,
+      })
+      :next(function(reply)
+        local rows = codec.isObject(reply) and reply[entity]
+        -- Oldest first. An attribute update (battery, a later changed-by)
+        -- repeats its change with the same time; it adds that change's
+        -- changed-by when it had none, and takes no place in the list.
+        local found = {}
+        for _, row in ipairs(codec.isArray(rows) and rows or {}) do
+          local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
+          if at and type(row.s) == "string" and row.s ~= "" then
+            local by = lockSources.changedBy(codec.isObject(row.a) and row.a.changed_by)
+            local last = found[#found]
+            if last and last.state == row.s and last.at == at then
+              last.by = last.by or by
+            else
+              found[#found + 1] = { state = row.s, at = at, by = by }
+            end
+          end
+        end
+        -- The newest HISTORY_MAX, newest first.
+        local newest = {}
+        for index = #found, math.max(1, #found - HISTORY_MAX + 1), -1 do
+          newest[#newest + 1] = found[index]
+        end
+        lockSources.name(newest, codeUses(reply, events, entity))
+        local changes = {}
+        for index, change in ipairs(newest) do
+          changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = change.by })
+        end
+        return codec.object({ changes = codec.array(changes) })
+      end)
+  end)
 end
 
 -- The bus event Lock Code Manager fires when a user's code is used.
@@ -329,15 +388,39 @@ local function service(entry, action, data)
   return { type = "call_service", domain = "lock_code_manager", service = action, service_data = data }
 end
 
+local function refused(reason)
+  return codec.object({ refused = reason })
+end
+local function done()
+  return codec.object({ done = true })
+end
+
+-- Renames `user` to `p.name` through the name entity of their slot, which
+-- Lock Code Manager keeps for each user; `failed` turns a failure into the
+-- answer.
+local function rename(user, p, context, failed)
+  return context
+    .first({ type = "lock_code_manager/subscribe_code_slot", config_entry_id = user.entry, slot = p.slot })
+    :next(function(event)
+      local target = M.nameEntity(event)
+      if not target then
+        return refused("Lock Code Manager would not rename user " .. p.slot .. ". Rename them in Home Assistant.")
+      end
+      return context
+        .call({
+          type = "call_service",
+          domain = "text",
+          service = "set_value",
+          service_data = { value = p.name },
+          target = { entity_id = target },
+        })
+        :next(done, failed)
+    end, failed)
+end
+
 -- Runs a user change on the child's own lock. Answers `{ done = true }` (the
 -- Lock confirms it by reading Users again) or `{ refused = reason }`.
 function M.change(entity, p, context)
-  local function refused(reason)
-    return codec.object({ refused = reason })
-  end
-  local function done()
-    return codec.object({ done = true })
-  end
   local function failed(failure)
     local kind = type(failure) == "table" and failure.kind
     if notManaged(failure) then
@@ -364,7 +447,7 @@ function M.change(entity, p, context)
       end, failed)
     end
     local user
-    for _, candidate in ipairs(found and found.users or {}) do
+    for _, candidate in ipairs(found.users) do
       if candidate.slot == p.slot then
         user = candidate
       end
@@ -380,25 +463,7 @@ function M.change(entity, p, context)
     elseif p.action == "pin" then
       request = service(user.entry, "set_credential", { name = user.name, credential_type = "pin", value = p.pin })
     else
-      return context
-        .first({ type = "lock_code_manager/subscribe_code_slot", config_entry_id = user.entry, slot = p.slot })
-        :next(function(event)
-          local target = M.nameEntity(event)
-          if not target then
-            return refused("Lock Code Manager would not rename user " .. p.slot .. ". Rename them in Home Assistant.")
-          end
-          return context
-            .call({
-              type = "call_service",
-              domain = "text",
-              service = "set_value",
-              service_data = { value = p.name },
-              target = { entity_id = target },
-            })
-            :next(function()
-              return done()
-            end, failed)
-        end, failed)
+      return rename(user, p, context, failed)
     end
     return context.call(request):next(function()
       return done()

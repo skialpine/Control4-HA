@@ -498,6 +498,8 @@ M.LOCK_PIN_MAX = 16
 M.LOCK_NOT_MANAGED =
   "Lock Code Manager does not manage this lock. Install it from the Home Assistant marketplace and set it up with this lock."
 M.LOCK_NAME_MAX = 64
+-- The most changes a Lock's History lists.
+M.LOCK_HISTORY_ITEMS = 50
 
 -- Why a PIN (a non-empty string) cannot be sent, or nil when it can.
 function M.lockPinProblem(pin)
@@ -511,7 +513,7 @@ end
 -- A user's name without surrounding spaces, or nil when it is not one.
 function M.lockName(value)
   local name = type(value) == "string" and value:match("^%s*(.-)%s*$")
-  local shown = name and name ~= "" and #name <= M.LOCK_NAME_MAX and not name:find("%c")
+  local shown = name and name ~= "" and #name <= M.LOCK_NAME_MAX
   -- Users shows a name only if it passes the safe-text rule, so a name it
   -- would hide is refused here.
   return shown and endpointState.safeText(name) == name and name or nil

@@ -29,7 +29,7 @@ local LOCK = 5001
 M.LOCK = LOCK
 -- How far back History reaches, and the most changes it lists.
 local HISTORY_DAYS = 7
-local HISTORY_ITEMS = 50
+local HISTORY_ITEMS = contract.LOCK_HISTORY_ITEMS
 -- Lock Code Manager places users in slots itself and reports no count, so
 -- Control4 is offered a fixed room for users, above any lock's slots.
 local USER_LIMIT = 250

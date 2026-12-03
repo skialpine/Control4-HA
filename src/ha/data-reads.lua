@@ -1,15 +1,13 @@
 -- Reads that return data from Home Assistant for a child driver: browsing,
 -- search and the queue, a lock's history and users, and the requests Home
 -- Assistant offers only beside them: playing an item of the queue and
--- changing a lock's users. The
--- Coordinator runs
--- one named read and sends its result back over the Device Link in pages; the
--- child's consumer reassembles them. Only the reads listed here run, each on
--- its own device's entity, so a child cannot send Home Assistant arbitrary
--- commands. Only the Coordinator loads this module.
+-- changing a lock's users. The Coordinator runs one named read and sends its
+-- result back over the Device Link in pages; the child's consumer reassembles
+-- them. Only the reads listed here run, each on its own device's entity, so a
+-- child cannot send Home Assistant arbitrary commands. Only the Coordinator
+-- loads this module.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
-local lockSources = require("ha.lock-sources")
 local lockCodes = require("ha.lock-code-manager")
 
 local M = {}
@@ -182,10 +180,6 @@ local function queueItem(item, entity, context)
   return codec.object(kept)
 end
 
--- The most changes a lock's history returns, newest first: enough for the
--- Lock's 50 settled changes with the moves between them.
-local HISTORY_MAX = 200
-
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
 local READS = {
@@ -353,59 +347,7 @@ local READS = {
     valid = function(p)
       return type(p.since) == "number" and p.since == math.floor(p.since) and p.since >= 0 and p.since < 2 ^ 32
     end,
-    -- The lock's changes, newest first, each named by who made it: the user
-    -- whose code Lock Code Manager recorded just before, else the lock's own
-    -- changed-by. Uses come from Home Assistant's history, so the names reach
-    -- back as far as History does.
-    fetch = function(entity, p, context)
-      return lockCodes.useEntities(entity, context):next(function(events)
-        local ids = { entity }
-        for _, id in ipairs(events) do
-          ids[#ids + 1] = id
-        end
-        return context
-          .call({
-            type = "history/history_during_period",
-            start_time = os.date("!%Y-%m-%dT%H:%M:%SZ", p.since),
-            entity_ids = codec.array(ids),
-            minimal_response = false,
-            no_attributes = false,
-            significant_changes_only = false,
-            -- Only changes in the window, not the state it started in.
-            include_start_time_state = false,
-          })
-          :next(function(reply)
-            local rows = codec.isObject(reply) and reply[entity]
-            -- Oldest first. An attribute update (battery, a later changed-by)
-            -- repeats its change with the same time; it adds that change's
-            -- changed-by when it had none, and takes no place in the list.
-            local found = {}
-            for _, row in ipairs(codec.isArray(rows) and rows or {}) do
-              local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
-              if at and name(row.s) then
-                local by = lockSources.changedBy(codec.isObject(row.a) and row.a.changed_by)
-                local last = found[#found]
-                if last and last.state == row.s and last.at == at then
-                  last.by = last.by or by
-                else
-                  found[#found + 1] = { state = row.s, at = at, by = by }
-                end
-              end
-            end
-            -- The newest HISTORY_MAX, newest first.
-            local newest = {}
-            for index = #found, math.max(1, #found - HISTORY_MAX + 1), -1 do
-              newest[#newest + 1] = found[index]
-            end
-            lockSources.name(newest, lockCodes.uses(reply, events, entity))
-            local changes = {}
-            for index, change in ipairs(newest) do
-              changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = change.by })
-            end
-            return codec.object({ changes = codec.array(changes) })
-          end)
-      end)
-    end,
+    fetch = lockCodes.history,
   },
 }
 
