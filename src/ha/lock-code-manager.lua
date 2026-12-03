@@ -35,16 +35,19 @@ end
 -- Lock Code Manager manages on it, each with its entry (a lock may be in more
 -- than one) and, in a revealed reply, the PIN it holds for them; and those
 -- entries in order. Slots it does not manage (codes set on the lock some other
--- way), and any without a name to act on, are left out.
+-- way), and any without a name to act on, are left out. A slot number is a
+-- user's Control4 ID, so of two entries' users in the same slot only the
+-- first is listed and changed.
 function M.lockSlots(event)
   if not codec.isObject(event) or not codec.isArray(event.slots) then
     return nil
   end
-  local users, entries, seen = {}, {}, {}
+  local users, entries, seen, taken = {}, {}, {}, {}
   for _, slot in ipairs(event.slots) do
     local number = codec.isObject(slot) and slotNumber(slot.slot)
-    local user = number and name(slot.name)
+    local user = number and not taken[number] and name(slot.name)
     if user and slot.managed == true and type(slot.config_entry_id) == "string" then
+      taken[number] = true
       if not seen[slot.config_entry_id] then
         seen[slot.config_entry_id] = true
         entries[#entries + 1] = slot.config_entry_id
@@ -91,7 +94,9 @@ function M.reason(failure, pin)
   if pin and pin ~= "" then
     said = said:gsub(pin, "****")
   end
-  said = said:gsub("%c", " "):sub(1, 200)
+  -- The same rule as other text from Home Assistant: a link or token is not
+  -- shown.
+  said = endpointState.safeText(said:gsub("%c", " "):sub(1, 200)) or ""
   return said ~= "" and said or "Home Assistant refused the change."
 end
 
@@ -304,7 +309,8 @@ function M.validChange(p)
     return false
   end
   if p.action == "add" then
-    return p.name ~= nil and p.slot == nil
+    -- A new user always has a PIN: Lock Code Manager would add one without.
+    return p.name ~= nil and p.pin ~= nil and p.slot == nil
   end
   -- A change to a user names who Control4 showed in the slot.
   if not slotNumber(p.slot) or type(p.shown) ~= "string" then

@@ -2135,6 +2135,26 @@ do
     { nil, "Bob" }
   )
   local lockCodes = require("ha.lock-code-manager")
+  T.eq("the Coordinator refuses a new user without a PIN, whatever the Lock sends", {
+    lockCodes.validChange({ action = "add", name = "Carol" }),
+    lockCodes.validChange({ action = "add", name = "Carol", pin = "8642" }),
+  }, { false, true })
+  local slot = function(number, user, entry)
+    return codec.object({ slot = number, name = user, managed = true, config_entry_id = entry })
+  end
+  local twice = lockCodes.lockSlots(codec.object({
+    slots = codec.array({ slot(1, "Alice", "front"), slot(1, "Guest", "guests"), slot(2, "Bob", "guests") }),
+  }))
+  T.eq(
+    "of two entries' users in one slot, only the first is listed, so each Control4 ID is one user",
+    { #twice.users, twice.users[1].name, twice.users[2].name },
+    { 2, "Alice", "Bob" }
+  )
+  T.eq("a refusal naming a link or token is not shown", {
+    lockCodes.reason({ message = "See https://example.invalid/help" }),
+    lockCodes.reason({ message = "Failed at /api/x?token=abc" }),
+    lockCodes.reason({ message = "PIN 2468 is too short" }, "2468"),
+  }, { "Home Assistant refused the change.", "Home Assistant refused the change.", "PIN **** is too short" })
   local target, notice = lockCodes.used(codec.object({
     data = codec.object({ name = "Alice", target = "lock.fixture", operation = "open", credential_type = "pin" }),
   }))

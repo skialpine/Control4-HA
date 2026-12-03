@@ -34,7 +34,7 @@
 - [x] 6.2 With Lock Code Manager removed, verify lock control and History still work and Users answers empty.
 - [x] 6.3 Run the audit on the change and fix what pays back. Verify the test suite and `make check` pass.
 - [x] 6.4 Show each user's current PIN in Users, read with `reveal` on every Users read (owner's decision 2026-12-03), replacing the 60-second hold. Verify with tests that only Users and the app's own reply carry a PIN, and on the lab that Users shows each PIN, a PIN changed in Home Assistant shows on the next open, an add and a PIN change report success, and the Lua output shows no PIN. Done on the lab 2026-12-03; the app asks for Users only when Manage Lock opens, so a change made in Home Assistant while it is open shows after reopening it.
-- [ ] 6.5 Read PINs only for Users and for a change that compares or confirms one, report a change done only once a fresh read shows it, count only the newest Users read, and fail a read whose reply has no slot list. Verify with tests (background read, out-of-order replies, unconfirmed add and delete, malformed slots) and on the lab that Users, an add, a PIN change and a delete still work.
+- [x] 6.5 Read PINs only for Users and for a change that compares or confirms one, report a change done only once a fresh read shows it, count only the newest Users read, and fail a read whose reply has no slot list. Verify with tests (background read, out-of-order replies, unconfirmed add and delete, malformed slots) and on the lab that Users, an add, a PIN change and a delete still work. Done on the lab 2026-12-03.
 
 ## Workflow follow-up
 
