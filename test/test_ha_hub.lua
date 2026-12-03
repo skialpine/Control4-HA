@@ -2590,7 +2590,7 @@ do
   f.close()
 end
 
--- Lock Code Manager 9.0.0's masked replies, as the lab returned them.
+-- Lock Code Manager 9.0.0's masked replies, as a test instance returned them.
 
 -- Child 21 with lock.lab selected and its state read.
 local function lockChild(f)

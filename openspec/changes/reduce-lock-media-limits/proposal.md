@@ -55,4 +55,4 @@ None. No capability under `openspec/specs/` changes.
   - `drivers/media-player/driver.xml`: transport buttons, actions, and the Tabs and Screens UI.
 - **Coordinator:** a request type that returns data to a child driver, for browsing, the queue, user codes and history. `hub.lua` already relays responses, and `operations.lua` already sends `return_response`.
 - **Docs:** the Lock and Media Player guides, the CHANGELOG, and the tests for each adapter.
-- **Lab:** checks on the lab controller with the lab Home Assistant. Real-device checks for user codes and browsing are needed where the lab has no such device.
+- **Test setup:** checks on a Control4 controller with a test Home Assistant instance. Real-device checks for user codes and browsing are needed where testing has no such device.

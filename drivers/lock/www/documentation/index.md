@@ -3,11 +3,11 @@
 Choose a lock in Device Setup. Use the lock controls in Control4 to lock or
 unlock it. The current state comes from Home Assistant. While the lock is
 locking, unlocking or opening, Control4 keeps showing it as it was and says what
-it is doing; right after the driver starts or reconnects it shows unknown until
-the lock settles. A reported jam marks the lock as faulted and makes the **Lock
-jammed** Programming event and **Lock is jammed** condition available. Toggle
-unlocks a locked or locking lock and locks it in any other reported state, so
-toggling a jammed lock tries to lock it again.
+it is doing; if the lock is moving when the driver starts or reconnects, it
+shows unknown until the lock settles. A reported jam marks the lock as faulted
+and makes the **Lock jammed** Programming event and **Lock is jammed** condition
+available. Toggle unlocks a locked or locking lock and locks it in any other
+reported state, so toggling a jammed lock tries to lock it again.
 
 If your lock needs a code, enter it in **Lock Code** in Properties. The code is
 sent only with this lock's requests and is never shown or logged. You can

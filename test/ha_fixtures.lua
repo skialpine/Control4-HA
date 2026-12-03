@@ -228,7 +228,7 @@ function M.whileSuiteUpdatePending(fn)
   return result
 end
 
---- Lock Code Manager's replies as recorded from a lab Home Assistant, decoded;
+--- Lock Code Manager's replies as recorded from a test Home Assistant, decoded;
 --- with `entity`, the recorded front door is that lock.
 function M.lockCodeManager(entity)
   local here = debug.getinfo(1, "S").source:match("^@(.*[/])") or ""

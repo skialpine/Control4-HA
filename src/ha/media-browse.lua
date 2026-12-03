@@ -23,7 +23,7 @@ local SCREEN = "BrowseScreen"
 local READ_FAILURES = {
   too_large = "This folder is too large to show here.",
   not_found = "This is no longer available in Home Assistant.",
-  permission_denied = "Home Assistant's user for this controller may not browse this player.",
+  permission_denied = "Home Assistant does not allow this controller to browse this player.",
   timeout = "Home Assistant did not answer. Try again.",
   disconnected = "Home Assistant is not connected.",
   unbound = "Home Assistant is not connected.",
@@ -248,7 +248,7 @@ function M.install(owner, played, queue)
     for _, source in ipairs(state and state.sourceList or {}) do
       rows[#rows + 1] = "<item>"
         .. element("title", source)
-        .. element("subtitle", source == state.source and "Playing" or nil)
+        .. element("subtitle", source == state.source and "Current" or nil)
         .. element("cid", source)
         .. element("default_action", "SelectSource")
         .. "</item>"

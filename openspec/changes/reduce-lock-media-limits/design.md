@@ -70,7 +70,7 @@ An unknown lock takes no commands. The suite treats every unknown device as not 
 
 **Why:** Home Assistant's `changed_by` is filled by only some integrations, and the pending-request match works for every lock. The separate Schlage driver uses the same match.
 
-**Verify first:** `LOCK_STATUS_INITIALIZE` is undocumented, though the Schlage driver relies on it. Task 2.1 confirms on the lab controller that it updates status without firing events. If it does not, Lock suppresses the movement events for the first snapshot itself.
+**Verify first:** `LOCK_STATUS_INITIALIZE` is undocumented, though the Schlage driver relies on it. Task 2.1 confirms on a Control4 controller that it updates status without firing events. If it does not, Lock suppresses the movement events for the first snapshot itself.
 
 ### No Set Lock State
 **Decision (2026-12-02):** the Lock offers no device-specific commands. Set Lock State repeated the Lock proxy's own Lock, Unlock and Toggle, so Composer showed the same actions twice. Migration from Chowmain's Home Assistant Lock, which had no proxy, maps its Set Lock State steps to the proxy's actions. Unlatching (`lock.open`) and a code for one request needed that command and are left out until installers ask for them; the Lock proxy's own OPEN keeps meaning unlock, as a bound relay sends it.
@@ -135,10 +135,10 @@ Moved (2026-12-03) to the `lock-code-manager` change, whose design holds the dec
 
 - **Data size:** large browse or history results over the Device Link → page on the Coordinator, and cap each page's size and the number of items per request.
 - **Navigators render browse screens differently** → qualify on the touch screen and the app, and keep List screens simple.
-- **`LOCK_STATUS_INITIALIZE` is undocumented** → verify on the lab controller first, with a fallback that suppresses events.
+- **`LOCK_STATUS_INITIALIZE` is undocumented** → verify on a Control4 controller first, with a fallback that suppresses events.
 - **Manual detection can be wrong** when someone moves the lock by hand within the window of a Control4 request → keep the window short and log the match at Trace.
 - **Lock Code Manager is a community integration** → the Lock works fully without it, and gains Users only when it is installed and manages the lock; codes are never logged.
-- **The lab may lack devices:** no Z-Wave lock, no Music Assistant player → use Home Assistant demo entities and template entities where they exist. Record which claims rest on real devices, and leave those checks open until a real device is available.
+- **The test setup may lack devices:** no Z-Wave lock, no Music Assistant player → use Home Assistant demo entities and template entities where they exist. Record which claims rest on real devices, and leave those checks open until a real device is available.
 
 ## Migration Plan
 
@@ -146,4 +146,4 @@ Every new control is additive and gated on what the device reports, so updating 
 
 ## Open Questions
 
-- The skip amounts (15 s back, 30 s forward) could become properties after lab feedback. That would not change the specs.
+- The skip amounts (15 s back, 30 s forward) could become properties after test feedback. That would not change the specs.

@@ -29,4 +29,4 @@ Home Assistant has no general lock-code action: its `lock` domain offers only lo
 - **Lock** (`src/ha/lock-manage.lua`, `src/ha/lock-adapter.lua`, `drivers/lock/driver.xml`): the Users tab flows, `max_users` through CAPABILITY_CHANGED, the Code used event and its variables, and the **User codes** property.
 - **Dependency:** Lock Code Manager (Home Assistant 2026.11 or later) is optional. Its documented actions carry every change. Its WebSocket commands, which it documents as for its own dashboard, are used only for reads and kept in one place.
 - **Docs:** the Lock guide and Known limits, the CHANGELOG, and the installer manuals through the guide chapter.
-- **Lab:** Lock Code Manager on the lab Home Assistant with its virtual lock. A real-lock check stays open until the owner authorizes one.
+- **Test setup:** Lock Code Manager on a test Home Assistant instance with its virtual lock. A real-lock check stays open until the owner authorizes one.
