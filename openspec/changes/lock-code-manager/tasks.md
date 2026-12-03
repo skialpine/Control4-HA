@@ -33,7 +33,7 @@
 - [x] 6.1 On the lab controller and lab Home Assistant, add, rename, set a PIN, turn off and delete a user from the Control4 app, unlock with a code, and check Users, History, Code used, User codes and the second virtual lock. Verify each step against the lock-users spec scenarios and that no PIN appears in the Lua output.
 - [x] 6.2 With Lock Code Manager removed, verify lock control and History still work and Users answers empty.
 - [x] 6.3 Run the audit on the change and fix what pays back. Verify the test suite and `make check` pass.
-- [ ] 6.4 Show each user's current PIN in Users, read with `reveal` on every Users read (owner's decision 2026-12-03), replacing the 60-second hold. Verify with tests that only Users and the app's own reply carry a PIN, and on the lab that Users shows each PIN, a PIN changed in Home Assistant shows on the next open, an add and a PIN change report success, and the Lua output shows no PIN.
+- [x] 6.4 Show each user's current PIN in Users, read with `reveal` on every Users read (owner's decision 2026-12-03), replacing the 60-second hold. Verify with tests that only Users and the app's own reply carry a PIN, and on the lab that Users shows each PIN, a PIN changed in Home Assistant shows on the next open, an add and a PIN change report success, and the Lua output shows no PIN. Done on the lab 2026-12-03; the app asks for Users only when Manage Lock opens, so a change made in Home Assistant while it is open shows after reopening it.
 
 ## Workflow follow-up
 
