@@ -326,15 +326,14 @@ local function service(entry, action, data)
   return { type = "call_service", domain = "lock_code_manager", service = action, service_data = data }
 end
 
--- Runs a user change on the child's own lock. Answers `{ done = true }`, with
--- the user's slot except for an add (the Lock finds the new user by name when
--- it reads Users again), or `{ refused = reason }`.
+-- Runs a user change on the child's own lock. Answers `{ done = true }` (the
+-- Lock confirms it by reading Users again) or `{ refused = reason }`.
 function M.change(entity, p, context)
   local function refused(reason)
     return codec.object({ refused = reason })
   end
-  local function done(slot)
-    return codec.object({ done = true, slot = slot })
+  local function done()
+    return codec.object({ done = true })
   end
   local function failed(failure)
     local kind = type(failure) == "table" and failure.kind
@@ -357,7 +356,7 @@ function M.change(entity, p, context)
         return context
           .call(service(entries[1], "add_user", { users = codec.array({ codec.object(user) }) }))
           :next(function()
-            return done(nil)
+            return done()
           end, failed)
       end, failed)
     end
@@ -394,12 +393,12 @@ function M.change(entity, p, context)
               target = { entity_id = target },
             })
             :next(function()
-              return done(p.slot)
+              return done()
             end, failed)
         end, failed)
     end
     return context.call(request):next(function()
-      return done(p.slot)
+      return done()
     end, failed)
   end, failed)
 end

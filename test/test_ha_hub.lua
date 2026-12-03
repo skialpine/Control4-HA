@@ -2851,7 +2851,7 @@ do
   T.eq("of that user", named.target.entity_id, "text.front_doors_alice_name")
   T.eq("to the new name", named.service_data.value, "Alicia")
   f.ack(named.id, true)
-  T.eq("and is done", renamed.value and renamed.value.slot, 1)
+  T.eq("and is done", renamed.value and renamed.value.done, true)
 
   local added =
     read({ read = "lock_user_change", parameters = { action = "add", name = "Carol", pin = "8642", enabled = true } })
@@ -2867,8 +2867,8 @@ do
   f.ack(add.id, true)
   T.eq(
     "an add is done at once; the Lock finds the new user when it reads Users",
-    { added.value and added.value.done, added.value and added.value.slot },
-    { true, nil }
+    added.value and added.value.done,
+    true
   )
 
   local mixed = forLab(recorded.lock_codes_lcm_front_door)

@@ -307,10 +307,10 @@ function M.install(owner, label)
     end
   end
 
-  -- The Users read in flight: its number, whether it asked for PINs, and
-  -- who waits for it. Only the newest read's answer counts: an older one
-  -- answering late would put back users a later read replaced.
-  local reads, reading = 0, nil
+  -- The Users read in flight and who waits for it. Only the newest read's
+  -- answer counts: an older one answering late would put back users a later
+  -- read replaced.
+  local reading
 
   local function answered(read, ok, found)
     if reading ~= read then
@@ -325,12 +325,13 @@ function M.install(owner, label)
         pins[user.slot], user.pin = user.pin, nil
       end
       known, unread = true, false
+      capabilities()
     else
-      -- Nothing from an earlier read stands in for the lock's users now.
+      -- Nothing from an earlier read stands in for the lock's users now; what
+      -- the app offers stays until a read answers.
       managed, users, shared = false, {}, {}
       unread = true
     end
-    capabilities()
     status()
     for _, done in ipairs(read.waiting) do
       done(ok, pins)
@@ -338,15 +339,14 @@ function M.install(owner, label)
   end
 
   -- Reads the lock's users and, with `pins`, the PIN of each; `done(ok, pins)`
-  -- once they are in, `pins` by slot. A read without PINs joins one already
-  -- under way; any other starts afresh, and the reads it replaces wait for it.
+  -- once they are in, `pins` by slot. The background read, with no `done`,
+  -- joins one already under way; any other starts afresh, and the reads it
+  -- replaces wait for it.
   local function refresh(done, pins)
-    if reading and not pins then
-      reading.waiting[#reading.waiting + 1] = done
+    if reading and not done then
       return
     end
-    reads = reads + 1
-    local read = { number = reads, waiting = reading and reading.waiting or {} }
+    local read = { waiting = reading and reading.waiting or {} }
     read.waiting[#read.waiting + 1] = done
     reading = read
     owner:read("lock_users", pins and { pins = true } or nil):next(function(found)
@@ -356,30 +356,28 @@ function M.install(owner, label)
     end)
   end
 
-  -- Runs user changes one after another; `finish(nil, slot)` when all are
-  -- done, `finish(reason, nil, saved)` at the first refused, `saved` when an
-  -- earlier one was made.
+  -- Runs user changes one after another; `finish(nil)` when all are done,
+  -- `finish(reason, saved)` at the first refused, `saved` when an earlier one
+  -- was made.
   local function changes(list, finish)
-    local index, slot = 0, nil
+    local index = 0
     local function step()
       index = index + 1
       local change = list[index]
       if not change then
-        return finish(nil, slot)
+        return finish(nil)
       end
       owner:read("lock_user_change", change):next(function(result)
         if codec.isObject(result) and result.done then
-          slot = type(result.slot) == "number" and result.slot or slot
           return step()
         end
         finish(
           codec.isObject(result) and type(result.refused) == "string" and result.refused
             or "Home Assistant refused the change.",
-          nil,
           index > 1
         )
       end, function()
-        finish(NO_ANSWER, nil, index > 1)
+        finish(NO_ANSWER, index > 1)
       end)
     end
     step()
@@ -483,7 +481,7 @@ function M.install(owner, label)
       if enable ~= active then
         list[#list + 1] = { action = enable and "enable" or "disable", slot = slot }
       end
-      changes(list, function(reason, _, saved)
+      changes(list, function(reason, saved)
         if reason then
           -- Each step is its own action: one before the refused one was made.
           return refused(saved and reason .. " Some changes were saved; open Users to check." or reason, what)
@@ -604,11 +602,11 @@ function M.install(owner, label)
       return handler and handler(params)
     end,
     -- Reads the users when the lock is first reported, so Control4 knows
-    -- whether to offer them before Manage Lock opens, and at any report after
-    -- a read that failed: Users stays hidden until one answers.
+    -- whether to offer them before Manage Lock opens, and again at the next
+    -- report after a read that failed.
     refresh = function(first)
       if first or unread then
-        refresh(function() end)
+        refresh()
       end
     end,
     -- Lock Code Manager reported a code use on this lock.

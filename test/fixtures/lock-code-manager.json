@@ -37,61 +37,6 @@
   "pin_length": 4,
   "slot_num": 1
  },
- "code_slot_bob": {
-  "active": false,
-  "conditions": {
-   "condition_entity": {
-    "condition_entity_id": "input_boolean.lab_bob_schedule",
-    "domain": "input_boolean",
-    "friendly_name": "Lab Bob Schedule",
-    "state": "off"
-   }
-  },
-  "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
-  "config_entry_title": "Front Doors",
-  "enabled": true,
-  "entities": {
-   "active": "binary_sensor.front_doors_bob_active",
-   "enabled": "switch.front_doors_bob_enabled",
-   "name": "text.front_doors_bob_name",
-   "pin": "text.front_doors_bob_pin"
-  },
-  "event_entity_id": "event.front_doors_bob_credential_used",
-  "locks": [
-   {
-    "code": "empty",
-    "entity_id": "lock.lcm_front_door",
-    "in_sync": true,
-    "last_synced": "2026-12-03T07:34:20.757389+00:00",
-    "name": "LCM Front Door",
-    "sync_status": "in_sync"
-   },
-   {
-    "code": "empty",
-    "entity_id": "lock.lcm_back_door",
-    "in_sync": true,
-    "last_synced": "2026-12-03T07:34:20.757959+00:00",
-    "name": "LCM Back Door",
-    "sync_status": "in_sync"
-   }
-  ],
-  "name": "Bob",
-  "pin": null,
-  "pin_length": 4,
-  "slot_num": 2
- },
- "credential_used": {
-  "data": {
-   "config_entry_id": "01AAAAAAAAAAAAAAAAAAAAAAAA",
-   "config_entry_title": "Front Doors",
-   "credential_type": "pin",
-   "name": "Alice",
-   "operation": "unknown",
-   "source": "lock.lcm_front_door",
-   "target": "lock.lcm_front_door"
-  },
-  "event_type": "lock_code_manager_credential_used"
- },
  "entries": [
   {
    "domain": "lock_code_manager",

@@ -2183,7 +2183,15 @@ rig.send("snapshot", "locked")
 local function command(name, params)
   return ReceivedFromProxy(5001, name, params)
 end
-T.eq("History asks Home Assistant nothing until Manage Lock opens", #rig.requests, 0)
+local function askedFor(name)
+  for _, request in ipairs(rig.requests) do
+    if request.rpc and request.rpc.read == name then
+      return true
+    end
+  end
+  return false
+end
+T.eq("History asks Home Assistant nothing until Manage Lock opens", askedFor("lock_history"), false)
 command("REQUEST_USERS")
 T.eq("Users ends its wait with no users", rig.lastNote("USERS"), "<lock_users></lock_users>")
 command("REQUEST_HISTORY")
@@ -2315,7 +2323,7 @@ T.eq(
   values:getValue("Last Command Result").value,
   "A PIN can only contain digits."
 )
-T.eq("and only the users are read again", rig.requests[requestsBefore + 1].rpc.read, "lock_users")
+T.eq("and only the users are read again", (rig.requests[requestsBefore + 1] or { rpc = {} }).rpc.read, "lock_users")
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "12345678901234567", IS_ACTIVE = "true" })
 T.eq("a PIN over 16 digits says so", values:getValue("Last Command Result").value, "A PIN is up to 16 digits.")
@@ -2324,7 +2332,7 @@ requestsBefore = #rig.requests
 command("ADD_USER", { USER_NAME = "Carol", PASSCODE = "", IS_ACTIVE = "true" })
 T.eq("a new user with no PIN is refused in Control4", {
   values:getValue("Last Command Result").value,
-  rig.requests[requestsBefore + 1].rpc.read,
+  (rig.requests[requestsBefore + 1] or { rpc = {} }).rpc.read,
 }, { "A new user needs a PIN of 1 to 16 digits.", "lock_users" })
 rig.requests[#rig.requests].promise:resolve(usersReply({ alice, bob }))
 
@@ -2447,7 +2455,7 @@ pendingRead("lock_users").promise:resolve(usersReply({ alice, bob, carol }))
 rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
 T.eq(
   "History says why even when Home Assistant does not answer its read",
-  rig.lastNote("HISTORY"):find("Deleting a user failed: User 9 was not found on this lock.", 1, true) ~= nil,
+  (rig.lastNote("HISTORY") or ""):find("Deleting a user failed: User 9 was not found on this lock.", 1, true) ~= nil,
   true
 )
 command("DELETE_USER", { USER_ID = "2" })
@@ -2575,7 +2583,7 @@ T.eq(
 clock = clock + 86401
 command("REQUEST_HISTORY")
 rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array({}) }))
-T.eq("a day on, History no longer shows it", rig.lastNote("HISTORY"):find("failed", 1, true), nil)
+T.eq("a day on, History no longer shows it", (rig.lastNote("HISTORY") or ""):find("failed", 1, true), nil)
 
 local addsFrom = #rig.notes
 command("ADD_USER", { USER_NAME = "Dana", PASSCODE = "9753", IS_ACTIVE = "true" })
@@ -2596,12 +2604,12 @@ for index, note in ipairs(rig.notes) do
     others[#others + 1] = note
   end
 end
-local shown = codec.encode(others)
-T.eq(
-  "no PIN reaches Control4 but in Users and the app's own reply",
-  shown:find("8642", 1, true) or shown:find("1111", 1, true) or shown:find("2468", 1, true),
-  nil
-)
+local shown = codec.encode(others) .. codec.encode(Properties) .. tostring(values:getValue("Last Command Result").value)
+local leaked
+for _, pin in ipairs({ "8642", "1111", "2468", "1357", "9753" }) do
+  leaked = leaked or (shown:find(pin, 1, true) and pin)
+end
+T.eq("no PIN reaches Control4 but in Users and the app's own reply", leaked, nil)
 
 rig.send("snapshot", "unavailable")
 rig.send("snapshot", "locked")
@@ -2635,7 +2643,14 @@ rig.send("snapshot", "unavailable")
 local before = #rig.notes
 rig.send("snapshot", "locked")
 pendingRead("lock_users").promise:reject({ kind = "timeout" })
-T.eq("a failed read offers none of the users an earlier read found", lockCapabilities(before).max_users, "0")
+T.eq("a failed read leaves what the app offers as it was", lockCapabilities(before).max_users, nil)
+command("REQUEST_USERS")
+pendingRead("lock_users").promise:reject({ kind = "timeout" })
+T.eq(
+  "and Users, read again and failing, lists none it found earlier",
+  rig.lastNote("USERS"),
+  "<lock_users></lock_users>"
+)
 rig.send("state", "unlocked")
 pendingRead("lock_users").promise:resolve(usersReply({ alice }))
 lock:destroy()
@@ -2716,6 +2731,7 @@ T.eq(
 
 do
   local log = require("lib.logging")
+  local level = log:getLogLevel()
   log:setLogLevel("5 - Trace")
   log:setLogMode("Print")
   local debugPrint = DEBUGPRINT
@@ -2726,6 +2742,7 @@ do
   end)
   DEBUGPRINT = debugPrint
   log:setLogMode("")
+  log:setLogLevel(level)
   T.truthy("user changes run with debug and trace on", ok, err)
   T.excludes("and no PIN reaches the debug output", output, "97531")
   T.excludes("not even an added user's", output, "86420")
@@ -2755,7 +2772,7 @@ pendingRead("lock_user_change").promise:reject({ kind = "timeout" })
 answer(from)
 T.eq("a change Home Assistant does not answer says to check Users, not that it was refused", {
   values:getValue("Last Command Result").value,
-  rig.lastNote("HISTORY"):find("Adding Frank not confirmed", 1, true) ~= nil,
+  (rig.lastNote("HISTORY") or ""):find("Adding Frank not confirmed", 1, true) ~= nil,
 }, { "Home Assistant did not answer. Open Users to check.", true })
 
 from = #rig.requests

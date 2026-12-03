@@ -325,8 +325,8 @@ local READS = {
     end,
   },
   -- The lock's users where Lock Code Manager manages it (see
-  -- ha.lock-code-manager): whether it does, and each user's slot, name and
-  -- state, never a code.
+  -- ha.lock-code-manager): whether it does, each user's slot, name and state,
+  -- and with `pins` the PIN Lock Code Manager holds, for that Lock only.
   lock_users = {
     domain = "lock",
     keys = { pins = true },
