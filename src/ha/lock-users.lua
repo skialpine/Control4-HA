@@ -16,6 +16,8 @@ local LOCK = 5001
 local KEY = "LockUsers"
 -- How far back History reaches.
 local HISTORY_DAYS = 7
+-- The most changes History lists.
+local HISTORY_ITEMS = 50
 
 local NAMES = { zwave_js = "Z-Wave JS", zha = "ZHA", matter = "Matter" }
 
@@ -264,6 +266,9 @@ function M.install(owner, label)
           )
           -- Newest first: of a run of the same state, as after the lock was
           -- unavailable, keep the earliest, when the lock got there.
+          if shown ~= last and #items == HISTORY_ITEMS then
+            break
+          end
           items[shown == last and #items or #items + 1] = item
           last = shown
         end
@@ -308,10 +313,7 @@ function M.install(owner, label)
       return handler and handler(params or {})
     end,
     detect = detect,
-    changed = function()
-      capabilities()
-      detect()
-    end,
+    changed = detect,
   }
 end
 

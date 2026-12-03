@@ -2006,7 +2006,8 @@ do
     history.rpc.start_time,
     history.rpc.entity_ids,
     history.rpc.no_attributes,
-  }, { "history/history_during_period", "1970-01-01T00:00:00Z", { "lock.fixture" }, false })
+    history.rpc.include_start_time_state,
+  }, { "history/history_during_period", "1970-01-01T00:00:00Z", { "lock.fixture" }, false, false })
   T.eq(
     "history is newest first, uses the change time and keeps who changed it",
     history.result(codec.object({
@@ -2143,6 +2144,18 @@ T.eq("each settled change is a history item with who made it, once per run", {
   listed:find("<source>Home Assistant</source>", 1, true) ~= nil,
   listed:find("<history_id>5</history_id>", 1, true) ~= nil and not listed:find("<history_id>2</history_id>", 1, true),
 }, { 2, true, true, true, true })
+local many = {}
+for i = 1, 120 do
+  many[i] = codec.object({ state = i % 2 == 0 and "locked" or "unlocked", at = 10000 - i })
+end
+many[#many + 1] = codec.object({ state = "unlocked", at = 1 })
+command("REQUEST_HISTORY")
+rig.requests[#rig.requests].promise:resolve(codec.object({ changes = codec.array(many) }))
+listed = rig.lastNote("HISTORY")
+T.eq("History lists at most 50 changes, keeping the earliest of the last run", {
+  select(2, listed:gsub("<history_item>", "")),
+  listed:find("<history_id>51</history_id>", 1, true) ~= nil,
+}, { 50, false })
 command("REQUEST_SETTINGS")
 command("REQUEST_CUSTOM_SETTINGS")
 T.eq("Settings ends its wait with no settings", {

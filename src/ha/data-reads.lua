@@ -202,8 +202,9 @@ local function done()
   return codec.object({ done = true })
 end
 
--- The most changes a lock's history returns, newest first.
-local HISTORY_MAX = 50
+-- The most changes a lock's history returns, newest first: enough for the
+-- Lock's 50 settled changes with the moves between them.
+local HISTORY_MAX = 200
 
 -- Each read: the entity domain it serves, the parameters it takes and checks,
 -- the Home Assistant request it makes and the part of the reply it returns.
@@ -377,6 +378,8 @@ local READS = {
         minimal_response = false,
         no_attributes = false,
         significant_changes_only = false,
+        -- Only changes in the window, not the state it started in.
+        include_start_time_state = false,
       }
     end,
     result = function(reply, entity)
