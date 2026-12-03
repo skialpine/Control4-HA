@@ -12,7 +12,8 @@
 --
 -- History lists the lock's recent changes from Home Assistant's history, each
 -- named by who made it: the Coordinator matches the code uses Lock Code
--- Manager recorded there, else the lock's own changed-by. Settings tabs answer empty, so they do not wait.
+-- Manager recorded there, else the lock's own changed-by. Settings tabs answer
+-- empty, so they do not wait.
 -- Replies are the XML strings Snap One's lock template sends.
 local codec = require("ha.codec")
 local log = require("lib.logging")
@@ -23,7 +24,9 @@ local xml = require("ha.msp-xml")
 
 local M = {}
 
+-- The lock proxy's binding.
 local LOCK = 5001
+M.LOCK = LOCK
 -- How far back History reaches, and the most changes it lists.
 local HISTORY_DAYS = 7
 local HISTORY_ITEMS = 50
@@ -43,6 +46,9 @@ local NO_ANSWER = "Home Assistant did not answer. Open Users to check."
 local UNSURE = { [UNCONFIRMED] = true, [NO_ANSWER] = true }
 -- A change asked for when the last Users read failed.
 local UNREAD = "Could not read this lock's users from Home Assistant. Open Users again."
+-- History's first row when its read failed, so an empty list is not taken for
+-- a week without changes.
+local HISTORY_UNREAD = "Could not read this lock's history from Home Assistant. Open Manage Lock again."
 
 local function node(tag, inner)
   return "<" .. tag .. ">" .. inner .. "</" .. tag .. ">"
@@ -180,7 +186,7 @@ local function historyXml(changes, refusals, label, now)
         id = REFUSAL_IDS + refusal.id,
         at = refusal.at,
         message = refusal.message,
-        source = "Control4 app",
+        source = refusal.source or "Control4 app",
       })
     end
   end
@@ -206,7 +212,7 @@ local function statusText(book)
   elseif not book.known then
     return "Checking with Home Assistant"
   elseif not book.managed then
-    return "Not managed: install Lock Code Manager from the Home Assistant marketplace and set it up with this lock to manage users"
+    return contract.LOCK_NOT_MANAGED
   end
   local waiting = {}
   for _, user in ipairs(book.users) do
@@ -249,7 +255,6 @@ local function usersOf(found)
   return managed, users, shared
 end
 
-local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
 -- Whether the read shows Lock Code Manager holding `pin` for the user in
 -- `slot`: only the PIN itself confirms it.
 local function pinHeld(pins, slot, pin)
@@ -330,6 +335,13 @@ local function userBook(owner)
     end
   end
 
+  -- Reads the users again, with their PINs, and sends Users.
+  function book.reload()
+    book.refresh(function(_, pins)
+      book.send(pins)
+    end, true)
+  end
+
   -- Reads the lock's users and, with `pins`, the PIN of each; `done(ok, pins)`
   -- once they are in, `pins` by slot. The background read, with no `done`,
   -- joins one already under way; any other starts afresh, and the reads it
@@ -360,8 +372,9 @@ local function historyBook(owner, label)
   local lastChanges
   local book = {}
 
-  local function send(changes)
-    C4:SendToProxy(LOCK, "HISTORY", historyXml(changes, refusals.list, label, os.time()), "NOTIFY")
+  -- `notes`: the refused changes to show, the kept ones by default.
+  local function send(changes, notes)
+    C4:SendToProxy(LOCK, "HISTORY", historyXml(changes, notes or refusals.list, label, os.time()), "NOTIFY")
   end
 
   function book.request()
@@ -370,9 +383,13 @@ local function historyBook(owner, label)
       lastChanges = codec.isObject(found) and codec.isArray(found.changes) and found.changes or {}
       send(lastChanges)
     end, function()
-      -- Ends the screen's wait, still saying why a change was refused, as
-      -- when Home Assistant did not answer it.
-      send({})
+      -- Ends the screen's wait, saying the read failed, and still why a
+      -- change was refused.
+      local notes = { { id = 0, at = os.time(), message = HISTORY_UNREAD, source = "Control4" } }
+      for _, refusal in ipairs(refusals.list) do
+        notes[#notes + 1] = refusal
+      end
+      send({}, notes)
     end)
     return true
   end
@@ -421,6 +438,21 @@ local function runChanges(owner, list, finish)
   step()
 end
 
+-- Whether the app asked for the user to be active.
+local function activeOf(params)
+  return tostring(params.IS_ACTIVE):lower() ~= "false"
+end
+
+-- The user Users listed in `params.USER_ID`, or nil and why there is none.
+local function listedUser(book, params)
+  local slot = tonumber(params.USER_ID)
+  local user = book.managed and slot and book.find(slot)
+  if user then
+    return user
+  end
+  return nil, book.unread and UNREAD or ("User " .. tostring(params.USER_ID) .. " was not found on this lock.")
+end
+
 -- The user changes take a `ctx`: the `owner`, the Users `book`, and
 -- `refused(reason, what)`, which says why a change was not made.
 
@@ -441,7 +473,7 @@ local function addUser(ctx, params)
   if not pin then
     return ctx.refused(problem, what)
   end
-  local active = tostring(params.IS_ACTIVE):lower() ~= "false"
+  local active = activeOf(params)
   runChanges(ctx.owner, { { action = "add", name = name, pin = pin, enabled = active } }, function(reason)
     if reason then
       return ctx.refused(reason, what)
@@ -510,14 +542,11 @@ end
 
 local function editUser(ctx, params)
   local book = ctx.book
-  local slot = tonumber(params.USER_ID)
-  local user = slot and book.find(slot)
-  if not book.managed or not user then
-    return ctx.refused(
-      book.unread and UNREAD or ("User " .. tostring(params.USER_ID) .. " was not found on this lock."),
-      "Saving a user"
-    )
+  local user, missing = listedUser(book, params)
+  if not user then
+    return ctx.refused(missing, "Saving a user")
   end
+  local slot = user.slot
   local name = contract.lockName(params.USER_NAME)
   if not name then
     return ctx.refused(NAME_RULE, "Saving " .. user.name)
@@ -527,7 +556,7 @@ local function editUser(ctx, params)
   if not pin then
     return ctx.refused(problem, what)
   end
-  local edit = { name = name, pin = pin, enable = tostring(params.IS_ACTIVE):lower() ~= "false", what = what }
+  local edit = { name = name, pin = pin, enable = activeOf(params), what = what }
   if pin == "" then
     saveEdit(ctx, params, user, edit, nil, user.active)
     return true
@@ -547,14 +576,11 @@ end
 
 local function deleteUser(ctx, params)
   local book = ctx.book
-  local slot = tonumber(params.USER_ID)
-  local user = slot and book.find(slot)
-  if not book.managed or not user then
-    return ctx.refused(
-      book.unread and UNREAD or ("User " .. tostring(params.USER_ID) .. " was not found on this lock."),
-      "Deleting a user"
-    )
+  local user, missing = listedUser(book, params)
+  if not user then
+    return ctx.refused(missing, "Deleting a user")
   end
+  local slot = user.slot
   runChanges(ctx.owner, { { action = "delete", slot = slot } }, function(reason)
     if reason then
       return ctx.refused(reason, "Deleting " .. user.name)
@@ -571,16 +597,18 @@ local function deleteUser(ctx, params)
   return true
 end
 
+-- LAST_CODE_ACTION for each operation the Coordinator reports.
+local ACTIONS = { lock = "Locked", unlock = "Unlocked", unknown = "Used" }
+
 -- Lock Code Manager reported a code use on this lock: `codeUses` remembers
 -- it for the next change, and Programming hears it.
 local function codeUsed(codeUses, data)
   if data.notice ~= "credential_used" or type(data.user) ~= "string" then
     return
   end
-  local operation = ACTIONS[data.operation] and data.operation or "unknown"
-  codeUses.used(data.user, operation, os.time())
+  codeUses.used(data.user, data.operation, os.time())
   values:update("LAST_CODE_USER", data.user, "STRING")
-  values:update("LAST_CODE_ACTION", ACTIONS[operation], "STRING")
+  values:update("LAST_CODE_ACTION", ACTIONS[data.operation] or ACTIONS.unknown, "STRING")
   C4:FireEventByID(CODE_USED_EVENT)
 end
 
@@ -597,18 +625,14 @@ function M.install(owner, label)
     history.refused(reason, what)
     -- The list shows the lock's users as Home Assistant has them, and
     -- History why: the app reads History only when Manage Lock opens.
-    book.refresh(function(_, pins)
-      book.send(pins)
-    end, true)
+    book.reload()
     history.show()
     return true
   end
 
   local handlers = {
     REQUEST_USERS = function()
-      book.refresh(function(_, pins)
-        book.send(pins)
-      end, true)
+      book.reload()
       return true
     end,
     ADD_USER = function(params)

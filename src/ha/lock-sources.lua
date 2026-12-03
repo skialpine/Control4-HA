@@ -21,7 +21,7 @@ end
 -- How long after a code use (seconds) a lock change is still taken as its
 -- result. Home Assistant may also report the change up to 2 seconds before the
 -- use.
-M.CODE_USE_WINDOW_S = 15
+local CODE_USE_WINDOW_S = 15
 
 -- Only a settled state is the change a code use made: History leaves out
 -- locking and the like, so a use they took would name no one.
@@ -32,11 +32,11 @@ local CODE_USE_RESULTS = { locked = "lock", unlocked = "unlock", open = "unlock"
 function M.codeUseMade(operation, useAt, state, at)
   local made = CODE_USE_RESULTS[state]
   local fits = made ~= nil and (operation == made or (operation ~= "lock" and operation ~= "unlock"))
-  return fits and at >= useAt - 2 and at - useAt <= M.CODE_USE_WINDOW_S
+  return fits and at >= useAt - 2 and at - useAt <= CODE_USE_WINDOW_S
 end
 
--- Names `changes` (newest first) by `uses` (oldest first): each change by the
--- first use that made it, oldest change first, and each use once.
+-- Names `changes` (newest first) by `uses` (oldest first), in place: each
+-- change by the first use that made it, oldest change first, and each use once.
 function M.name(changes, uses)
   local named = {}
   for index = #changes, 1, -1 do
@@ -48,7 +48,6 @@ function M.name(changes, uses)
       end
     end
   end
-  return changes
 end
 
 -- The live source for one lock: the last code use reported, until a change

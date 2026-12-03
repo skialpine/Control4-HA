@@ -5,7 +5,7 @@ local Endpoint = require("ha.endpoint-adapter")
 local lockManage = require("ha.lock-manage")
 local values = require("lib.values")
 
-local LOCK = 5001
+local LOCK = lockManage.LOCK
 -- The legacy lock's relay output: a closed relay locks and an open one unlocks.
 local RELAY = 10
 local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
@@ -247,9 +247,7 @@ return {
       publish = publish,
       install = install,
       notice = function(_, data)
-        if manage then
-          manage.notice(data)
-        end
+        manage.notice(data)
       end,
     })
   end,

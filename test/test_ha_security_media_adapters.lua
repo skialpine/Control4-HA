@@ -2255,11 +2255,12 @@ T.eq("Settings ends its wait with no settings", {
 }, { "<lock_settings></lock_settings>", "<lock_custom_settings></lock_custom_settings>" })
 command("REQUEST_HISTORY")
 rig.requests[#rig.requests].promise:reject({ kind = "timeout" })
-T.eq(
-  "a failed read ends the screen's wait with an empty list",
-  rig.lastNote("HISTORY"),
-  "<lock_history></lock_history>"
-)
+local failed = rig.lastNote("HISTORY") or ""
+T.eq("a failed read ends the screen's wait, saying it could not read History", {
+  select(2, failed:gsub("<history_item>", "")),
+  failed:find("<message>Could not read this lock&apos;s history from Home Assistant.", 1, true) ~= nil,
+  failed:find("<source>Control4</source>", 1, true) ~= nil,
+}, { 1, true, true })
 lock:destroy()
 
 T.section("Manage Lock › Users lists and changes users through Lock Code Manager, and names who used a code")
@@ -2637,11 +2638,7 @@ T.eq(
   stopped,
   { max_users = "0", can_add_remove_user = "false", can_edit_user = "false", can_edit_user_pin = "false" }
 )
-T.eq(
-  "and says how to manage them",
-  Properties["User codes"],
-  "Not managed: install Lock Code Manager from the Home Assistant marketplace and set it up with this lock to manage users"
-)
+T.eq("and says how to manage them", Properties["User codes"], contract.LOCK_NOT_MANAGED)
 local asked = #rig.requests
 rig.send("state", "unlocked")
 T.eq("a report after users were read does not read them again", #rig.requests, asked)
