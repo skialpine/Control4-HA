@@ -14,6 +14,7 @@
 local codec = require("ha.codec")
 local log = require("lib.logging")
 local contract = require("ha.contract")
+local lockSources = require("ha.lock-sources")
 local values = require("lib.values")
 local xml = require("ha.msp-xml")
 
@@ -23,8 +24,8 @@ local LOCK = 5001
 -- How far back History reaches, and the most changes it lists.
 local HISTORY_DAYS = 7
 local HISTORY_ITEMS = 50
--- Lock Code Manager places users in slots itself, so Control4 is offered
--- room for as many users as a lock's slots hold.
+-- Lock Code Manager places users in slots itself and reports no count, so
+-- Control4 is offered a fixed room for users, above any lock's slots.
 local USER_LIMIT = 250
 -- How long Users shows back the code the app just set (see `held`).
 local HOLD_SECONDS = 60
@@ -39,26 +40,27 @@ local function node(tag, inner)
   return "<" .. tag .. ">" .. inner .. "</" .. tag .. ">"
 end
 local function text(tag, value)
-  return node(tag, xml.escape(value == nil and "" or value))
+  return xml.element(tag, value == nil and "" or value)
 end
 local function reply(command, tag)
   C4:SendToProxy(LOCK, command, node(tag, ""), "NOTIFY")
   return true
 end
--- A user notification to the proxy, logged without the code.
+-- A user notification to the proxy, which may hold a PIN: logged and traced
+-- without it.
 local function notify(name, params)
   log:debug("Manage Lock sent %s: user %s (%s)", name, tostring(params.USER_ID), tostring(params.USER_NAME))
-  C4:SendToProxy(LOCK, name, params, "NOTIFY")
+  SendSecretToProxy(LOCK, name, params, "NOTIFY")
 end
 -- The app's own request, as its reply: Control4's lock drivers answer a user
 -- change with the params the app sent, in the user's slot.
 local function echo(params, slot)
-  local reply = {}
+  local answer = {}
   for key, value in pairs(params) do
-    reply[key] = value
+    answer[key] = value
   end
-  reply.USER_ID = slot
-  return reply
+  answer.USER_ID = slot
+  return answer
 end
 local function message(value)
   values:update("Last Command Result", value, "STRING")
@@ -110,22 +112,32 @@ local function userXml(user, pin)
   )
 end
 
+-- The PIN the app sent, "" for none, or nil and why it cannot be sent.
 local function pinOf(params)
   local pin = type(params.PASSCODE) == "string" and params.PASSCODE or ""
-  if pin ~= "" and not pin:match("^%d+$") then
-    return nil, "A PIN is digits only."
-  elseif #pin > 16 then
-    return nil, "A PIN is up to 16 digits."
+  local problem = pin ~= "" and contract.lockPinProblem(pin)
+  if problem then
+    return nil, problem
   end
   return pin
 end
 
-local function nameOf(params)
-  local name = type(params.USER_NAME) == "string" and params.USER_NAME:gsub("^%s+", ""):gsub("%s+$", "") or ""
-  if name == "" or #name > 64 or name:find("%c") then
-    return nil
-  end
-  return name
+-- The user changes Home Assistant or the Lock refused, oldest first, for
+-- History: the app shows only "Failed". The last REFUSALS_KEPT, in memory.
+local function refusalLog()
+  local list, count = {}, 0
+  return {
+    list = list,
+    -- `what` names the change, as "Adding Frank".
+    add = function(reason, what, now)
+      count = count + 1
+      list[#list + 1] =
+        { id = count, at = now, message = what .. " failed: " .. reason:gsub("^Validation error: ", "") }
+      if #list > REFUSALS_KEPT then
+        table.remove(list, 1)
+      end
+    end,
+  }
 end
 
 -- History as the proxy shows it: the lock's `changes`, newest first, each
@@ -213,7 +225,6 @@ local function usersOf(found)
         users[#users + 1] = {
           slot = user.slot,
           name = user.name,
-          enabled = user.enabled == true,
           active = user.active == true,
           in_sync = user.in_sync ~= false,
         }
@@ -238,16 +249,16 @@ function M.install(owner, label)
   -- Whether a Users read has answered yet, and the last one failed.
   local known, unread = false, false
   local limit
-  -- The last code use Lock Code Manager reported, until a change takes it,
-  -- and the last change made outside Control4, which a use may trail.
-  local lastUse, lastChange
+  -- Who used a code, for the live source.
+  local codeUses = lockSources.tracker()
   -- The code the app just set for one user, shown back in Users for
   -- HOLD_SECONDS: the app reports an add or PIN change as failed unless Users
   -- shows the code it sent. Held in memory only, never logged or saved.
   local held
-  -- User changes Home Assistant or the Lock refused, oldest first: the app
-  -- shows only "Failed", so History says why.
-  local refusals, refusalCount = {}, 0
+  local refusals = refusalLog()
+  -- The lock's changes from the last History read, so a refusal can be shown
+  -- without reading the week's history again.
+  local lastChanges
 
   local function heldPin(slot)
     if held and os.time() - held.at > HOLD_SECONDS then
@@ -278,7 +289,7 @@ function M.install(owner, label)
     for _, user in ipairs(users) do
       list[#list + 1] = userXml(user, heldPin(user.slot))
     end
-    C4:SendToProxy(LOCK, "USERS", node("lock_users", table.concat(list)), "NOTIFY")
+    SendSecretToProxy(LOCK, "USERS", node("lock_users", table.concat(list)), "NOTIFY")
   end
 
   local function find(slot)
@@ -334,25 +345,21 @@ function M.install(owner, label)
     step()
   end
 
-  local history
+  local history, sendHistory
   -- `what` names the change for History, as "Adding Frank".
   local function refused(reason, what)
     message(reason)
-    refusalCount = refusalCount + 1
-    refusals[#refusals + 1] = {
-      id = refusalCount,
-      at = os.time(),
-      message = what .. " failed: " .. reason:gsub("^Validation error: ", ""),
-    }
-    if #refusals > REFUSALS_KEPT then
-      table.remove(refusals, 1)
-    end
+    refusals.add(reason, what, os.time())
     -- The list shows the lock's users as Home Assistant has them, and
     -- History why: the app reads History only when Manage Lock opens.
     refresh(function()
       sendUsers()
     end)
-    history()
+    if lastChanges then
+      sendHistory(lastChanges)
+    else
+      history()
+    end
     return true
   end
 
@@ -360,9 +367,9 @@ function M.install(owner, label)
     if not managed then
       return refused("Users are managed by Lock Code Manager, which does not manage this lock.", "Adding a user")
     end
-    local name = nameOf(params)
+    local name = contract.lockName(params.USER_NAME)
     if not name then
-      return refused("Enter a name for the user, up to 64 characters.", "Adding a user")
+      return refused("Enter a name for the user, up to " .. contract.LOCK_NAME_MAX .. " characters.", "Adding a user")
     end
     local what = "Adding " .. name
     local pin, problem = pinOf(params)
@@ -373,19 +380,17 @@ function M.install(owner, label)
       return refused(problem, what)
     end
     local active = tostring(params.IS_ACTIVE):lower() ~= "false"
-    changes({ { action = "add", name = name, pin = pin, enabled = active } }, function(reason, slot)
+    changes({ { action = "add", name = name, pin = pin, enabled = active } }, function(reason)
       if reason then
         return refused(reason, what)
       end
       refresh(function()
-        local user = slot and find(slot)
-        if not user then
-          -- The last slot with that name, when the Coordinator could not
-          -- read back which slot it took.
-          for _, candidate in ipairs(users) do
-            if candidate.name == name then
-              user = candidate
-            end
+        -- Lock Code Manager keeps names unique, so the new user is the one
+        -- with that name.
+        local user
+        for _, candidate in ipairs(users) do
+          if candidate.name == name then
+            user = candidate
           end
         end
         message("Added user " .. name)
@@ -407,9 +412,12 @@ function M.install(owner, label)
     if not managed or not user then
       return refused("User " .. tostring(params.USER_ID) .. " was not found on this lock.", "Saving a user")
     end
-    local name = nameOf(params)
+    local name = contract.lockName(params.USER_NAME)
     if not name then
-      return refused("Enter a name for the user, up to 64 characters.", "Saving " .. user.name)
+      return refused(
+        "Enter a name for the user, up to " .. contract.LOCK_NAME_MAX .. " characters.",
+        "Saving " .. user.name
+      )
     end
     local what = "Saving " .. name
     local pin, problem = pinOf(params)
@@ -472,14 +480,15 @@ function M.install(owner, label)
     return true
   end
 
-  local function sendHistory(changes)
-    C4:SendToProxy(LOCK, "HISTORY", historyXml(changes, refusals, label, os.time()), "NOTIFY")
+  sendHistory = function(changes)
+    C4:SendToProxy(LOCK, "HISTORY", historyXml(changes, refusals.list, label, os.time()), "NOTIFY")
   end
 
   history = function()
     local since = os.time() - HISTORY_DAYS * 86400
     owner:read("lock_history", { since = since }):next(function(found)
-      sendHistory(codec.isObject(found) and codec.isArray(found.changes) and found.changes or {})
+      lastChanges = codec.isObject(found) and codec.isArray(found.changes) and found.changes or {}
+      sendHistory(lastChanges)
     end, function()
       -- Ends the screen's wait, still saying why a change was refused, as
       -- when Home Assistant did not answer it.
@@ -533,11 +542,7 @@ function M.install(owner, label)
         return
       end
       local operation = ACTIONS[data.operation] and data.operation or "unknown"
-      local now = os.time()
-      -- Home Assistant may report the change first; that use is spent, so
-      -- it cannot name a later change.
-      local spent = lastChange and contract.codeUseMade(operation, now, lastChange.state, lastChange.at)
-      lastUse = not spent and { user = data.user, operation = operation, at = now } or nil
+      codeUses.used(data.user, operation, os.time())
       values:update("LAST_CODE_USER", data.user, "STRING")
       values:update("LAST_CODE_ACTION", ACTIONS[operation], "STRING")
       C4:FireEventByID(CODE_USED_EVENT)
@@ -545,12 +550,7 @@ function M.install(owner, label)
     -- Who made a lock change now to `state`: the user whose code was used just
     -- before, once.
     source = function(state)
-      local use, now = lastUse, os.time()
-      lastChange = { state = state, at = now }
-      if use and contract.codeUseMade(use.operation, use.at, state, now) then
-        lastUse, lastChange = nil, nil
-        return use.user
-      end
+      return codeUses.source(state, os.time())
     end,
   }
 end

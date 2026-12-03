@@ -9,6 +9,7 @@
 -- commands. Only the Coordinator loads this module.
 local codec = require("ha.codec")
 local contract = require("ha.contract")
+local lockSources = require("ha.lock-sources")
 local lockCodes = require("ha.lock-code-manager")
 
 local M = {}
@@ -374,32 +375,30 @@ local READS = {
           })
           :next(function(reply)
             local rows = codec.isObject(reply) and reply[entity]
+            -- Oldest first. An attribute update (battery, a later changed-by)
+            -- repeats its change with the same time; it adds that change's
+            -- changed-by when it had none, and takes no place in the list.
             local found = {}
-            for index = codec.isArray(rows) and #rows or 0, 1, -1 do
-              local row = rows[index]
+            for _, row in ipairs(codec.isArray(rows) and rows or {}) do
               local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
               if at and name(row.s) then
-                local attributes = codec.isObject(row.a) and row.a or {}
-                found[#found + 1] = { state = row.s, at = at, by = contract.lockChangedBy(attributes.changed_by) }
-                if #found == HISTORY_MAX then
-                  break
+                local by = lockSources.changedBy(codec.isObject(row.a) and row.a.changed_by)
+                local last = found[#found]
+                if last and last.state == row.s and last.at == at then
+                  last.by = last.by or by
+                else
+                  found[#found + 1] = { state = row.s, at = at, by = by }
                 end
               end
             end
-            -- Oldest change first, so each use names only the first change
-            -- it made.
-            local uses = lockCodes.uses(reply, events, entity)
-            for index = #found, 1, -1 do
-              local change = found[index]
-              for _, use in ipairs(uses) do
-                if not use.named and contract.codeUseMade(use.operation, use.at, change.state, change.at) then
-                  use.named, change.by = true, use.user
-                  break
-                end
-              end
+            -- The newest HISTORY_MAX, newest first.
+            local newest = {}
+            for index = #found, math.max(1, #found - HISTORY_MAX + 1), -1 do
+              newest[#newest + 1] = found[index]
             end
+            lockSources.name(newest, lockCodes.uses(reply, events, entity))
             local changes = {}
-            for index, change in ipairs(found) do
+            for index, change in ipairs(newest) do
               changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = change.by })
             end
             return codec.object({ changes = codec.array(changes) })
@@ -433,8 +432,8 @@ function M.build(entity, arguments)
     return nil
   end
   -- `context` holds the Coordinator's thumbnail store and Home Assistant's
-  -- address. A read that Home Assistant answers has an rpc; one the
-  -- Coordinator answers itself has fetch.
+  -- address. A read that is one Home Assistant request has an rpc; one the
+  -- Coordinator builds from several, or answers itself, has fetch.
   if read.fetch then
     return {
       fetch = function(context)

@@ -160,21 +160,7 @@
 ## 6. Lock users and history
 
 - [x] 6.1 Moved (2026-12-03) to the `lock-code-manager` change, which plans and
-  tracks this work. Was: manage lock users through Lock Code Manager (from the Home Assistant marketplace) when it is
-  installed and manages the lock, using only its general actions, so the Lock
-  has no per-integration code tables. Without it the Lock keeps lock control,
-  History and Settings, and the Users tab stays empty. Find the lock's Lock Code
-  Manager entry, list its users (no PIN ever reaches Control4), and map
-  ADD_USER, EDIT_USER and DELETE_USER onto its add, change, enable or disable,
-  and delete actions; set `max_users` through CAPABILITY_CHANGED while it
-  manages the lock. Verify: tests with recorded Lock Code Manager replies and
-  the sentinel-code check, and a lab run with its virtual lock. A real-lock
-  check stays open.
-  2026-12-02: a first version mapped Z-Wave JS, ZHA and Matter code actions
-  directly, as write-only codes. It was removed for this general design:
-  Home Assistant has no general lock-code action yet (architecture discussion
-  1000), and Lock Code Manager covers Z-Wave JS, Matter, ZHA, Zigbee2MQTT,
-  Schlage and more behind one set of actions.
+  tracks lock users.
 - [x] 6.2 Answer REQUEST_HISTORY with the lock's recent changes from
   `history/history_during_period`, newest first, with time and source. Verify:
   tests with a recorded history response, and the lab lock's history appears in
@@ -184,9 +170,7 @@
   whatever the capabilities say, so Settings gets an empty reply.
   A real Schlage lock's week of history, read only on 2026-12-02: its hourly
   refresh resets changed_by to "unknown"; History keeps the change's own
-  source, and sources are capitalized ("Thumbturn"). Its Schlage cloud
-  integration does manage codes (schlage.add_code, delete_code, get_codes, by
-  name rather than slot), which the Lock does not support yet.
+  source, and sources are capitalized ("Thumbturn").
 - [x] 6.3 Update the Lock guide, Known limits and CHANGELOG for 6.1–6.2. Verify:
   `make check` passes. Done 2026-12-02; the guide also explains the Door Lock
   connection the app needs to list a lock, and Manage Lock (press and hold).

@@ -1,5 +1,6 @@
 -- Native lock commands and state projection.
 local contract = require("ha.contract")
+local lockSources = require("ha.lock-sources")
 local Endpoint = require("ha.endpoint-adapter")
 local lockManage = require("ha.lock-manage")
 local values = require("lib.values")
@@ -48,7 +49,7 @@ local function decode(state, attributes)
     label = status.label,
     native = status.native,
     moving = status.moving,
-    changedBy = contract.lockChangedBy(attributes.changed_by),
+    changedBy = lockSources.changedBy(attributes.changed_by),
     toggle = status.toggle,
     relay = status.relay,
     battery = batteryStatus,

@@ -33,7 +33,7 @@ When Lock Code Manager manages the lock, Users SHALL list each of its user slots
 - **THEN** Users shows the change the next time the installer opens it
 
 ### Requirement: No PIN reaches Control4 or a log
-The Lock and Coordinator SHALL never read a PIN back from Home Assistant, save one, log one, or send one anywhere but to Lock Code Manager's set action and back to the app that set it (see the next requirement). Debug output SHALL suppress user commands that carry a PIN.
+The Lock and Coordinator SHALL never read a PIN back from Home Assistant, save one, log one, or send one anywhere but to Lock Code Manager's add-user and set-PIN actions and back to the app that set it (see the next requirement). Debug output SHALL suppress user commands that carry a PIN.
 
 #### Scenario: Users listed
 - **WHEN** Users lists the lock's users more than a minute after any add or PIN change
@@ -74,11 +74,15 @@ When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, a
 - **THEN** Users shows the list as Home Assistant reports it and Last Command Result says what failed, without the PIN
 
 ### Requirement: PIN checked before sending
-Control4 SHALL refuse a PIN that is empty or not all digits and say why in Last Command Result, sending nothing to Home Assistant. A PIN that Lock Code Manager or the lock refuses for another reason, such as its length or a PIN another user holds, SHALL be reported in Last Command Result with Home Assistant's reason, without the PIN.
+Control4 SHALL refuse a new user without a PIN, and any PIN that is not 1 to 16 digits, and say why in Last Command Result, sending nothing to Home Assistant. An edit without a PIN SHALL keep the user's PIN. A PIN that Lock Code Manager or the lock refuses for another reason, such as the lock's own length limits or a PIN another user holds, SHALL be reported in Last Command Result with Home Assistant's reason, without the PIN.
 
 #### Scenario: PIN with letters
 - **WHEN** the installer sets the PIN "12a4"
 - **THEN** no change is sent and Last Command Result says the PIN must be digits only
+
+#### Scenario: New user without a PIN
+- **WHEN** the installer adds a user with no PIN
+- **THEN** no change is sent and Last Command Result asks for a PIN
 
 #### Scenario: PIN refused by Home Assistant
 - **WHEN** the installer sets a PIN that another user already holds
@@ -92,7 +96,7 @@ The app shows only that a user change failed. Every refused user change SHALL ap
 - **THEN** the lock's History shows "Adding Sam failed:" with Home Assistant's reason, from "Control4 app", without reopening Manage Lock
 
 ### Requirement: Who used a code
-When Lock Code Manager reports that a user's code locked or unlocked the lock, the Lock SHALL name that user as the source in Control4's own lock history and in History, and fire a **Code used** Programming event with the user's name and whether they locked or unlocked in variables.
+When Lock Code Manager reports that a user's code locked or unlocked the lock, the Lock SHALL name that user as the source in History and, when the report comes before Home Assistant reports the change, in Control4's own lock history, and fire a **Code used** Programming event with the user's name and whether they locked or unlocked in variables.
 
 #### Scenario: Code unlocks the lock
 - **WHEN** Alice unlocks the lock with her PIN and Lock Code Manager reports it
@@ -109,6 +113,10 @@ When Lock Code Manager reports that a user's code locked or unlocked the lock, t
 #### Scenario: No Lock Code Manager report
 - **WHEN** the lock changes without a Lock Code Manager report
 - **THEN** the source comes from Home Assistant's changed-by value as before and Code used does not fire
+
+#### Scenario: Report after the change
+- **WHEN** Home Assistant reports Alice's unlock a second before Lock Code Manager reports her code use
+- **THEN** Control4's own lock history keeps the changed-by source, History names Alice, and her code use names no later change
 
 ### Requirement: User code status in Properties
 The Lock SHALL show in **User codes** whether Lock Code Manager manages the lock, the other locks that share its users, and whether every user is in step with the lock. When a change has not reached the lock, it SHALL name the user slot that is out of step.

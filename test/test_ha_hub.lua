@@ -2590,9 +2590,13 @@ do
   f.close()
 end
 
-T.section("A first-event read ends its subscription even when the child goes first")
-do
-  local f = fixture()
+-- Lock Code Manager 9.0.0's masked replies, as the lab returned them.
+local function lockCodeManagerReplies()
+  return codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
+end
+
+-- Child 21 with lock.lab selected and its state read.
+local function lockChild(f)
   local a = f.consumer(21)
   at(21, function()
     a:select(codec.array({ "lock.lab" }))
@@ -2601,6 +2605,13 @@ do
   f.ack(1)
   f.connection.reads[1].promise:resolve(state("lock.lab", "locked"))
   f.ack(f.connection.sent[#f.connection.sent].id)
+  return a
+end
+
+T.section("A first-event read ends its subscription even when the child goes first")
+do
+  local f = fixture()
+  local a = lockChild(f)
   at(21, function()
     a:request("data", "lock.lab", wire({ read = "lock_users" }))
   end)
@@ -2619,21 +2630,13 @@ end
 
 T.section("A lock's users come from Lock Code Manager, and changes stay on the child's own lock")
 do
-  -- Lock Code Manager 9.0.0's masked replies, as the lab returned them.
-  local recorded = codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
+  local recorded = lockCodeManagerReplies()
   local function forLab(value)
     local text = codec.encode(value):gsub("lock%.lcm_front_door", "lock.lab")
     return codec.decode(text)
   end
   local f = fixture()
-  local a = f.consumer(21)
-  at(21, function()
-    a:select(codec.array({ "lock.lab" }))
-  end)
-  clock.run(5)
-  f.ack(1)
-  f.connection.reads[1].promise:resolve(state("lock.lab", "locked"))
-  f.ack(f.connection.sent[#f.connection.sent].id)
+  local a = lockChild(f)
   local function read(arguments)
     local outcome = {}
     at(21, function()
@@ -2679,14 +2682,13 @@ do
   f.ack(entry.id, true, forLab(recorded.entry_data))
   local got = listed.value or {}
   T.eq("the lock is managed", got.managed, true)
-  T.eq("by the entry named", got.title, "Front Doors")
   T.eq(
     "its users by slot",
     got.users and (got.users[1].slot .. got.users[1].name .. got.users[2].slot .. got.users[2].name),
     "1Alice2Bob"
   )
   T.eq("a user whose condition is off is not active", got.users and got.users[2].active, false)
-  T.eq("but still on", got.users and got.users[2].enabled, true)
+  T.eq("and only what Users shows reaches the child", got.users and got.users[2].enabled, nil)
   T.eq("and in step with the lock", got.users and got.users[1].in_sync, true)
   T.eq("the other locks that share the users", got.shared and got.shared[1], "LCM Back Door")
   T.eq("no entry id reaches the child", codec.encode(got):find("config_entry", 1, true), nil)
@@ -2699,6 +2701,49 @@ do
   local broken = read({ read = "lock_users" })
   f.reject(last().id, "unknown_error")
   T.eq("any other failure fails the read", broken.failure ~= nil, true)
+
+  local absent = read({ read = "lock_users" })
+  f.reject(last().id, "unknown_command")
+  T.eq(
+    "a Home Assistant without Lock Code Manager is not managed, not a failed read",
+    { absent.value and absent.value.managed, absent.failure },
+    { false, nil }
+  )
+  local absentChange = read({ read = "lock_user_change", parameters = { action = "delete", slot = 1 } })
+  f.reject(last().id, "unknown_command")
+  T.eq(
+    "and a change there says Lock Code Manager does not manage the lock",
+    absentChange.value and absentChange.value.refused,
+    "Lock Code Manager does not manage this lock."
+  )
+
+  -- A lock in two entries: each entry's users, each changed in its own entry.
+  local twoEntries = forLab(recorded.lock_codes_lcm_front_door)
+  twoEntries.slots[#twoEntries.slots + 1] = {
+    slot = 7,
+    name = "Guest",
+    managed = true,
+    in_sync = true,
+    active = true,
+    enabled = true,
+    config_entry_id = "guests-entry",
+    config_entry_title = "Guests",
+    code = codec.null,
+  }
+  local both = read({ read = "lock_users" })
+  answerSlots(twoEntries)
+  f.ack(last().id, true, forLab(recorded.entry_data))
+  T.eq("each entry's locks are read", last().config_entry_id, "guests-entry")
+  f.ack(last().id, true, { locks = { { entity_id = "lock.lab" }, { entity_id = "lock.garage", name = "Garage" } } })
+  local listedBoth = both.value or {}
+  T.eq("a lock in two entries lists both entries' users and both entries' other locks", {
+    listedBoth.users and listedBoth.users[#listedBoth.users].name,
+    listedBoth.shared and table.concat(listedBoth.shared, ", "),
+  }, { "Guest", "LCM Back Door, Garage" })
+  read({ read = "lock_user_change", parameters = { action = "disable", slot = 7 } })
+  answerSlots(twoEntries)
+  T.eq("a change goes to the user's own entry", last().service_data.config_entry_id, "guests-entry")
+  f.ack(last().id, true)
 
   local sentBefore = #f.connection.sent
   T.eq(
@@ -2793,20 +2838,11 @@ do
     "Carol8642true"
   )
   f.ack(add.id, true)
-  local after = forLab(recorded.lock_codes_lcm_front_door)
-  after.slots[3] = {
-    slot = 3,
-    name = "Carol",
-    managed = true,
-    in_sync = false,
-    active = true,
-    enabled = true,
-    config_entry_id = recorded.entry_data.config_entry.entry_id,
-    config_entry_title = "Front Doors",
-    code = codec.null,
-  }
-  answerSlots(after)
-  T.eq("the new user's slot comes back", added.value and added.value.slot, 3)
+  T.eq(
+    "an add is done at once; the Lock finds the new user when it reads Users",
+    { added.value and added.value.done, added.value and added.value.slot },
+    { true, nil }
+  )
 
   local mixed = forLab(recorded.lock_codes_lcm_front_door)
   mixed.slots[2].managed = false
@@ -2831,8 +2867,7 @@ do
     "add_user/" .. recorded.entry_data.config_entry.entry_id
   )
   f.ack(last().id, true)
-  answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
-  T.eq("and is done even before the lock shows the user", firstUser.value and firstUser.value.done, true)
+  T.eq("and is done once Home Assistant accepts it", firstUser.value and firstUser.value.done, true)
 
   local noEntry = read({ read = "lock_user_change", parameters = { action = "add", name = "Eve", pin = "1111" } })
   answerSlots(forLab({ lock_entity_id = "lock.lcm_front_door", lock_name = "LCM Front Door", slots = codec.array({}) }))
@@ -2848,15 +2883,9 @@ do
   f.ack(last().id, true, recorded.entries)
   f.ack(last().id, true, forLab(recorded.entry_data))
   T.eq(
-    "an entry's lock with no users yet reads its entry again for its other locks",
-    last().type,
-    "lock_code_manager/get_config_entry_data"
-  )
-  f.ack(last().id, true, forLab(recorded.entry_data))
-  T.eq(
-    "and is managed, with no users and the entry's name",
-    { fresh.value and fresh.value.managed, fresh.value and #fresh.value.users, fresh.value and fresh.value.title },
-    { true, 0, "Front Doors" }
+    "an entry's lock with no users yet is managed, with its other locks from the entry it read",
+    { fresh.value and fresh.value.managed, fresh.value and #fresh.value.users, fresh.value and fresh.value.shared[1] },
+    { true, 0, "LCM Back Door" }
   )
 
   local shown = {}
@@ -2906,7 +2935,7 @@ do
   for _, pending in ipairs(f.connection.reads) do
     pending.promise:resolve(state(pending.entity, "locked"))
   end
-  local recorded = codec.decode(assert(io.open(directory .. "fixtures/lock-code-manager.json")):read("*a"))
+  local recorded = lockCodeManagerReplies()
   for _, device in ipairs({ 21, 22 }) do
     at(device, function()
       (device == 21 and a or b):request("data", "lock.lab", wire({ read = "lock_users" }))
@@ -2947,7 +2976,7 @@ do
   local got = notices(21)[1] or {}
   T.eq("the lock's child hears who used a code", got.notice .. "/" .. tostring(got.user), "credential_used/Alice")
   T.eq("and what it did", got.operation, "unlock")
-  T.eq("with what", got.credential_type, "pin")
+  T.eq("and nothing else", got.credential_type, nil)
   T.eq("and no entry id", got.config_entry_id, nil)
   T.eq("every child of that lock hears it", #notices(22), 1)
   f.packet(events.id, { data = { name = "Bob", target = "lock.elsewhere", operation = "lock" } })

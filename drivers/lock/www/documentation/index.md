@@ -43,20 +43,19 @@ the lock's state and locks and unlocks it.
 
 Press and hold the lock in the app and choose **Manage Lock**. Its **Users** tab
 adds and changes the lock's users, and its **History** tab shows this lock's own
-history, including any user change that was refused and why.
+history.
 
 **Users** manages the people who can open the lock with a PIN. It needs **Lock
 Code Manager**, which you install from the Home Assistant marketplace and set up
-with this lock. Without it the lock works as usual and **Users** stays empty.
-With it, **Users** lists the lock's users from Home Assistant, and you can add a
-user, change a name or PIN, turn a user on or off, or delete a user. Each user
-keeps the number Lock Code Manager gave them. A PIN is digits only; it goes to
-Lock Code Manager and is never saved or logged in Control4. The app needs to see
-the PIN it set, so **Users** shows a new PIN for one minute after you add a user
-or change their PIN, and no PIN at other times. The app asks for a PIN on every
+with this lock (see Known limits). With it, **Users** lists the lock's users
+from Home Assistant, and you can add a user, change a name or PIN, turn a user
+on or off, or delete a user. Each user keeps the number Lock Code Manager gave
+them. A PIN is 1 to 16 digits, and a new user needs one; it goes to Lock Code
+Manager and is never saved or logged in Control4. The app needs to see the PIN
+it set, so **Users** shows a new PIN for one minute after you add a user or
+change their PIN, and no PIN at other times. The app asks for a PIN on every
 edit: enter the user's current PIN to keep it. A user whose Lock Code Manager
-condition (such as a schedule) is off shows as not active; set conditions in
-Home Assistant.
+condition (such as a schedule) is off shows as not active.
 
 When Home Assistant or the Lock refuses a change, such as a PIN another user
 already has, the app only says it failed. The reason appears at the top of this
@@ -73,7 +72,8 @@ users, and which users are still waiting to reach the lock.
 When Lock Code Manager reports that a user's code was used, the Lock fires
 **Code used** in Programming, with the user in **LAST_CODE_USER** and
 **Locked**, **Unlocked** or **Used** (when the lock does not say) in
-**LAST_CODE_ACTION**. The lock change that follows is named after that user.
+**LAST_CODE_ACTION**. The lock change that follows is named after that user;
+when Home Assistant reports the change first, only **History** names them.
 
 **History** lists each time the lock locked, unlocked, opened or jammed in the
 last 7 days, up to 50, newest first, with who made each change: the user whose

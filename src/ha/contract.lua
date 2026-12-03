@@ -1,6 +1,5 @@
 -- Shared validation for the versioned Coordinator/consumer boundary; AGPL-3.0.
 local codec = require("ha.codec")
-local endpointState = require("ha.endpoint-state")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
 local metrics = require("ha.performance").shared
@@ -489,38 +488,25 @@ function M.decodeEventNames(value)
   return names
 end
 
--- Who changed a lock, from its changed_by attribute, as Control4 shows it:
--- capitalized, and nil when the lock does not say (Schlage reports "unknown"
--- once a change is old).
-function M.lockChangedBy(value)
-  -- Shown in History and Last Action: the same rule as other text from Home
-  -- Assistant, so a link or token is never shown.
-  value = endpointState.safeText(value)
-  if not value then
-    return nil
+-- A lock user's PIN and name, as the Lock checks them before sending and the
+-- Coordinator before acting: Lock Code Manager reports the configured code's
+-- length, not the lock's limits, so the lock's own limits are Home Assistant's.
+M.LOCK_PIN_MAX = 16
+M.LOCK_NAME_MAX = 64
+
+-- Why a PIN (a non-empty string) cannot be sent, or nil when it can.
+function M.lockPinProblem(pin)
+  if not pin:match("^%d+$") then
+    return "A PIN is digits only."
+  elseif #pin > M.LOCK_PIN_MAX then
+    return "A PIN is up to " .. M.LOCK_PIN_MAX .. " digits."
   end
-  value = value:match("^%s*(.-)%s*$")
-  if value == "" or value:lower() == "unknown" then
-    return nil
-  end
-  return value:sub(1, 1):upper() .. value:sub(2)
 end
 
--- How long after a code use (seconds) a lock change is still taken as its
--- result. Home Assistant may also report the change up to 2 seconds before the
--- use.
-M.CODE_USE_WINDOW_S = 15
-
---- Did a code use at `useAt` (`operation` lock, unlock or unknown) make the
---- lock change to `state` at `at`? One rule for History and the live source.
--- Only a settled state is the change a code use made: History leaves out
--- locking and the like, so a use they took would name no one.
-local CODE_USE_RESULTS = { locked = "lock", unlocked = "unlock", open = "unlock" }
-
-function M.codeUseMade(operation, useAt, state, at)
-  local made = CODE_USE_RESULTS[state]
-  local fits = made ~= nil and (operation == made or (operation ~= "lock" and operation ~= "unlock"))
-  return fits and at >= useAt - 2 and at - useAt <= M.CODE_USE_WINDOW_S
+-- A user's name without surrounding spaces, or nil when it is not one.
+function M.lockName(value)
+  local name = type(value) == "string" and value:match("^%s*(.-)%s*$")
+  return name and name ~= "" and #name <= M.LOCK_NAME_MAX and not name:find("%c") and name or nil
 end
 
 return M

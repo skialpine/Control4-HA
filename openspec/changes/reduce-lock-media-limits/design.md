@@ -126,13 +126,7 @@ Thumbnails at Home Assistant's own addresses use the artwork path in `media-artw
 | GROUPING | 524288 |
 
 ### Lock user codes
-**Decision:**
-- Use Lock Code Manager (from the Home Assistant marketplace) when it is installed and manages the lock; the Lock carries no per-integration code tables. Home Assistant has no general lock-code action (only lock, unlock and open; architecture discussion 1000 is open), and Lock Code Manager puts Z-Wave JS, Matter, ZHA, Zigbee2MQTT, Schlage and other locks behind one set of actions, reads each write back from the lock and never touches codes it did not create.
-- The Coordinator finds the lock's Lock Code Manager entry, lists its users and runs its actions. A read that needs several Home Assistant requests runs in the Coordinator, which strips every PIN before the result reaches the Lock.
-- Map ADD_USER, EDIT_USER, DELETE_USER and REQUEST_USERS (Lock proxy reference, section 67) onto Lock Code Manager's add, change, enable or disable, and delete actions, and set `max_users` through CAPABILITY_CHANGED while it manages the lock.
-- Without Lock Code Manager the Users list is empty, and the lock keeps lock control and history.
-
-**Alternative rejected:** mapping each integration's own code actions (zwave_js, matter, zha, schlage). A first version did this; it is per-integration knowledge that Lock Code Manager already maintains, and each integration's actions keep changing.
+Moved (2026-12-03) to the `lock-code-manager` change, whose design holds the decision and the alternatives.
 
 ### Messages on the touch screen
 **Decision:** send the MSP DriverNotification event with the same text Lock and Media Player already write to Last Command Result, for room actions only.

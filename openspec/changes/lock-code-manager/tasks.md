@@ -18,7 +18,7 @@
 
 ## 4. Lock driver
 
-- [x] 4.1 Answer REQUEST_USERS from the `lock_users` read with Snap One's lock_users XML, and send CAPABILITY_CHANGED for max_users (slot count, or 0 when not managed). Verify with tests the XML for active, inactive and conditional users, and an empty list without Lock Code Manager.
+- [x] 4.1 Answer REQUEST_USERS from the `lock_users` read with Snap One's lock_users XML, and send CAPABILITY_CHANGED for max_users (a fixed limit, or 0 when not managed). Verify with tests the XML for active, inactive and conditional users, and an empty list without Lock Code Manager.
 - [x] 4.2 Handle ADD_USER, EDIT_USER and DELETE_USER through the 3.1 actions, re-read Users after each, and report failures in Last Command Result. Verify with tests each command's action, the re-read, and that debug output never carries a PIN.
 - [x] 4.3 Add the Code used event and LAST_CODE_USER / LAST_CODE_ACTION variables to `drivers/lock/driver.xml`, and use the user's name as the LOCK_STATUS_CHANGED source and the History source for matching changes. History names come from the Coordinator, which reads the code uses Lock Code Manager records on each user's event entity in Home Assistant's history (changed 2026-12-03 from a 50-use list in the Lock's memory, so names survive restarts). Verify with tests the event fires once per report, an unknown operation sets LAST_CODE_ACTION to Used, the source names the user, and changes with no report keep the changed-by source.
 - [x] 4.4 Add the read-only **User codes** property: managed or not, shared locks, and slots waiting for the lock. Verify with tests each state's text.

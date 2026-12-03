@@ -2818,7 +2818,12 @@ do
     setProperty("Manual entity ID", endpoint.entity)
     c:completeRead(endpoint.entity, endpoint.before, attrs)
     local subscription = c:snapshot(endpoint.entity, endpoint.before, attrs)
-    if c.sent[1] and c.sent[1].type == "lock_code_manager/subscribe_lock_codes" then
+    if endpoint.folder == "lock" then
+      T.eq(
+        "a Lock reads its users once reported",
+        c.sent[1] and c.sent[1].type,
+        "lock_code_manager/subscribe_lock_codes"
+      )
       -- A Lock reads its users once reported; without Lock Code Manager the
       -- lock is not found.
       c:reply("lock_code_manager/subscribe_lock_codes", nil, "not_found")

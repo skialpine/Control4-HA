@@ -11,58 +11,55 @@
 -- first, and a slot Lock Code Manager does not manage on that lock is refused
 -- before anything is sent.
 local codec = require("ha.codec")
+local contract = require("ha.contract")
 local deferred = require("deferred")
+local endpointState = require("ha.endpoint-state")
 
 local M = {}
 
-M.NAME_MAX = 64
-M.PIN_MAX = 16
 M.SLOT_MAX = 10000
 
+-- Text from Lock Code Manager that Control4 shows: one rule with other text
+-- from Home Assistant.
 local function name(value)
-  return type(value) == "string" and value ~= "" and #value <= 255 and value or nil
+  value = endpointState.safeText(value)
+  return value ~= "" and value or nil
 end
 
 local function slotNumber(value)
   return type(value) == "number" and value == math.floor(value) and value >= 1 and value <= M.SLOT_MAX and value or nil
 end
 
-function M.validPin(value)
-  return type(value) == "string" and #value <= M.PIN_MAX and value:match("^%d+$") ~= nil
-end
-
-function M.validName(value)
-  return type(value) == "string" and #value <= M.NAME_MAX and value:match("%S") ~= nil and not value:find("%c")
-end
-
 -- The lock's slots from the first `subscribe_lock_codes` event: the users
--- Lock Code Manager manages on it and the entry they belong to. Slots it does
--- not manage (codes set on the lock some other way) are left out.
+-- Lock Code Manager manages on it, each with its entry (a lock may be in more
+-- than one), and those entries in order. Slots it does not manage (codes set
+-- on the lock some other way), and any without a name to act on, are left out.
 function M.lockSlots(event)
   if not codec.isObject(event) or not codec.isArray(event.slots) then
     return nil
   end
-  local users, entry, title = {}, nil, nil
+  local users, entries, seen = {}, {}, {}
   for _, slot in ipairs(event.slots) do
     local number = codec.isObject(slot) and slotNumber(slot.slot)
-    if number and slot.managed == true and type(slot.config_entry_id) == "string" then
-      entry = entry or slot.config_entry_id
-      title = title or name(slot.config_entry_title)
-      if slot.config_entry_id == entry then
-        users[#users + 1] = {
-          slot = number,
-          name = name(slot.name) or ("User " .. number),
-          enabled = slot.enabled == true,
-          active = slot.active == true,
-          in_sync = slot.in_sync ~= false,
-        }
+    local user = number and name(slot.name)
+    if user and slot.managed == true and type(slot.config_entry_id) == "string" then
+      if not seen[slot.config_entry_id] then
+        seen[slot.config_entry_id] = true
+        entries[#entries + 1] = slot.config_entry_id
       end
+      users[#users + 1] = {
+        slot = number,
+        name = user,
+        entry = slot.config_entry_id,
+        active = slot.active == true,
+        in_sync = slot.in_sync ~= false,
+      }
     end
   end
   table.sort(users, function(a, b)
     return a.slot < b.slot
   end)
-  return { entry = entry, title = title, users = users }
+  return { entries = entries, users = users }
 end
 
 -- The other locks of an entry, by name, from `get_config_entry_data`.
@@ -99,12 +96,12 @@ local function slotsOf(entity, context)
   return context.first({ type = "lock_code_manager/subscribe_lock_codes", lock_entity_id = entity }):next(M.lockSlots)
 end
 
--- The entry that manages the lock: the one its users are in, or for a lock
--- with no users yet the first entry that lists it.
-local function entryFor(entity, found, context)
-  if found and found.entry then
+-- The entries that manage the lock: those its users are in, or for a lock
+-- with no users yet the first entry that lists it, with its data in `data`.
+local function entriesFor(entity, found, context)
+  if found and #found.entries > 0 then
     local result = deferred.new()
-    result:resolve(found.entry)
+    result:resolve(found.entries)
     return result
   end
   return context.call({ type = "config_entries/get", domain = "lock_code_manager" }):next(function(entries)
@@ -116,14 +113,14 @@ local function entryFor(entity, found, context)
     end
     local function look(index)
       if not ids[index] then
-        return nil
+        return {}
       end
       return context
         .call({ type = "lock_code_manager/get_config_entry_data", config_entry_id = ids[index] })
         :next(function(reply)
           for _, lock in ipairs(codec.isObject(reply) and codec.isArray(reply.locks) and reply.locks or {}) do
             if codec.isObject(lock) and lock.entity_id == entity then
-              return ids[index]
+              return { ids[index], data = { [ids[index]] = reply } }
             end
           end
           return look(index + 1)
@@ -133,8 +130,16 @@ local function entryFor(entity, found, context)
   end)
 end
 
+-- Whether Home Assistant's refusal says Lock Code Manager does not manage the
+-- lock: it does not know the lock (not_found), or is not installed at all
+-- (unknown_command).
+local function notManaged(failure)
+  return type(failure) == "table" and (failure.kind == "not_found" or failure.code == "unknown_command")
+end
+
 -- Whether Lock Code Manager manages the lock, and its users there. A lock it
--- does not know is not managed; any other failure fails the read.
+-- does not know, or a Home Assistant without it, is not managed; any other
+-- failure fails the read.
 function M.users(entity, _, context)
   local function unmanaged()
     return codec.object({ managed = false, users = codec.array({}) })
@@ -142,32 +147,47 @@ function M.users(entity, _, context)
   return slotsOf(entity, context):next(function(found)
     -- Lock Code Manager answers a lock that one of its entries lists, users
     -- or not, so a lock with no users yet is managed too.
-    return entryFor(entity, found, context):next(function(entry)
-      if not entry then
+    return entriesFor(entity, found, context):next(function(entries)
+      if #entries == 0 then
         return unmanaged()
       end
+      -- Also restarts the code-use subscription after a reconnect, when each
+      -- Lock reads its users again.
       context.credentialEvents()
-      local function answer(reply)
-        local users = {}
-        for index, user in ipairs(found and found.users or {}) do
-          users[index] = codec.object(user)
-        end
-        local config = codec.isObject(reply) and codec.isObject(reply.config_entry) and reply.config_entry
-        return codec.object({
-          managed = true,
-          title = found and found.title or config and name(config.title),
-          shared = codec.array(reply and M.entryLocks(reply, entity) or {}),
-          users = codec.array(users),
-        })
+      local users = {}
+      for index, user in ipairs(found and found.users or {}) do
+        users[index] =
+          codec.object({ slot = user.slot, name = user.name, active = user.active, in_sync = user.in_sync })
       end
-      return context
-        .call({ type = "lock_code_manager/get_config_entry_data", config_entry_id = entry })
-        :next(answer, function()
-          return answer(nil)
+      -- The other locks that share these users, from each entry; an entry
+      -- that cannot be read adds none.
+      local shared, seen = {}, {}
+      return deferred
+        .map(entries, function(entry)
+          local data = entries.data and entries.data[entry]
+          if data then
+            local result = deferred.new()
+            return result:resolve(data)
+          end
+          return context
+            .call({ type = "lock_code_manager/get_config_entry_data", config_entry_id = entry })
+            :next(nil, function()
+              return nil
+            end)
+        end)
+        :next(function(replies)
+          for _, reply in ipairs(replies) do
+            for _, lock in ipairs(reply and M.entryLocks(reply, entity) or {}) do
+              if not seen[lock] then
+                seen[lock], shared[#shared + 1] = true, lock
+              end
+            end
+          end
+          return codec.object({ managed = true, shared = codec.array(shared), users = codec.array(users) })
         end)
     end)
   end, function(failure)
-    if type(failure) == "table" and failure.kind == "not_found" then
+    if notManaged(failure) then
       return unmanaged()
     end
     error(failure, 0)
@@ -180,21 +200,20 @@ end
 function M.useEntities(entity, context)
   return slotsOf(entity, context)
     :next(function(found)
-      if not found or not found.entry then
-        return {}
-      end
-      return context
-        .call({ type = "search/related", item_type = "config_entry", item_id = found.entry })
-        :next(function(related)
-          local ids = {}
-          local entities = codec.isObject(related) and codec.isArray(related.entity) and related.entity or {}
-          for _, id in ipairs(entities) do
-            if type(id) == "string" and id:match("^event%.[%w_]+$") then
-              ids[#ids + 1] = id
-            end
+      return deferred.map(found and found.entries or {}, function(entry)
+        return context.call({ type = "search/related", item_type = "config_entry", item_id = entry })
+      end)
+    end)
+    :next(function(replies)
+      local ids = {}
+      for _, related in ipairs(replies) do
+        for _, id in ipairs(codec.isObject(related) and codec.isArray(related.entity) and related.entity or {}) do
+          if type(id) == "string" and id:match("^event%.[%w_]+$") then
+            ids[#ids + 1] = id
           end
-          return ids
-        end)
+        end
+      end
+      return ids
     end)
     :next(nil, function()
       return {}
@@ -228,8 +247,8 @@ M.USED_EVENT = "lock_code_manager_credential_used"
 
 local OPERATIONS = { lock = true, unlock = true }
 
--- The lock a code-use event is for, and the notice its children get: who,
--- lock, unlock or unknown, and the kind of credential. Nil for anything else.
+-- The lock a code-use event is for, and the notice its children get: who, and
+-- lock, unlock or unknown. Nil for anything else.
 function M.used(event)
   local data = codec.isObject(event) and codec.isObject(event.data) and event.data
   local user = data and name(data.name)
@@ -239,9 +258,8 @@ function M.used(event)
   return data.target,
     {
       notice = "credential_used",
-      user = user:gsub("%c", " "),
+      user = user,
       operation = OPERATIONS[data.operation] and data.operation or "unknown",
-      credential_type = type(data.credential_type) == "string" and data.credential_type:sub(1, 32) or nil,
     }
 end
 
@@ -252,10 +270,10 @@ function M.validChange(p)
   if not ACTIONS[p.action] then
     return false
   end
-  if p.pin ~= nil and not M.validPin(p.pin) then
+  if p.pin ~= nil and (type(p.pin) ~= "string" or p.pin == "" or contract.lockPinProblem(p.pin)) then
     return false
   end
-  if p.name ~= nil and not M.validName(p.name) then
+  if p.name ~= nil and contract.lockName(p.name) ~= p.name then
     return false
   end
   if p.enabled ~= nil and type(p.enabled) ~= "boolean" then
@@ -282,7 +300,8 @@ local function service(entry, action, data)
 end
 
 -- Runs a user change on the child's own lock. Answers `{ done = true }`, with
--- the new user's slot for an add, or `{ refused = reason }`.
+-- the user's slot except for an add (the Lock finds the new user by name when
+-- it reads Users again), or `{ refused = reason }`.
 function M.change(entity, p, context)
   local function refused(reason)
     return codec.object({ refused = reason })
@@ -292,7 +311,7 @@ function M.change(entity, p, context)
   end
   local function failed(failure)
     local kind = type(failure) == "table" and failure.kind
-    if kind == "not_found" then
+    if notManaged(failure) then
       return refused("Lock Code Manager does not manage this lock.")
     elseif kind == "timeout" or kind == "disconnected" or kind == "retired" then
       -- Not a refusal: the change may still have been made.
@@ -302,24 +321,17 @@ function M.change(entity, p, context)
   end
   return slotsOf(entity, context):next(function(found)
     if p.action == "add" then
-      return entryFor(entity, found, context):next(function(entry)
-        if not entry then
+      -- A new user goes to the lock's first entry.
+      return entriesFor(entity, found, context):next(function(entries)
+        if #entries == 0 then
           return refused("Lock Code Manager does not manage this lock.")
         end
-        local user = { name = p.name, enabled = p.enabled ~= false }
-        user.pin = p.pin
-        return context.call(service(entry, "add_user", { users = codec.array({ codec.object(user) }) })):next(function()
-          return slotsOf(entity, context):next(function(after)
-            for _, added in ipairs(after and after.users or {}) do
-              if added.name == p.name then
-                return done(added.slot)
-              end
-            end
+        local user = { name = p.name, enabled = p.enabled ~= false, pin = p.pin }
+        return context
+          .call(service(entries[1], "add_user", { users = codec.array({ codec.object(user) }) }))
+          :next(function()
             return done(nil)
-          end, function()
-            return done(nil)
-          end)
-        end, failed)
+          end, failed)
       end, failed)
     end
     local user
@@ -333,14 +345,14 @@ function M.change(entity, p, context)
     end
     local request
     if p.action == "delete" then
-      request = service(found.entry, "delete_user", { name = user.name, clear_credentials = true })
+      request = service(user.entry, "delete_user", { name = user.name, clear_credentials = true })
     elseif p.action == "enable" or p.action == "disable" then
-      request = service(found.entry, p.action .. "_user", { name = user.name })
+      request = service(user.entry, p.action .. "_user", { name = user.name })
     elseif p.action == "pin" then
-      request = service(found.entry, "set_credential", { name = user.name, credential_type = "pin", value = p.pin })
+      request = service(user.entry, "set_credential", { name = user.name, credential_type = "pin", value = p.pin })
     else
       return context
-        .first({ type = "lock_code_manager/subscribe_code_slot", config_entry_id = found.entry, slot = p.slot })
+        .first({ type = "lock_code_manager/subscribe_code_slot", config_entry_id = user.entry, slot = p.slot })
         :next(function(event)
           local target = M.nameEntity(event)
           if not target then

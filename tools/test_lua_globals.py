@@ -25,7 +25,7 @@ KNOWN = set(
     " FileWrite GetAgentId GetDeviceBindings GetDeviceProperties GetTableSize"
     " InstallDrivers IsList ONE_HOUR ParseDeviceIdPropertyList ParseXml PersistData"
     " RefreshNavs RegisterVariableListener reject ReloadDriverArchive RenameDevice"
-    " Select SendSecretToDevice SendToDevice SendToProxy SendUIRequest"
+    " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
     " SensorValueParams SetPropertyVisible SetTimer TableDeepCopy"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"
     " UnregisterVariableListener UpdateProperty XMLTag".split()
