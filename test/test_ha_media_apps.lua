@@ -488,6 +488,30 @@ do
   )
   C4.GetDriverConfigInfo = configInfo
 end
+do
+  local proxies, consumers = C4.GetProxyDevicesById, C4.GetBoundConsumerDevices
+  function C4:GetProxyDevicesById()
+    return "950"
+  end
+  function C4:GetBoundConsumerDevices(device, binding)
+    return device == 950 and binding == 3101 and { [960] = "Bedroom Apps" } or {}
+  end
+  local displayName = C4.GetDeviceDisplayName
+  function C4:GetDeviceDisplayName(id)
+    return id == 960 and "Bedroom Apps" or displayName(self, id)
+  end
+  local shown, updateProperty = nil, C4.UpdateProperty
+  function C4:UpdateProperty(name, value)
+    if name == "Connected Players" then
+      shown = value
+    end
+  end
+  Properties["Connected Players"] = "Not connected"
+  ExecuteCommand("HA_MEDIA_APP_STATUS", {})
+  C4.UpdateProperty = updateProperty
+  T.eq("a status request shows the players the App output was connected to", shown, "Bedroom Apps")
+  C4.GetProxyDevicesById, C4.GetBoundConsumerDevices, C4.GetDeviceDisplayName = proxies, consumers, displayName
+end
 
 T.section("Renaming the Custom App renames it in the room, unless Composer renamed it")
 do
@@ -814,27 +838,37 @@ end)
 T.eq("the Coordinator is asked for HA Media Apps and both apps", installs, {
   { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z", "HA.App.HBOMax.c4z", "HA.App.Netflix.c4z" } },
 })
--- A new driver's proxy is bound to it on 5001, as Director binds it.
-local nextDevice = 9000
--- Director answers the adds and binds each new driver's proxy to it on 5001.
-local function answerAdds()
-  ShimAnswerAdds()
-  while C4:GetDeviceDisplayName(nextDevice) do
-    C4:Bind(nextDevice, 5001, nextDevice + 1, 5001, "MEDIA_PLAYER")
-    nextDevice = nextDevice + 2
+-- The drivers asked to refresh their Connected Players while run runs.
+local function appStatusRequests(run)
+  local asked, send = {}, C4.SendToDevice
+  function C4:SendToDevice(device, command, params)
+    if command == "HA_MEDIA_APP_STATUS" then
+      asked[#asked + 1] = device
+    end
+    return send(self, device, command, params)
   end
+  run()
+  C4.SendToDevice = send
+  return asked
+end
+-- The driver behind an app's proxy.
+local function appDriver(file)
+  local proxy = setupApps.connected(setupApps.switcher())[file]
+  return proxy and C4:GetBoundProviderDevice(proxy, 5001)
 end
 local function answerRounds(rounds)
   for _ = 1, rounds do
-    answerAdds()
+    ShimAnswerAdds()
     ShimFireTimers()
   end
 end
-local statusAsked = {}
+local statusAsked, appStatusAsked = {}, {}
 local shimSend = C4.SendToDevice
 function C4:SendToDevice(device, command, params)
   if command == "HA_MEDIA_APPS_STATUS" then
     statusAsked[#statusAsked + 1] = device
+  elseif command == "HA_MEDIA_APP_STATUS" then
+    appStatusAsked[#appStatusAsked + 1] = device
   end
   return shimSend(self, device, command, params)
 end
@@ -852,6 +886,13 @@ T.eq("a player feeding a display leaves the room's endpoint alone", C4:GetBoundP
 local files = setupApps.connected(switch)
 T.truthy("HBO Max is on an App input", files["HA.App.HBOMax.c4z"])
 T.truthy("Netflix is on an App input", files["HA.App.Netflix.c4z"])
+local connectedApps = {}
+for _, proxy in pairs(files) do
+  connectedApps[#connectedApps + 1] = C4:GetBoundProviderDevice(proxy, 5001)
+end
+table.sort(connectedApps)
+table.sort(appStatusAsked)
+T.eq("each connected app is asked to refresh its Connected Players", appStatusAsked, connectedApps)
 T.eq("the result names both apps", replies[#replies], {
   message = "Added HBO Max and Netflix to the room. They appear in its Watch menu.",
 })
@@ -961,11 +1002,12 @@ T.eq("the add that never answered is reported", replies[#replies], {
   error = "Added 0 of 1 apps. Not added: YouTube.",
 })
 ShimSetDriverFiles(packages.all)
-answerAdds()
+local lateAsked = appStatusRequests(ShimAnswerAdds)
 T.truthy(
   "a YouTube that arrives late still takes a free App input",
   setupApps.connected(setupApps.switcher())["HA.App.YouTube.c4z"]
 )
+T.eq("the late YouTube is asked to refresh its Connected Players", lateAsked, { appDriver("HA.App.YouTube.c4z") })
 -- HA Media Apps refuses the new app's connection once.
 local bindBeforeRefusal = C4.Bind
 function C4:Bind(provider, providerBinding, consumer, consumerBinding, class)
@@ -983,10 +1025,13 @@ C4.Bind = bindBeforeRefusal
 T.eq("an app that could not be connected is reported", replies[#replies], {
   error = "Added 0 of 1 apps. Not added: Plex.",
 })
-setupApps.add(player, { "plex" }, function(reply)
-  replies[#replies + 1] = reply
+local reusedAsked = appStatusRequests(function()
+  setupApps.add(player, { "plex" }, function(reply)
+    replies[#replies + 1] = reply
+  end)
+  answerRounds(3)
 end)
-answerRounds(3)
+T.eq("the reused Plex is asked to refresh its Connected Players", reusedAsked, { appDriver("HA.App.Plex.c4z") })
 local plexes = 0
 for _ in pairs(C4:GetDevicesByC4iName("HA.App.Plex.c4z") or {}) do
   plexes = plexes + 1

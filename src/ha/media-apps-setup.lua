@@ -172,9 +172,22 @@ local function bindSwitcher(switcher)
   return true
 end
 
+-- Control4 doesn't report proxy connections to the driver behind the proxy,
+-- so a connected driver is asked to refresh its status.
+local function askStatus(proxy, command)
+  local driver = topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY))
+  if driver then
+    C4:SendToDevice(driver, command, {})
+  end
+end
+
 local function bindApp(app, switcher, input)
   Bind(app, M.APP_OUTPUT, switcher, input, "RF_MINI_APP")
-  return tointeger(C4:GetBoundProviderDevice(switcher, input)) == app
+  if tointeger(C4:GetBoundProviderDevice(switcher, input)) ~= app then
+    return false
+  end
+  askStatus(app, "HA_MEDIA_APP_STATUS")
+  return true
 end
 
 -- A Media App that arrived after its add was reported as failed takes a free
@@ -368,11 +381,7 @@ local function installSwitcher(run)
     end
     run.switcher = proxy
     companions:afterAdd():next(function()
-      -- Control4 doesn't tell HA Media Apps its player input was connected.
-      local driver = topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY))
-      if driver then
-        C4:SendToDevice(driver, "HA_MEDIA_APPS_STATUS", {})
-      end
+      askStatus(proxy, "HA_MEDIA_APPS_STATUS")
       addApp(run, 1)
     end)
   end

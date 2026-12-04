@@ -33,6 +33,9 @@ changes.
   companion version and verify the installer can identify the issue.
 - [ ] Complete the installation, troubleshooting, upgrade and rollback manuals
   and verify the portable setup skill against the published versions.
+- [ ] Follow the release's Quick Start on a Control4 controller from a project
+  with no Home Assistant drivers to one light controlled from Control4, and
+  record any step the manual is missing.
 - [ ] Attach the accepted Marketplace listing, the qualified companion release
   and the clean catalog installation receipt described below. A pending listing
   keeps general availability open. Feedback release eligibility follows the

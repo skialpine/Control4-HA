@@ -115,6 +115,8 @@ function M.install(slug)
     end
   end
   OBC[OUTPUT] = connected
+  -- Apps setup asks after connecting the App output, which is on the proxy.
+  EC.HA_MEDIA_APP_STATUS = connected
   if app.custom then
     OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish
     -- The room shows the app by its proxy's name. A name changed in Composer
