@@ -8,6 +8,9 @@ Subcommands:
   package.py c4z-filename <driver.c4zproj>
       Print the packed archive filename declared in the project.
 
+  package.py embedded-drivers <.copier-answers.yml>
+      Print the configured host:child,child entries for the packaging loop.
+
   package.py xml-set <driver.xml> <version|modified> <value>
       Set /devicedata/<version|modified> text in place, preserving the rest of
       the file byte-for-byte. (replaces: xmlstarlet edit --inplace)
@@ -72,6 +75,24 @@ def c4z_filename(project: Path) -> str:
     ):
         raise SystemExit(f"invalid driver archive name in {project}")
     return f"{name}.c4z"
+
+
+def embedded_drivers(answers: Path) -> str:
+    # Copier records this answer as a top-level scalar of space-separated groups.
+    match = re.search(r"^embedded_drivers:[ \t]*(.*)$", answers.read_text(), re.M)
+    if not match:
+        return ""
+    inline = match[1].strip()
+    if inline.startswith(("'", '"')) and inline.endswith(inline[0]):
+        inline = inline[1:-1]
+    slug = r"[A-Za-z0-9_-]+"
+    pairs = inline.split()
+    if any(not re.fullmatch(rf"{slug}:{slug}(?:,{slug})*", pair) for pair in pairs):
+        raise SystemExit(f"invalid embedded_drivers in {answers}")
+    hosts = [pair.split(":", 1)[0] for pair in pairs]
+    if len(hosts) != len(set(hosts)):
+        raise SystemExit(f"duplicate embedded_drivers host in {answers}")
+    return " ".join(pairs)
 
 
 def xml_set(xml_path: Path, tag: str, value: str) -> None:
@@ -258,6 +279,8 @@ def main() -> int:
         xml_get_name(Path(rest[0]).resolve())
     elif cmd == "c4z-filename" and len(rest) == 1:
         print(c4z_filename(Path(rest[0])))
+    elif cmd == "embedded-drivers" and len(rest) == 1:
+        print(embedded_drivers(Path(rest[0])))
     elif cmd == "xml-set" and len(rest) == 3:
         xml_set(Path(rest[0]).resolve(), rest[1], rest[2])
     elif cmd == "zip" and len(rest) >= 2:

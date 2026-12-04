@@ -22,6 +22,7 @@ from package import (  # noqa: E402
     check_size,
     check_sort_order,
     check_version,
+    embedded_drivers,
     tag_version,
     xml_set,
 )
@@ -74,6 +75,21 @@ class C4zFilenameTest(InTempDir):
                 project.write_text(f'<Driver type="{package_type}" name="{name}"/>')
                 with self.assertRaises(SystemExit):
                     c4z_filename(project)
+
+
+class EmbeddedDriversTest(InTempDir):
+    def test_uses_the_current_configured_roster(self):
+        answers = Path(".copier-answers.yml")
+        answers.write_text("embedded_drivers: 'coordinator:light,fan hub:sensor'\n")
+        self.assertEqual(embedded_drivers(answers), "coordinator:light,fan hub:sensor")
+        answers.write_text("embedded_drivers: coordinator:fan\n")
+        self.assertEqual(embedded_drivers(answers), "coordinator:fan")
+
+    def test_rejects_invalid_driver_paths(self):
+        answers = Path(".copier-answers.yml")
+        answers.write_text("embedded_drivers: coordinator:../outside\n")
+        with self.assertRaises(SystemExit):
+            embedded_drivers(answers)
 
 
 class CheckEncryptedTest(InTempDir):

@@ -227,14 +227,14 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "8bb3e4bd2e7e126e135a4bd7739671d41834a2e1eecc14228c413f2b5dba12a6",
-          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator. Propagate errors when stamping the driver revision"
+          "sha256": "9735e2202458e65e5edff9d2c0196870704bf8855cb609f928b6ba849dd31fa2",
+          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator. Propagate errors when stamping the driver revision. Read the embedded driver roster from the current Copier answers when packaging"
         },
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "1a88fca0498869131ee04832080182dd757f9a298311de2d669e06f016c35a1c",
-          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks. Validate revision format when stamping and checking package versions"
+          "sha256": "18ad26bbe352fc97d6eaa57813fe698bbbca4d2d9adc6bc6421f13e48d0ccf96",
+          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks. Validate revision format when stamping and checking package versions. Read and validate the configured embedded driver groups"
         },
         {
           "path": "tools/deps.py",
@@ -245,8 +245,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "071b7cbd47e3ca0a0689fe4b9c7921f20a870945c47370f53c71486353366aa2",
-          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries. Exercise valid and invalid project revisions when stamping and checking packages"
+          "sha256": "ec0b083e77b49b127fe1759ce1f4ca0ec46266e707524ae7288a422c3443b164",
+          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries. Exercise valid and invalid project revisions when stamping and checking packages. Verify that the configured archive roster follows edits and rejects invalid paths"
         },
         {
           "path": "tools/test_support_code.py",

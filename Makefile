@@ -307,110 +307,34 @@ docs-pdf: $(VENV_STAMP)
 # build/<build>/.encrypted for a DriverCentral build or one it substituted a secret into.
 # A host in embedded_drivers is packaged after the rest, with the .c4z of each driver it names in its c4z/ folder.
 package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
-	@for build in $(DISTRIBUTIONS); do \
+	@embedded=$$($(VENV_PY) tools/package.py embedded-drivers .copier-answers.yml) || exit 1; \
+	for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/c4z" "dist/$$build/source"; \
 		for driver_dir in build/$$build/drivers/*/; do \
 			dir=$$(basename "$$driver_dir"); \
-			case "$$dir" in coordinator) continue ;; esac; \
+			case " $$embedded " in *" $$dir:"*) continue ;; esac; \
 			pwd_saved="$$(pwd)"; \
 			cd "build/$$build/drivers/$$dir" && \
 			"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.c4zproj && \
 			cd "$$pwd_saved" || exit 1; \
 		done; \
-		host="build/$$build/drivers/coordinator"; \
-		[ -d "$$host" ] || { echo "embedded_drivers names coordinator, which $$build has no driver folder for"; exit 1; }; \
-		mkdir -p "$$host/c4z"; \
-		[ -d "build/$$build/drivers/alarm" ] || { echo "embedded_drivers names alarm, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/alarm/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-applemusic" ] || { echo "embedded_drivers names app-applemusic, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-applemusic/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-appletv" ] || { echo "embedded_drivers names app-appletv, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-appletv/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-custom" ] || { echo "embedded_drivers names app-custom, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-custom/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-disneyplus" ] || { echo "embedded_drivers names app-disneyplus, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-disneyplus/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-espn" ] || { echo "embedded_drivers names app-espn, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-espn/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-hbomax" ] || { echo "embedded_drivers names app-hbomax, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-hbomax/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-hulu" ] || { echo "embedded_drivers names app-hulu, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-hulu/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-netflix" ] || { echo "embedded_drivers names app-netflix, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-netflix/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-paramountplus" ] || { echo "embedded_drivers names app-paramountplus, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-paramountplus/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-peacock" ] || { echo "embedded_drivers names app-peacock, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-peacock/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-plex" ] || { echo "embedded_drivers names app-plex, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-plex/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-primevideo" ] || { echo "embedded_drivers names app-primevideo, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-primevideo/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/app-youtube" ] || { echo "embedded_drivers names app-youtube, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/app-youtube/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/binary-sensor" ] || { echo "embedded_drivers names binary-sensor, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/binary-sensor/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/blinds" ] || { echo "embedded_drivers names blinds, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/blinds/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/climate" ] || { echo "embedded_drivers names climate, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/climate/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/event" ] || { echo "embedded_drivers names event, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/event/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/fan" ] || { echo "embedded_drivers names fan, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/garage" ] || { echo "embedded_drivers names garage, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/garage/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/humidifier" ] || { echo "embedded_drivers names humidifier, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/humidifier/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/light" ] || { echo "embedded_drivers names light, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/light/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/lock" ] || { echo "embedded_drivers names lock, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/lock/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/media-apps" ] || { echo "embedded_drivers names media-apps, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/media-apps/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/media-player" ] || { echo "embedded_drivers names media-player, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/media-player/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/select" ] || { echo "embedded_drivers names select, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/select/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/sensor" ] || { echo "embedded_drivers names sensor, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/sensor/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		[ -d "build/$$build/drivers/switch" ] || { echo "embedded_drivers names switch, which $$build has no driver folder for"; exit 1; }; \
-		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/switch/driver.c4zproj") || exit 1; \
-		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-		sed 's#<Items>#<Items><Item type="dir" c4zDir="c4z" name="c4z" recurse="true" exclude="false"/>#' \
-			"$$host/driver.c4zproj" > "$$host/driver.embed.c4zproj"; \
-		grep -q 'c4zDir="c4z"' "$$host/driver.embed.c4zproj" || { echo "$$host/driver.c4zproj has no <Items> to add c4z/ to"; exit 1; }; \
-		pwd_saved="$$(pwd)"; \
-		cd "$$host" && \
-		"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.embed.c4zproj && \
-		cd "$$pwd_saved" || exit 1; \
+		for pair in $$embedded; do \
+			host="build/$$build/drivers/$${pair%%:*}"; \
+			[ -d "$$host" ] || { echo "embedded_drivers names $${pair%%:*}, which $$build has no driver folder for"; exit 1; }; \
+			mkdir -p "$$host/c4z" || exit 1; \
+			find "$$host/c4z" -maxdepth 1 -type f -name '*.c4z' -delete || exit 1; \
+			for child in $$(printf '%s\n' "$${pair#*:}" | tr ',' ' '); do \
+				archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/$$child/driver.c4zproj") || exit 1; \
+				cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+			done; \
+			sed 's#<Items>#<Items><Item type="dir" c4zDir="c4z" name="c4z" recurse="true" exclude="false"/>#' \
+				"$$host/driver.c4zproj" > "$$host/driver.embed.c4zproj"; \
+			grep -q 'c4zDir="c4z"' "$$host/driver.embed.c4zproj" || { echo "$$host/driver.c4zproj has no <Items> to add c4z/ to"; exit 1; }; \
+			pwd_saved="$$(pwd)"; \
+			cd "$$host" && \
+			"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.embed.c4zproj && \
+			cd "$$pwd_saved" || exit 1; \
+		done; \
 		if [ -e "build/$$build/.encrypted" ]; then \
 			rm -rf "dist/$$build/source"; \
 			echo "$$build: encrypted; removed the plain-text dist/$$build/source"; \
