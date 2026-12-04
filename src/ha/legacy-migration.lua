@@ -29,6 +29,7 @@ local oldDriverName = shared.oldDriverName
 local ownershipMessage = shared.ownershipMessage
 local readMigrationLoad = shared.readMigrationLoad
 local replacementDevice = shared.replacementDevice
+local replacementProxies = shared.replacementProxies
 local reply = shared.reply
 local restoredControlRecovery = shared.restoredControlRecovery
 local sameOriginal = shared.sameOriginal
@@ -87,7 +88,10 @@ local function approvedActions(reference)
 end
 
 local function targetKey(target)
-  return target.name and "name:" .. target.name or (target.onProxy and "proxy:" or "driver:") .. target.event
+  if target.name then
+    return "name:" .. target.name
+  end
+  return (target.onProxy and "proxy:" .. tostring(target.onProxy) .. ":" or "driver:") .. target.event
 end
 
 -- Why the saved programming cannot move with this migration, or nil. Each of
@@ -159,6 +163,7 @@ local function additionalPlan(source)
       class = role.class,
       proxy = role.onProxy,
       companion = role.companion,
+      autobind = role.autobind,
       owner = edge.owner ~= source.id and edge.owner or nil,
       input = input or nil,
     }
@@ -169,11 +174,10 @@ end
 -- The script each of the replacement's events must hold, by device and event,
 -- or nil when an equivalent event is missing or shared.
 local function movedScripts(source, destination)
-  local proxy = tonumber((C4:GetProxyDevicesById(destination)))
   local names, expected = nil, {}
   for _, reference in ipairs(source.programs.attached) do
     local target = assess.programReference(reference, source).target
-    local device = target and (target.onProxy and proxy or destination)
+    local device = target and (target.onProxy and relays.replacementProxy(destination, target.onProxy) or destination)
     local event = target and target.event
     if target and target.name then
       if not names then
@@ -297,8 +301,10 @@ function legacyFlow.viewDetails(row, record, preview)
   local s = record.source
   row.family = s.family
   row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
+  local profile = legacyProfile.forSource(s)
   if preview and record.settings then
-    row.settings = { original = s.settingsOriginal, replacement = record.settings }
+    local replacement = profile and profile.describe and profile.describe(record.settings) or record.settings
+    row.settings = { original = s.settingsOriginal, replacement = replacement }
   end
   row.lighting = {}
   row.lightingReview = record.phase == PHASE.review and record.lightingReview or nil
@@ -332,7 +338,6 @@ function legacyFlow.viewDetails(row, record, preview)
     }
     row.unresolvedConnections = row.unresolvedConnections or not transferable
   end
-  local profile = legacyProfile.forSource(s)
   if profile and profile.companion then
     row.test = "Open each moved app from the room, and check that play, pause and volume still work."
   end
@@ -423,8 +428,9 @@ function Upgrade:additionalRecord(scan, source)
   elseif not owned then
     record.message = ownershipMessage(peer, true)
   elseif source.settingsMapped == false then
-    record.message = "A saved setting on the original driver has no verified equivalent."
-      .. " Check its Properties in Composer, then refresh the list."
+    record.message = source.settingsIssue
+      or "A saved setting on the original driver has no verified equivalent."
+        .. " Check its Properties in Composer, then refresh the list."
   else
     record.reviewedLoad = {
       load = target or source.entity,
@@ -548,7 +554,7 @@ end
 -- installer should check, for the first check that failed.
 function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes, verifiedProxy)
   local source, device = record.source, record.destination
-  local new, proxy, extraProxy = replacementDevice(record)
+  local new, proxy, wrongCount = replacementDevice(record)
   local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
   local recheck = ", then choose Check removal."
   local checks = {
@@ -562,7 +568,7 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
     {
       "replacement proxy",
       function()
-        return contract.integer(proxy) and not extraProxy
+        return contract.integer(proxy) and not wrongCount
       end,
       "Quick Setup could not read the new driver in Composer. Refresh the project" .. recheck,
     },
@@ -680,12 +686,30 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   then
     return false
   end
-  if C4:GetDeviceDisplayName(proxy) ~= source.name then
-    RenameDevice(proxy, source.name)
+  -- A replacement with one proxy takes the original's name. One with several,
+  -- as the Alarm Panel has, names each proxy as the original's proxy of the
+  -- same type, such as its partition shown in Navigator.
+  local names = { [proxy] = source.name }
+  if #source.proxies > 1 then
+    names = {}
+    for _, old in ipairs(source.proxies) do
+      local other = type(old.name) == "string" and relays.replacementProxy(record.destination, old.file)
+      if not migrationCheck(other, "replacement proxy of the original's type") then
+        return false
+      end
+      names[other] = old.name
+    end
+  end
+  for device, name in pairs(names) do
+    if C4:GetDeviceDisplayName(device) ~= name then
+      RenameDevice(device, name)
+    end
+    if not migrationCheck(C4:GetDeviceDisplayName(device) == name, "replacement driver name readback") then
+      return false
+    end
   end
   if
-    not migrationCheck(C4:GetDeviceDisplayName(proxy) == source.name, "replacement driver name readback")
-    or not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
+    not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
     or not migrationCheck(additionalStatus(record), "replacement feedback after naming")
   then
     return false
@@ -849,7 +873,7 @@ end
 
 -- What must hold before an additional migration starts. Returns false after
 -- recording on the record why it stops.
-function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
+function Upgrade:additionalPreflight(plan, evidence, original, new, wrongCount)
   local record, device, proxy = plan.record, plan.device, plan.proxy
   local source = record.source
   if record.phase == PHASE.cutover then
@@ -884,7 +908,7 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, extraProxy)
   assert(
     migrationCheck(sameOriginal(record, original), "original before migration")
       and migrationCheck(blankStage(record, new, self.coordinator), "staged replacement identity")
-      and migrationCheck(contract.integer(proxy) and not extraProxy, "replacement has exactly one proxy")
+      and migrationCheck(contract.integer(proxy) and not wrongCount, "replacement has its family's proxies")
       and migrationCheck(legacyProfile.gateway(original) == record.gateway, "original gateway still connected")
       and migrationCheck(
         installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
@@ -1020,10 +1044,10 @@ function Upgrade:verifyAdditionalCutover(plan, proof)
   end
   record.cutoverStep = "verify project references after cutover"
   local current = assess.assess(source.id, { skipLighting = true })
-  local liveProxy, otherProxy = C4:GetProxyDevicesById(device)
+  local liveProxy, wrongCount = replacementProxies(device, source.family)
   assert(
     verify(proof[1], "Home Assistant registry after cutover")
-      and verify(tonumber(liveProxy) == proxy and not otherProxy, "replacement proxy after cutover")
+      and verify(liveProxy == proxy and not wrongCount, "replacement proxy after cutover")
       and verify(sameOriginal(record, current), "original identity after cutover")
       and verify(legacyProfile.gateway(current) == 0, "original gateway after cutover")
       and verify(contract.provider(device) == self.coordinator, "replacement provider after cutover")
@@ -1384,12 +1408,21 @@ function Upgrade:applyAdditional(record, device, evidence, companionReady)
   local source, target = record.source, additionalLoad(record)
   -- Read the original topology before using the saved scene and connection plans.
   local original, new = assess.assess(source.id, { skipLighting = true }), project.device(device)
-  local proxy, extraProxy = C4:GetProxyDevicesById(device)
-  plan.proxy = tonumber(proxy)
-  if not self:additionalPreflight(plan, evidence, original, new, extraProxy) then
+  local wrongCount
+  plan.proxy, wrongCount = replacementProxies(device, source.family)
+  if not self:additionalPreflight(plan, evidence, original, new, wrongCount) then
     return
   end
   local profile = legacyProfile.forSource(source)
+  if
+    not record.relayStarted and not relays.releaseAutobound(record, device, legacyProfile.autobindOutputs(profile))
+  then
+    traceLegacy("check rejected: automatic room connections remain")
+    record.phase, record.message =
+      PHASE.attention, "Review the extra connections on the replacement in Composer, then recheck migration."
+    self:save()
+    return
+  end
   if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
     return self:declareProgrammingEvents(plan, new, evidence)
   end

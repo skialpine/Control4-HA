@@ -62,9 +62,7 @@ function Scope:classify(devices, evidence)
   if evidence and evidence.origin then
     local addresses, relations = nil, {}
     for _, device in ipairs(devices) do
-      if
-        (device.legacy_gateway_profile or profile.contains(device.file)) and contract.integer(device.legacy_provider)
-      then
+      if profile.contains(device.file) and contract.integer(device.legacy_provider) then
         local gateway = device.legacy_provider
         if relations[gateway] == nil then
           addresses = addresses or profile.networkAddresses()
@@ -93,7 +91,7 @@ function Scope:prepare(devices, legacyGateway)
   end
   for _, device in ipairs(devices) do
     if
-      (device.legacy_gateway_profile or profile.contains(device.file))
+      profile.contains(device.file)
       and contract.integer(device.legacy_provider)
       and not isSelf(device.legacy_provider)
     then

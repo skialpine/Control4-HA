@@ -43,3 +43,19 @@ names. Importing it updates an existing BP Alarm Panel 101 or 102 in place. The
 room, connections and Programming are kept, and the saved entity remains
 selected. The partition room selection is kept. After the update, open **Device
 Setup** to confirm the selected device and its current state.
+
+## Moving from the older suite Alarm
+
+Quick Setup's guided migration moves an older Home Assistant suite Alarm to this
+driver. The new alarm keeps the original's room, its security panel and
+partition names, the rooms its partition is connected to, and the Programming
+you move on its events. It carries the original's arm mode, code to arm, delay,
+zone and notification settings. Code to arm becomes **Automatic** when the
+original did not ask for one.
+
+The original checked its own PIN in Control4. This driver leaves the code to
+Home Assistant, so an original with **PIN Code Authentication** set waits for
+review. Check that Home Assistant asks for the alarm's code, clear the PIN in
+the original's Properties, then refresh the list. Migrate each binary sensor in
+the original's **Alarm Zones (Binary Sensors)** first; each zone moves to the
+Binary Sensor that replaced it.

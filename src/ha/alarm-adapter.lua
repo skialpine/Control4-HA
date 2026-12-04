@@ -280,10 +280,60 @@ local function destroy(owner)
   end
 end
 
+local function delaySetting(value)
+  return type(value) == "string" and value:match("^%d+$") ~= nil and tonumber(value) <= 600
+end
+
+-- A comma list of suite Binary Sensor drivers, as Alarm zones keeps them.
+local function zoneSetting(value)
+  if
+    type(value) ~= "string"
+    or #value > 1024
+    or not value:match("^%d[%d,]*$")
+    or value:find(",,", 1, true)
+    or value:sub(-1) == ","
+  then
+    return false
+  end
+  local sensors = C4:GetDevicesByC4iName("HA.Binary.Sensor.c4z") or {}
+  for id in value:gmatch("%d+") do
+    if not (sensors[tonumber(id)] or sensors[id]) then
+      return false
+    end
+  end
+  return true
+end
+
+-- A legacy Alarm's arm, delay, zone and notification settings carry over
+-- during migration. Its own PIN check has no equivalent and stays behind.
+local migrationProperties = notifications.migrationProperties({
+  "Notify when armed",
+  "Notify when disarmed",
+  "Notify when the alarm goes off",
+  "Notify when unavailable",
+})
+migrationProperties["Require code to arm"] = { Automatic = true, On = true, Off = true }
+for _, mode in ipairs(modes) do
+  migrationProperties["Offer arm " .. mode[1]:lower()] = { On = true, Off = true }
+end
+migrationProperties["Entry delay (seconds)"] = delaySetting
+migrationProperties["Exit delay (seconds)"] = delaySetting
+migrationProperties["Alarm zones"] = zoneSetting
+
 return {
   new = function()
     return Endpoint.new({
       family = "alarm_control_panel",
+      migrationSettings = {
+        domain = "alarm_control_panel",
+        properties = migrationProperties,
+        -- The driver's own write of Alarm zones does not reach its handler.
+        staged = function()
+          if OPC.Alarm_zones then
+            OPC.Alarm_zones()
+          end
+        end,
+      },
       supports = function(entity)
         return contract.endpointDomain(entity) == "alarm_control_panel"
       end,

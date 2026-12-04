@@ -89,6 +89,49 @@ for name in pairs(limits) do
   Properties[name] = nil
 end
 
+T.section("A legacy Alarm's arm, delay, zone and alert settings stage on the suite Alarm Panel")
+ShimSetDevices({ [80] = { driverFileName = "HA.Binary.Sensor.c4z", deviceName = "Front Door" } })
+local alarmSettings = {
+  ["Require code to arm"] = "On",
+  ["Offer arm vacation"] = "Off",
+  ["Exit delay (seconds)"] = "30",
+  ["Alarm zones"] = "80",
+  ["Notify when the alarm goes off"] = "Push",
+}
+for name in pairs(alarmSettings) do
+  Properties[name] = ""
+end
+Properties["Notification status"], Properties["Notification email"] = "Off", ""
+local alarm = require("ha.alarm-adapter").new()
+alarm:start()
+local zonesRefreshed = 0
+local zonesHandler = OPC.Alarm_zones
+OPC.Alarm_zones = function()
+  zonesRefreshed = zonesRefreshed + 1
+end
+alarm.stageMigrationSettings("alarm_control_panel.home", alarmSettings, function(ok)
+  applied = ok
+end)
+T.truthy("the settings are staged", applied)
+T.eq("Alarm zones is written", Properties["Alarm zones"], "80")
+T.eq("the zones are read again after the write", zonesRefreshed, 1)
+for name, value in pairs({
+  ["Alarm zones"] = "81",
+  ["Exit delay (seconds)"] = "601",
+  ["Alarm Code"] = "2468",
+}) do
+  alarm.stageMigrationSettings("alarm_control_panel.home", { [name] = value }, function(ok, names)
+    applied, rejected = ok, names
+  end)
+  T.eq(name .. " outside the declared values is refused by name", { applied, rejected }, { false, { name } })
+end
+OPC.Alarm_zones = zonesHandler
+alarm:destroy()
+for name in pairs(alarmSettings) do
+  Properties[name] = nil
+end
+Properties["Notification status"], Properties["Notification email"] = nil, nil
+
 T.section("A refused settings transfer names its cause")
 local issue = shared.settingsTransferIssue
 local carried = { ["Notify when active"] = "Push", ["Notification email"] = "owner@example.com" }

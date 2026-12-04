@@ -3,7 +3,6 @@
 local ids = require("ha.identities")
 local contract = require("ha.contract")
 local legacy = require("ha.legacy-driver-profile")
-local identity = require("ha.legacy-identity")
 local M = {}
 local originals = {}
 local function original(family, model, versions, files)
@@ -27,17 +26,6 @@ original("sensor", "HA Generic Sensor", { ["110"] = true })
 original("lock", "HA Lock", { ["102"] = true })
 original("media_player", "HA Media Player", { ["102"] = true })
 original("climate", "HA Thermostat", { ["108"] = true })
-
-local function external(suffix, family, model, manufacturer)
-  originals[identity.file(suffix)] = {
-    family = family,
-    model = model,
-    manufacturer = manufacturer or "Home Assistant",
-    versions = { ["20261008"] = true },
-    separateGateway = true,
-  }
-end
-external("alarm", "alarm_control_panel", "Home Assistant Alarm Control Panel", identity.vendor)
 
 function M.files()
   local matches = {}
@@ -67,24 +55,13 @@ function M.inspect(id, file)
   local scope = ids.packages[profile.family]
   local ok, properties = pcall(GetDeviceProperties, id)
   local entity = ok and type(properties) == "table" and properties["Entity ID"]
-  if profile.separateGateway and ok then
-    -- The same reading as a migration: Device Address Selection and the
-    -- bracketed "[entity] Label" form of Entity ID Selected.
-    entity = legacy.selection(properties, { domains = { [scope.domain] = true } })
-  end
-  local provider
-  if profile.separateGateway then
-    provider = legacy.gatewayAt(id)
-  else
-    local bound = contract.boundProvider(id, ids.lightCoordinatorBinding, ids.legacyCoordinatorClass)
-    provider = (bound == 0 or bound == C4:GetDeviceID()) and bound or nil
-  end
+  local bound = contract.boundProvider(id, ids.lightCoordinatorBinding, ids.legacyCoordinatorClass)
+  local provider = (bound == 0 or bound == C4:GetDeviceID()) and bound or nil
   return {
     selected = provider == 0 and "" or contract.endpointDomain(entity) == scope.domain and entity or nil,
     family = profile.family,
     legacy = true,
     review_only = true,
-    legacy_gateway_profile = profile.separateGateway,
     legacy_provider = provider,
     provider = false,
   }

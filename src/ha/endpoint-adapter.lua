@@ -29,8 +29,8 @@ end
 -- A family supplies domain validation, state decoding and native publication.
 -- Only an authenticated selected endpoint report can change published state.
 -- A family that declares migrationSettings ({ domain, properties = { name =
--- { choice = true } or a validating function } }) accepts a migrating driver's
--- reviewed settings. Only
+-- { choice = true } or a validating function }, staged = optional function
+-- run after the writes }) accepts a migrating driver's reviewed settings. Only
 -- declared properties with declared choices are written, and only to the
 -- endpoint being selected. A family that names its events after what Home
 -- Assistant reports also declares events = { namespace, add } and accepts
@@ -113,6 +113,9 @@ local function settingsHooks(owner, declared)
     end
     -- A driver's own property writes do not reach its change handlers.
     notifications.refresh()
+    if declared.staged then
+      declared.staged()
+    end
     if owner.verifyMigrationSettings(entity, settings) then
       return done(true)
     end

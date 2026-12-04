@@ -27,16 +27,33 @@ local function connections(cp)
   return found
 end
 
--- A role marked onProxy lands on the replacement's proxy, for example the
--- native Open, Closed and Toggle links of a cover proxy. One marked companion
--- lands on the HA Media Apps the replacement's video output feeds.
+-- The replacement's proxy that `which` names: true for its first proxy, or a
+-- proxy file, such as "security.c4i", for its proxy of that type.
+function M.replacementProxy(replacement, which)
+  local proxies = { C4:GetProxyDevicesById(replacement) }
+  if which == true then
+    return tonumber(proxies[1])
+  end
+  for _, raw in ipairs(proxies) do
+    local id = tonumber(raw)
+    local rows = id and C4:GetDevices({ DeviceIds = tostring(id) }) or {}
+    local row = rows[id] or rows[tostring(id)]
+    if type(row) == "table" and row.driverFileName == which then
+      return id
+    end
+  end
+end
+
+-- A role marked onProxy lands on the replacement's proxy (see
+-- replacementProxy), for example the native Open, Closed and Toggle links of a
+-- cover proxy. One marked companion lands on the HA Media Apps the
+-- replacement's video output feeds.
 function M.target(edge, replacement)
   if edge.companion then
-    local proxy = tonumber((C4:GetProxyDevicesById(replacement)))
+    local proxy = M.replacementProxy(replacement, true)
     return proxy and topology.switcher(proxy)
   elseif edge.proxy then
-    local proxy = C4:GetProxyDevicesById(replacement)
-    return tonumber(proxy)
+    return M.replacementProxy(replacement, edge.proxy)
   end
   return replacement
 end
@@ -144,7 +161,8 @@ function M.transferred(cp, replacement)
 end
 
 function M.destinationIssue(cp, replacement, undo)
-  local reviewed, proxyReviewed, proxyDevice = {}, {}, nil
+  -- Reviewed ports on the replacement, and on each of its proxies by device.
+  local reviewed, proxyReviewed = {}, {}
   for _, edge in ipairs(connections(cp)) do
     local device = undo and origin(edge, cp.source) or M.target(edge, replacement)
     local port = undo and edge.from or edge.to
@@ -165,21 +183,29 @@ function M.destinationIssue(cp, replacement, undo)
     end
     -- The companion's other ports are its own; only the replacement's are
     -- checked for unreviewed connections below.
-    local scope = edge.companion and {} or edge.proxy and proxyReviewed or reviewed
+    local scope = reviewed
+    if edge.companion then
+      scope = {}
+    elseif edge.proxy then
+      proxyReviewed[device] = proxyReviewed[device] or {}
+      scope = proxyReviewed[device]
+    end
     scope[port] = scope[port] or {}
     scope[port][key(edge)] = true
-    proxyDevice = edge.proxy and not edge.companion and device or proxyDevice
   end
   if undo then
     return
   end
-  -- A link that lands on the replacement's proxy shares its port with nothing
-  -- but the reviewed links.
-  for port, keys in pairs(proxyReviewed) do
-    local binding = proxyDevice and GetDeviceBindings(proxyDevice)[port]
-    for _, peer in pairs(binding and binding.boundconsumers or {}) do
-      if not keys[key({ device = peer.deviceid, port = peer.bindingid })] then
-        return "Review the extra connections on the replacement in Composer, then recheck migration."
+  -- A link that lands on one of the replacement's proxies shares its port with
+  -- nothing but the reviewed links.
+  for proxyDevice, ports in pairs(proxyReviewed) do
+    local proxyBindings = GetDeviceBindings(proxyDevice)
+    for port, keys in pairs(ports) do
+      local binding = proxyBindings[port]
+      for _, peer in pairs(binding and binding.boundconsumers or {}) do
+        if not keys[key({ device = peer.deviceid, port = peer.bindingid })] then
+          return "Review the extra connections on the replacement in Composer, then recheck migration."
+        end
       end
     end
   end
@@ -189,8 +215,14 @@ function M.destinationIssue(cp, replacement, undo)
   if not input or tonumber(input.deviceid) ~= replacement or input.provider ~= false then
     return "Control4 could not verify the replacement's connections. Recheck migration."
   end
+  -- The replacement's links to its own proxies are not migration connections.
+  local own = { [ids.proxy] = true }
+  local package = ids.packages[cp.source.family]
+  for port in pairs(package and package.proxies or {}) do
+    own[tonumber(port)] = true
+  end
   for port, binding in pairs(bindings) do
-    if port ~= inputId and port ~= ids.proxy then
+    if port ~= inputId and not own[port] then
       local found = false
       for _, peer in pairs(binding.boundconsumers or {}) do
         found = true
@@ -211,6 +243,43 @@ function M.destinationIssue(cp, replacement, undo)
       end
     end
   end
+end
+
+-- Director connects a newly added driver's autobind outputs, such as a
+-- partition's Room Selection, to every room that has none. On the staged
+-- replacement only the reviewed rooms stay, as on the original, which may have
+-- none. outputs lists those autobind outputs as { proxy = file, port = id }.
+-- Returns false when a room other than the reviewed ones is still connected.
+function M.releaseAutobound(cp, replacement, outputs)
+  local reviewed = {}
+  for _, edge in ipairs(connections(cp)) do
+    if edge.autobind then
+      reviewed[key(edge)] = true
+    end
+  end
+  local function extra(output)
+    local device = M.replacementProxy(replacement, output.proxy)
+    local binding = device and GetDeviceBindings(device)[output.port]
+    local found = {}
+    for _, peer in pairs(binding and binding.boundconsumers or {}) do
+      local consumer, port = tonumber(peer.deviceid), tonumber(peer.bindingid)
+      if consumer and port and not reviewed[key({ device = consumer, port = port })] then
+        found[#found + 1] = { consumer, port }
+      end
+    end
+    return found
+  end
+  for _, output in ipairs(outputs) do
+    for _, link in ipairs(extra(output)) do
+      C4:Unbind(link[1], link[2])
+    end
+  end
+  for _, output in ipairs(outputs) do
+    if #extra(output) > 0 then
+      return false
+    end
+  end
+  return true
 end
 
 function M.move(cp, me, undo, save)
