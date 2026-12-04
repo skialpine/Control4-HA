@@ -25,6 +25,30 @@ for _, name in pairs(launch.buttons) do
   remoteProperties[#remoteProperties + 1], remoteOnly[name] = name, true
 end
 table.sort(remoteProperties)
+-- The settings a migrating legacy player stages under the same names. Each
+-- button and Room Off take any action the remote sends, as on Android TV,
+-- which has them all.
+local function action(value)
+  return value == "Do Nothing" or launch.actions.android_tv[value] ~= nil
+end
+local migrationProperties = {
+  ["Player Type"] = { Automatic = true, ["Apple TV"] = true, ["Android TV"] = true },
+  ["Remote Entity ID"] = function(value)
+    return value == "" or contract.entityDomain(value) == "remote"
+  end,
+  ["Auto Power Rooms"] = function(value)
+    return type(value) == "string" and #value <= 255 and value:match("^[%d,]*$") ~= nil
+  end,
+  ["Delay For Auto Off"] = function(value)
+    return value == "Disabled" or rooms.delays[value] ~= nil
+  end,
+  ["Room Off"] = function(value)
+    return action(value) or launch.services[value] ~= nil
+  end,
+}
+for _, name in pairs(launch.buttons) do
+  migrationProperties[name] = action
+end
 local labels = {
   playing = "Playing",
   paused = "Paused",
@@ -651,6 +675,7 @@ return {
         CancelTimer(PROGRESS_TIMER)
       end,
       managedProperties = remoteProperties,
+      migrationSettings = { domain = "media_player", properties = migrationProperties },
       offersProperty = function(_, name)
         return remoteOnly[name] == true and launch.remoteEntity() ~= nil
       end,

@@ -157,6 +157,54 @@ T.eq("the undo completes", relays.move(onProxy, apps, true, save), {})
 T.eq("the app returns to the original proxy's input", links[switcher .. ".3201"], { app, 3101 })
 T.eq("the replacement's App input is left free", links[apps .. ".3101"], nil)
 
+T.section("A companion connection lands on the HA Media Apps the replacement feeds")
+function C4:GetBoundConsumerDevices(device, port)
+  local found = {}
+  for key, link in pairs(links) do
+    if link[1] == device and link[2] == port then
+      found[tonumber(key:match("^(%d+)%."))] = true
+    end
+  end
+  return found
+end
+links[apps .. ".2100"] = { proxy, 2001 }
+local toCompanion = {
+  source = onProxy.source,
+  mappedConnections = {
+    {
+      from = 3201,
+      to = 3101,
+      device = app,
+      port = 3101,
+      class = "RF_HOMEASSISTANT_APP",
+      input = true,
+      owner = switcher,
+      companion = true,
+    },
+  },
+}
+T.eq("the companion role resolves to HA Media Apps", relays.target({ companion = true }, replacement), apps)
+T.eq("the app link moves to HA Media Apps", relays.move(toCompanion, replacement, false, save), {})
+T.eq("the app now feeds HA Media Apps' App input", links[apps .. ".3101"], { app, 3101 })
+T.truthy("the transfer verifies against HA Media Apps", relays.transferred(toCompanion, replacement))
+T.eq("the undo completes", relays.move(toCompanion, replacement, true, save), {})
+T.eq("the app returns to the original proxy's input", links[switcher .. ".3201"], { app, 3101 })
+links[apps .. ".3101"] = { 96, 3101 }
+T.eq(
+  "another app already on the App input blocks the move",
+  relays.move(toCompanion, replacement, false, save),
+  { error = "Review the apps connected to HA Media Apps in Composer, then recheck migration." }
+)
+T.eq("that app keeps its input", links[apps .. ".3101"], { 96, 3101 })
+links[apps .. ".3101"] = nil
+links[apps .. ".2100"] = nil
+T.eq(
+  "without the player feeding HA Media Apps, nothing moves",
+  relays.move(toCompanion, replacement, false, save).error ~= nil,
+  true
+)
+T.eq("the app keeps its original input", links[switcher .. ".3201"], { app, 3101 })
+
 T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()
   return nil

@@ -2,6 +2,7 @@
 local ids = require("ha.identities")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
+local topology = require("ha.media-topology")
 require("lib.bindings")
 local M = {}
 
@@ -27,9 +28,13 @@ local function connections(cp)
 end
 
 -- A role marked onProxy lands on the replacement's proxy, for example the
--- native Open, Closed and Toggle links of a cover proxy.
+-- native Open, Closed and Toggle links of a cover proxy. One marked companion
+-- lands on the HA Media Apps the replacement's video output feeds.
 function M.target(edge, replacement)
-  if edge.proxy then
+  if edge.companion then
+    local proxy = tonumber((C4:GetProxyDevicesById(replacement)))
+    return proxy and topology.switcher(proxy)
+  elseif edge.proxy then
     local proxy = C4:GetProxyDevicesById(replacement)
     return tonumber(proxy)
   end
@@ -149,10 +154,21 @@ function M.destinationIssue(cp, replacement, undo)
       return undo and "An original driver connection port could not be verified."
         or "A replacement connection port could not be verified."
     end
-    local scope = edge.proxy and proxyReviewed or reviewed
+    -- An App input on the companion takes only this app, which may already be
+    -- there after an interruption; another app there would lose its input.
+    if edge.companion and edge.input and not undo then
+      for _, provider in pairs(destination.boundprovider or {}) do
+        if key({ device = provider.deviceid, port = provider.bindingid }) ~= key(edge) then
+          return "Review the apps connected to HA Media Apps in Composer, then recheck migration."
+        end
+      end
+    end
+    -- The companion's other ports are its own; only the replacement's are
+    -- checked for unreviewed connections below.
+    local scope = edge.companion and {} or edge.proxy and proxyReviewed or reviewed
     scope[port] = scope[port] or {}
     scope[port][key(edge)] = true
-    proxyDevice = edge.proxy and device or proxyDevice
+    proxyDevice = edge.proxy and not edge.companion and device or proxyDevice
   end
   if undo then
     return

@@ -49,6 +49,11 @@ end
 function M.deviceLocation(id, fallbackName, fallbackRoom)
   local rows = C4:GetDevices({ DeviceIds = tostring(id) }) or {}
   local device = rows[id] or rows[tostring(id)]
+  -- A room, such as the one a player's room output selects in, is its own place.
+  local rooms = not device and C4:GetDevicesByC4iName("roomdevice.c4i") or {}
+  if rooms[id] or rooms[tostring(id)] then
+    return C4:GetDeviceDisplayName(id) or fallbackName or "Unknown room"
+  end
   local name = device and device.deviceName or fallbackName or "Unknown device"
   local room = device and device.roomName or fallbackRoom
   return M.deviceLabel(name, room), device

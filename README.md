@@ -129,12 +129,13 @@ so a project updated in place looks the same.
 
 <div style="font-size: small">
 
-| Older driver                                                                                                                                    | How it moves                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import the matching package from a release                    |
-| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                |
-| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door |
-| Older suite Alarm, and the Apple TV and Android TV media players                                                                                | Guided migration in a later release; keep them in the project until then       |
+| Older driver                                                                                                                                    | How it moves                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import the matching package from a release                             |
+| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                         |
+| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door          |
+| Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                        | Guided migration in Quick Setup. HA Media Apps takes over their apps and room selection |
+| Older suite Alarm, and Apple TV and Android TV media players that are the room's player                                                         | Guided migration in a later release; keep them in the project until then                |
 
 </div>
 
@@ -437,6 +438,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- Quick Setup can now migrate an older suite Apple TV or Android TV player that
+  only opens apps. It becomes a Media Player with your remote and button
+  settings, and HA Media Apps takes over its apps and room selection. When the
+  room has one other player, it is set as Room Player.
 
 ## v2026120401 - 2026-12-04
 

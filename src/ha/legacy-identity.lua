@@ -13,4 +13,9 @@ function M.file(kind)
   return PREFIX .. kind .. ".c4z"
 end
 
+-- Whether a driver file belongs to the legacy suite.
+function M.owns(file)
+  return type(file) == "string" and file:sub(1, #PREFIX) == PREFIX
+end
+
 return M
