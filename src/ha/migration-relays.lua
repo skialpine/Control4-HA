@@ -247,17 +247,18 @@ end
 
 -- Director connects a newly added driver's autobind outputs, such as a
 -- partition's Room Selection, to every room that has none. On the staged
--- replacement only the reviewed rooms stay, as on the original.
-function M.releaseAutobound(cp, replacement)
+-- replacement only the reviewed rooms stay, as on the original, which may have
+-- none. outputs lists those autobind outputs as { proxy = file, port = id }.
+function M.releaseAutobound(cp, replacement, outputs)
   local reviewed = {}
   for _, edge in ipairs(connections(cp)) do
     if edge.autobind then
       reviewed[key(edge)] = true
     end
   end
-  for _, edge in ipairs(connections(cp)) do
-    local device = edge.autobind and M.target(edge, replacement)
-    local binding = device and GetDeviceBindings(device)[edge.to]
+  for _, output in ipairs(outputs) do
+    local device = M.replacementProxy(replacement, output.proxy)
+    local binding = device and GetDeviceBindings(device)[output.port]
     for _, peer in pairs(binding and binding.boundconsumers or {}) do
       local consumer, port = tonumber(peer.deviceid), tonumber(peer.bindingid)
       if consumer and port and not reviewed[key({ device = consumer, port = port })] then

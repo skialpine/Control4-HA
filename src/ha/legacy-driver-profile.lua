@@ -641,6 +641,20 @@ function M.forSource(source)
   return profile and profile.variants and profile.variants[source.family] or profile
 end
 
+-- The replacement's proxy outputs Director connects on its own when it is
+-- added, as { proxy = file, port = id }.
+function M.autobindOutputs(profile)
+  local outputs = {}
+  for file, roles in pairs(profile and profile.proxyBindings or {}) do
+    for _, role in pairs(roles) do
+      if role.autobind then
+        outputs[#outputs + 1] = { proxy = file, port = role.new }
+      end
+    end
+  end
+  return outputs
+end
+
 -- Every family a legacy driver can move to: its own, and one per variant, such
 -- as Garage Door for a legacy Blind on a garage door.
 function M.families(source)
@@ -703,9 +717,8 @@ function M.gatewayLink(source)
 end
 
 -- Returns the gateway device, 0 when the link is verifiably empty, or nil when
--- the link cannot be proven. `link` defaults to the separate legacy gateway.
+-- the link cannot be proven.
 function M.gatewayAt(id, link)
-  link = type(link) == "table" and link or legacyGateway
   local bound, port = contract.boundProvider(id, link.input, link.class)
   if bound == 0 then
     return 0

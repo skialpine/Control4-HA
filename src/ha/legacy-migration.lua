@@ -686,24 +686,26 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   then
     return false
   end
-  if C4:GetDeviceDisplayName(proxy) ~= source.name then
-    RenameDevice(proxy, source.name)
-  end
-  if not migrationCheck(C4:GetDeviceDisplayName(proxy) == source.name, "replacement driver name readback") then
-    return false
-  end
-  -- A replacement with several proxies, as the Alarm Panel has, names each
-  -- other proxy as the original's proxy of the same type, such as its
-  -- partition shown in Navigator.
-  for index, old in ipairs(source.proxies) do
-    local other = index > 1 and type(old.name) == "string" and relays.replacementProxy(record.destination, old.file)
-    if other and other ~= proxy then
-      if C4:GetDeviceDisplayName(other) ~= old.name then
-        RenameDevice(other, old.name)
-      end
-      if not migrationCheck(C4:GetDeviceDisplayName(other) == old.name, "replacement proxy name readback") then
+  -- A replacement with one proxy takes the original's name. One with several,
+  -- as the Alarm Panel has, names each proxy as the original's proxy of the
+  -- same type, such as its partition shown in Navigator.
+  local names = { [proxy] = source.name }
+  if #source.proxies > 1 then
+    names = {}
+    for _, old in ipairs(source.proxies) do
+      local other = type(old.name) == "string" and relays.replacementProxy(record.destination, old.file)
+      if not migrationCheck(other, "replacement proxy of the original's type") then
         return false
       end
+      names[other] = old.name
+    end
+  end
+  for device, name in pairs(names) do
+    if C4:GetDeviceDisplayName(device) ~= name then
+      RenameDevice(device, name)
+    end
+    if not migrationCheck(C4:GetDeviceDisplayName(device) == name, "replacement driver name readback") then
+      return false
     end
   end
   if
@@ -1411,10 +1413,10 @@ function Upgrade:applyAdditional(record, device, evidence, companionReady)
   if not self:additionalPreflight(plan, evidence, original, new, wrongCount) then
     return
   end
-  if not record.relayStarted then
-    relays.releaseAutobound(record, device)
-  end
   local profile = legacyProfile.forSource(source)
+  if not record.relayStarted then
+    relays.releaseAutobound(record, device, legacyProfile.autobindOutputs(profile))
+  end
   if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
     return self:declareProgrammingEvents(plan, new, evidence)
   end
