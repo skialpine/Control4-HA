@@ -1,14 +1,13 @@
 -- A Home Assistant humidifier or dehumidifier on the native thermostat
--- surface, showing only humidity: its modes, its target within the reported
+-- surface, showing humidity: its modes, its target within the reported
 -- range and whether it is running. The Thermostat shows the same controls for
 -- a humidifier it is linked to.
 local Adapter = require("ha.endpoint-adapter")
 local contract = require("ha.contract")
 local humidityControl = require("ha.humidity-control")
-local thermostatProxy = require("ha.thermostat-proxy")
+local Thermostat = require("lib.thermostat")
 
 local UNAVAILABLE = 1000
-local notify = thermostatProxy.notify
 local definition = { family = "humidifier" }
 
 function definition.supports(entity)
@@ -35,33 +34,64 @@ function definition.same(current, previous)
 end
 
 function definition.install(adapter)
-  adapter.published = {}
-  adapter:handle(RFP, thermostatProxy.binding, function(_, command, parameters)
-    return humidityControl.run(adapter:confirmed(), command, parameters or {}, function(...)
-      return adapter:command(...)
-    end)
-  end)
+  adapter.thermostat:start()
 end
 
 function definition.publish(control, _, kind, adapter)
   if kind == "lost" then
     C4:FireEventByID(UNAVAILABLE)
   end
-  thermostatProxy.connection(adapter, control ~= nil)
-  -- Without a state every command is refused, so the controls are withdrawn.
-  local capabilities = humidityControl.capabilities(control)
-  capabilities.HAS_HUMIDITY = control ~= nil and control.current ~= nil
-  capabilities.HAS_TEMPERATURE = false
-  thermostatProxy.capabilities(adapter.published, capabilities)
   if not control then
-    adapter.published = { capabilities = adapter.published.capabilities }
+    adapter.thermostat:lost()
+    adapter.thermostat:show({ message = "" })
     return
   end
-  humidityControl.publish(adapter.published, control, notify, control.current)
+  local device, report = humidityControl.describe(control, control.current)
+  device.feedback = { confirmedOnly = true }
+  report.kind, report.complete = "final", true
+  report.message = control.current ~= nil and "% Humidity" or ""
+  adapter.thermostat:declare(device, true)
+  adapter.thermostat:report(report)
+end
+
+function definition.destroy(adapter)
+  adapter.thermostat:destroy()
 end
 
 return {
   new = function()
-    return Adapter.new(definition)
+    local owner = Adapter.new(definition)
+    owner.thermostat = Thermostat.new({
+      refresh = function()
+        if owner.consumer then
+          owner.consumer:refreshSelected()
+        end
+      end,
+      forwardHumidityMode = true,
+      validateSetpoint = function(_, kind, value)
+        local control = owner:confirmed()
+        if not control or kind ~= control.role then
+          return false
+        end
+        local requested, reason = humidityControl.target(control, value)
+        return requested ~= nil or humidityControl.refuse(reason)
+      end,
+      send = function(_, command)
+        if command.kind ~= "state" then
+          return false
+        end
+        return humidityControl.send(owner:confirmed(), command, function(action, params, nextAction)
+          return owner:command(action, params, function(result)
+            if result ~= "accepted" then
+              owner.thermostat:refused(command.id)
+            end
+            if nextAction then
+              nextAction(result)
+            end
+          end)
+        end)
+      end,
+    }, { api = Thermostat.API, customHumidityModes = true, humidityDial = true })
+    return owner
   end,
 }

@@ -415,31 +415,20 @@ local function observed(light, command, dispatch, ...)
   end
 end
 
---- Own the light's proxy binding and its Button Links.
+--- Own the light's proxy binding and Button Links.
 --- @param light Light
 function Handlers.register(light)
-  local profile = light.profile
+  local given = light.given
   light.ownedHandlers = { rfp = {}, ec = {} }
-  RFP[profile.proxy] = function(idBinding, strCommand, tParams, _args)
-    if light.destroyed then
+  RFP[given.proxy] = function(idBinding, strCommand, tParams, _args)
+    if light.destroyed or not light:_load() then
       return
     end
     log:trace("RFP[%s] %s %s", idBinding, strCommand, tParams)
     observed(light, strCommand, onProxy, strCommand, tParams or {})
   end
-  light.ownedHandlers.rfp[profile.proxy] = RFP[profile.proxy]
-  if profile.loadGroups then
-    for command in pairs(GROUP_DRIVER) do
-      EC[command] = function(tParams)
-        if light.destroyed then
-          return
-        end
-        observed(light, command, onProxy, command, tParams or {})
-      end
-      light.ownedHandlers.ec[command] = EC[command]
-    end
-  end
-  local links = profile.links
+  light.ownedHandlers.rfp[given.proxy] = RFP[given.proxy]
+  local links = given.links
   if not links then
     return
   end
@@ -453,7 +442,9 @@ function Handlers.register(light)
         return
       end
       log:trace("RFP[%s] %s", idBinding, strCommand)
-      if strCommand == "REQUEST_BUTTON_COLORS" then
+      if not light:_load() then
+        return
+      elseif strCommand == "REQUEST_BUTTON_COLORS" then
         -- A keypad button bound to this link asks for its colors here, and is answered here.
         light:ask(strCommand, tParams or {}, idBinding)
         return
@@ -464,7 +455,7 @@ function Handlers.register(light)
         return
       end
       if
-        profile.loadGroups
+        light.profile.loadGroups
         and light:toGroups("BUTTON_ACTION", { BUTTON_ID = tostring(button), ACTION = tostring(action) })
       then
         return
@@ -496,6 +487,20 @@ function Handlers.unregister(light)
     end
   end
   light.ownedHandlers = nil
+end
+
+--- Own the group driver commands of a light with load groups.
+--- @param light Light
+function Handlers.groupDriver(light)
+  for command in pairs(GROUP_DRIVER) do
+    EC[command] = function(tParams)
+      if light.destroyed then
+        return
+      end
+      observed(light, command, onProxy, command, tParams or {})
+    end
+    light.ownedHandlers.ec[command] = EC[command]
+  end
 end
 
 return Handlers

@@ -9,7 +9,6 @@ local persist = require("lib.persist")
 local log = require("lib.logging")
 
 local M = {}
-local proxy, remoteBinding = 5001, 1
 local HOLD_KEY, PRESETS_KEY, SENSOR_KEY = "HA.Thermostat.Hold", "HA.Thermostat.Presets", "HA.Thermostat.RemoteSensor"
 local HOLD_TIMER = "HA.Thermostat.HoldTimer"
 -- BP Thermostat 108 offered these names in this order to Programming.
@@ -45,26 +44,11 @@ local options = {
 local optionByField = { [hvacOption.field] = hvacOption }
 -- Navigator extras commands, by the option field each one sets.
 M.extrasCommands = {}
-local presetFields = {
-  hvac_mode = true,
-  heat_setpoint_c = true,
-  heat_setpoint_f = true,
-  cool_setpoint_c = true,
-  cool_setpoint_f = true,
-  single_setpoint_c = true,
-  single_setpoint_f = true,
-}
 for _, option in ipairs(options) do
-  presetFields[option.field] = true
   optionByField[option.field] = option
   if option.command then
     M.extrasCommands[option.command] = option.field
   end
-end
-local MAX_PRESETS = 64
-
-local function notify(command, parameters)
-  C4:SendToProxy(proxy, command, parameters, "NOTIFY")
 end
 
 local function enabled(name)
@@ -84,10 +68,6 @@ end
 
 function M.escape(text)
   return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
-end
-
-local function unescape(text)
-  return (text:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&apos;", "'"):gsub("&amp;", "&"))
 end
 
 local function plain(value, limit)
@@ -305,7 +285,7 @@ local function applyHold(adapter, hold, clear)
     pressClear(adapter)
   end
   save(HOLD_KEY, hold)
-  notify("HOLD_MODE_CHANGED", { MODE = hold.mode })
+  adapter.thermostat:holdStatus(hold.mode, M.holdModes())
   return true
 end
 
@@ -332,53 +312,49 @@ function M.held(adapter)
 end
 
 function M.publishHoldModes(adapter)
-  local modes = table.concat(M.holdModes(), ",")
-  if adapter.holdModes ~= modes then
-    adapter.holdModes = modes
-    notify("ALLOWED_HOLD_MODES_CHANGED", { MODES = modes })
-  end
+  local modes = M.holdModes()
   if not allowedHold(adapter.hold.mode) then
-    applyHold(adapter, { mode = M.holdModes()[1] == "Off" and "Off" or "Permanent" }, false)
+    applyHold(adapter, { mode = modes[1] }, false)
   else
-    notify("HOLD_MODE_CHANGED", { MODE = adapter.hold.mode })
+    adapter.thermostat:holdStatus(adapter.hold.mode, modes)
   end
 end
 
--- Schedule presets ----------------------------------------------------------------
+local setpointFields = {
+  heat_setpoint_c = true,
+  heat_setpoint_f = true,
+  cool_setpoint_c = true,
+  cool_setpoint_f = true,
+  single_setpoint_c = true,
+  single_setpoint_f = true,
+}
 
-function M.storePresets(adapter, raw)
-  if type(raw) ~= "string" or #raw > 262144 then
-    return false
-  end
-  local presets, count = {}, 0
-  for name, encoded in raw:gmatch('<preset name="([^"]+)" preset_fields="([^"]+)"') do
-    count = count + 1
-    if count > MAX_PRESETS then
-      break
-    end
-    local fields = {}
-    for id, value in unescape(encoded):gmatch('<field id="([^"]+)" value="([^"]*)"') do
-      -- Field values are escaped once more inside the preset's attribute.
-      value = unescape(value)
-      -- Store only values that can be applied.
-      if presetFields[id] and M.optionName(value) then
-        fields[id] = value
-      end
-    end
-    local label = plain(unescape(name), 128)
-    if label then
-      presets[label] = fields
-    end
-  end
-  adapter.presets = presets
-  save(PRESETS_KEY, presets)
-  return true
+function M.acceptPresetField(_, key, value)
+  return (optionByField[key] ~= nil or setpointFields[key] == true) and M.optionName(value) ~= nil
 end
+
+M.presetStore = {
+  read = function()
+    return stored(PRESETS_KEY)
+  end,
+  write = function(presets)
+    save(PRESETS_KEY, codec.object(presets))
+  end,
+}
+
+M.remoteStore = {
+  read = function()
+    local remote = stored(SENSOR_KEY)
+    return remote ~= nil and remote.inUse == true
+  end,
+  write = function(inUse)
+    save(SENSOR_KEY, { inUse = inUse })
+  end,
+}
 
 -- Apply a stored preset as one exact temperature and mode request, then its
 -- fan mode and HA preset. A schedule event is skipped while a hold applies.
-function M.applyPreset(adapter, core, name)
-  local preset = type(name) == "string" and adapter.presets[name]
+function M.applyPreset(adapter, core, name, preset)
   local state = adapter:confirmed()
   if not preset or not state then
     return false
@@ -408,9 +384,6 @@ function M.applyPreset(adapter, core, name)
     if value and state[option.category].allowed[value] then
       sent = adapter:command(option.action, { [option.field] = value }) or sent
     end
-  end
-  if sent then
-    notify("PRESET_CHANGED", { NAME = name })
   end
   return sent
 end
@@ -474,127 +447,42 @@ end
 
 -- Navigator extras ----------------------------------------------------------------
 
-function M.extrasXml(adapter, state)
-  local sections = {}
+function M.extras(adapter, state)
+  local sections, shown = {}, {}
   local comfort = M.comfort(adapter)
   if comfort then
-    local items = {}
-    for _, name in ipairs(comfort.list) do
-      items[#items + 1] = '<item text="' .. name .. '" value="' .. name .. '"/>'
-    end
-    sections[#sections + 1] = '<section label="Comfort Setting Select">'
-      .. '<object type="list" id="comfortSwitch" label="Comfort Setting" command="EXTRAS_CHANGE_COMFORT">'
-      .. '<list maxselections="1" minselections="1">'
-      .. table.concat(items)
-      .. "</list></object></section>"
+    sections[#sections + 1] = {
+      label = "Comfort Setting Select",
+      objects = {
+        { type = "list", id = "comfortSwitch", label = "Comfort Setting", items = comfort.list },
+      },
+    }
+    shown.comfortSwitch = comfort.current
   end
   for _, option in ipairs(options) do
     local keys = option.section and state and state[option.category].keys or {}
     if #keys > 0 then
-      local items = {}
-      for _, key in ipairs(keys) do
-        items[#items + 1] = '<item text="' .. M.escape(key) .. '" value="' .. M.escape(key) .. '"/>'
-      end
-      sections[#sections + 1] = '<section label="'
-        .. option.section
-        .. '"><object type="list" id="'
-        .. option.id
-        .. '" label="'
-        .. option.label
-        .. '" command="'
-        .. option.command
-        .. '"><list maxselections="1" minselections="1">'
-        .. table.concat(items)
-        .. "</list></object></section>"
+      sections[#sections + 1] = {
+        label = option.section,
+        objects = {
+          { type = "list", id = option.id, label = option.label, items = keys },
+        },
+      }
+      shown[option.id] = M.current(state, option.category, option.current)
     end
   end
-  return "<extras_setup><extra>" .. table.concat(sections) .. "</extra></extras_setup>"
-end
-
-function M.extrasStateXml(adapter, state)
-  local comfort = M.comfort(adapter)
-  local objects =
-    { '<object id="comfortSwitch" value="' .. M.escape(comfort and comfort.current or "") .. '"></object>' }
-  for _, option in ipairs(options) do
-    if option.section then
-      objects[#objects + 1] = '<object id="'
-        .. option.id
-        .. '" value="'
-        .. M.escape(M.current(state, option.category, option.current))
-        .. '"></object>'
-    end
-  end
-  return "<extras_state><extra>" .. table.concat(objects) .. "</extra></extras_state>"
-end
-
-function M.publishExtras(adapter, state)
-  local setup = M.extrasXml(adapter, state)
-  if adapter.extrasSetup ~= setup then
-    adapter.extrasSetup = setup
-    notify("EXTRAS_SETUP_CHANGED", { XML = setup })
-  end
-  local current = M.extrasStateXml(adapter, state)
-  if adapter.extrasState ~= current then
-    adapter.extrasState = current
-    notify("EXTRAS_STATE_CHANGED", { XML = current })
-  end
-end
-
--- Remote temperature sensor ------------------------------------------------------
-
-local function sensorReading(parameters)
-  local celsius, fahrenheit = tonumber(parameters.CELSIUS), tonumber(parameters.FAHRENHEIT)
-  local valid = function(value)
-    return value and value == value and value > -200 and value < 500
-  end
-  if valid(celsius) or valid(fahrenheit) then
-    return { C = valid(celsius) and celsius or nil, F = valid(fahrenheit) and fahrenheit or nil }
-  end
-end
-
-function M.remoteTemperature(adapter, unit, core)
-  local reading = adapter.remote.inUse and adapter.remote.reading
-  if not reading or not unit then
-    return nil
-  end
-  return reading[unit] or core.convert(reading[unit == "C" and "F" or "C"], unit == "C" and "F" or "C", unit)
+  return sections, shown
 end
 
 function M.install(adapter, refresh)
   adapter.comfortLists = {}
-  adapter.presets = stored(PRESETS_KEY) or {}
   local hold = stored(HOLD_KEY) or {}
   hold = { mode = plain(hold.mode, 16) or "Permanent", expires = tonumber(hold.expires) }
-  local remote = stored(SENSOR_KEY) or {}
-  adapter.remote = { inUse = remote.inUse == true }
   adapter.hold = hold
 
-  adapter:handle(RFP, remoteBinding, function(_, command, parameters)
-    if command == "VALUE_INITIALIZE" or command == "VALUE_INITIALIZED" or command == "VALUE_CHANGED" then
-      local reading = sensorReading(parameters or {})
-      if reading then
-        adapter.remote.reading = reading
-        refresh()
-      end
-      return reading ~= nil
-    elseif command == "VALUE_UNAVAILABLE" then
-      adapter.remote.reading = nil
-      refresh()
-      return true
-    end
-    return false
-  end)
-  adapter:handle(OBC, remoteBinding, function(_, _, bound)
-    adapter.remote.reading = nil
-    if bound then
-      C4:SendToProxy(remoteBinding, "GET_SENSOR_VALUE", {})
-    end
-    refresh()
-  end)
   for _, name in ipairs({ "Scheduling_Enabled", "Hold_Modes_Enabled" }) do
     adapter:handle(OPC, name, function()
       M.publishHoldModes(adapter)
-      notify("DYNAMIC_CAPABILITIES_CHANGED", { CAN_PRESET_SCHEDULE = enabled("Scheduling Enabled") })
       adapter:helpersChanged()
       refresh(true)
     end)
@@ -626,25 +514,6 @@ function M.install(adapter, refresh)
     allowedHold(hold.mode) and hold or { mode = M.holdModes()[1] == "Off" and "Off" or "Permanent" },
     false
   )
-  adapter.holdModes = nil
-  M.publishHoldModes(adapter)
-  notify("DYNAMIC_CAPABILITIES_CHANGED", { CAN_PRESET_SCHEDULE = enabled("Scheduling Enabled") })
-  notify("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(adapter.remote.inUse) })
-  if adapter.remote.inUse then
-    -- The bound sensor reports only changes; ask for its reading after a reload.
-    C4:SendToProxy(remoteBinding, "GET_SENSOR_VALUE", {})
-  end
-end
-
-function M.setRemoteSensor(adapter, raw)
-  local inUse = raw == true or raw == "True" or raw == "true"
-  adapter.remote.inUse = inUse
-  save(SENSOR_KEY, { inUse = inUse })
-  notify("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(inUse) })
-  if inUse then
-    C4:SendToProxy(remoteBinding, "GET_SENSOR_VALUE", {})
-  end
-  return true
 end
 
 function M.helperChanged(adapter, role)

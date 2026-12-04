@@ -25,12 +25,18 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Media Apps beside Control4's own Apple TV or Android TV driver: set **Room
   Player** on HA Media Apps to that driver, and rooms open apps through Home
   Assistant while keeping Control4's driver as their player.
+- Show current humidity in the Humidifier’s opening dial with a % Humidity
+  label.
 
 ### Fixed
 
 - In a project with more than one Home Assistant Connection, a device added from
   one connection's Quick Setup is set up on that connection, instead of left not
   set up when Control4 had connected it to another one.
+- Stop automatic thermostat preset repeats when scheduling is disabled and keep
+  editing a rejected preset from applying it. Clear withdrawn fan modes in
+  Navigator, preserve exact setpoints on thermostats without a configured step,
+  and continue to accept legacy humidity mode commands.
 - HA Media Apps shows its Media Player as soon as Device Setup connects it,
   instead of "Not connected" until the controller restarts.
 - Each Media App shows the player it is connected to as soon as Device Setup

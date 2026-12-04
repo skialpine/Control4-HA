@@ -87,7 +87,7 @@ def boot_companion(lua, xml):
         )
 
 
-def boot(lua, xml, version, *, exercise_controls=True):
+def boot(lua, xml, version, *, exercise_controls=True, legacy_proxy=None):
     config = {child.tag: child.text or "" for child in xml if not list(child)}
     config["config"] = ET.tostring(xml.find("config"), encoding="unicode")
     properties = {
@@ -108,6 +108,9 @@ def boot(lua, xml, version, *, exercise_controls=True):
     setup = f"""
 require('c4_shim')
 Properties = {table(properties)}
+ShimSetCapabilities({table({child.tag: child.text or "" for child in xml.findall("capabilities/*")})})
+local legacyProxy = {json.dumps(legacy_proxy) if legacy_proxy else "nil"}
+if legacyProxy then C4.GetCapabilityById = nil end
 local config = {table(config)}
 function C4:GetDriverConfigInfo(key) return config[key] end
 function C4:GetVersionInfo() return {{version={json.dumps(version)}}} end
@@ -141,6 +144,9 @@ end
 assert(loadfile(arg[1]))()
 OnDriverInit()
 OnDriverLateInit()
+if legacyProxy then
+  assert(require(legacyProxy).made[1].profile, 'Could not load packaged proxy capabilities')
+end
 local status = Properties['Driver Status'] or ''
 if {json.dumps(version)} == '3.2.4' then
   assert(status:find('requires at least C4 OS 3.3.0', 1, true), status)
@@ -460,6 +466,21 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 continue
             for version in ("3.2.4", "3.3.0"):
                 boot(lua, xml, version, exercise_controls=name not in ENDPOINT_MODELS)
+            if name in (
+                "HA.Light.c4z",
+                "HA.Thermostat.c4z",
+                "Control4.HA.Humidifier.c4z",
+            ):
+                legacy_proxy = (
+                    "lib.light" if name == "HA.Light.c4z" else "lib.thermostat"
+                )
+                boot(
+                    lua,
+                    xml,
+                    "3.3.0",
+                    exercise_controls=False,
+                    legacy_proxy=legacy_proxy,
+                )
     print(
         f"{len(expected)} free suite packages inspected: no Base or commercial runtime dependency."
     )

@@ -100,62 +100,6 @@ local function modeLabel(control)
   return control.mode and control.modes.labels[control.mode] or roleLabels[control.role]
 end
 
--- DYNAMIC_CAPABILITIES_CHANGED parameters for these controls.
-function M.capabilities(control)
-  local params = {
-    CAN_HUMIDIFY = control ~= nil and control.role == "humidify",
-    CAN_DEHUMIDIFY = control ~= nil and control.role == "dehumidify",
-  }
-  if control then
-    local key = control.role:upper() .. "_SETPOINT_"
-    params[key .. "MIN"] = control.minimum
-    params[key .. "MAX"] = control.maximum
-    params[key .. "RESOLUTION"] = control.step
-  end
-  return params
-end
-
--- Send what changed since the last publication, with the room's current
--- humidity when known; no controls clear them.
-function M.publish(published, control, notify, current)
-  -- The proxy takes a whole percentage; Home Assistant may report a fraction.
-  current = current and math.floor(current + 0.5)
-  if current ~= nil and current ~= published.humidity then
-    published.humidity = current
-    notify("HUMIDITY_CHANGED", { HUMIDITY = current })
-  end
-  if not control then
-    published.humidityModes, published.humidityMode, published.humidityState = nil, nil, nil
-    published.humiditySetpoint = nil
-    return
-  end
-  -- Modes need power control; a thermostat's own target humidity has none, so
-  -- the modes of a humidifier it no longer links to are withdrawn.
-  if not control.power and published.humidityModes then
-    published.humidityModes, published.humidityMode, published.humidityState = nil, nil, nil
-    notify("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = "" })
-  end
-  if control.power and control.modes.csv ~= published.humidityModes then
-    published.humidityModes = control.modes.csv
-    notify("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = control.modes.csv })
-  end
-  local mode = control.power and modeLabel(control)
-  if mode and mode ~= published.humidityMode then
-    published.humidityMode = mode
-    notify("HUMIDITY_MODE_CHANGED", { MODE = mode })
-  end
-  local state = control.power and (control.action or (control.on and "Idle" or "Off")) or nil
-  if state and state ~= published.humidityState then
-    published.humidityState = state
-    notify("HUMIDITY_STATE_CHANGED", { STATE = state })
-  end
-  local setpoint = control.target and control.role .. ":" .. control.target
-  if setpoint and setpoint ~= published.humiditySetpoint then
-    published.humiditySetpoint = setpoint
-    notify(control.role:upper() .. "_SETPOINT_CHANGED", { SETPOINT = control.target })
-  end
-end
-
 local function rangeText(control)
   return ("%s–%s%%"):format(control.minimum, control.maximum)
 end
@@ -247,14 +191,36 @@ function M.refuse(reason)
   return false
 end
 
-M.commands = {
-  "SET_MODE_HUMIDITY",
-  "SET_SETPOINT_HUMIDIFY",
-  "SET_SETPOINT_DEHUMIDIFY",
-  "INC_SETPOINT_HUMIDIFY",
-  "DEC_SETPOINT_HUMIDIFY",
-  "INC_SETPOINT_DEHUMIDIFY",
-  "DEC_SETPOINT_DEHUMIDIFY",
-}
+-- Translate a selected HA humidity endpoint to the native library's device and report.
+function M.describe(control, current)
+  local fields = {
+    humidityModes = control and control.power and control.modes.list or {},
+    humidity = { current = current ~= nil },
+    humidityRanges = {},
+  }
+  local report = { humidity = current }
+  if control then
+    fields.humidity.setpoints = control.role
+    fields.humidity.step = control.step
+    fields.humidityRanges[control.role] = { min = control.minimum, max = control.maximum }
+    report[control.role] = control.target
+    if control.power then
+      report.humidityMode = modeLabel(control)
+      report.humidityState = control.action or (control.on and "Idle" or "Off")
+    end
+  end
+  return fields, report
+end
+
+function M.send(control, command, send)
+  local role = control and control.role
+  if role and command.sets[role] then
+    return M.run(control, "SET_SETPOINT_" .. role:upper(), { SETPOINT = command[role] }, send)
+  end
+  if command.sets.humidityMode then
+    return M.run(control, "SET_MODE_HUMIDITY", { MODE = command.humidityMode }, send)
+  end
+  return false
+end
 
 return M
