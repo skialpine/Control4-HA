@@ -1414,8 +1414,14 @@ function Upgrade:applyAdditional(record, device, evidence, companionReady)
     return
   end
   local profile = legacyProfile.forSource(source)
-  if not record.relayStarted then
-    relays.releaseAutobound(record, device, legacyProfile.autobindOutputs(profile))
+  if
+    not record.relayStarted and not relays.releaseAutobound(record, device, legacyProfile.autobindOutputs(profile))
+  then
+    traceLegacy("check rejected: automatic room connections remain")
+    record.phase, record.message =
+      PHASE.attention, "Review the extra connections on the replacement in Composer, then recheck migration."
+    self:save()
+    return
   end
   if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
     return self:declareProgrammingEvents(plan, new, evidence)

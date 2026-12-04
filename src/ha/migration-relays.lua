@@ -249,6 +249,7 @@ end
 -- partition's Room Selection, to every room that has none. On the staged
 -- replacement only the reviewed rooms stay, as on the original, which may have
 -- none. outputs lists those autobind outputs as { proxy = file, port = id }.
+-- Returns false when a room other than the reviewed ones is still connected.
 function M.releaseAutobound(cp, replacement, outputs)
   local reviewed = {}
   for _, edge in ipairs(connections(cp)) do
@@ -256,16 +257,29 @@ function M.releaseAutobound(cp, replacement, outputs)
       reviewed[key(edge)] = true
     end
   end
-  for _, output in ipairs(outputs) do
+  local function extra(output)
     local device = M.replacementProxy(replacement, output.proxy)
     local binding = device and GetDeviceBindings(device)[output.port]
+    local found = {}
     for _, peer in pairs(binding and binding.boundconsumers or {}) do
       local consumer, port = tonumber(peer.deviceid), tonumber(peer.bindingid)
       if consumer and port and not reviewed[key({ device = consumer, port = port })] then
-        C4:Unbind(consumer, port)
+        found[#found + 1] = { consumer, port }
       end
     end
+    return found
   end
+  for _, output in ipairs(outputs) do
+    for _, link in ipairs(extra(output)) do
+      C4:Unbind(link[1], link[2])
+    end
+  end
+  for _, output in ipairs(outputs) do
+    if #extra(output) > 0 then
+      return false
+    end
+  end
+  return true
 end
 
 function M.move(cp, me, undo, save)

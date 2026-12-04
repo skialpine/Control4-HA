@@ -190,11 +190,16 @@ end
 local outputs = legacy.autobindOutputs(alarm)
 T.eq("the partition's room selection is the autobind output", outputs, { { proxy = "security.c4i", port = 7002 } })
 links["245.14"], links[room .. ".14"] = { 92, 7002 }, { 92, 7002 }
-relays.releaseAutobound(plan, 90, outputs)
+T.eq("the release reads back clean", relays.releaseAutobound(plan, 90, outputs), true)
 T.eq("a room the original never fed is released", links["245.14"], nil)
 T.eq("the reviewed room keeps its link", links[room .. ".14"], { 92, 7002 })
 relays.releaseAutobound({ source = source, mappedConnections = {} }, 90, outputs)
 T.eq("an original in no room leaves the replacement in none", links[room .. ".14"], nil)
+local unbind = C4.Unbind
+function C4:Unbind() end
+links["245.14"] = { 92, 7002 }
+T.eq("a link Director keeps stops the migration", relays.releaseAutobound(plan, 90, outputs), false)
+C4.Unbind, links["245.14"] = unbind, nil
 links[room .. ".14"] = { 62, 7002 }
 
 T.section("A replacement is checked against its family's proxy count")
