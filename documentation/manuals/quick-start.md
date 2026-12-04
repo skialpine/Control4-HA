@@ -43,8 +43,8 @@ troubleshooting, read the Installation Manual from the same release.
 1. Open **Properties** on Home Assistant Connection.
 1. Enter the host name or IPv4 address of Home Assistant in **HA Host**, and
    choose **HA Protocol**.
-1. Leave **HA Port** blank to have the driver find the port, or enter the port
-   you use.
+1. Leave **HA Port** blank to have the driver try `8123`, and `80` over HTTP or
+   `443` over HTTPS. If Home Assistant uses another port, enter it.
 1. Paste the token into **HA Token**.
 1. For HTTPS with your own certificate authority, paste that authority's
    certificate, including its BEGIN and END lines, into **CA Certificate**.

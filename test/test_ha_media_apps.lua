@@ -488,6 +488,30 @@ do
   )
   C4.GetDriverConfigInfo = configInfo
 end
+do
+  local proxies, consumers = C4.GetProxyDevicesById, C4.GetBoundConsumerDevices
+  function C4:GetProxyDevicesById()
+    return "950"
+  end
+  function C4:GetBoundConsumerDevices(device, binding)
+    return device == 950 and binding == 3101 and { [960] = "Bedroom Apps" } or {}
+  end
+  local displayName = C4.GetDeviceDisplayName
+  function C4:GetDeviceDisplayName(id)
+    return id == 960 and "Bedroom Apps" or displayName(self, id)
+  end
+  local shown, updateProperty = nil, C4.UpdateProperty
+  function C4:UpdateProperty(name, value)
+    if name == "Connected Players" then
+      shown = value
+    end
+  end
+  Properties["Connected Players"] = "Not connected"
+  ExecuteCommand("HA_MEDIA_APP_STATUS", {})
+  C4.UpdateProperty = updateProperty
+  T.eq("a status request shows the players the App output was connected to", shown, "Bedroom Apps")
+  C4.GetProxyDevicesById, C4.GetBoundConsumerDevices, C4.GetDeviceDisplayName = proxies, consumers, displayName
+end
 
 T.section("Renaming the Custom App renames it in the room, unless Composer renamed it")
 do
@@ -830,11 +854,13 @@ local function answerRounds(rounds)
     ShimFireTimers()
   end
 end
-local statusAsked = {}
+local statusAsked, appStatusAsked = {}, {}
 local shimSend = C4.SendToDevice
 function C4:SendToDevice(device, command, params)
   if command == "HA_MEDIA_APPS_STATUS" then
     statusAsked[#statusAsked + 1] = device
+  elseif command == "HA_MEDIA_APP_STATUS" then
+    appStatusAsked[#appStatusAsked + 1] = device
   end
   return shimSend(self, device, command, params)
 end
@@ -852,6 +878,13 @@ T.eq("a player feeding a display leaves the room's endpoint alone", C4:GetBoundP
 local files = setupApps.connected(switch)
 T.truthy("HBO Max is on an App input", files["HA.App.HBOMax.c4z"])
 T.truthy("Netflix is on an App input", files["HA.App.Netflix.c4z"])
+local connectedApps = {}
+for _, proxy in pairs(files) do
+  connectedApps[#connectedApps + 1] = C4:GetBoundProviderDevice(proxy, 5001)
+end
+table.sort(connectedApps)
+table.sort(appStatusAsked)
+T.eq("each connected app is asked to refresh its Connected Players", appStatusAsked, connectedApps)
 T.eq("the result names both apps", replies[#replies], {
   message = "Added HBO Max and Netflix to the room. They appear in its Watch menu.",
 })

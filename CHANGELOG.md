@@ -30,6 +30,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - HA Media Apps shows its Media Player as soon as Device Setup connects it,
   instead of "Not connected" until the controller restarts.
+- Each Media App shows the player it is connected to as soon as Device Setup
+  adds it, instead of "Not connected" until the controller restarts.
 - With Passthrough Mode off, turning off a room that opened an app on HA Media
   Apps carries out the player's Room Off once, instead of twice, which on an
   Apple TV pressed Home twice and opened the app switcher.
