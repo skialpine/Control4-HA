@@ -732,6 +732,15 @@ sent = {}
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
 T.eq("another room opening an app on the shared player doesn't make the first room's Off pass on again", sent, {})
 ShimFireTimers()
+Properties["Room Player"] = "951"
+sent = {}
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq(
+  "rooms were switched to a different player than Room Player is now, so the Off reaches the new one",
+  sent,
+  { { 951, "OFF", {} } }
+)
+Properties["Room Player"] = tostring(NATIVE)
 Properties["Passthrough Mode"] = "On"
 Properties["Room Player"] = ""
 C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable

@@ -93,11 +93,12 @@ local function passthroughOn()
   return (Properties["Passthrough Mode"] or "On") == "On"
 end
 
--- Whether rooms are being switched from the apps to the room player. The
--- room's Off carries no room ID, and Director clears the room's selection
--- before the Off arrives, so this is per switcher, not per room: it starts
--- with the first switch and ends when Passthrough Mode or Room Player changes.
-local handedOff = false
+-- The player rooms were last switched to from the apps. The room's Off
+-- carries no room ID, and Director clears the room's selection before the Off
+-- arrives, so this is per switcher, not per room. It stands until Passthrough
+-- Mode changes; a different room player (Room Player, or a rewired Player
+-- Video In) no longer matches it.
+local handedOffTo
 
 -- With Passthrough Mode off, rooms showing the app switch to the room player.
 local function selectPlayer(app)
@@ -109,7 +110,7 @@ local function selectPlayer(app)
     for room in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
       if number(C4:GetDeviceVariable(room, topology.ROOM_VIDEO_DEVICE)) == app.device then
         C4:SendToDevice(room, "SELECT_VIDEO_DEVICE", { deviceid = target })
-        handedOff = true
+        handedOffTo = target
       end
     end
   end)
@@ -141,7 +142,7 @@ function M.passthrough(command, params)
   -- passing the app's Off on too would carry out the player's Room Off twice.
   -- Before any room has switched, such as after Passthrough Mode was turned
   -- off with an app showing, this Off is the only one the player gets.
-  if command == "OFF" and not passthroughOn() and handedOff then
+  if command == "OFF" and not passthroughOn() and handedOffTo and handedOffTo == M.roomPlayer() then
     return true
   end
   local forwarded = {}
@@ -177,11 +178,9 @@ function M.install()
     end
   end
   OBC[PLAYER_IN] = status
-  local function setupChanged()
-    handedOff = false
+  OPC.Passthrough_Mode = function()
+    handedOffTo = nil
   end
-  OPC.Passthrough_Mode = setupChanged
-  OPC.Room_Player = setupChanged
   -- Control4 doesn't report proxy video connections to the driver, so the
   -- Media Player asks for a status refresh after Device Setup wires this in.
   EC.HA_MEDIA_APPS_STATUS = status
