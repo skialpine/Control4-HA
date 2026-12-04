@@ -89,10 +89,14 @@ function M.roomPlayer()
   return playerProxy
 end
 
+local function passthroughOn()
+  return (Properties["Passthrough Mode"] or "On") == "On"
+end
+
 -- With Passthrough Mode off, rooms showing the app switch to the room player.
 local function selectPlayer(app)
   local target = M.roomPlayer()
-  if (Properties["Passthrough Mode"] or "On") == "On" or not target then
+  if passthroughOn() or not target then
     return
   end
   SetTimer("HA.MediaApps.Select", 500, function()
@@ -125,6 +129,12 @@ end
 function M.passthrough(command, params)
   if type(command) ~= "string" or command == "" then
     return false
+  end
+  -- With Passthrough Mode off the room has switched to the player, so the
+  -- room's Off already reaches it; passing the app's Off on too would carry
+  -- out the player's Room Off twice.
+  if command == "OFF" and not passthroughOn() then
+    return true
   end
   local forwarded = {}
   for key, value in pairs(params or {}) do

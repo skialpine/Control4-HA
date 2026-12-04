@@ -64,6 +64,9 @@ If these drivers help you, you can support the project:
   [HA Gesture Bridge](https://github.com/skialpine/HA-Gesture-Bridge)
   integration in Home Assistant, for wall switches, dimmers and remotes with
   button presses and indicators
+- Optional: [Lock Code Manager](https://github.com/raman325/lock_code_manager)
+  from the Home Assistant marketplace, for lock users and their codes under
+  Manage Lock
 
 # <span style="color:#109EFF">Features</span>
 
@@ -445,6 +448,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - HA Media Apps shows its Media Player as soon as Device Setup connects it,
   instead of "Not connected" until the controller restarts.
+- With Passthrough Mode off, turning off a room that opened an app on HA Media
+  Apps carries out the player's Room Off once, instead of twice, which on an
+  Apple TV pressed Home twice and opened the app switcher.
 
 ## v2026120301 - 2026-12-03
 

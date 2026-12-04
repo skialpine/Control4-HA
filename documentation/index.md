@@ -64,6 +64,9 @@ If these drivers help you, you can support the project:
   [HA Gesture Bridge](https://github.com/skialpine/HA-Gesture-Bridge)
   integration in Home Assistant, for wall switches, dimmers and remotes with
   button presses and indicators
+- Optional: [Lock Code Manager](https://github.com/raman325/lock_code_manager)
+  from the Home Assistant marketplace, for lock users and their codes under
+  Manage Lock
 
 # <span style="color:#109EFF">Features</span>
 

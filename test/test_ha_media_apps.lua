@@ -701,6 +701,13 @@ T.eq("the app's room controls go to Room Player as its own commands", sent[#sent
   "UP",
   { ROOMID = "12" },
 })
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq("with Passthrough Mode on, the room's Off reaches Room Player through the app", sent[#sent], { NATIVE, "OFF", {} })
+Properties["Passthrough Mode"] = "Off"
+sent = {}
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq("with Passthrough Mode off, the app's Off is not passed on: the room turns its player off itself", sent, {})
+Properties["Passthrough Mode"] = "On"
 Properties["Room Player"] = ""
 C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable
 for key, value in pairs({
