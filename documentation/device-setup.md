@@ -66,17 +66,17 @@ device it will control. A Light used for an on/off load keeps its Light role.
 1. Follow the steps for any listed scene, load group or programming action. In
    **Agents → Advanced Lighting**, open each named scene and preserve its saved
    member settings when moving it to the replacement. In **Programming**, open
-   the named event and move only the listed actions. Choose **Recheck and
-   continue** to verify those edits. While you make them, the original driver
+   the named event and move only the listed actions. Choose **Check Composer
+   changes** to verify those edits. While you make them, the original driver
    retains its Home Assistant connection. A scene or script you move can operate
    the replacement after it connects.
 1. When Quick Setup shows **Test the new drivers**, double-click each
    replacement in **System Design** to test its controls. The replacement uses
    the original name and room. Run the scenes and programming listed under the
    driver, then return to Quick Setup and choose **Confirm testing**.
-1. Confirm the checks and choose **Check old drivers**. Delete the drivers
-   marked ready in Composer, then return to Quick Setup and choose **Check
-   removal**.
+1. Confirm the checks and choose **Show old drivers to remove**. Delete the
+   drivers marked ready in Composer, then return to Quick Setup and choose
+   **Check removal**.
 
 If a setting or connection needs review, leave the original in place. If the
 wizard reports that a migration must be recovered, use the saved project backup

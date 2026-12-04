@@ -2269,14 +2269,14 @@ local shown = f.wizard:state().removalScope
 T.eq(
   "a different batch cannot inherit testing approval",
   f.wizard:reviewRemoval(true, true, nil, "previous" .. shown).error,
-  "Refresh migration status before continuing."
+  "Choose Refresh status, then continue."
 )
 local destination = f.record.destination
 f.record.destination = destination + 1
 T.eq(
   "a changed replacement cannot inherit testing approval",
   f.wizard:reviewRemoval(true, true, nil, shown).error,
-  "Refresh migration status before continuing."
+  "Choose Refresh status, then continue."
 )
 T.eq("stale approval cannot mark any current driver tested", f.record.tested, nil)
 f.record.destination = destination

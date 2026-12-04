@@ -145,15 +145,15 @@ verification is tracked in the native migration rehearsal.
 The test results now list the exact programs and lighting scenes to run. The
 independent browser review confirmed the test steps, keyboard access and Back
 navigation at both pane sizes. **Confirm testing** opens a checklist before
-**Check old drivers** reads removal eligibility. When a separate manual test is
-pending, **Confirm tests for ready drivers** identifies the batch action. An
-independent browser check at 1000 × 550 and 320 × 300 confirmed that completed
-drivers still show their required tests alongside unresolved connections.
-Keyboard focus reaches confirmation and the resulting removal review includes
-only the eligible drivers. Reopening Quick Setup reads the saved migration
-status. **Retry driver setup** reruns a blocked transfer after the installer
-checks the affected device. The affected row distinguishes a missing or
-unavailable Home Assistant device from a timed-out, disconnected, or denied
+**Show old drivers to remove** reads removal eligibility. When a separate manual
+test is pending, **Confirm tests for ready drivers** identifies the batch
+action. An independent browser check at 1000 × 550 and 320 × 300 confirmed that
+completed drivers still show their required tests alongside unresolved
+connections. Keyboard focus reaches confirmation and the resulting removal
+review includes only the eligible drivers. Reopening Quick Setup reads the saved
+migration status. **Retry driver setup** reruns a blocked transfer after the
+installer checks the affected device. The affected row distinguishes a missing
+or unavailable Home Assistant device from a timed-out, disconnected, or denied
 state read and explains what to check. **Check Composer changes** and **Check
 connections** identify the checks that follow manual edits. In both browser
 panes a failed retry kept focus on the retry button, a successful retry focused

@@ -1524,7 +1524,7 @@ function Upgrade:finishNames(token, manual, tested, evidence)
   end
   if manual ~= nil then
     if tested ~= true or token ~= self.batch.token or not contract.integer(manual) then
-      return { error = "Refresh migration status and confirm you tested the new driver before naming it." }
+      return { error = "Choose Refresh status, then confirm you tested the new driver before naming it." }
     end
     for _, record in ipairs(self.batch.records) do
       if record.source.id == manual and record.phase == PHASE.manual then
@@ -1547,7 +1547,7 @@ function Upgrade:finishNames(token, manual, tested, evidence)
         return self:state()
       end
     end
-    return { error = "Refresh migration status to see the latest driver names." }
+    return { error = "Choose Refresh status to see the latest driver names." }
   end
   for _, record in ipairs(self.batch.records) do
     if (record.phase == PHASE.upgraded or record.phase == PHASE.naming) and not record.namesVerified then
@@ -1564,7 +1564,7 @@ end
 
 function Upgrade:moveManualRelays(token, id, confirmed)
   if self.running or not self.batch or token ~= self.batch.token or not contract.integer(id) then
-    return { error = "Refresh migration status before moving the relay connections." }
+    return { error = "Choose Refresh status, then move the relay connections." }
   end
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -1611,7 +1611,7 @@ function Upgrade:moveManualRelays(token, id, confirmed)
       return self:state()
     end
   end
-  return { error = "Refresh migration status to see whether these relay connections still need to move." }
+  return { error = "Choose Refresh status to see whether these relay connections still need to move." }
 end
 
 function switchFlow.removalReview(_, record, source, original)
@@ -1646,7 +1646,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
     return { error = recovery }
   end
   if scope ~= removalScope(self.batch) then
-    return { error = "Refresh migration status before continuing." }
+    return { error = "Choose Refresh status, then continue." }
   end
   for _, record in ipairs(self.batch.records) do
     if
@@ -2535,7 +2535,7 @@ function Upgrade:approveTarget(token, id, key, accepted)
     or type(accepted) ~= "boolean"
     or installed.upgradeRevision(self.coordinator) ~= self.batch.revision
   then
-    return { error = "Refresh migration status before confirming the Home Assistant load." }
+    return { error = "Choose Refresh status, then confirm the Home Assistant load." }
   end
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -2560,7 +2560,7 @@ function Upgrade:approveTarget(token, id, key, accepted)
       return self:run()
     end
   end
-  return { error = "Refresh migration status to see the current Home Assistant load." }
+  return { error = "Choose Refresh status to see the current Home Assistant load." }
 end
 
 function Upgrade:recheckConnections(token, id)
@@ -2571,7 +2571,7 @@ function Upgrade:recheckConnections(token, id)
     or not contract.integer(id)
     or installed.upgradeRevision(self.coordinator) ~= self.batch.revision
   then
-    return { error = "Refresh migration status before rechecking connections." }
+    return { error = "Choose Refresh status, then check connections again." }
   end
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -2589,7 +2589,7 @@ function Upgrade:recheckConnections(token, id)
       return self:run()
     end
   end
-  return { error = "Recheck connections while the original driver is still connected." }
+  return { error = "Check connections while the original driver is still connected." }
 end
 
 -- A BP Switch record is unchanged only when it encodes the same as its review.
@@ -2780,7 +2780,7 @@ function Upgrade:resume(token, confirmed)
   if token ~= self.batch.token then
     for _, record in ipairs(self.batch.records) do
       if flowOf(record).savedStage then
-        return { error = "Refresh migration status before continuing." }
+        return { error = "Choose Refresh status, then continue." }
       end
     end
   end
@@ -2802,7 +2802,7 @@ function Upgrade:resume(token, confirmed)
       for _, record in ipairs(self.batch.records) do
         if record.phase == PHASE.cutover then
           if token ~= self.batch.token or confirmed ~= nil then
-            return { error = "Refresh migration status before restoring the original connections." }
+            return { error = "Choose Refresh status, then restore the original connections." }
           end
           if self:restoreControl(record) then
             if not flowOf(record).savedStage and self:recheckStagedRelease(revision, record) then
@@ -2849,7 +2849,7 @@ function Upgrade:resume(token, confirmed)
   local reviewed = {}
   if confirmed ~= nil then
     if type(confirmed) ~= "table" or #confirmed > LIMIT or token ~= self.batch.token then
-      return { error = "Refresh the migration status before confirming programming." }
+      return { error = "Choose Refresh status, then confirm the programming." }
     end
     local waiting = {}
     for _, record in ipairs(self.batch.records) do
@@ -2859,7 +2859,7 @@ function Upgrade:resume(token, confirmed)
     end
     for _, id in ipairs(confirmed) do
       if not contract.integer(id) or not waiting[id] or reviewed[id] then
-        return { error = "Refresh the migration status before confirming programming." }
+        return { error = "Choose Refresh status, then confirm the programming." }
       end
       reviewed[id] = true
     end

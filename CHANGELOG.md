@@ -27,6 +27,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   settings, and HA Media Apps takes over its apps and room selection. When the
   room has one other player, it is set as Room Player.
 
+### Changed
+
+- Each step of the migration in Quick Setup names the button to choose next, and
+  the last step's button is now **Show old drivers to remove**.
+
 ## v2026120401 - 2026-12-04
 
 ### Added
