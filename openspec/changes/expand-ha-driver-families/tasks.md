@@ -62,10 +62,9 @@
 - [x] 7.3 Use “legacy drivers” in all public instructions and installer-facing
   copy. Show the affected feature and recovery steps in every blocked preview.
 - [ ] 7.4 Later: test button links on a Control4 controller with a stock
-  Control4 keypad driver that has no hardware, in place of the private lab
-  helper. Connect a keypad button to a suite driver's button link, press it with
-  a keypad command, and read the driver's answer from the keypad's LED
-  variables. First confirm that a keypad without hardware accepts the press.
+  Control4 keypad driver that has no hardware. Connect a keypad button to a
+  suite driver's button link, press it with a keypad command, and read the
+  driver's answer from the keypad's LED variables. First confirm that a keypad without hardware accepts the press.
   Found (2026-12-03): a command sent to the driver itself does not arrive on its
   button link.
 
