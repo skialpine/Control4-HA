@@ -202,7 +202,7 @@ def driver_xml(app):
 {properties}      <property>
         <name>Connected Players</name>
         <type>STRING</type>
-        <default />
+        <default>Not connected</default>
         <readonly>true</readonly>
       </property>
     </properties>
@@ -285,7 +285,10 @@ def manual(app):
         "player's HA Media Apps driver. To connect one by hand, connect its **App**\n"
         "output to a free **App** input on HA Media Apps.\n\n"
         "In the room, the transport, navigation and menu buttons control the\n"
-        "player. **Connected Players** shows the players the app is connected to.\n\n"
+        "player. **Connected Players** shows the players the app is connected to.\n"
+        "If it says **Not connected**, select **Add apps** again, or connect the\n"
+        "app by hand. After a connection made or removed by hand, or a renamed HA\n"
+        "Media Apps driver, it updates when the driver next starts.\n\n"
         "Programming can send transport and navigation commands to the app. They\n"
         "go to every player the app is connected to, since Programming names no\n"
         "room. To open the app from Programming, use **Launch App** on the Media\n"
