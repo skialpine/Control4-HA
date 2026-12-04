@@ -14,6 +14,11 @@ followed by the modes Home Assistant reports, such as **Home** or **Eco**, or
 **Humidify** or **Dehumidify** when it reports none. Choosing a mode turns the
 device on; **Off** turns it off.
 
+In Navigator, the opening dial shows current humidity above the **% Humidity**
+label. Use the **Humidity** tab to change the target or mode. Select the
+**Humidity** variable in Programming. The thermostat proxy exposes the opening
+dial value through its temperature variables.
+
 A humidifier offers a humidify target and a dehumidifier a dehumidify target,
 each limited to the range and step Home Assistant reports. A target outside the
 range sends nothing and shows the accepted range in **Last Command Result**.

@@ -370,6 +370,60 @@ migration no-op fix, the blind proxy library and a dynamic binding fix. That
 upgrade reviews the `example-driver/drivers/example_light` diff and updates the
 pin and provenance.
 
+### v0.9.132
+
+The Copier pin includes `light ui thermostat`. The diff of
+`example-driver/drivers/example_light` from v0.9.119 is empty. The suite retains
+its WebSocket upgrade and close regression tests against the v18 fork, including
+a coalesced authentication frame and a close that cannot retire a replacement's
+callbacks. The full build checks the Light preset and keypad behavior and
+verifies the Coordinator's embedded archives. The package size check retains the
+4 MiB ceiling for installed updaters.
+
+The intermediate build kept the existing thermostat adapters while the suite
+qualified the common tooling and transport changes.
+
+### v0.10.0
+
+The suite adopts API 2 for Light. The complete static capability block from its
+v0.9.132 package now lives in the source `driver.xml`, matching the upstream
+Light example update. The adapter keeps its original bindings and dynamic color
+and temperature ranges. The tests read static capabilities from the same XML as
+the packaged driver. They exercise native dimming, presets, keypad links, group
+commands, and the suite's light teardown and command timing hooks. The template
+now bundles the runtime capability reader and no longer generates capability
+blocks during the build.
+[Finite Labs PR 278](https://github.com/finitelabs/control4-driver-template/pull/278)
+
+On supported Director versions that lack `GetCapabilityById`, the reader uses
+the same declarations embedded from the package's XML at build time. Built
+Light, Thermostat and Humidifier packages start with the capability query
+disabled in the release checks. The XML remains the single source for static
+capabilities.
+
+Thermostat and Humidifier now declare their static capabilities in `driver.xml`
+and use one API 2 library instance per driver. The suite patch recognizes a
+humidity-only XML profile, keeps humidity mode lists and steps from the selected
+HA entity, and publishes only confirmed device readings. The library owns
+binding dispatch, native state, Extras, preset storage, scheduling and remote
+sensor handling. The HA adapter retains exact range write serialization and
+installer settings, including timed holds and scoped helper calls. Its option
+and preset field data retain HA names and limits.
+
+Thermostat retains its declared current-temperature range of −50 to 150 °C. The
+API 2 library reads those bounds for both dynamic capabilities and current
+reading validation. The comfort test verifies that a 110 °C reading still
+reaches the proxy.
+
+The library uses the existing saved preset and remote sensor formats through
+adapter storage hooks. Edits remain available after rollback. Saving an edit to
+an active preset keeps the current setpoint until an explicit apply or scheduled
+event. The schedule checks the adapter's hold policy before applying a preset. A
+regression test applies a saved preset after a two-hour hold and checks that the
+skipped event never replays. The conformance rigs load both drivers and send
+simulated Coordinator messages through the normal binding. The humidity rigs
+exercise humidity feedback with temperature controls hidden.
+
 ### Applying the rule by driver
 
 Light uses `example_light` as its Light V2 reference. Keep native membership,

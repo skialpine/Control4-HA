@@ -146,16 +146,8 @@ function Adapter.new()
     api = Light.API,
     proxy = ids.proxy,
     links = ids.lightLinks,
-    dims = true,
     color = true,
     cct = true,
-    fades = true,
-    defaultOn = true,
-    onModes = true,
-    scenes = true,
-    flash = true,
-    extras = true,
-    loadGroups = true,
   })
   -- The library's own proxy handler: a link's color command takes the same
   -- path as the Control4 app's.

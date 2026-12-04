@@ -171,6 +171,11 @@ function M.adapter(module, entity, opts)
   end
   rig.consumer = opts.consumer
     or M.consumer(rig.requests, opts.ready or entity, { unchecked = opts.unchecked, answers = opts.answers })
+  local family = module:match("^ha%.(.+)%-adapter$")
+  if family == "climate" or family == "humidifier" then
+    local drivers = require("thermostat_drivers")
+    ShimSetCapabilities(require("c4_fixtures").capabilities(assert(drivers.xml(drivers.root(), family))))
+  end
   rig.owner = require(module).new()
   rig.owner:start()
   -- Binds the rig's entity, `target`, or no entity when passed an explicit nil.

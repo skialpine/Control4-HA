@@ -485,13 +485,13 @@ local limits = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
 T.eq("the custom limits narrow the range Control4 offers", {
   limits.SINGLE_SETPOINT_MIN_C,
   limits.SINGLE_SETPOINT_MAX_C,
-}, { 16, 26 })
+}, { "16", "26" })
 Properties["Custom setpoint maximum"] = "40"
 sendClimate("state", "heat_cool", attrs)
 T.eq(
   "a custom maximum never widens Home Assistant's range",
   lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MAX_C,
-  30
+  "30"
 )
 Properties["Custom setpoint limits"] = "Off"
 local refreshed = 0
@@ -509,7 +509,7 @@ sendClimate("state", "heat_cool", attrs)
 T.eq(
   "turning the limits off restores Home Assistant's range",
   lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MIN_C,
-  10
+  "10"
 )
 rig.events = {}
 sendClimate("state", "unavailable", attrs)

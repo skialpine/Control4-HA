@@ -5,6 +5,7 @@ local P = require("light_proxy_fake")
 local Light = require("lib.light")
 
 local function rig(fade)
+  require("light_drivers").seedCapabilities({ supports_default_on = "False" })
   local clock = F.virtualClock()
   local proxy = P.install(clock)
   local sent, reads = {}, 0
@@ -19,12 +20,8 @@ local function rig(fade)
     show = function() end,
   }
   light = Light.new(adapter, {
-    api = 1,
-    dims = true,
-    fades = true,
-    defaultOn = false,
+    api = 2,
     links = { top = 300, toggle = 301, bottom = 302 },
-    loadGroups = true,
   })
   light:declare({ dims = true, color = false, fade = fade, feedback = { refresh = false } })
   light:start()

@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "bd2169071d75401c434c5e478dc1a30bc862d8ea",
+      "revision": "340e597f455ad9b9dfd51f7dbc73534b02a0e41b",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "cf51215b86f1167cf6f23a879c1569ec05e796b6bf6d00b681581d424f4b4661",
-          "changes": "Copier 9.19.1 render at v0.9.119 with the Coordinator carrying the suite driver folders, HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers"
+          "sha256": "9934cc0311812f060f24fdc4df354109c80d081df2f9c1938bddeea673de5333",
+          "changes": "Copier 9.19.1 render at v0.10.0 with suite companions and light, ui and thermostat modules"
         },
         {
           "path": "LICENSE",
@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "0f28247ae3bcf4cb7783057fac956755868c6a50ef6f3486209b24295b93a977",
+          "sha256": "179d514dee63fcc11188f4b516f65917e505be0c237ee48777afe09c352fa989",
           "changes": "Copier-rendered configuration, suite release guidance, mandatory example-driver update process, Node setup tests and confirmed-only companion installation"
         },
         {
@@ -227,20 +227,14 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "1b456731ea5ecd491f251bbe9c6e96639f634886d8b77e947703a8384c194c84",
+          "sha256": "e5acf6f9ae0fd597fded0521ebfa5063ca39f69f088858f351079fa8249c5d8a",
           "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator"
         },
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "0d9d2c81250b55bf3ce65b386c404c95a353814ef2d3f661bb76f8ddc8258944",
-          "changes": "Validate stamped versions, delegate tag-version and resolve the published archive name from its driver.c4zproj, take check-size from template v0.9.127, and name a real PNG optimizer, not a missing make images target, when a package is too large"
-        },
-        {
-          "path": "tools/light-caps.lua",
-          "source_path": "template/tools/light-caps.lua",
-          "sha256": "00bb7900839d023c65e0214970ba26808f09a3aaa837facd30a067b8d7008cd4",
-          "changes": "Unmodified copy"
+          "sha256": "07ccd8dad45fa98a2d15f3683ecd2ebb29ab739636682ba87d1e87bae8215f13",
+          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks"
         },
         {
           "path": "tools/deps.py",
@@ -251,8 +245,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "02981c2eb13f78295cdf09206e340a63fc0ff4e70ea0b6f59ecfc664bc642ed6",
-          "changes": "Verify the shared release version entry point and archive names distinct from their source folder, and take the check-size tests from template v0.9.127, sized from MAX_C4Z_BYTES, which is checked to be 4 MiB"
+          "sha256": "c4203f67fee0660a3549b60f6a4382ac48d1e5c46e7a62242dee43ae56edd0cb",
+          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries"
         },
         {
           "path": "tools/test_support_code.py",
@@ -269,7 +263,7 @@
         {
           "path": "tools/icons.py",
           "source_path": "template/tools/icons.py",
-          "sha256": "b2c6360f8c8e839eef5c481dc2ca01bbee723ea1a3d36fd99e8f42620dadaab7",
+          "sha256": "9996905b68ceba3d1b2731983703089b5ce0d376cef30d672111d01a4755e31a",
           "changes": "Unmodified copy"
         },
         {
@@ -293,8 +287,8 @@
         {
           "path": "tools/gen-squishy.lua",
           "source_path": "template/tools/gen-squishy.lua",
-          "sha256": "53fbd0b85607d869a1d38180bb59f832f87285f6c3d4628fe11388609894cd26",
-          "changes": "Also trims whitespace when squishing, so the Coordinator's carried packages fit Control4's size limit"
+          "sha256": "fffc805209be4b44753a8fe9454dd27a529a794a89ee2f729b6ef458595bc8a8",
+          "changes": "Trims whitespace to keep embedded packages within size limits and bundles XML capabilities for older Director versions"
         },
         {
           "path": "tools/globals.lua",
@@ -389,7 +383,7 @@
         {
           "path": "test/test_c4_shim.lua",
           "source_path": "template/test/test_c4_shim.lua",
-          "sha256": "7d62dadc26cf487f434e7c0865e0e9e1e5867f9909927f5522dfb6b4a0282b6b",
+          "sha256": "7b3dc5b54bb548515db51614a121755b28ac408103305d64eb1f5dfc6ae79a34",
           "changes": "Unmodified copy"
         },
         {
@@ -401,7 +395,7 @@
         {
           "path": "test/test_github_updater_write.lua",
           "source_path": "template/test/test_github_updater_write.lua",
-          "sha256": "5005a7a0d235dda4314fd32d32e9997c184f63d77cf603dcf59c058269db6ba5",
+          "sha256": "2f1d1fc153b1567c3f65af4c21e7ea5a716007142eabba4cc86b3b63a5aeb91e",
           "changes": "Unmodified copy"
         },
         {
@@ -443,7 +437,7 @@
         {
           "path": "test/test_bindings_rename.lua",
           "source_path": "template/test/test_bindings_rename.lua",
-          "sha256": "3cb46affa68b1544a0cd676e0d83307f68cafdf78518b160e2280807e4af5fb2",
+          "sha256": "cb16026f6a91fee8f7ecb4833cb087a140e899be56c3bd8d9e6ba44c6f72bc4c",
           "changes": "Unmodified copy"
         },
         {
@@ -455,7 +449,7 @@
         {
           "path": "test/test_light_conformance.lua",
           "source_path": "template/test/test_light_conformance.lua",
-          "sha256": "301df4c794da5521683a51dce46b8234d32a3bfc3d9bae7624b07de92f280d14",
+          "sha256": "2d5fd55d7e9088be9b015608da096ae7fc70106be20333a972e7bbd38fbee9cf",
           "changes": "Unmodified copy"
         },
         {
@@ -473,7 +467,7 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "229546fa26ad2219b97381871ca95c4f9a8c4b94a59fdca30217618b45d6e102",
+          "sha256": "e5f9c7881978d87c44107d9015d882fd24862448023630cc45bd146b6dec8426",
           "changes": "Let C4:AddDevice add a file already in the driver store, and add C4:GetDeviceVariable for another device's variable and C4:FileList for the current folder, as a controller does"
         },
         {
@@ -521,7 +515,7 @@
         {
           "path": "test/c4_fixtures.lua",
           "source_path": "template/test/c4_fixtures.lua",
-          "sha256": "8c4de4cbdb12439f6f5f6383459bc8092c7703d51fffcd58a2da9d5d0eae113b",
+          "sha256": "c20f4b4ebffd979d30c5e47503e095e76d4dc92bb71fc4af43dd276c8d43738b",
           "changes": "Simulate stored JSON as a Lua table after reload and allow specific Director replies in the TCP fixture."
         },
         {
@@ -545,7 +539,7 @@
         {
           "path": "test/light_conformance.lua",
           "source_path": "template/test/light_conformance.lua",
-          "sha256": "241ee8b1c3b4685cbfda8664c674b44f4d12b45b8c43781308dde910be6e7598",
+          "sha256": "57b6b09e3189460248d43abe8e801f52ca3f22edae17da54aaba075eccaf9a20",
           "changes": "Suite adapter rig coverage and the upstream v0.9.112 keypad color expectations; register live groups in membership conformance cases"
         },
         {
@@ -611,8 +605,8 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "920efbb05ceddcd06b130c1e97ab78660e71deb35bd91093b6a544b34c540f0f",
-          "changes": "Keep HA upgrade, coalesced-frame and socket retirement coverage with upstream pong payload regression"
+          "sha256": "38038e9a1991a2c7709b7b7e06092ac1700530beee5ea656e66dc955ecc3abb6",
+          "changes": "Template v18 cases plus suite checks for coalesced authentication and retirement after close errors"
         },
         {
           "path": "test/test_persist_reload.lua",
@@ -635,7 +629,7 @@
         {
           "path": "test/light_drivers.lua",
           "source_path": "template/test/light_drivers.lua",
-          "sha256": "676ff0e8493fa6ec853da24c28922ccb07748abd436b7e86e4a2151c1682943e",
+          "sha256": "9a9d1b9924219f1597b7d4add4001055cb6814e60fcc4cb60a5c403966c4547c",
           "changes": "Unmodified copy"
         },
         {
@@ -701,7 +695,7 @@
         {
           "path": "src/lib/github-updater.lua",
           "source_path": "template/src/lib/github-updater.lua",
-          "sha256": "b6f56354f7b7edf2b4ed775d24a2af496e22183a6104b5f03ff58ef827bc8822",
+          "sha256": "79eb56860214bf6e50f43b53f99956a900d4ee54ff01ca9e0939be655be745d1",
           "changes": "Preserve newer installed versions, bounded release listing and verified archive IO with shared template installation"
         },
         {
@@ -713,7 +707,7 @@
         {
           "path": "src/lib/bindings.lua",
           "source_path": "template/src/lib/bindings.lua",
-          "sha256": "00f23658a534520a93ed342adc854f1fd255e9e1afe123a93e12d54b489c2d2e",
+          "sha256": "934a33225be21f83cfc2a16d5dbc126286a2b3839b4f514ec41f5db019cde60b",
           "changes": "Unmodified copy"
         },
         {
@@ -743,8 +737,8 @@
         {
           "path": "src/lib/light.lua",
           "source_path": "template/src/lib/light.lua",
-          "sha256": "4991914567b49477209ea555f50a6ba65ff3006c6e2bacae4b3825f22c7a4d40",
-          "changes": "Guard permanent destruction and delegate resolved scene and group intent through the connected target adapter"
+          "sha256": "bb6e6b0538a3c018b9712c7bc92ae937aed4e3c77fb2ed29a34effbca2489f72",
+          "changes": "Preserve explicit power intent, feedback and teardown with API 2 lazy initialization"
         },
         {
           "path": "src/lib/redact.lua",
@@ -785,7 +779,7 @@
         {
           "path": "src/lib/persist.lua",
           "source_path": "template/src/lib/persist.lua",
-          "sha256": "e8c7ff4f0af3fc90dd5e1757a0640d1a7c3d0e0d483991db212866a2bcb4833b",
+          "sha256": "e462c06e139706b51227d255f4d4bcc9d21d8dc036b8dd111aacec10a61de614",
           "changes": "Unmodified copy"
         },
         {
@@ -905,7 +899,7 @@
         {
           "path": "src/lib/light/settings.lua",
           "source_path": "template/src/lib/light/settings.lua",
-          "sha256": "7bbe94b82320b9de93291d6bf047e7ee3203862714ca53e2c4a94760e6b6710d",
+          "sha256": "dc9b84de34bda45f33467a49a6c57f180d7dcfb72b5b3e4d7f7c08e661b1a744",
           "changes": "Expose delegated On preset identity, keep Default On synchronized with its native preset, and preserve separate native brightness and color rate readback. Include upstream preset removal, startup cleanup and color-origin resolution."
         },
         {
@@ -917,7 +911,7 @@
         {
           "path": "src/lib/light/scenes.lua",
           "source_path": "template/src/lib/light/scenes.lua",
-          "sha256": "3f5b02e02c1eff15d811a067803e9e75ff956db4a83f9608f48407954f9bed69",
+          "sha256": "2f68b8bdbd2af5095c0dc5f9f78b47ed6003d0e2c22be91d8f6ddc1e31c9de6f",
           "changes": "Bound scene IDs, XML and flash timing, support legacy read-through, preserve separate rates for linked loads and apply interruptible software fades"
         },
         {
@@ -941,7 +935,7 @@
         {
           "path": "src/lib/light/proxy.lua",
           "source_path": "template/src/lib/light/proxy.lua",
-          "sha256": "25923f29320ba7d2b839af1707c034a5ca6a3baeb127b8c747c3cf3cacfa5304",
+          "sha256": "463db51a20ef95134902123d577f4eefea30a9c70f63b717dd8d3fb6ddd308fa",
           "changes": "Retain optional keypad notifications, report native target percentages and support feedback synchronization"
         },
         {
@@ -959,8 +953,8 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "f05bc9027a8c35ca18455700c4ed1a114dd91603d2d3831f688b8775262f7566",
-          "changes": "Pin the Light API documentation and its optional deadline-only suite feedback extension"
+          "sha256": "4d33085616a786c6e6a3042eb1ee21301563da2e120545509b34e39fe2e898b1",
+          "changes": "API 2 with the suite’s existing adapter hooks and command intent"
         },
         {
           "path": "src/lib/light/range.lua",
@@ -971,7 +965,7 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "5ab5a22ec75d3d54543b27eca26037f0d0fa4d1655ef748914974d040e86c43b",
+          "sha256": "3ceb45276afd68c44060806349ad2ab859da609f949607b4446894e4f7c25cce",
           "changes": "Limit delegated target capabilities, support static Composer proxy properties and validate deadline-only feedback reads"
         },
         {
@@ -983,8 +977,8 @@
         {
           "path": "src/lib/light/handlers.lua",
           "source_path": "template/src/lib/light/handlers.lua",
-          "sha256": "f4103407dc554ebea883bf6bcec5096b45a8d907737ba4a28a246485e4096077",
-          "changes": "Keep native command dispatch and expose origin-aware native color target resolution for App Control Links"
+          "sha256": "f6d6779d0555a059273e6aeeb29a4dee4b1dd2217bac2b4aa61637df8f2f7873",
+          "changes": "Preserve passive instrumentation and owned handler retirement for proxy, links and load groups"
         },
         {
           "path": "src/lib/light/groups.lua",
@@ -1031,7 +1025,7 @@
         {
           "path": "resources/drivercentral/render.sh",
           "source_path": "template/resources/drivercentral/render.sh",
-          "sha256": "63f4f661a248eb561cf50d98c07465198f1e0d37e474adcccff9577f1e76a30d",
+          "sha256": "22b15a5bcdc2ddc01ef9bd631e361d6bc28ef98ab27b784da14f6b730de6d52f",
           "changes": "Unmodified copy"
         },
         {
@@ -1044,12 +1038,6 @@
           "path": "resources/drivercentral/banners/launch-post-2400x1200.html",
           "source_path": "template/resources/drivercentral/banners/launch-post-2400x1200.html.jinja",
           "sha256": "67ab09e2784240f42e4adcf5a6733617a2d4bce4673fa1ee6dab6ba185583c61",
-          "changes": "Copier-rendered configuration / suite adaptation"
-        },
-        {
-          "path": "resources/drivercentral/banners/facts-strip-2400x136.html",
-          "source_path": "template/resources/drivercentral/banners/facts-strip-2400x136.html.jinja",
-          "sha256": "9e1bb03596b9fd6a9d55fece5a6910a3053ac5d95b7eabe439f19aa381a782a2",
           "changes": "Copier-rendered configuration / suite adaptation"
         },
         {
@@ -1079,13 +1067,13 @@
         {
           "path": "resources/documentation/images/check-drivers.png",
           "source_path": "template/resources/documentation/images/check-drivers.png",
-          "sha256": "7e7f25916f073db30ab1afc154b9612a64be51cc049eb8a9b0e90ee4f0569923",
+          "sha256": "71ceb97a7fcb107b044d6b769ab496836eb69ff239f28b5f13fd2e5ea6004f9a",
           "changes": "Unmodified copy"
         },
         {
           "path": "resources/documentation/images/finite-labs-logo.png",
           "source_path": "template/resources/documentation/images/finite-labs-logo.png",
-          "sha256": "b2b2bd1c70c922ff0b5b98c56162462ada49210a28c6504e67e09a4f75b46f22",
+          "sha256": "11e2c007a35f3b65567ffef968e2db5c0d3f96b326ca48f399262c3f022edd71",
           "changes": "Unmodified copy"
         },
         {
@@ -1127,7 +1115,7 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "bc99a619a2b915fc3d933b6f06d7a36c50152ebd868464f7a69f46e8245eccb3",
+          "sha256": "296efe9e1ce66eef7b01ce278e11e410a6f6a191dfd7dde2744fba9bec8b4f8b",
           "changes": "Pin the v0.9.114 Light API documentation and its optional deadline-only suite feedback extension"
         },
         {
@@ -1141,6 +1129,138 @@
           "source_path": "template/test/test_driver_restores.lua",
           "sha256": "f9041c694382c45d619ae4e96faf8b25fca250aa01a20600616fb8150160526f",
           "changes": "Require each startup callback to complete as well as call the expected restores"
+        },
+        {
+          "path": "resources/drivercentral/banners/facts-strip-1200x68.html",
+          "source_path": "template/resources/drivercentral/banners/facts-strip-1200x68.html",
+          "sha256": "6ef40e670f3c16b7ca55666f447f5f1090e3119522d86454416942659a1c1a5a",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat.lua",
+          "source_path": "template/src/lib/thermostat.lua",
+          "sha256": "a0bb806a2f161f3b5cc31404a88e738b4f9480f620d467b2a447a358d47fc5bb",
+          "changes": "Confirmed-only and whole reports, adapter policy hooks for setpoints and timed holds, XML current-temperature limits, API 2 dispatch, and owned instance teardown"
+        },
+        {
+          "path": "src/lib/thermostat/caps.lua",
+          "source_path": "template/src/lib/thermostat/caps.lua",
+          "sha256": "174322ecc8b3a507da11d46046787b71cf9b8bf491dcc1ebb6e8e5074b4d4547",
+          "changes": "Read humidity-only API 2 profiles and current-temperature limits from XML, support the optional humidity dial, and retain per-device capabilities, humidity step, and supported resolutions"
+        },
+        {
+          "path": "src/lib/thermostat/display.lua",
+          "source_path": "template/src/lib/thermostat/display.lua",
+          "sha256": "7510cd043f207eca9f0c42073de08353e4c559836428a8178658cf65d89424c6",
+          "changes": "Preserve current scale while the proxy starts; discard stale scale updates and clean up its listener"
+        },
+        {
+          "path": "src/lib/thermostat/entries.lua",
+          "source_path": "template/src/lib/thermostat/entries.lua",
+          "sha256": "5a03443dfac69a09696e224f1648445ccb53ede2a603272112f771f51db81095",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat/events.lua",
+          "source_path": "template/src/lib/thermostat/events.lua",
+          "sha256": "a1009bf36612d01124cb5d78b76fbd2e93958ef9b57e102b08b681819047ba1b",
+          "changes": "Honor the adapter’s timed-hold policy before scheduling or replaying an event"
+        },
+        {
+          "path": "src/lib/thermostat/extras.lua",
+          "source_path": "template/src/lib/thermostat/extras.lua",
+          "sha256": "833f68d099c5edf7fe677e92457a3205a20f60014a801bde8004cacd159a9919",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat/handlers.lua",
+          "source_path": "template/src/lib/thermostat/handlers.lua",
+          "sha256": "309133f5c1a486b976f3a41ab438d54dffdcc1aba9a2d240fe468c9415e345d0",
+          "changes": "Register and retire only owned handlers and preserve actionable return values and legacy command aliases"
+        },
+        {
+          "path": "src/lib/thermostat/holds.lua",
+          "source_path": "template/src/lib/thermostat/holds.lua",
+          "sha256": "6be8e47b9eca9f029ae6dbc7e5611a632371bc24fe78a5608aec9474e0ccda3b",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat/ledger.lua",
+          "source_path": "template/src/lib/thermostat/ledger.lua",
+          "sha256": "96f55f49aea7d6b2faad8135869739632265ad7aefff7a16ebda99933df35596",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat/presets.lua",
+          "source_path": "template/src/lib/thermostat/presets.lua",
+          "sha256": "623ca717e3928f3b4c6dc20e4ec7b6167d2d84c84a0dce3e614150d774bc9826",
+          "changes": "Read legacy stored presets and support scoped validation when replacing the list"
+        },
+        {
+          "path": "src/lib/thermostat/proxy.lua",
+          "source_path": "template/src/lib/thermostat/proxy.lua",
+          "sha256": "c933da878a702988f40c4ea861ebf8ee536e14ee6f8a7a4896794bdf79bac84d",
+          "changes": "Keep humidity-only temperature controls disabled, optionally mirror humidity in the opening dial, and retain native confirmation, preference, and dynamic withdrawal"
+        },
+        {
+          "path": "src/lib/thermostat/scale.lua",
+          "source_path": "template/src/lib/thermostat/scale.lua",
+          "sha256": "abb2a322f36f1a7dcb86390a113e5bfc34168142c85dd1c9278f1b57c3655cdc",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/thermostat/sensors.lua",
+          "source_path": "template/src/lib/thermostat/sensors.lua",
+          "sha256": "73d8a64aeec8a58d75aba1dfff06413cc517a095ea910d9941f367d0baeac5b8",
+          "changes": "Restore a saved choice from predecessor data and retain readings for a bound sensor with change-only reports"
+        },
+        {
+          "path": "src/lib/thermostat/types.lua",
+          "source_path": "template/src/lib/thermostat/types.lua",
+          "sha256": "f7b29ae74665a5300942c250f2c2e0c419d0310d85257108358d914725e03252",
+          "changes": "Document optional suite compatibility capabilities and report fields"
+        },
+        {
+          "path": "test/test_persist_migration_noop.lua",
+          "source_path": "template/test/test_persist_migration_noop.lua",
+          "sha256": "acaf2d1cf154d822e9c26f0992c268b5b8939e7ad1acad27b60eadba308440ba",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "test/thermostat_conformance.lua",
+          "source_path": "template/test/thermostat_conformance.lua",
+          "sha256": "8ba2998a51484caa0d35111fc585a4d7232dd849e274cb8ba7a19472a5297645",
+          "changes": "Compare displayed temperatures across wire scales and qualify humidity-only proxy behavior"
+        },
+        {
+          "path": "test/thermostat_drivers.lua",
+          "source_path": "template/test/thermostat_drivers.lua",
+          "sha256": "3ebf6f165b3d4fe84cda473fcc33140b22a409d8029687083bca7b4f0ed7d7e8",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "test/thermostat_proxy_fake.lua",
+          "source_path": "template/test/thermostat_proxy_fake.lua",
+          "sha256": "b3aaa705c02c18ff59cb6e2363ba515db72728fd1c74b18631691cbd49769c50",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "test/thermostat_rig.lua",
+          "source_path": "template/test/thermostat_rig.lua",
+          "sha256": "5cdceb0fed617c95a0b1e877397257b773922d1bcaa02dce107a29f7bdd994bc",
+          "changes": "Vendored from the v0.9.132 Copier output"
+        },
+        {
+          "path": "src/lib/proxy-capabilities.lua",
+          "source_path": "template/src/lib/proxy-capabilities.lua",
+          "sha256": "e378f5f6d6e0b365eec7a828a7f64025d762de1ff61a0cf777f3687cec7fc4ae",
+          "changes": "Vendored from v0.10.0 with embedded XML capability fallback for Director versions without GetCapabilityById"
+        },
+        {
+          "path": "test/test_thermostat_conformance.lua",
+          "source_path": "template/test/test_thermostat_conformance.lua",
+          "changes": "Template conformance entry point restored with actual HA driver rigs",
+          "sha256": "4714f3b1c6210cccdb84b3539daba3eada61f069a2a14e9aa27dc809b4baf9a1"
         }
       ]
     },
@@ -1247,8 +1367,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "ca7ade265ea235b179194ee0892a7fba497b54244a8d50310b5cbf587a3a5a25",
-          "changes": "Retain HA upgrade validation, coalesced frames and lifecycle guards alongside the v0.9.119 pong payload fix."
+          "sha256": "ebc9ab085870624745c6d981fc712f30c73e4989f6dc6d2c71487f411561fa32",
+          "changes": "Template v18 fork with validated upgrade, preserved close ownership and a connected guard around late keepalive callbacks"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",

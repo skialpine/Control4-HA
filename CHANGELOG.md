@@ -25,6 +25,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Media Apps beside Control4's own Apple TV or Android TV driver: set **Room
   Player** on HA Media Apps to that driver, and rooms open apps through Home
   Assistant while keeping Control4's driver as their player.
+- Show current humidity in the Humidifier’s opening dial with a % Humidity
+  label.
 
 ### Fixed
 

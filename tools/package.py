@@ -6,7 +6,7 @@ Subcommands:
       Print /devicedata/name. (replaces: xmlstarlet sel)
 
   package.py c4z-filename <driver.c4zproj>
-      Print the archive filename declared by the packager project.
+      Print the packed archive filename declared in the project.
 
   package.py xml-set <driver.xml> <version|modified> <value>
       Set /devicedata/<version|modified> text in place, preserving the rest of
@@ -63,15 +63,18 @@ def xml_get_name(xml_path: Path) -> None:
 
 
 def c4z_filename(project: Path) -> str:
-    name = ElementTree.parse(project).getroot().get("name", "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name):
+    root = ElementTree.parse(project).getroot()
+    name = root.get("name", "")
+    if (
+        root.tag != "Driver"
+        or root.get("type") != "c4z"
+        or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name)
+    ):
         raise SystemExit(f"invalid driver archive name in {project}")
     return f"{name}.c4z"
 
 
 def xml_set(xml_path: Path, tag: str, value: str) -> None:
-    if tag == "version":
-        release_version.validate(value)
     if tag not in ("version", "modified"):
         raise SystemExit(f"xml-set only supports version|modified, got {tag!r}")
     text = xml_path.read_text(encoding="utf-8")

@@ -4,9 +4,9 @@ local contract = require("ha.contract")
 local codec = require("ha.codec")
 local comfort = require("ha.climate-comfort")
 local humidityControl = require("ha.humidity-control")
-local thermostatProxy = require("ha.thermostat-proxy")
+local Thermostat = require("lib.thermostat")
+local ThermostatScale = require("lib.thermostat.scale")
 local values = require("lib.values")
-local proxy = thermostatProxy.binding
 
 local modes = {
   off = "Off",
@@ -46,7 +46,7 @@ local function convert(value, from, to)
   if from == to then
     return value
   end
-  return from == "C" and c2f(value) or f2c(value)
+  return from == "C" and ThermostatScale.c2f(value) or ThermostatScale.f2c(value)
 end
 
 local function keys(raw, labels)
@@ -248,29 +248,6 @@ local function target(state, parameters)
   end
 end
 
-local function setpointRequest(adapter, role, parameters)
-  local state = adapter:confirmed()
-  local value = state and target(state, parameters)
-  if value == nil then
-    return false
-  end
-  if usesRange(state) then
-    return setRangePoint(adapter, state, role, value)
-  end
-  if state.single == nil or (role == "heat" and state.mode ~= "heat") or (role == "cool" and state.mode ~= "cool") then
-    return false
-  end
-  return adapter:command("set_temperature", { temperature = value })
-end
-
-local function setpoint(adapter, role, parameters)
-  local sent = setpointRequest(adapter, role, parameters)
-  if sent then
-    comfort.manualChange(adapter)
-  end
-  return sent
-end
-
 -- The humidity controls and the entity that owns them: a linked Home Assistant
 -- humidifier, such as an ecobee's, or else the thermostat's own target humidity.
 -- A linked humidifier that is unavailable offers none.
@@ -344,120 +321,92 @@ end
 
 local core = { convert = convert, modeLabels = modes, resolution = resolution, presetTemperature = presetTemperature }
 
-local notify = thermostatProxy.notify
+local extraOptions = { comfortSwitch = "comfort", presetMode = "preset_mode", swingMode = "swing_mode" }
 
--- The proxy owns the display scale in its SCALE variable (1100). An untouched
--- proxy holds the bare letter "F"; a chosen scale is the whole word and outlives
--- a driver reload. Readings travel in the thermostat's own unit and the proxy converts.
-local SCALE_VARIABLE = 1100
-
-local function proxyDevice()
-  return (next(C4:GetBoundConsumerDevices(C4:GetDeviceID(), proxy) or {}))
-end
-
-local function displayScale()
-  local id = proxyDevice()
-  local ok, raw = false, nil
-  if id then
-    ok, raw = pcall(C4.GetDeviceVariable, C4, id, SCALE_VARIABLE)
-  end
-  local chosen = ok and type(raw) == "string" and #raw > 1 and TemperatureScaleLetter(raw) or nil
-  return chosen or TemperatureScaleLetter(C4:GetTemperatureScale()) or "F"
-end
-
-local function applyScale(adapter, letter)
-  if letter ~= adapter.reportedScale then
-    adapter.reportedScale = letter
-    notify("SCALE_CHANGED", { SCALE = letter })
-  end
-end
-
-local function announceScale(adapter)
-  applyScale(adapter, displayScale())
-end
-
--- Readings go to the proxy as text in the thermostat's own unit, so a
--- Fahrenheit thermostat is never rounded through Celsius.
-local function reading(value)
-  return value ~= nil and tostring(value) or nil
-end
-
-local function effectiveTemperature(adapter, state)
-  return comfort.remoteTemperature(adapter, state.unit, core) or state.temperature
-end
-
-local function capabilities(adapter, state, control)
-  local range = usesRange(state)
-  local hasTarget = state.unit and (range or state.single ~= nil) or false
-  local params = humidityControl.capabilities(control)
-  for name, value in pairs({
-    HAS_SINGLE_SETPOINT = hasTarget and not range,
-    HAS_HUMIDITY = state.humidity ~= nil or (control ~= nil and control.current ~= nil),
-    HAS_TEMPERATURE = state.unit ~= nil and effectiveTemperature(adapter, state) ~= nil,
-    CAN_PRESET = true,
-    CAN_PRESET_SCHEDULE = Properties["Scheduling Enabled"] == "True",
-  }) do
-    params[name] = value
-  end
-  local display = precision("Display Precision")
-  if display then
-    -- As the ESPHome thermostat this driver follows sends them. The native
-    -- thermostat shows 0 degrees after a driver reload when the Celsius step is
-    -- 1 or more, so whole degrees go as 0.5; Fahrenheit steps of 2 or more
-    -- truncate instead of rounding, so they go as 1.
-    params.TEMPERATURE_RESOLUTION_C = display >= 1 and 0.5 or display
-    params.TEMPERATURE_RESOLUTION_F = display <= 0.1 and 0.2 or 1
-  end
-  if hasTarget and state.minimum and state.maximum then
-    for _, role in ipairs(range and { "HEAT", "COOL" } or { "SINGLE" }) do
-      for _, unit in ipairs({ "C", "F" }) do
-        local key = role .. "_SETPOINT_"
-        params[key .. "MIN_" .. unit] = convert(state.minimum, state.unit, unit)
-        params[key .. "MAX_" .. unit] = convert(state.maximum, state.unit, unit)
-        params[key .. "RESOLUTION_" .. unit] = resolution(state, unit)
-      end
-    end
-  end
-  return params
-end
-
-local function publishCapabilities(adapter, state, control)
-  thermostatProxy.capabilities(adapter.published, capabilities(adapter, state, control))
-end
-
--- Outputs that also change with installer options, helpers and the remote sensor.
 local function publishOptions(adapter, state)
-  local published = adapter.published
   comfort.updateComfortLists(adapter)
   if Properties["Comfort Status"] ~= nil then
     UpdateProperty("Comfort Status", comfort.status(adapter))
   end
-  if state then
-    local control = humidity(adapter, state)
-    publishCapabilities(adapter, state, control)
-    humidityControl.publish(published, control, notify, state.humidity or (control and control.current))
-    values:update("Target humidity", control and control.target or -1, "NUMBER")
-    local temperature = effectiveTemperature(adapter, state)
-    local current = state.unit and reading(temperature)
-    local key = current and current .. state.unit
-    if key and published.temperature ~= key then
-      published.temperature = key
-      notify("TEMPERATURE_CHANGED", { TEMPERATURE = current, SCALE = state.unit })
-    end
-    local fields = comfort.presetFieldsXml(state, core)
-    if fields and published.fields ~= fields then
-      published.fields = fields
-      notify("PRESET_FIELDS_CHANGED", { XML = fields })
-    end
+  if not state then
+    return
   end
-  comfort.publishExtras(adapter, state)
+  local control = humidity(adapter, state)
+  local device, report = humidityControl.describe(control, state.humidity or (control and control.current))
+  local unit = state.unit
+  local range = unit and usesRange(state)
+  local single = unit and state.single
+  local function celsius(value)
+    return unit and value and convert(value, unit, "C") or nil
+  end
+  device.setpoints = range and "dual" or single and "single" or "none"
+  device.ranges = {}
+  if unit and state.minimum and state.maximum then
+    local limits = { min = celsius(state.minimum), max = celsius(state.maximum) }
+    if range then
+      device.ranges.heat, device.ranges.cool = limits, limits
+    elseif single then
+      device.ranges.single = limits
+    end
+    device.setpointOrigin = limits.min
+  end
+  local display = precision("Display Precision")
+  device.temperatureResolution = display
+    and {
+      c = display >= 1 and 0.5 or display,
+      f = display <= 0.1 and 0.2 or 1,
+    }
+  local resolutionC, resolutionF = resolution(state, "C"), resolution(state, "F")
+  if resolutionC and resolutionF then
+    device.setpointResolution = {
+      c = ThermostatScale.resolution(resolutionC).c,
+      f = ThermostatScale.resolution(resolutionF * 5 / 9).f,
+    }
+  end
+  device.step = state.step and (unit == "F" and state.step * 5 / 9 or state.step) or nil
+  device.hvacModes = state.hvac.list
+  device.fanModes = state.fans.list
+  device.holdModes = comfort.holdModes()
+  device.schedule = Properties["Scheduling Enabled"] == "True"
+  device.presets = true
+  device.temperature = celsius(state.temperature) ~= nil
+  device.reportScale = unit
+  local presetFacts = table.concat({
+    unit or "",
+    state.minimum or "",
+    state.maximum or "",
+    tostring(state.canSingle),
+    tostring(state.canRange),
+    resolutionC or "",
+    resolutionF or "",
+    state.hvac.csv,
+    state.fans.csv,
+    state.presets.csv,
+    state.swings.csv,
+  }, "\0")
+  if adapter.presetFacts ~= presetFacts then
+    adapter.presetFacts, adapter.presetFieldsXml = presetFacts, comfort.presetFieldsXml(state, core)
+  end
+  device.presetFieldsXml = adapter.presetFieldsXml
+  device.extras, report.extras = comfort.extras(adapter, state)
+  device.feedback = { confirmedOnly = true }
+  report.kind, report.complete = "final", true
+  report.temperature = celsius(state.temperature)
+  report.single = not range and celsius(single) or nil
+  report.heat = range and celsius(state.low) or nil
+  report.cool = range and celsius(state.high) or nil
+  report.hvacMode = state.label
+  report.hvacState = state.action or (state.mode == "off" and "Off" or "Idle")
+  local fan = comfort.current(state, "fans", "fan")
+  report.fanMode = fan ~= "" and fan or nil
+  report.holdMode = adapter.hold.mode
+  adapter.thermostat:declare(device, true)
+  adapter.thermostat:report(report)
+  values:update("Target humidity", control and control.target or -1, "NUMBER")
 end
 
-local function refresh(adapter, force)
-  if force then
-    adapter.published = {}
-  end
-  publishOptions(adapter, adapter:confirmed() and adapter.state or nil)
+local function refresh(adapter)
+  publishOptions(adapter, adapter:confirmed())
 end
 
 local function comfortChoices(adapter)
@@ -489,66 +438,53 @@ local function setComfort(adapter, raw)
   return comfort.selectOption(adapter, "preset_mode", raw)
 end
 
-local proxyCommands = {
-  SET_MODE_HVAC = function(adapter, parameters)
-    return comfort.selectOption(adapter, "hvac_mode", parameters.MODE)
-  end,
-  SET_MODE_FAN = function(adapter, parameters)
-    return comfort.selectOption(adapter, "fan_mode", parameters.MODE)
-  end,
-  SET_SETPOINT_HEAT = function(adapter, parameters)
-    return setpoint(adapter, "heat", parameters)
-  end,
-  SET_SETPOINT_COOL = function(adapter, parameters)
-    return setpoint(adapter, "cool", parameters)
-  end,
-  SET_SETPOINT_SINGLE = function(adapter, parameters)
-    return setpoint(adapter, "single", parameters)
-  end,
-  -- Display only: Home Assistant keeps its own unit, readings travel in Celsius.
-  SET_SCALE = function(adapter, parameters)
-    local letter = TemperatureScaleLetter(parameters.SCALE)
-    if letter ~= "C" and letter ~= "F" then
-      return false
-    end
-    applyScale(adapter, letter)
-    return true
-  end,
-  SET_MODE_HOLD = function(adapter, parameters)
-    return comfort.setHold(adapter, parameters.MODE)
-  end,
-  SET_PRESETS = function(adapter, parameters)
-    return comfort.storePresets(adapter, parameters.XML)
-  end,
-  SET_PRESET = function(adapter, parameters)
-    return comfort.applyPreset(adapter, core, parameters.NAME)
-  end,
-  SET_EVENT = function(adapter, parameters)
-    return comfort.applyPreset(adapter, core, parameters.PRESET or parameters.NAME)
-  end,
-  EXTRAS_CHANGE_COMFORT = function(adapter, parameters)
-    return comfort.selectComfort(adapter, parameters.value)
-  end,
-  SET_REMOTE_SENSOR = function(adapter, parameters)
-    comfort.setRemoteSensor(adapter, parameters.IN_USE)
-    refresh(adapter)
-    return true
-  end,
-}
-for _, command in ipairs(humidityControl.commands) do
-  proxyCommands[command] = function(adapter, parameters)
-    local control, send = humidity(adapter, adapter:confirmed())
-    return humidityControl.run(control, command, parameters, send)
+local function extra(adapter, id, value)
+  local option = extraOptions[id]
+  if option == "comfort" then
+    return comfort.selectComfort(adapter, value)
+  elseif option then
+    return comfort.selectOption(adapter, option, value)
   end
+  return false
 end
-for command, field in pairs(comfort.extrasCommands) do
-  proxyCommands[command] = function(adapter, parameters)
-    return comfort.selectOption(adapter, field, parameters.value)
+
+local function sendState(adapter, command)
+  local state = adapter:confirmed()
+  if not state then
+    return false
   end
+  local set = command.sets
+  if set.hvacMode then
+    return comfort.selectOption(adapter, "hvac_mode", command.hvacMode)
+  elseif set.fanMode then
+    return comfort.selectOption(adapter, "fan_mode", command.fanMode)
+  end
+  local kind = set.heat and "heat" or set.cool and "cool" or set.single and "single"
+  if not kind then
+    local control, send = humidity(adapter, state)
+    return humidityControl.send(control, command, send)
+  end
+  if not state.unit then
+    return false
+  end
+  local native = convert(command[kind], "C", state.unit)
+  local value = target(state, { SETPOINT = native, SCALE = state.unit })
+  if not value then
+    return false
+  end
+  local sent
+  if usesRange(state) then
+    sent = setRangePoint(adapter, state, kind, value)
+  elseif kind == "single" and state.single then
+    sent = adapter:command("set_temperature", { temperature = value })
+  end
+  if sent then
+    comfort.manualChange(adapter)
+  end
+  return sent == true
 end
 
 local function install(adapter)
-  adapter.published = {}
   -- Reread the thermostat so changed custom limits apply at once.
   for _, name in ipairs({ "Custom setpoint limits", "Custom setpoint minimum", "Custom setpoint maximum" }) do
     adapter:handle(OPC, (name:gsub("%W+", "_")), function()
@@ -556,17 +492,6 @@ local function install(adapter)
       return adapter.consumer ~= nil and adapter.entity ~= nil and adapter.consumer:refreshSelected()
     end)
   end
-  -- A Navigator scale change reaches the proxy variable even when SET_SCALE does not reach the driver.
-  adapter.scaleProxy = proxyDevice()
-  if adapter.scaleProxy then
-    RegisterVariableListener(adapter.scaleProxy, SCALE_VARIABLE, function()
-      announceScale(adapter)
-    end)
-  end
-  adapter:handle(RFP, proxy, function(_, command, parameters)
-    local handler = proxyCommands[command]
-    return handler ~= nil and handler(adapter, parameters or {}) or false
-  end)
   adapter:handle(EC, "Set_Comfort_Setting", function(parameters)
     return setComfort(adapter, parameters.Mode)
   end)
@@ -586,19 +511,19 @@ local function install(adapter)
   values:setCallback("FORCED_STATE", function(value)
     -- BP Thermostat let Programming override the displayed HVAC state.
     if type(value) == "string" and value ~= "" and #value <= 32 then
-      notify("HVAC_STATE_CHANGED", { STATE = value })
+      adapter.thermostat:showAction(value)
     end
   end)
-  comfort.install(adapter, function(force)
-    refresh(adapter, force)
+  comfort.install(adapter, function()
+    refresh(adapter)
   end)
+  adapter.thermostat:start()
 end
 
 local function publish(state, previous, kind, adapter)
   if kind == "lost" then
     C4:FireEventByID(1002)
   end
-  adapter.published = adapter.published or {}
   local intent = adapter.rangeIntent
   if
     intent
@@ -608,9 +533,8 @@ local function publish(state, previous, kind, adapter)
   then
     adapter.rangeIntent = nil
   end
-  thermostatProxy.connection(adapter, state ~= nil)
   if not state then
-    adapter.published = {}
+    adapter.thermostat:lost()
     values:update("Current HVAC action", "Unavailable", "STRING")
     values:update("Comfort Setting", "", "STRING")
     values:update("Target humidity", -1, "NUMBER")
@@ -618,49 +542,8 @@ local function publish(state, previous, kind, adapter)
     publishOptions(adapter, nil)
     return
   end
-  local prior = previous or {}
-  local range = usesRange(state)
-  local priorRange = usesRange(previous) or false
-  local changedScale = state.unit ~= prior.unit
-  local control = humidity(adapter, state)
-  announceScale(adapter)
-  publishCapabilities(adapter, state, control)
-  if not prior.hvac or state.hvac.csv ~= prior.hvac.csv then
-    notify("ALLOWED_HVAC_MODES_CHANGED", { MODES = state.hvac.csv })
-  end
-  if not prior.fans or state.fans.csv ~= prior.fans.csv then
-    notify("ALLOWED_FAN_MODES_CHANGED", { MODES = state.fans.csv })
-  end
-  if state.mode ~= prior.mode then
-    notify("HVAC_MODE_CHANGED", { MODE = state.label })
-  end
-  -- A report without an action shows idle, or off, not the last action.
-  local action = state.action or (state.mode == "off" and "Off" or "Idle")
-  if action ~= adapter.published.action then
-    adapter.published.action = action
-    notify("HVAC_STATE_CHANGED", { STATE = action })
-  end
-  -- A mode Home Assistant withdraws is cleared, not left showing.
-  local fan = comfort.current(state, "fans", "fan")
-  if fan ~= (adapter.published.fan or "") then
-    adapter.published.fan = fan
-    notify("FAN_MODE_CHANGED", { MODE = fan })
-  end
-  if state.unit then
-    if range then
-      if changedScale or not priorRange or state.low ~= prior.low then
-        notify("HEAT_SETPOINT_CHANGED", { SETPOINT = reading(state.low), SCALE = state.unit })
-      end
-      if changedScale or not priorRange or state.high ~= prior.high then
-        notify("COOL_SETPOINT_CHANGED", { SETPOINT = reading(state.high), SCALE = state.unit })
-      end
-    elseif state.single and (changedScale or priorRange or state.single ~= prior.single) then
-      notify("SINGLE_SETPOINT_CHANGED", { SETPOINT = reading(state.single), SCALE = state.unit })
-    end
-  end
   values:update("Current HVAC action", state.action or "Unknown", "STRING")
   values:update("Comfort Setting", comfort.current(state, "presets", "preset"), "STRING")
-  values:update("Target humidity", control and control.target or -1, "NUMBER")
   -- Added after the predecessor variables so updated devices keep their order.
   values:update("Swing mode", comfort.current(state, "swings", "swing"), "STRING")
   publishOptions(adapter, state)
@@ -733,9 +616,7 @@ local definition = {
   end,
   helper = function(adapter, _, entity)
     comfort.helperChanged(adapter, adapter.helperRoles and adapter.helperRoles[entity])
-    if adapter.published then
-      publishOptions(adapter, adapter:confirmed() and adapter.state or nil)
-    end
+    refresh(adapter)
   end,
   -- BP Thermostat 108 registered FORCED_STATE before ENTITY_ID.
   restoreVariables = function()
@@ -752,10 +633,7 @@ local definition = {
     return condition ~= nil and Properties[condition[1]] == condition[2]
   end,
   destroy = function(adapter)
-    if adapter and adapter.scaleProxy then
-      UnregisterVariableListener(adapter.scaleProxy, SCALE_VARIABLE)
-      adapter.scaleProxy = nil
-    end
+    adapter.thermostat:destroy()
     comfort.destroy()
     values:setCallback("FORCED_STATE", nil)
   end,
@@ -774,6 +652,79 @@ local definition = {
 
 return {
   new = function()
-    return endpoint.new(definition)
+    local owner = endpoint.new(definition)
+    owner.thermostat = Thermostat.new({
+      refresh = function()
+        if owner.consumer then
+          owner.consumer:refreshSelected()
+        end
+      end,
+      presetStore = comfort.presetStore,
+      acceptPresetField = comfort.acceptPresetField,
+      remoteStore = comfort.remoteStore,
+      allowScheduledPreset = function()
+        return owner:confirmed() ~= nil and not comfort.held(owner)
+      end,
+      applyPreset = function(_, name, fields)
+        return comfort.applyPreset(owner, core, name, fields)
+      end,
+      setHold = function(_, mode)
+        return comfort.setHold(owner, mode)
+      end,
+      setpointInput = function(_, kind, parameters)
+        local state = owner:confirmed()
+        if
+          not state
+          or (usesRange(state) and kind == "single")
+          or (not usesRange(state) and kind ~= "single" and kind ~= state.mode)
+        then
+          return nil
+        end
+        local value = target(state, parameters)
+        return value and convert(value, state.unit, "C") or nil
+      end,
+      modeLabel = function(_, aspect, value)
+        if aspect == "hvacMode" then
+          return modes[value] or value
+        end
+        return value
+      end,
+      validateSetpoint = function(_, kind, value)
+        if kind == "humidify" or kind == "dehumidify" then
+          local control = humidity(owner, owner:confirmed())
+          if not control or kind ~= control.role then
+            return false
+          end
+          local requested, reason = humidityControl.target(control, value)
+          return requested ~= nil or humidityControl.refuse(reason)
+        end
+        return true
+      end,
+      legacyExtra = function(_, command, params)
+        if command == "EXTRAS_CHANGE_COMFORT" then
+          return extra(owner, "comfortSwitch", params.value)
+        end
+        local field = comfort.extrasCommands[command]
+        if field then
+          return comfort.selectOption(owner, field, params.value)
+        end
+      end,
+      send = function(_, command)
+        if command.kind == "state" then
+          return sendState(owner, command)
+        elseif command.kind == "extra" then
+          return extra(owner, command.extra.id, command.extra.value)
+        end
+        return false
+      end,
+    }, {
+      api = Thermostat.API,
+      remoteSensor = 1,
+      setpoints = { "dual", "none" },
+      customFanModes = true,
+      customHumidityModes = true,
+      remoteUntilUnavailable = true,
+    })
+    return owner
   end,
 }

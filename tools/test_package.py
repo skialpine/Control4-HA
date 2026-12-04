@@ -10,13 +10,12 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from package import (  # noqa: E402
-    MAX_C4Z_BYTES,
     c4z_filename,
     check_encrypted,
     check_pdfs,
@@ -52,6 +51,28 @@ class InTempDir(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = fn(*args)
         return code, out.getvalue(), err.getvalue()
+
+
+class C4zFilenameTest(InTempDir):
+    def test_project_name_selects_the_archive(self):
+        project = Path("example_companion") / "driver.c4zproj"
+        project.parent.mkdir()
+        project.write_text('<Driver type="c4z" name="Example.Companion"/>')
+        self.assertEqual(c4z_filename(project), "Example.Companion.c4z")
+
+    def test_invalid_archive_paths_are_rejected(self):
+        project = Path("driver.c4zproj")
+        for name, package_type in (
+            ("", "c4z"),
+            ("../fixture", "c4z"),
+            ("fixture..child", "c4z"),
+            ("fixture/child", "c4z"),
+            ("fixture", "c4i"),
+        ):
+            with self.subTest(name=name, package_type=package_type):
+                project.write_text(f'<Driver type="{package_type}" name="{name}"/>')
+                with self.assertRaises(SystemExit):
+                    c4z_filename(project)
 
 
 class CheckEncryptedTest(InTempDir):
@@ -128,14 +149,6 @@ class CheckEncryptedTest(InTempDir):
         self.assertIn("release has no package to check", err)
 
 
-class C4zFilenameTest(InTempDir):
-    def test_archive_name_can_differ_from_source_folder(self):
-        project = Path("example_companion/driver.c4zproj")
-        project.parent.mkdir()
-        project.write_text('<Driver type="c4z" name="Example.Companion"/>')
-        self.assertEqual(c4z_filename(project), "Example.Companion.c4z")
-
-
 class TagVersionTest(InTempDir):
     def test_legacy_cli_uses_project_version_rules(self):
         with patch("release_version.current", return_value="2026111801"):
@@ -173,17 +186,15 @@ class CheckSizeTest(InTempDir):
         (c4z / name).write_bytes(b"\0" * size)
 
     def test_a_package_at_the_limit_passes(self):
-        # The limit is 4 MiB; the tests below would pass with any value.
-        self.assertEqual(MAX_C4Z_BYTES, 4_194_304)
-        self._sized("a.c4z", MAX_C4Z_BYTES)
+        self._sized("a.c4z", 4_194_304)
         self.assertEqual(self._run(check_size, "oss")[0], 0)
 
     def test_a_package_past_the_limit_fails(self):
-        self._sized("a.c4z", MAX_C4Z_BYTES)
-        self._sized("b.c4z", MAX_C4Z_BYTES + 1)
+        self._sized("a.c4z", 4_194_304)
+        self._sized("b.c4z", 4_194_305)
         code, _, err = self._run(check_size, "oss")
         self.assertEqual(code, 1)
-        self.assertIn(f"b.c4z is {MAX_C4Z_BYTES + 1:,} bytes", err)
+        self.assertIn("b.c4z is 4,194,305 bytes", err)
         self.assertNotIn("a.c4z", err)
 
 
