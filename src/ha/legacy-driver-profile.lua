@@ -140,7 +140,9 @@ blind.variants = {
   }, { __index = blind }),
 }
 
--- The legacy sensor has no proxy and no settings beyond its selection.
+-- The legacy sensor has no proxy and no settings beyond its selection. Once
+-- it knows its reading's type it adds a Temperature or Humidity output, on the
+-- same ids and classes as the suite sensor's, so either may be absent.
 profiles[identity.file("sensor")] = {
   family = "sensor",
   model = "Home Assistant Sensor",
@@ -148,7 +150,11 @@ profiles[identity.file("sensor")] = {
   version = "20261008",
   proxies = {},
   gateway = legacyGateway,
-  bindings = { [5] = input },
+  bindings = {
+    [5] = input,
+    [500] = { class = "TEMPERATURE_VALUE", name = "Temperature", provider = true, new = 500, dynamic = true },
+    [600] = { class = "HUMIDITY_VALUE", name = "Humidity", provider = true, new = 600, dynamic = true },
+  },
   events = { [1] = 1002 },
   domains = { sensor = true },
 }
