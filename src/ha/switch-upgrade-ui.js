@@ -793,7 +793,7 @@ var SwitchUpgradePage = (function () {
     ["testPending", function () {
       return "Test each new driver below. Then check its box and choose Confirm testing or Apply original name.";
     }],
-    ["manual", function () { return "Follow the steps under each driver. Then check its box and choose the button below it."; }],
+    ["manual", function () { return "Follow the steps under each driver, then choose the button below them."; }],
   ];
   function firstMatch(table, states) {
     for (var index = 0; index < table.length; index++) {
