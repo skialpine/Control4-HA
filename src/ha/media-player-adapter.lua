@@ -515,7 +515,7 @@ local function install(owner)
   end
   owner:handle(RFP, PROXY, function(binding, command, params, args)
     room = params and params.NAVID and params or nil
-    log:trace("Room command %s", command)
+    log:trace("Room command %s on %s: %s", command, binding, params)
     local result = proxy(binding, command, params, args)
     room = nil
     return result
