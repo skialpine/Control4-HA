@@ -6,12 +6,17 @@ their callers. If changes follow the audit, re-audit the affected paths before
 committing. Apply this rule to implementation, test, documentation and planning
 commits alike.
 
-Maintainability is a review criterion with the same weight as correctness. Fix,
-rather than defer on cost, anything that raises the cost of the next change:
-duplicated logic or fixtures, two mechanisms for one job, functions too long to
-review as a unit, lists of the same facts kept in more than one place, and dead
-compatibility code. Defer only a finding whose trigger nobody will see, and say
-why.
+Maintainability is a review criterion with the same weight as correctness. Fix
+anything that raises the cost of the next change: duplicated logic or fixtures,
+two mechanisms for one job, functions too long to review as a unit, lists of the
+same facts kept in more than one place, and dead compatibility code.
+
+The goal is not to fix every finding, from an audit or from Codex, but to choose
+which to fix. A fix must repay its cost. New state, hooks, protocol fields,
+timers, tests and fresh review surface all count against it. Fix what a normal
+user action reaches. Decline an edge condition that users are unlikely to hit,
+even a real one, with a one-line reason on its thread or in the audit report. At
+most, add a log line for it. Never add machinery only to close a review thread.
 
 # Pull request merge
 
@@ -23,18 +28,20 @@ reacts with 👀 while a review runs and 👍 when all reviews finish with no
 findings.
 
 Check each comment against the current head, then fix it or reply with the
-reason it does not apply, and only then resolve its thread. List threads and
-their state with the GraphQL `pullRequest.reviewThreads { isResolved }` field
-and resolve one with the `resolveReviewThread` mutation. After each push, wait
-for the summary to show a completed review of the head commit. If no review of a
-later push starts within 4 minutes (no 👀 and no new summary row) and every
-thread is resolved, take it as a pass. Merge only once every review thread is
-resolved, `build` passes and `make check` passes.
+reason it does not apply or is not worth its cost (see Commit review), and only
+then resolve its thread. List threads and their state with the GraphQL
+`pullRequest.reviewThreads { isResolved }` field and resolve one with the
+`resolveReviewThread` mutation. After each push, wait for the summary to show a
+completed review of the head commit. If no review of a later push starts within
+4 minutes (no 👀 and no new summary row) and every thread is resolved, take it as
+a pass. Merge only once every review thread is resolved, `build` passes,
+`make check` passes and the pull request audit below is clear.
 
 Before merging, also run the audit-code workflow on the pull request's final
-diff against its base, as one unit. Commit audits do not replace it. Fix what it
-finds, or say why a finding is deferred, and re-audit the paths those fixes
-touch before merging.
+diff against its base, as one unit. Commit audits do not replace it. Decide each
+finding as in Commit review: fix it, or give the reason it is declined. The
+audit is clear when every finding has that decision. Re-audit the paths those
+fixes touch before merging.
 
 After every merge, clean up stale branches. GitHub deletes a merged pull
 request's head branch; delete the local branch too, remove any worktree and
