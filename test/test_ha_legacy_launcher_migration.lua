@@ -188,6 +188,18 @@ devices[421] = { roomId = 3, driverFileName = "roku.c4z" }
 protocolOf[420] = 421
 T.eq("with two other players, the installer chooses", companion.roomPlayer(source), nil)
 devices[420], devices[421], protocolOf[420] = nil, nil, nil
+local racked = {
+  id = PLAYER,
+  room_id = 3,
+  name = "Bedroom Apple TV",
+  proxies = player.proxies,
+  edges = { { owner = SWITCHER, binding = 7000, device = 4, port = 1001 } },
+}
+T.eq(
+  "an original in an equipment room takes the player of the room it selects in",
+  companion.roomPlayer(racked),
+  OTHER_ROOM
+)
 
 T.section("HA Media Apps already fed by the replacement is set up as the original was")
 local REPLACEMENT_PROXY, COMPANION, COMPANION_DRIVER = 501, 600, 601
@@ -228,6 +240,14 @@ companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
 end)
 T.eq("the companion is found from the replacement's wiring", prepared, COMPANION)
 T.eq("its missing audio input is connected", links[COMPANION .. ".4100"], { REPLACEMENT_PROXY, 4001 })
+links[COMPANION .. ".4100"] = { 999, 4001 }
+local refused
+companion.prepare(source, REPLACEMENT_PROXY):next(nil, function(problem)
+  refused = problem
+end)
+T.truthy("one whose audio another player feeds is refused, not taken over", refused)
+T.eq("that player keeps its audio", links[COMPANION .. ".4100"], { 999, 4001 })
+links[COMPANION .. ".4100"] = { REPLACEMENT_PROXY, 4001 }
 T.eq("it takes the original's Passthrough Mode and the room's other player", companionSettings, {
   ["Room Player"] = tostring(NATIVE),
   ["Passthrough Mode"] = "Off",

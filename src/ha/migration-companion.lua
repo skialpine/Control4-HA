@@ -49,12 +49,32 @@ local function wired(playerProxy, switcher)
     and topology.id(C4:GetBoundProviderDevice(switcher, topology.AUDIO_IN)) == playerProxy
 end
 
--- Feeds HA Media Apps from the replacement's video and audio outputs.
+-- Feeds HA Media Apps from the replacement's video and audio outputs, unless
+-- another player already feeds its audio input.
 local function wire(playerProxy, switcher)
+  local audio = topology.id(C4:GetBoundProviderDevice(switcher, topology.AUDIO_IN))
+  if audio and audio ~= playerProxy then
+    return false
+  end
   Bind(playerProxy, topology.PLAYER_VIDEO, switcher, topology.VIDEO_IN, topology.VIDEO_CLASSES[1])
   Bind(playerProxy, topology.PLAYER_AUDIO, switcher, topology.AUDIO_IN, topology.AUDIO_CLASSES[1])
   refresh(switcher)
   return wired(playerProxy, switcher)
+end
+
+-- The room the original's Virtual Switcher selects in, which may differ from
+-- the equipment room the original is in; else the original's own room.
+local function selectedRoom(source)
+  for _, proxy in ipairs(source.proxies or {}) do
+    if proxy.file == "avswitch.c4i" then
+      for _, edge in ipairs(source.edges or {}) do
+        if edge.owner == proxy.id and edge.binding == topology.ROOM_SELECTION then
+          return topology.id(edge.device) or source.room_id
+        end
+      end
+    end
+  end
+  return source.room_id
 end
 
 -- The room's other player: the one media player in the room that is not the
@@ -62,6 +82,7 @@ end
 -- The replacement is never counted: a suite Media Player's proxy is a media
 -- service, not a media player.
 function M.roomPlayer(source)
+  local room = selectedRoom(source)
   local appFiles = {}
   for _, file in ipairs(packages.all) do
     appFiles[file] = true
@@ -73,7 +94,7 @@ function M.roomPlayer(source)
     local file = driver and (deviceRow(driver) or {}).driverFileName
     if
       row
-      and topology.id(row.roomId) == source.room_id
+      and topology.id(row.roomId) == room
       and driver ~= source.id
       and not appFiles[file]
       and not identity.owns(file)
