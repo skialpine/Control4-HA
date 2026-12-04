@@ -25,7 +25,8 @@ Every pinned original BP driver and every driver in the separate legacy driver s
 - **WHEN** the installer migrates a legacy Apple TV or Android TV media player whose Virtual Switcher is the room's additional video endpoint with nothing on its outputs, beside another driver as the room's player
 - **THEN** the preview lists each mini-app with its app name and launch type
 - **AND** the migration adds a Media Player for the same entity with its Remote Entity ID and button map, and HA Media Apps in the Virtual Switcher's room role
-- **AND** cutover moves each verified mini-app connection to the same-numbered HA Media Apps input, verifies a launch before the original is released and leaves the room's other player unchanged
+- **AND** cutover moves each verified mini-app connection to the same-numbered HA Media Apps input and leaves the room's other player unchanged
+- **AND** before the original is released, the migration confirms that each moved App input finds its app and the Media Player, without opening an app on the room's TV; the installer's test after the migration opens one
 
 #### Scenario: A legacy media player is the room's player
 - **WHEN** the installer migrates a legacy Apple TV or Android TV media player that is the room's player, with mini-apps connected to its numbered inputs
