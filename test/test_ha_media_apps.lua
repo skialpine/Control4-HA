@@ -838,19 +838,27 @@ end)
 T.eq("the Coordinator is asked for HA Media Apps and both apps", installs, {
   { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z", "HA.App.HBOMax.c4z", "HA.App.Netflix.c4z" } },
 })
--- A new driver's proxy is bound to it on 5001, as Director binds it.
-local nextDevice = 9000
--- Director answers the adds and binds each new driver's proxy to it on 5001.
-local function answerAdds()
-  ShimAnswerAdds()
-  while C4:GetDeviceDisplayName(nextDevice) do
-    C4:Bind(nextDevice, 5001, nextDevice + 1, 5001, "MEDIA_PLAYER")
-    nextDevice = nextDevice + 2
+-- The drivers asked to refresh their Connected Players while run runs.
+local function appStatusRequests(run)
+  local asked, send = {}, C4.SendToDevice
+  function C4:SendToDevice(device, command, params)
+    if command == "HA_MEDIA_APP_STATUS" then
+      asked[#asked + 1] = device
+    end
+    return send(self, device, command, params)
   end
+  run()
+  C4.SendToDevice = send
+  return asked
+end
+-- The driver behind an app's proxy.
+local function appDriver(file)
+  local proxy = setupApps.connected(setupApps.switcher())[file]
+  return proxy and C4:GetBoundProviderDevice(proxy, 5001)
 end
 local function answerRounds(rounds)
   for _ = 1, rounds do
-    answerAdds()
+    ShimAnswerAdds()
     ShimFireTimers()
   end
 end
@@ -994,11 +1002,12 @@ T.eq("the add that never answered is reported", replies[#replies], {
   error = "Added 0 of 1 apps. Not added: YouTube.",
 })
 ShimSetDriverFiles(packages.all)
-answerAdds()
+local lateAsked = appStatusRequests(ShimAnswerAdds)
 T.truthy(
   "a YouTube that arrives late still takes a free App input",
   setupApps.connected(setupApps.switcher())["HA.App.YouTube.c4z"]
 )
+T.eq("the late YouTube is asked to refresh its Connected Players", lateAsked, { appDriver("HA.App.YouTube.c4z") })
 -- HA Media Apps refuses the new app's connection once.
 local bindBeforeRefusal = C4.Bind
 function C4:Bind(provider, providerBinding, consumer, consumerBinding, class)
@@ -1016,10 +1025,13 @@ C4.Bind = bindBeforeRefusal
 T.eq("an app that could not be connected is reported", replies[#replies], {
   error = "Added 0 of 1 apps. Not added: Plex.",
 })
-setupApps.add(player, { "plex" }, function(reply)
-  replies[#replies + 1] = reply
+local reusedAsked = appStatusRequests(function()
+  setupApps.add(player, { "plex" }, function(reply)
+    replies[#replies + 1] = reply
+  end)
+  answerRounds(3)
 end)
-answerRounds(3)
+T.eq("the reused Plex is asked to refresh its Connected Players", reusedAsked, { appDriver("HA.App.Plex.c4z") })
 local plexes = 0
 for _ in pairs(C4:GetDevicesByC4iName("HA.App.Plex.c4z") or {}) do
   plexes = plexes + 1
