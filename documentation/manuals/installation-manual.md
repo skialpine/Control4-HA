@@ -105,7 +105,8 @@ a guided migration in **Quick Setup**:
 | BP Switch                                                                                                                                          | Guided migration in Quick Setup, since it gains an app control the original lacked      |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event and Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door          |
 | Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                           | Guided migration in Quick Setup. HA Media Apps takes over their apps and room selection |
-| Older suite Alarm, and Apple TV and Android TV media players that are the room's player                                                            | Guided migration in a later release; keep them in the project until then                |
+| Older suite Alarm                                                                                                                                  | Guided migration in Quick Setup. Migrate its zone binary sensors first                  |
+| Older suite Apple TV and Android TV media players that are the room's player                                                                       | Guided migration in a later release; keep them in the project until then                |
 
 **Updating in place.** The existing driver keeps its room, connections,
 Programming and selected device. Chapters whose driver keeps more than that,

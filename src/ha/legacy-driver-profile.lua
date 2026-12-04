@@ -11,6 +11,7 @@ local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
 local topology = require("ha.media-topology")
 local ORIGIN = states.origin
+local M = {}
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
 local lightRoles = {
@@ -255,31 +256,19 @@ profiles[identity.file("humidifier")] = {
   domains = { humidifier = true },
 }
 
--- The legacy Binary Sensor's alerts land on the suite's notification settings,
--- and its email address on Notification email. Its master switch turned every
--- alert off, so the alerts carry over only while it is on.
+-- A legacy driver's alerts land on the suite's notification settings, and its
+-- email address on Notification email. Its master switch turned every alert
+-- off, so the alerts carry over only while it is on. `names` maps each legacy
+-- Notify On setting to the suite's.
 local NOTIFICATIONS = "Automatic Notifications (4Sight Required)"
 local alertChoices = { Off = "Off", ["Push Only"] = "Push", ["Email Only"] = "Email", Both = "Push and email" }
-local binaryAlerts = choices({
-  ["Notify On Sensor State Breach"] = { property = "Notify when active", default = "Off", values = alertChoices },
-  ["Notify On Sensor State Reset"] = { property = "Notify when inactive", default = "Off", values = alertChoices },
-  ["Notify On Sensor State Unavailable"] = {
-    property = "Notify when unavailable",
-    default = "Off",
-    values = alertChoices,
-  },
-})
-profiles[identity.file("binarysensor")] = {
-  family = "binary_sensor",
-  model = "Home Assistant Binary Sensor",
-  manufacturer = "Home Assistant",
-  version = "20261008",
-  proxies = {},
-  gateway = legacyGateway,
-  bindings = { [5] = input, [10] = { class = "CONTACT_SENSOR", name = "Sensor", provider = true, new = 1 } },
-  events = { [1] = 1000, [2] = 1001, [3] = 1002 },
-  domains = { binary_sensor = true },
-  settings = function(properties)
+local function alerts(names)
+  local map = {}
+  for legacy, property in pairs(names) do
+    map[legacy] = { property = property, default = "Off", values = alertChoices }
+  end
+  local notify = choices(map)
+  return function(properties)
     local enabled = properties[NOTIFICATIONS]
     if enabled ~= nil and enabled ~= "On" and enabled ~= "Off" then
       return nil, false
@@ -288,7 +277,7 @@ profiles[identity.file("binarysensor")] = {
     if enabled == "Off" then
       mapped, original = true, { [NOTIFICATIONS] = enabled }
     else
-      settings, mapped, original = binaryAlerts(properties)
+      settings, mapped, original = notify(properties)
     end
     if not mapped then
       return nil, false
@@ -303,7 +292,24 @@ profiles[identity.file("binarysensor")] = {
     settings, original = settings or {}, original or {}
     settings[notifications.EMAIL], original["Email Address"] = email, email
     return settings, true, original
-  end,
+  end
+end
+
+profiles[identity.file("binarysensor")] = {
+  family = "binary_sensor",
+  model = "Home Assistant Binary Sensor",
+  manufacturer = "Home Assistant",
+  version = "20261008",
+  proxies = {},
+  gateway = legacyGateway,
+  bindings = { [5] = input, [10] = { class = "CONTACT_SENSOR", name = "Sensor", provider = true, new = 1 } },
+  events = { [1] = 1000, [2] = 1001, [3] = 1002 },
+  domains = { binary_sensor = true },
+  settings = alerts({
+    ["Notify On Sensor State Breach"] = "Notify when active",
+    ["Notify On Sensor State Reset"] = "Notify when inactive",
+    ["Notify On Sensor State Unavailable"] = "Notify when unavailable",
+  }),
 }
 
 -- The legacy Lock has no proxy; the suite Lock adds one and keeps its relay.
@@ -317,6 +323,178 @@ profiles[identity.file("lock")] = {
   bindings = { [5] = input, [10] = { class = "RELAY", name = "Lock state", provider = true, new = 10 } },
   events = { [1] = 1002 },
   domains = { lock = true },
+}
+
+-- The legacy Alarm has a security panel proxy and a partition proxy, as the
+-- suite Alarm Panel does. Rooms select its partition through the partition's
+-- Room Selection, which moves to the new partition, and Programming on either
+-- proxy moves to the replacement's proxy of the same type.
+local ALARM_ZONES = "Alarm Zones (Binary Sensors)"
+local alarmAlerts = alerts({
+  ["Notify On Arming"] = "Notify when armed",
+  ["Notify On Disarming"] = "Notify when disarmed",
+  ["Notify On Alarm"] = "Notify when the alarm goes off",
+  ["Notify On Alarm State Unavailable"] = "Notify when unavailable",
+})
+local offer = { True = "On", False = "Off" }
+local alarmChoices = {
+  -- Not asking for a code to arm becomes Automatic, which asks only when Home
+  -- Assistant needs one.
+  ["PIN Required to Arm"] = {
+    property = "Require code to arm",
+    default = "Automatic",
+    values = { True = "On", False = "Automatic" },
+  },
+}
+for _, mode in ipairs({ "Home", "Away", "Night", "Vacation", "Custom Bypass" }) do
+  alarmChoices["Supports Arm " .. mode] = { property = "Offer arm " .. mode:lower(), default = "On", values = offer }
+end
+alarmChoices = choices(alarmChoices)
+local zoneAdvice = "Migrate each binary sensor in the original alarm’s Alarm Zones (Binary Sensors) first,"
+  .. " or remove it from that list in Composer, then refresh the list."
+
+-- The Entity ID a suite Binary Sensor has selected, or nil.
+local function selectedEndpoint(id)
+  for _, item in pairs(C4:GetDeviceVariables(id) or {}) do
+    if item.name == "Selected Endpoint" then
+      return item.value
+    end
+  end
+end
+
+-- The legacy alarm's zones as the suite Binary Sensors selecting the same
+-- entities: their IDs for Alarm zones and the original sensors' names. nil
+-- when a zone has no migrated sensor.
+local function alarmZones(value)
+  local zones, names = {}, {}
+  if value == nil or value == "" then
+    return "", ""
+  end
+  if type(value) ~= "string" then
+    return nil
+  end
+  local suite = {}
+  for raw in pairs(C4:GetDevices({ C4iNames = ids.packages.binary_sensor.file }) or {}) do
+    local id = tonumber(raw)
+    local entity = id and selectedEndpoint(id)
+    if contract.entity(entity) then
+      suite[entity] = suite[entity] == nil and id or false
+    end
+  end
+  for raw in value:gmatch("[^,]+") do
+    local id = tonumber(raw)
+    local rows = id and C4:GetDevices({ DeviceIds = tostring(id) }) or {}
+    local row = rows[id] or rows[tostring(id)]
+    if type(row) ~= "table" or row.driverFileName ~= identity.file("binarysensor") then
+      return nil
+    end
+    local ok, properties = pcall(GetDeviceProperties, id)
+    local entity = ok and M.selection(properties, profiles[identity.file("binarysensor")])
+    local match = entity and suite[entity]
+    if not match then
+      return nil
+    end
+    zones[#zones + 1], names[#names + 1] = tostring(match), tostring(row.deviceName)
+  end
+  return table.concat(zones, ","), table.concat(names, ", ")
+end
+
+profiles[identity.file("alarm")] = {
+  family = "alarm_control_panel",
+  model = "Home Assistant Alarm Control Panel",
+  manufacturer = identity.vendor,
+  version = "20261008",
+  proxies = { "securitypanel.c4i", "security.c4i" },
+  gateway = legacyGateway,
+  -- The driver's links to its own two proxies stay with it.
+  bindings = {
+    [5] = input,
+    [5001] = { class = "SECURITY_PANEL", name = "Security panel", provider = true },
+    [5002] = { class = "SECURITY", name = "Security partition", provider = true },
+  },
+  proxyBindings = {
+    ["security.c4i"] = {
+      [7002] = {
+        class = "SECURITY_SYSTEM",
+        name = "Room selection",
+        provider = true,
+        new = 7002,
+        onProxy = "security.c4i",
+        -- Director connects a new partition to every room with no security
+        -- system; the migration keeps only the original's rooms.
+        autobind = true,
+      },
+    },
+  },
+  events = { [1] = 1002, [2] = 1010, [3] = 1011, [4] = 1012, [5] = 1013 },
+  proxyEvents = { ["securitypanel.c4i"] = true, ["security.c4i"] = true },
+  domains = { alarm_control_panel = true },
+  settings = function(properties)
+    -- The original checked its own PIN in Control4; the suite leaves the code
+    -- to Home Assistant, so a saved PIN has no equivalent to carry.
+    local pin = properties["PIN Code Authentication"]
+    if pin ~= nil and pin ~= "" then
+      return nil,
+        false,
+        nil,
+        "This alarm checks its own PIN in Control4. The new Alarm Panel leaves the code to Home Assistant."
+          .. " Check that Home Assistant asks for the alarm’s code, clear PIN Code Authentication in the original’s"
+          .. " Properties in Composer, then refresh the list."
+    end
+    local settings, mapped, original = alarmChoices(properties)
+    if not mapped then
+      return nil, false
+    end
+    settings, original = settings or {}, original or {}
+    for legacy, property in pairs({
+      ["Entry Delay(seconds)"] = "Entry delay (seconds)",
+      ["Exit Delay(seconds)"] = "Exit delay (seconds)",
+    }) do
+      local value = properties[legacy]
+      local seconds = tonumber(value or "60")
+      if not seconds or seconds ~= math.floor(seconds) or seconds < 0 or seconds > 600 then
+        return nil, false
+      end
+      if seconds ~= 60 then
+        settings[property], original[legacy] = tostring(seconds), value
+      end
+    end
+    local zones, zoneNames = alarmZones(properties[ALARM_ZONES])
+    if not zones then
+      return nil, false, nil, zoneAdvice
+    elseif zones ~= "" then
+      settings["Alarm zones"], original[ALARM_ZONES] = zones, zoneNames
+    end
+    local alerts, alertsMapped, alertsOriginal = alarmAlerts(properties)
+    if not alertsMapped then
+      return nil, false
+    end
+    for name, value in pairs(alerts or {}) do
+      settings[name] = value
+    end
+    for name, value in pairs(alertsOriginal or {}) do
+      original[name] = value
+    end
+    if not next(settings) then
+      return nil, true
+    end
+    return settings, true, original
+  end,
+  -- The review names the zones instead of showing their device IDs.
+  describe = function(settings)
+    local shown = {}
+    for name, value in pairs(settings) do
+      shown[name] = value
+    end
+    if type(settings["Alarm zones"]) == "string" then
+      local names = {}
+      for id in settings["Alarm zones"]:gmatch("[^,]+") do
+        names[#names + 1] = tostring(C4:GetDeviceDisplayName(tonumber(id)) or id)
+      end
+      shown["Alarm zones"] = table.concat(names, ", ")
+    end
+    return shown
+  end,
 }
 
 -- The legacy Climate keeps its thermostat proxy and custom setpoint limits; a
@@ -421,10 +599,6 @@ for kind, platform in pairs({ appletv = { "AppleTV", "Apple TV" }, androidtv = {
       local settings, original = { ["Player Type"] = platform[2] }, {}
       for _, name in ipairs(playerSettings) do
         local value = properties[name]
-        -- An empty property reads back as an empty table.
-        if type(value) == "table" and next(value) == nil then
-          value = nil
-        end
         if value ~= nil and value ~= "" then
           if type(value) ~= "string" or #value > 255 then
             return nil, false
@@ -451,8 +625,6 @@ for _, kind in ipairs({
 }) do
   profiles[identity.file(kind)].proxyEvents = true
 end
-
-local M = {}
 
 function M.contains(filename)
   return profiles[filename] ~= nil
@@ -482,8 +654,10 @@ end
 
 -- Where Programming on one of the original's events belongs on the
 -- replacement: { event = id } on the driver, { event = id, onProxy = true } on
--- its proxy, or { name = name } for the driver's event of that name. nil when
--- the event has no verified equivalent. `name` is the original event's name.
+-- its proxy, { event = id, onProxy = file } on its proxy of that type when the
+-- profile lists proxyEvents by proxy file, or { name = name } for the driver's
+-- event of that name. nil when the event has no verified equivalent. `name` is
+-- the original event's name.
 function M.replacementEvent(source, reference, name)
   local profile = M.forSource(source)
   if not profile then
@@ -496,14 +670,18 @@ function M.replacementEvent(source, reference, name)
     end
     return profile.eventVariable and type(name) == "string" and { name = name } or nil
   end
-  local proxy = source.proxies and source.proxies[1]
-  if proxy and reference.device == proxy.id then
-    if profile.proxyEventMap then
-      local mapped = profile.proxyEventMap[reference.event]
-      return mapped and { event = mapped } or nil
-    end
-    if profile.proxyEvents then
-      return { event = reference.event, onProxy = true }
+  for index, proxy in ipairs(source.proxies or {}) do
+    if reference.device == proxy.id then
+      if type(profile.proxyEvents) == "table" then
+        return profile.proxyEvents[proxy.file] and { event = reference.event, onProxy = proxy.file } or nil
+      elseif index > 1 then
+        return nil
+      elseif profile.proxyEventMap then
+        local mapped = profile.proxyEventMap[reference.event]
+        return mapped and { event = mapped } or nil
+      elseif profile.proxyEvents then
+        return { event = reference.event, onProxy = true }
+      end
     end
   end
 end
@@ -675,7 +853,8 @@ local lightTypes = {
 }
 
 -- Returns the suite settings to stage, or nil when the defaults apply; false
--- when a saved setting has no verified equivalent; and the original values.
+-- when a saved setting has no verified equivalent; the original values; and,
+-- when the profile can say, what the installer should change to migrate.
 -- entity is the Home Assistant entity the replacement will control; events
 -- maps the original's event IDs to the names it published, or is nil when
 -- they could not be read.
@@ -686,9 +865,14 @@ function M.familySettings(properties, profile, entity, events)
   if type(properties) ~= "table" then
     return nil, false
   end
-  local settings, mapped, original = profile.settings(properties, entity, events)
+  -- An empty property reads back as an empty table; each profile sees "".
+  local read = {}
+  for name, value in pairs(properties) do
+    read[name] = type(value) == "table" and next(value) == nil and "" or value
+  end
+  local settings, mapped, original, issue = profile.settings(read, entity, events)
   -- The replacement receives the settings as a JSON object.
-  return settings and codec.object(settings), mapped, original
+  return settings and codec.object(settings), mapped, original, not mapped and issue or nil
 end
 
 function M.lightSettings(properties)

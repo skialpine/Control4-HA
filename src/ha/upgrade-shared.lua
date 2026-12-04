@@ -353,16 +353,22 @@ local function approvedSceneMoves(record, records)
   return approved
 end
 
--- The replacement device and its single proxy, as Director reports them now.
+-- A replacement's first proxy, as Director reports it now, and whether its
+-- proxies differ in number from those its family declares.
+local function replacementProxies(device, family)
+  local proxies = { C4:GetProxyDevicesById(device) }
+  return tonumber(proxies[1]), #proxies ~= assess.proxyCount(family)
+end
+
+-- The replacement device, its first proxy and whether its proxy count is wrong.
 local function replacementDevice(record)
   local device = record.destination
   local new = device and project.device(device)
-  local proxy, extraProxy
+  local proxy, wrongCount
   if device then
-    proxy, extraProxy = C4:GetProxyDevicesById(device)
-    proxy = tonumber(proxy)
+    proxy, wrongCount = replacementProxies(device, record.source.family)
   end
-  return new, proxy, extraProxy
+  return new, proxy, wrongCount
 end
 
 M.blankStage = blankStage
@@ -376,6 +382,7 @@ M.oldDriverName = oldDriverName
 M.ownershipMessage = ownershipMessage
 M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice
+M.replacementProxies = replacementProxies
 M.reply = reply
 M.restoredControlRecovery = restoredControlRecovery
 M.resultSteps = resultSteps

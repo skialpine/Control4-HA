@@ -63,6 +63,24 @@ local lightEvents = { [5100] = "Turned On", [5101] = "Turned Off" }
 -- The roles of the devices a migration moves, as members of one driver.
 local DRIVER, PROXY = "driver", "proxy"
 
+-- How many proxies a family's suite driver has: the Alarm Panel two, every
+-- other one (a driver with no separate proxy reports itself as its proxy).
+function M.proxyCount(family)
+  local package = ids.packages[family]
+  local count = 0
+  for _ in pairs(package and package.proxies or {}) do
+    count = count + 1
+  end
+  return math.max(count, 1)
+end
+
+-- How an action on one of a driver's proxies counts in a script fingerprint:
+-- as its proxy, or by proxy type when the suite family has several, so an
+-- action moves only to the replacement's proxy of the same type.
+local function proxyRole(family, file)
+  return M.proxyCount(family) > 1 and PROXY .. ":" .. tostring(file) or PROXY
+end
+
 -- The names a legacy Event or Select published for its events, by event ID:
 -- event n carries the name in variable `prefix .. n`. nil when unreadable.
 function M.legacyEventNames(id, prefix)
@@ -528,12 +546,12 @@ function M.deviceProgramming(id, family)
   if family == "switch" then
     nativePower[id] = { Toggle = "Toggle" }
   end
-  for key in pairs(row.proxies or {}) do
+  for key, entry in pairs(row.proxies or {}) do
     local proxy = numeric(key)
     if not proxy then
       return { readable = false, attached = {}, incoming = {} }
     end
-    members[proxy] = PROXY
+    members[proxy] = proxyRole(family, type(entry) == "table" and entry.driverFileName)
     if family == "light" then
       nativePower[proxy] = { ON = "TurnOn", OFF = "TurnOff" }
     elseif family == "switch" then
@@ -585,8 +603,8 @@ function M.assess(requested, options)
     if not proxyId then
       return nil
     end
-    members[proxyId] = PROXY
-    report.proxies[#report.proxies + 1] = { id = proxyId, file = proxy.driverFileName }
+    members[proxyId] = proxyRole(report.family, proxy.driverFileName)
+    report.proxies[#report.proxies + 1] = { id = proxyId, file = proxy.driverFileName, name = proxy.deviceName }
   end
   table.sort(report.proxies, function(a, b)
     return a.id < b.id
@@ -644,7 +662,7 @@ function M.assess(requested, options)
       end
       report.eventNames = codec.object(saved)
     end
-    report.settings, report.settingsMapped, report.settingsOriginal =
+    report.settings, report.settingsMapped, report.settingsOriginal, report.settingsIssue =
       legacyProfile.familySettings(ok and props, profile, report.entity, eventNames)
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
