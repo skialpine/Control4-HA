@@ -212,6 +212,9 @@ function Thermostat:_load()
       allowed = self.adapter.allowScheduledPreset and function()
         return self.adapter:allowScheduledPreset()
       end,
+      automaticAllowed = function()
+        return self.device ~= nil and self.device.schedule
+      end,
       matches = function(name)
         return self:_matches(name)
       end,
@@ -278,6 +281,9 @@ function Thermostat:declare(device, withReport)
     return
   end
   self.device = checked
+  if self.events then
+    self.events:updateTimer()
+  end
   self.deviceCaps = Caps.dynamic(checked, self.profile)
   self.sections = Extras.compose(self.profile.extras, checked)
   self.extraDocs = nil
@@ -721,7 +727,8 @@ end
 --- A setpoint command: the kind the device has, as the device takes it.
 --- @param kind ThermostatSetpointKind|ThermostatHumidityKind
 --- @param value number Celsius, or percent for a humidity setpoint.
-function Thermostat:setpoint(kind, value)
+--- @param prepared boolean|nil The adapter has validated and normalized the wire temperature.
+function Thermostat:setpoint(kind, value, prepared)
   if self.adapter.validateSetpoint and not self.adapter:validateSetpoint(kind, value) then
     return false
   end
@@ -731,7 +738,8 @@ function Thermostat:setpoint(kind, value)
     self:retell(kind)
     return
   end
-  return self:_change(self:_target({ [k] = value }))
+  local changes = { [k] = value }
+  return self:_change(prepared and changes or self:_target(changes))
 end
 
 --- One step of a setpoint: the next value on the device's step that the proxy shows differently, so each
@@ -792,6 +800,9 @@ function Thermostat:mode(aspect, mode)
     end
     self:_followUp({}, { HOLD_MODE_CHANGED = true })
     return
+  end
+  if aspect == "humidityMode" and self.adapter.forwardHumidityMode then
+    return self:_change({ humidityMode = mode or "" })
   end
   local list = self.device[MODE_LISTS[aspect]]
   if self.adapter.modeLabel then

@@ -36,6 +36,8 @@ local POLL_MS = 60 * 1000
 --- @field matches fun(name: string): boolean The device shows the preset.
 --- @field known fun(name: string): boolean The preset is stored.
 --- @field ready fun(name: string): boolean The preset is stored and the device can take it now.
+--- @field allowed (fun(): boolean)|nil Accept a schedule event in the current hold and connection state.
+--- @field automaticAllowed (fun(): boolean)|nil Run automatic boundaries for the declared device.
 --- @field changed fun() Something the proxy is told changed outside a command.
 
 --- @class ThermostatEvents
@@ -43,7 +45,7 @@ local POLL_MS = 60 * 1000
 --- @field host ThermostatEventsHost
 --- @field schedule ThermostatEvent[]
 --- @field scheduled string|nil The preset the schedule has in force.
---- @field pending boolean The scheduled preset is still to be applied.
+--- @field pending boolean|string True for a deferred SET_EVENT, "boundary" for a deferred repeat.
 --- @field hold ThermostatHold
 --- @field lastBoundary string|nil The minute a boundary last ran in.
 --- @field polling boolean
@@ -82,7 +84,7 @@ function Events.new(library, host)
       self.hold.user, self.hold.mode = true, hold.mode
     end
   end
-  self:_poll()
+  self:updateTimer()
   return self
 end
 
@@ -126,9 +128,13 @@ function Events:_setHold(mode)
   end
 end
 
---- @private
-function Events:_poll()
-  local want = #self.schedule > 0
+--- Update the boundary timer when the schedule or the device's scheduling capability changes.
+function Events:updateTimer()
+  local enabled = not self.host.automaticAllowed or self.host.automaticAllowed()
+  if not enabled and self.pending == "boundary" then
+    self.pending = false
+  end
+  local want = enabled and #self.schedule > 0
   if want == self.polling then
     return
   end
@@ -172,7 +178,7 @@ function Events:replace(xmlText)
       self:_setHold(Holds.OFF)
     end
   end
-  self:_poll()
+  self:updateTimer()
   self.host.changed()
 end
 
@@ -193,17 +199,20 @@ function Events:event(name)
   self.scheduled, self.pending = name, true
   if self:run() then
     return true
-  else
+  elseif self.pending then
     self:_saveScheduled(name)
     log:info("the scheduled preset %s is applied once it can be", name)
   end
 end
 
---- Apply the scheduled preset and release the hold; false leaves it pending.
+--- Apply the scheduled preset and release the hold. Only a preset still waiting for readiness stays pending.
 --- @return boolean applied
 function Events:run()
   local name = self.scheduled
-  if self.host.allowed and not self.host.allowed() then
+  if
+    (self.pending == "boundary" and self.host.automaticAllowed and not self.host.automaticAllowed())
+    or (self.host.allowed and not self.host.allowed())
+  then
     self.pending = false
     return false
   end
@@ -216,10 +225,10 @@ function Events:run()
   self.lastBoundary = os.date("%Y-%m-%d %H:%M")
   self.hold.user, self.hold.preset = false, nil
   self:_setHold(Holds.OFF)
+  self.pending = false
   if not self.host.apply(name) then
     return false
   end
-  self.pending = false
   self:_saveScheduled(name)
   return true
 end
@@ -235,7 +244,8 @@ end
 --- @private
 function Events:_boundary()
   if
-    (self.host.allowed and not self.host.allowed())
+    (self.host.automaticAllowed and not self.host.automaticAllowed())
+    or (self.host.allowed and not self.host.allowed())
     or #self.schedule == 0
     or self.scheduled == nil
     or self.hold.mode == Holds.PERMANENT
@@ -250,9 +260,8 @@ function Events:_boundary()
   for _, e in ipairs(self.schedule) do
     if e.weekday % 7 == now.wday - 1 and e.hour == now.hour and e.minute == now.min and e.preset == self.scheduled then
       log:info("the schedule selects %s again", self.scheduled)
-      if not self:run() then
-        self.lastBoundary, self.pending = key, true
-      end
+      self.lastBoundary, self.pending = key, "boundary"
+      self:run()
       return
     end
   end

@@ -217,7 +217,7 @@ update-xml-version: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		for driver_dir in build/$$build/drivers/*/; do \
 			$(VENV_PY) tools/package.py xml-set \
-				"$${driver_dir}driver.xml" version "$(DRIVER_VERSION)"; \
+				"$${driver_dir}driver.xml" version "$(DRIVER_VERSION)" || exit 1; \
 		done; \
 	done
 

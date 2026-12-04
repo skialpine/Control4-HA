@@ -261,8 +261,9 @@ Types.API = 2
 --- @field allowScheduledPreset (fun(self: ThermostatAdapter): boolean)|nil Check a driver-owned hold before a schedule.
 --- @field applyPreset (fun(self: ThermostatAdapter, name: string, fields: table): boolean)|nil Apply a preserved preset.
 --- @field modeLabel (fun(self: ThermostatAdapter, aspect: string, mode: string|nil): string|nil)|nil Resolve old mode names.
+--- @field forwardHumidityMode boolean|nil Let the adapter validate humidity mode commands and legacy aliases.
 --- @field setpointInput (fun(self: ThermostatAdapter, kind: string, params: table): number|nil)|nil Read a setpoint
----   in Celsius using the installed driver's wire conventions.
+---   in Celsius, validated and normalized using the installed driver's wire conventions.
 --- @field legacyExtra (fun(self: ThermostatAdapter, command: string, params: table): boolean|nil)|nil Take an old
 ---   Extras command, or return nil when it belongs to no advertised object.
 --- @field validateSetpoint (fun(self: ThermostatAdapter, kind: string, value: number): boolean)|nil Validate a raw

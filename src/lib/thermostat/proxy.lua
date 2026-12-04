@@ -196,7 +196,7 @@ function ThermostatProxy:sync(view, force)
         CAN_AUTO = caps.CAN_AUTO,
       })
     end
-    if #device.fanModes > 0 then
+    if #device.fanModes > 0 or not self.profile.humidityOnly then
       self:_tell("ALLOWED_FAN_MODES_CHANGED", { MODES = table.concat(device.fanModes, ",") })
     end
     if #device.humidityModes > 0 or self.told.ALLOWED_HUMIDITY_MODES_CHANGED then

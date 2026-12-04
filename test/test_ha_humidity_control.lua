@@ -193,6 +193,17 @@ do
   )
   T.truthy("Off turns it off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
   T.eq("with turn_off", rig.lastRequest().service, "turn_off")
+  T.truthy(
+    "The legacy role mode turns on the dehumidifier",
+    ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Dehumidify" })
+  )
+  T.eq("with turn_on", rig.lastRequest().service, "turn_on")
+  T.falsy("An unknown mode is refused by the adapter", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" }))
+  T.eq(
+    "Programming gets the current modes",
+    values:getValue("Last Command Result").value,
+    "Boost is not a current mode. Current modes: Off,Dehumidify."
+  )
   T.eq(
     "The target changes only after confirmed HA state",
     rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"),

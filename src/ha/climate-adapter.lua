@@ -689,6 +689,7 @@ return {
         end
         return value
       end,
+      forwardHumidityMode = true,
       validateSetpoint = function(_, kind, value)
         if kind == "humidify" or kind == "dehumidify" then
           local control = humidity(owner, owner:confirmed())

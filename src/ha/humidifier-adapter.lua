@@ -67,6 +67,7 @@ return {
           owner.consumer:refreshSelected()
         end
       end,
+      forwardHumidityMode = true,
       validateSetpoint = function(_, kind, value)
         local control = owner:confirmed()
         if not control or kind ~= control.role then

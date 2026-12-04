@@ -228,6 +228,7 @@ local function onProxy(thermostat, strCommand, tParams)
   end
   if kind then
     local value
+    local prepared = false
     if kind == "humidify" or kind == "dehumidify" then
       value = tonumber(tParams.SETPOINT)
       value = Scale.finite(value) and value or nil
@@ -235,6 +236,7 @@ local function onProxy(thermostat, strCommand, tParams)
       local adapter = thermostat.adapter
       if adapter.setpointInput then
         value = adapter:setpointInput(kind, tParams)
+        prepared = true
       else
         value = Handlers.celsius(tParams, thermostat:displayScale())
       end
@@ -244,7 +246,7 @@ local function onProxy(thermostat, strCommand, tParams)
       thermostat:retell(kind)
       return
     end
-    return thermostat:setpoint(kind, value)
+    return thermostat:setpoint(kind, value, prepared)
   elseif step then
     return thermostat:step(step[1], step[2])
   else

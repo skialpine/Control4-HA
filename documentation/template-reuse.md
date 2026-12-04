@@ -487,3 +487,16 @@ driver translates its Home Assistant capabilities, supported commands and
 reported state in its own adapter. The setup and command modules retain the
 selection and service ownership checks. All native endpoint catalog scopes use
 the standard Home Assistant API without depending on an extension.
+
+## Thermostat and Humidifier
+
+ThermostatV2 owns the native proxy, confirmed feedback, and the preset schedule
+timer. The timer follows the current device scheduling capability. A rejected
+preset does not replay when the installer edits it.
+
+The HA adapters use two narrow command extensions. `setpointInput` supplies a
+temperature already validated against the selected entity's limits and optional
+step, so the proxy can keep its display step without rounding exact requests.
+`forwardHumidityMode` lets both drivers preserve legacy mode aliases and report
+refusals through the shared HA humidity handler while Navigator shows the
+current choices. The climate and humidity suites exercise both paths.

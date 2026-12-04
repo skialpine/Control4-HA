@@ -409,6 +409,69 @@ owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
 T.truthy("Saved presets survive a reload", owner.thermostat.presets:get("Morning & Day") ~= nil)
 owner:destroy()
 
+T.section("Disabling scheduling stops automatic preset repeats")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+T.truthy(
+  "An explicit schedule event applies the preset",
+  ReceivedFromProxy(5001, "SET_EVENT", {
+    PRESET = "Morning & Day",
+  })
+)
+local date = os.date
+local due = os.time() + 60
+local boundary = date("*t", due)
+ReceivedFromProxy(5001, "SET_EVENTS", {
+  XML = ('<events><event preset="Morning &amp; Day" weekday="%d" hour="%d" minute="%d"/></events>'):format(
+    boundary.wday - 1,
+    boundary.hour,
+    boundary.min
+  ),
+})
+Properties["Scheduling Enabled"] = "False"
+OnPropertyChanged("Scheduling Enabled")
+local requests = #rig.requests
+os.date = function(format)
+  return date(format, due)
+end
+clock.run(60000)
+os.date = date
+T.eq("The stored boundary sends nothing while disabled", #rig.requests, requests)
+T.falsy("The disabled boundary timer is stopped", owner.thermostat.events.polling)
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Morning & Day" })
+T.truthy("Manual selection remains available", #rig.requests > requests)
+Properties["Scheduling Enabled"] = "True"
+OnPropertyChanged("Scheduling Enabled")
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+requests = #rig.requests
+os.date = function(format)
+  return date(format, due)
+end
+clock.run(60000)
+os.date = date
+T.truthy("Re-enabling scheduling restores automatic repeats", #rig.requests > requests)
+owner:destroy()
+
+T.section("Saving a corrected preset does not replay a refused schedule event")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+local invalid = presetXml:gsub("heat_cool", "unsupported")
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = invalid })
+T.falsy("The invalid preset is refused", ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" }))
+T.eq("The invalid event sends nothing", #rig.requests, 0)
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+T.eq("Correcting the stored preset sends nothing", #rig.requests, 0)
+T.truthy(
+  "A fresh event can use the corrected preset",
+  ReceivedFromProxy(5001, "SET_EVENT", {
+    PRESET = "Morning & Day",
+  })
+)
+owner:destroy()
+
 T.section("Swing modes appear only when the thermostat reports them")
 T.truthy(
   "Setting a swing mode is an allowed climate action",
@@ -690,7 +753,7 @@ for _, case in ipairs({ { "0.5", 0.5, 1 }, { "1.0", 0.5, 1 } }) do
 end
 owner, report = thermostat({ ["Display Precision"] = "0.1", ["Setpoint Precision"] = "0.5" })
 report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
-T.eq("Presets are available on the native thermostat", caps.CAN_PRESET, "true")
+T.eq("Presets are available on the native thermostat", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET, "true")
 Variables.FORCED_STATE = "Heating"
 OnVariableChanged("FORCED_STATE")
 T.eq("Programming can force the displayed HVAC state", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
@@ -712,6 +775,19 @@ T.eq("After a lost connection, a report without an action clears heating", lastN
 T.eq("The fan mode reaches the thermostat", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "low" }))
 T.eq("A mode outside the allowed list clears the shown fan mode", lastNote("FAN_MODE_CHANGED"), { MODE = "" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "auto" }))
+T.eq("The available fan modes were published", lastNote("ALLOWED_FAN_MODES_CHANGED"), { MODES = "auto,high" })
+local noFanOrStep = climate({ supported_features = 1 + 2 + 16 })
+noFanOrStep.target_temp_step = nil
+report("state", "climate.hall", "heat", noFanOrStep)
+T.eq("Withdrawing fan support clears Navigator's choices", lastNote("ALLOWED_FAN_MODES_CHANGED"), { MODES = "" })
+T.truthy(
+  "An explicit temperature works without an advertised step",
+  ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", {
+    CELSIUS = 22.3,
+  })
+)
+T.eq("The unstepped temperature arrives unchanged", lastRequest().service_data, { temperature = 22.3 })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "auto" }))
 T.eq("It shows again once Home Assistant reports it", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
 owner:destroy()
@@ -793,6 +869,17 @@ do
     })
   )
   T.eq("as its target", lastRequest().target.entity_id, "humidifier.hall")
+  T.truthy(
+    "The legacy Humidify mode still turns on the linked humidifier",
+    ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Humidify" })
+  )
+  T.eq("The linked humidifier receives turn_on", lastRequest().service, "turn_on")
+  T.falsy("An unsupported humidity mode is refused", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" }))
+  T.eq(
+    "Programming gets the mode error",
+    values:getValue("Last Command Result").value,
+    "Boost is not a current mode. Current modes: Off,Auto,Manual."
+  )
   T.truthy("Off turns the humidifier off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
   T.eq("with its own service", { lastRequest().domain, lastRequest().service }, { "humidifier", "turn_off" })
   rig.requests[#rig.requests].promise:reject({ kind = "rejected" })

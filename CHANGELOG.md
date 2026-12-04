@@ -30,6 +30,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Stop automatic thermostat preset repeats when scheduling is disabled and keep
+  editing a rejected preset from applying it. Clear withdrawn fan modes in
+  Navigator, preserve exact setpoints on thermostats without a configured step,
+  and continue to accept legacy humidity mode commands.
 - HA Media Apps shows its Media Player as soon as Device Setup connects it,
   instead of "Not connected" until the controller restarts.
 - With Passthrough Mode off, turning off a room that opened an app on HA Media

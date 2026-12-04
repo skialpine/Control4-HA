@@ -23,6 +23,7 @@ from package import (  # noqa: E402
     check_sort_order,
     check_version,
     tag_version,
+    xml_set,
 )
 
 ENCRYPTED_XML = '<devicedata><config><script encryption="2" file="driver.lua" jit="1"/></config></devicedata>'
@@ -202,31 +203,50 @@ def version_xml(version):
     return f"<devicedata><version>{version}</version></devicedata>"
 
 
+class XmlSetTest(InTempDir):
+    def test_invalid_release_version_leaves_xml_unchanged(self):
+        driver = Path("driver.xml")
+        original = version_xml("2026110101")
+        driver.write_text(original)
+        with self.assertRaises(ValueError):
+            xml_set(driver, "version", "9")
+        self.assertEqual(driver.read_text(), original)
+        xml_set(driver, "version", "2026110201")
+        self.assertEqual(driver.read_text(), version_xml("2026110201"))
+
+
 class CheckVersionTest(InTempDir):
+    def test_matching_invalid_version_is_rejected(self):
+        self._package("oss", {"driver.xml": version_xml("9")})
+        with self.assertRaises(ValueError):
+            check_version("oss", "9")
+
     def test_every_package_at_the_version_passes(self):
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "b.c4z")
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 0)
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "b.c4z")
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 0)
 
     def test_a_package_at_another_version_fails(self):
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("20261031")}, "b.c4z")
-        code, _, err = self._run(check_version, "oss", "20261101")
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("2026103101")}, "b.c4z")
+        code, _, err = self._run(check_version, "oss", "2026110101")
         self.assertEqual(code, 1)
-        self.assertIn("b.c4z has driver version '20261031', expected '20261101'", err)
+        self.assertIn(
+            "b.c4z has driver version '2026103101', expected '2026110101'", err
+        )
         self.assertNotIn("a.c4z", err)
 
     def test_a_package_with_no_version_fails(self):
         self._package("oss", {"driver.xml": "<devicedata><version/></devicedata>"})
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
     def test_a_package_with_no_driver_xml_fails(self):
         self._package("oss", {"driver.lua": "print(1)"})
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
     def test_no_package_fails(self):
         (Path("dist") / "oss" / "c4z").mkdir(parents=True)
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
 
 class CheckSortOrderTest(InTempDir):

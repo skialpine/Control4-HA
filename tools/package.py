@@ -75,6 +75,8 @@ def c4z_filename(project: Path) -> str:
 
 
 def xml_set(xml_path: Path, tag: str, value: str) -> None:
+    if tag == "version":
+        release_version.validate(value)
     if tag not in ("version", "modified"):
         raise SystemExit(f"xml-set only supports version|modified, got {tag!r}")
     text = xml_path.read_text(encoding="utf-8")
@@ -194,6 +196,7 @@ def c4z_version(c4z: Path) -> str:
 
 
 def check_version(build: str, version: str) -> int:
+    release_version.validate(version)
     packages = sorted((Path("dist") / build / "c4z").glob("*.c4z"))
     if not packages:
         print(f"Error: dist/{build}/c4z has no package to check", file=sys.stderr)

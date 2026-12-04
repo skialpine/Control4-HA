@@ -227,14 +227,14 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "e5acf6f9ae0fd597fded0521ebfa5063ca39f69f088858f351079fa8249c5d8a",
-          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator"
+          "sha256": "8bb3e4bd2e7e126e135a4bd7739671d41834a2e1eecc14228c413f2b5dba12a6",
+          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator. Propagate errors when stamping the driver revision"
         },
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "07ccd8dad45fa98a2d15f3683ecd2ebb29ab739636682ba87d1e87bae8215f13",
-          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks"
+          "sha256": "1a88fca0498869131ee04832080182dd757f9a298311de2d669e06f016c35a1c",
+          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks. Validate revision format when stamping and checking package versions"
         },
         {
           "path": "tools/deps.py",
@@ -245,8 +245,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "c4203f67fee0660a3549b60f6a4382ac48d1e5c46e7a62242dee43ae56edd0cb",
-          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries"
+          "sha256": "071b7cbd47e3ca0a0689fe4b9c7921f20a870945c47370f53c71486353366aa2",
+          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries. Exercise valid and invalid project revisions when stamping and checking packages"
         },
         {
           "path": "tools/test_support_code.py",
@@ -1055,8 +1055,8 @@
         {
           "path": "resources/drivercentral/assets/scene.js",
           "source_path": "template/resources/drivercentral/assets/scene.js",
-          "sha256": "ee30cef22667e6e2f3bfdc9027967febc33a22099b114e1dee901f6b7984b619",
-          "changes": "Unmodified copy"
+          "sha256": "44f03055839fc88377d1fe66f1f2e5302e7a2cc9ecb35444e73de1df92f7b0c0",
+          "changes": "Signal screenshot readiness after font and layout checks"
         },
         {
           "path": "resources/drivercentral/assets/finite-labs-logo.png",
@@ -1139,8 +1139,8 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "a0bb806a2f161f3b5cc31404a88e738b4f9480f620d467b2a447a358d47fc5bb",
-          "changes": "Confirmed-only and whole reports, adapter policy hooks for setpoints and timed holds, XML current-temperature limits, API 2 dispatch, and owned instance teardown"
+          "sha256": "34a6ffd35715c823795f4d8b27a1cac89013eeeab4e819db3294892b23ec3dad",
+          "changes": "Confirmed-only and whole reports, adapter policy hooks for setpoints and timed holds, XML current-temperature limits, API 2 dispatch, and owned instance teardown. Connect the schedule timer to device capability and pass validated HA setpoints and humidity commands through adapter hooks"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
@@ -1163,8 +1163,8 @@
         {
           "path": "src/lib/thermostat/events.lua",
           "source_path": "template/src/lib/thermostat/events.lua",
-          "sha256": "a1009bf36612d01124cb5d78b76fbd2e93958ef9b57e102b08b681819047ba1b",
-          "changes": "Honor the adapter’s timed-hold policy before scheduling or replaying an event"
+          "sha256": "c0bca4971e1683f5eda6a7ca8e3c84c6538ec85f5a6b123e769dc65be23dab42",
+          "changes": "Honor the adapter’s timed-hold policy before scheduling or replaying an event. Pause automatic preset boundaries when scheduling is disabled and replay only pending requests still waiting for readiness"
         },
         {
           "path": "src/lib/thermostat/extras.lua",
@@ -1175,8 +1175,8 @@
         {
           "path": "src/lib/thermostat/handlers.lua",
           "source_path": "template/src/lib/thermostat/handlers.lua",
-          "sha256": "309133f5c1a486b976f3a41ab438d54dffdcc1aba9a2d240fe468c9415e345d0",
-          "changes": "Register and retire only owned handlers and preserve actionable return values and legacy command aliases"
+          "sha256": "58d1bb4a4a2ce91b7fba0daef89668dc3ccfd20d4ea6e3e3214650bc6ba1615f",
+          "changes": "Register and retire only owned handlers and preserve actionable return values and legacy command aliases. Preserve temperatures already validated and normalized by the adapter"
         },
         {
           "path": "src/lib/thermostat/holds.lua",
@@ -1199,8 +1199,8 @@
         {
           "path": "src/lib/thermostat/proxy.lua",
           "source_path": "template/src/lib/thermostat/proxy.lua",
-          "sha256": "c933da878a702988f40c4ea861ebf8ee536e14ee6f8a7a4896794bdf79bac84d",
-          "changes": "Keep humidity-only temperature controls disabled, optionally mirror humidity in the opening dial, and retain native confirmation, preference, and dynamic withdrawal"
+          "sha256": "50eef354e385a523ceb926b204ab3339164be05158655641257b44e192663789",
+          "changes": "Keep humidity-only temperature controls disabled, optionally mirror humidity in the opening dial, and retain native confirmation, preference, and dynamic withdrawal. Clear stale fan choices when the adapter withdraws them"
         },
         {
           "path": "src/lib/thermostat/scale.lua",
@@ -1217,8 +1217,8 @@
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "f7b29ae74665a5300942c250f2c2e0c419d0310d85257108358d914725e03252",
-          "changes": "Document optional suite compatibility capabilities and report fields"
+          "sha256": "00eb155f3e77b355e38a44d9d6dafd801f26dd88f740a71546628942e507a9cf",
+          "changes": "Document optional suite compatibility capabilities and report fields. Document the prepared temperature and humidity command contracts"
         },
         {
           "path": "test/test_persist_migration_noop.lua",
