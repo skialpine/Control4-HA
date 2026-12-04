@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120401 - 2026-12-04
+
 ### Added
 
 - Media Apps beside Control4's own Apple TV or Android TV driver: set **Room
