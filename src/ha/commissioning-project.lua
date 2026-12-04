@@ -221,11 +221,14 @@ function M.buttonMatch(device, choice, coordinator)
     and current.gesture == choice.gesture_entity_id
 end
 
+-- A blank driver a receipt here names is this Coordinator's add, even when
+-- Director connected it to another Coordinator; Quick Setup moves it back.
 function M.unfinished(candidate, receipt, coordinator, selectedKeys)
+  local owned = candidate and (candidate.provider == 0 or candidate.provider == coordinator)
   return candidate
     and not candidate.legacy
     and M.matches(candidate, receipt)
-    and (candidate.provider == 0 or candidate.provider == coordinator)
+    and (owned or candidate.selected == "" and candidate.id == receipt.device_id)
     and (
       candidate.selected == ""
       or receipt.phase == "added"

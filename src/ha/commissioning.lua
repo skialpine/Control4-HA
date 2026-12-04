@@ -432,6 +432,18 @@ local function same(approved, actual)
   return sameSelection(approved, actual) and codec.encode(view(approved)) == codec.encode(view(actual))
 end
 
+-- Director connects a new driver to a Coordinator on its own, which may be
+-- another Home Assistant Connection. A driver this Quick Setup added, now or
+-- by a receipt it saved, is this connection's, so it moves here before
+-- anything is set up.
+local function claim(deviceId)
+  local device = project.device(deviceId)
+  local coordinator = tonumber(C4:GetDeviceID())
+  if device and device.selected == "" and device.provider ~= 0 and device.provider ~= coordinator then
+    C4:Unbind(deviceId, device.input)
+  end
+end
+
 function Commissioning:_bind(item, need, deviceId, revision)
   if self.destroyed then
     return attention("retired")
@@ -562,6 +574,7 @@ function Commissioning:_deploy(item, operation)
             return attention(item.family == "light" and "light_add_unverified" or "retained_add_unverified")
           end
         end
+        claim(deviceId)
         return self:_inventory():next(function(devices)
           local current = self:_item(item.choice, self:rooms(), devices, receipts())
           if not sameSelection(item, current) or current.decision ~= "resume" or current.device_id ~= deviceId then

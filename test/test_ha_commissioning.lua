@@ -319,15 +319,15 @@ ShimAnswerAdds()
 clock.run(5000)
 T.eq("a new confirmation recreates the deleted Switch", operation.value.complete, true)
 
-T.section("Fresh and retained Light connections respect the Coordinator Director already chose")
+T.section("A fresh Light joins the approving Coordinator; a retained one keeps its Coordinator")
 do
   local other = 867
-  -- Simulate Director's HA_DEVICE autobind immediately before the native AddDevice callback.
   for _, owner in ipairs({ me, other }) do
     commissioning = start()
     preview = await(commissioning:preview(request(A))).value
     local add = C4.AddDevice
     local added
+    -- Simulate Director's HA_DEVICE autobind immediately before the native AddDevice callback.
     function C4:AddDevice(file, room, name, callback)
       return add(self, file, room, name, function(id, info)
         added = id
@@ -340,23 +340,25 @@ do
     ShimAnswerAdds()
     clock.run(5000)
     T.eq(
-      "fresh Light keeps the actual native provider",
+      "a fresh Light is connected to the Coordinator whose Quick Setup added it",
       C4:GetBoundProviderDevice(added, ids.lightCoordinatorBinding),
-      owner
+      me
     )
-    T.eq("only the approving Coordinator configures its fresh Light", #configuration, owner == me and 1 or 0)
+    T.eq("the approving Coordinator configures its fresh Light", #configuration, 1)
     selected[added] = A.choice_id
     preview = await(commissioning:preview(request(A))).value
-    T.eq(
-      "a selected Light owned here is kept and a foreign selection requires review",
-      preview.items[1].decision,
-      owner == me and "keep" or "review"
-    )
-    T.eq(
-      "a second preview neither steals nor duplicates a retained Light",
-      { C4:GetBoundProviderDevice(added, ids.lightCoordinatorBinding), addCount },
-      { owner, 1 }
-    )
+    T.eq("a selected Light owned here is kept", preview.items[1].decision, "keep")
+    if owner == other then
+      C4:Unbind(added, ids.lightCoordinatorBinding)
+      C4:Bind(other, 1, added, ids.lightCoordinatorBinding, class)
+      preview = await(commissioning:preview(request(A))).value
+      T.eq("a retained Light another Coordinator owns requires review", preview.items[1].decision, "review")
+      T.eq(
+        "a second preview neither steals nor duplicates a retained Light",
+        { C4:GetBoundProviderDevice(added, ids.lightCoordinatorBinding), addCount },
+        { other, 1 }
+      )
+    end
   end
 end
 
@@ -396,6 +398,39 @@ T.eq("late native receipt is reusable", preview.items[1].decision, "resume")
 operation = await(commissioning:execute(preview.id))
 T.eq("resumes exact prior add", operation.value.items[1].status, "resumed")
 T.eq("late completion only added one driver", addCount, 1)
+
+T.section("A late add Director connected to another Coordinator resumes here")
+do
+  local other = 867
+  commissioning = start()
+  preview = await(commissioning:preview(request(A))).value
+  local add = C4.AddDevice
+  local late
+  -- Director's HA_DEVICE autobind to the other Coordinator, then the late callback.
+  function C4:AddDevice(file, room, name, callback)
+    return add(self, file, room, name, function(id, info)
+      late = id
+      C4:Bind(other, 1, id, ids.lightCoordinatorBinding, class)
+      callback(id, info)
+    end)
+  end
+  operation = await(commissioning:execute(preview.id))
+  C4.AddDevice = add
+  clock.run(30000)
+  T.eq("the add timed out", operation.value.items[1].reason, "add_unconfirmed")
+  ShimAnswerAdds()
+  preview = await(commissioning:preview(request(A))).value
+  T.eq("the late add is offered to resume", preview.items[1].decision, "resume")
+  operation = await(commissioning:execute(preview.id))
+  clock.run(5000)
+  T.eq("the late add resumes", operation.value.items[1].status, "resumed")
+  T.eq(
+    "the late add is moved to the Coordinator that added it",
+    C4:GetBoundProviderDevice(late, ids.lightCoordinatorBinding),
+    me
+  )
+  T.eq("the late add is set up once and not added again", { #configuration, addCount }, { 1, 1 })
+end
 
 T.section("Ambiguous SDK receipts are never treated as a definite rejection")
 commissioning = start()
