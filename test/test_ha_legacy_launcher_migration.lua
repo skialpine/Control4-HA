@@ -187,7 +187,11 @@ devices[420], devices[421], protocolOf[420] = nil, nil, nil
 T.section("HA Media Apps already fed by the replacement is set up as the original was")
 local REPLACEMENT_PROXY, COMPANION, COMPANION_DRIVER = 501, 600, 601
 protocolOf[COMPANION] = COMPANION_DRIVER
+-- An earlier attempt, or the installer, connected its video input only.
 links[COMPANION .. ".2100"] = { REPLACEMENT_PROXY, 2001 }
+function Bind(provider, port, device, input)
+  links[device .. "." .. input] = { provider, port }
+end
 function C4:GetBoundConsumerDevices(device, port)
   local found = {}
   for key, link in pairs(links) do
@@ -218,6 +222,7 @@ companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
   prepared = proxy
 end)
 T.eq("the companion is found from the replacement's wiring", prepared, COMPANION)
+T.eq("its missing audio input is connected", links[COMPANION .. ".4100"], { REPLACEMENT_PROXY, 4001 })
 T.eq("it takes the original's Passthrough Mode and the room's other player", companionSettings, {
   ["Room Player"] = tostring(NATIVE),
   ["Passthrough Mode"] = "Off",
@@ -243,13 +248,10 @@ end)
 T.eq("with no other player, the empty Room Player already matches", { prepared, sent }, { COMPANION, {} })
 
 T.section("An idle HA Media Apps in the room is connected instead of adding another")
-links[COMPANION .. ".2100"] = nil
+links[COMPANION .. ".2100"], links[COMPANION .. ".4100"] = nil, nil
 devices[COMPANION_DRIVER] = { roomId = 3, driverFileName = "HA.Media.Apps.c4z" }
 function C4:GetProxyDevicesById(id)
   return id == COMPANION_DRIVER and COMPANION or nil
-end
-function Bind(provider, port, device, input)
-  links[device .. "." .. input] = { provider, port }
 end
 prepared = nil
 companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)

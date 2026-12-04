@@ -44,17 +44,23 @@ function M.refresh(playerProxy)
   refresh(M.find(playerProxy))
 end
 
+local function wired(playerProxy, switcher)
+  return M.find(playerProxy) == switcher
+    and topology.id(C4:GetBoundProviderDevice(switcher, topology.AUDIO_IN)) == playerProxy
+end
+
 -- Feeds HA Media Apps from the replacement's video and audio outputs.
 local function wire(playerProxy, switcher)
   Bind(playerProxy, topology.PLAYER_VIDEO, switcher, topology.VIDEO_IN, topology.VIDEO_CLASSES[1])
   Bind(playerProxy, topology.PLAYER_AUDIO, switcher, topology.AUDIO_IN, topology.AUDIO_CLASSES[1])
   refresh(switcher)
-  return M.find(playerProxy) == switcher
-    and topology.id(C4:GetBoundProviderDevice(switcher, topology.AUDIO_IN)) == playerProxy
+  return wired(playerProxy, switcher)
 end
 
 -- The room's other player: the one media player in the room that is not the
 -- original's own proxy nor a Media App of either suite. Nil unless exactly one.
+-- The replacement is never counted: a suite Media Player's proxy is a media
+-- service, not a media player.
 function M.roomPlayer(source)
   local appFiles = {}
   for _, file in ipairs(packages.all) do
@@ -132,16 +138,14 @@ local function configure(source, switcher)
   return done
 end
 
--- Resolves HA Media Apps' proxy once it is connected to the replacement and set up as the original was; rejects with what the
--- installer should check.
+-- Resolves HA Media Apps' proxy once it is connected to the replacement and
+-- set up as the original was; rejects with what the installer should check.
+-- One the replacement already feeds, from an earlier attempt or the installer,
+-- gets whichever of its two inputs is missing.
 function M.prepare(source, playerProxy)
-  local switcher = M.find(playerProxy)
+  local switcher = M.find(playerProxy) or topology.idleSwitcher(packages.switcher, source.room_id)
   if switcher then
-    return configure(source, switcher)
-  end
-  switcher = topology.idleSwitcher(packages.switcher, source.room_id)
-  if switcher then
-    if not wire(playerProxy, switcher) then
+    if not wired(playerProxy, switcher) and not wire(playerProxy, switcher) then
       local failed = deferred.new()
       failed:reject(FAILED)
       return failed
