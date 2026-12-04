@@ -93,6 +93,9 @@ local function passthroughOn()
   return (Properties["Passthrough Mode"] or "On") == "On"
 end
 
+-- Whether a room was switched from the last app opened to the room player.
+local handedOff = false
+
 -- With Passthrough Mode off, rooms showing the app switch to the room player.
 local function selectPlayer(app)
   local target = M.roomPlayer()
@@ -103,6 +106,7 @@ local function selectPlayer(app)
     for room in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
       if number(C4:GetDeviceVariable(room, topology.ROOM_VIDEO_DEVICE)) == app.device then
         C4:SendToDevice(room, "SELECT_VIDEO_DEVICE", { deviceid = target })
+        handedOff = true
       end
     end
   end)
@@ -115,6 +119,7 @@ function M.launch(input)
     return false
   end
   UpdateProperty("Last App", app.name)
+  handedOff = false
   C4:SendToDevice(player, "LAUNCH_APP", {
     APP_NAME = app.name,
     APPLE_TV_ID = app.apple_tv,
@@ -130,10 +135,11 @@ function M.passthrough(command, params)
   if type(command) ~= "string" or command == "" then
     return false
   end
-  -- With Passthrough Mode off the room has switched to the player, so the
-  -- room's Off already reaches it; passing the app's Off on too would carry
-  -- out the player's Room Off twice.
-  if command == "OFF" and not passthroughOn() then
+  -- Once the room has switched to the player, the room's Off already reaches
+  -- it; passing the app's Off on too would carry out the player's Room Off
+  -- twice. Until then, such as during the switch or after Passthrough Mode was
+  -- turned off with an app showing, this Off is the only one the player gets.
+  if command == "OFF" and not passthroughOn() and handedOff then
     return true
   end
   local forwarded = {}

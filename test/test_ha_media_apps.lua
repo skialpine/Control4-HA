@@ -706,7 +706,23 @@ T.eq("with Passthrough Mode on, the room's Off reaches Room Player through the a
 Properties["Passthrough Mode"] = "Off"
 sent = {}
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
-T.eq("with Passthrough Mode off, the app's Off is not passed on: the room turns its player off itself", sent, {})
+T.eq(
+  "Passthrough Mode turned off with the app showing: the room never switched, so its Off still reaches Room Player",
+  sent,
+  { { NATIVE, "OFF", {} } }
+)
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
+sent = {}
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq("an Off before the room has switched to Room Player still reaches it", sent, { { NATIVE, "OFF", {} } })
+ShimFireTimers()
+sent = {}
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq(
+  "once the room has switched to Room Player, the app's Off is not passed on: the room turns its player off itself",
+  sent,
+  {}
+)
 Properties["Passthrough Mode"] = "On"
 Properties["Room Player"] = ""
 C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable
