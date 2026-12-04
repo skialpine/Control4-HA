@@ -537,7 +537,7 @@ test("Move verified connections is the step to take before naming", () => {
       relayMigration: "available", buttonBehavior: "Buttons only" },
   ] });
   function buttons(node) {
-    return [...(node.tagName === "BUTTON" || node.type === "button" ? [node] : []), ...node.children.flatMap(buttons)];
+    return [...(node.type === "button" ? [node] : []), ...node.children.flatMap(buttons)];
   }
   const found = buttons(get("migration-switches"));
   const move = found.find((node) => node.textContent === "Move verified connections");
