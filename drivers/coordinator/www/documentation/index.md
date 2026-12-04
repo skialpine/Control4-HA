@@ -60,8 +60,8 @@ top lists them automatically. Save a project backup and review the listed
 changes before starting. Migration keeps your devices, names and rooms. Test
 that each new driver controls its device and run any programming you changed.
 Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
-choose **Check old drivers**. The wizard identifies which originals you can
-delete separately in Composer.
+choose **Show old drivers to remove**. The wizard identifies which originals you
+can delete separately in Composer.
 
 When a driver needs programming changes, Quick Setup prepares a replacement and
 shows the driver name and its Control4 room. The original still controls the
@@ -116,17 +116,17 @@ driver stays connected.
 
 1. Save a project backup. In **Quick Setup → Migrate older drivers**, review the
    Home Assistant device and connections, then select **Start migration**. Read
-   the return instructions and select **Continue migration**. Quick Setup adds a
-   replacement in the same room with a temporary name and copies supported
-   button and LED settings. If Composer selects the replacement, go back to the
-   Coordinator’s **Quick Setup** to continue.
+   the return instructions and choose **Start migration** again. Quick Setup
+   adds a replacement in the same room with a temporary name and copies
+   supported button and LED settings. If Composer selects the replacement, go
+   back to the Coordinator’s **Quick Setup** to continue.
 1. Follow the next step shown for that switch. If a connected device also needs
-   to migrate, handle it first and select **Recheck connections**. Move any
-   listed programming before proceeding. Use **Tools → Detective Suite →
-   Programming** to find the scripts that use the original. When Quick Setup
-   verifies the names before programming, the replacement uses the original name
-   and the source is labeled as the old driver. The old driver keeps control
-   while you move the listed actions.
+   to migrate, handle it first and choose **Check connections**. Move any listed
+   programming before proceeding. Use **Tools → Detective Suite → Programming**
+   to find the scripts that use the original. When Quick Setup verifies the
+   names before programming, the replacement uses the original name and the
+   source is labeled as the old driver. The old driver keeps control while you
+   move the listed actions.
 1. Quick Setup transfers a verified selection and its supported connections
    automatically. If it asks you to confirm the load, open the shown entity in
    Home Assistant and compare it with the load the original controls. Choose
@@ -139,8 +139,9 @@ driver stays connected.
 1. Test the new driver. Try the buttons you use and any on/off control,
    programming or scenes you changed. If you finished the transfer manually,
    select **Confirm testing** or **Apply original name**, as shown.
-1. Choose **Check old drivers** after you confirm testing. Quick Setup checks
-   the replacement again and lists the originals ready to delete in Composer.
+1. Choose **Show old drivers to remove** after you confirm testing. Quick Setup
+   checks the replacement again and lists the originals ready to delete in
+   Composer.
 
 If Quick Setup shows **Restore the project backup**, restore it before
 continuing with any switch in the batch. Return to Quick Setup and choose

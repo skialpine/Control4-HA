@@ -276,7 +276,7 @@ test("Quick Setup checks quiet running migrations and keeps manual recovery when
   assert.equal(advance(18000), true);
   assert.equal(advance(18000), false);
   assert.match(get("migration-summary").textContent, /Couldn’t confirm migration status/);
-  assert.equal(get("migration-refresh").textContent, "Check migration status");
+  assert.equal(get("migration-refresh").textContent, "Refresh status");
   get("migration-refresh").onclick();
   progress({ ...saved, running: false, rows: [{ ...row, state: "upgraded" }] });
   assert.equal(get("migration-heading").textContent, "Test the new drivers");
@@ -419,7 +419,7 @@ test("Quick Setup shows the exact connection to check without unrelated programm
     oldDriver: "Gate (old driver 63)", replacement: "Gate", connections: [],
   };
   reply({ saved: true, token: "saved-review", rows: [row, sensor] });
-  assert.equal(heading.textContent, "Check connections");
+  assert.equal(heading.textContent, "Fix the marked connections");
   function displayed(node) {
     return [node.textContent, ...node.children.flatMap(displayed)].filter(Boolean);
   }
@@ -473,7 +473,7 @@ test("completed migration explains the exact checks before offering removal", ()
   assert.equal(document.activeElement, heading);
   assert.equal(heading.textContent, "Confirm testing before removal");
   assert.match(get("migration-confirmation").textContent, /lighting scenes and load groups/);
-  assert.equal(next.textContent, "Check old drivers");
+  assert.equal(next.textContent, "Show old drivers to remove");
   assert.equal(next.disabled, true);
   assert.equal(sent.at(-1).action, "status");
   backup.checked = true;
@@ -483,7 +483,7 @@ test("completed migration explains the exact checks before offering removal", ()
   assert.equal(sent.at(-1).action, "review_removal");
   assert.equal(sent.at(-1).referencesReviewed, true);
   assert.equal(sent.at(-1).scope, state.removalScope);
-  reply({ error: "Refresh migration status before continuing." });
+  reply({ error: "Choose Refresh status, then continue." });
   assert.equal(get("migration-refresh").textContent, "Refresh status");
   assert.equal(backup.checked, false);
   get("migration-refresh").onclick();
@@ -509,7 +509,7 @@ test("mixed migration shows a completed Light's tests when confirmation is avail
   function copy(node) {
     return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
   }
-  assert.equal(get("migration-heading").textContent, "Check connections");
+  assert.equal(get("migration-heading").textContent, "Fix the marked connections");
   assert.match(get("migration-summary").textContent, /Follow the tests below/);
   assert.equal(get("migration-cleanup").hidden, false);
   assert.match(copy(get("migration-switches")).join("\n"), /Migration Scene.*Activate Scene/);

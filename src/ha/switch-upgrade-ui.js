@@ -54,14 +54,12 @@ var SwitchUpgradePage = (function () {
       }
     } else if (action === "availability" && phase === "loading") {
       panel.hidden = false;
-      summary.textContent = "Couldn’t check for older Home Assistant drivers. Try again.";
+      summary.textContent = "Couldn’t check for older Home Assistant drivers. Check the connection, then choose Retry migration check.";
       button(refresh, true, "Retry migration check");
     } else {
       summary.textContent = message;
       if (action === "review_removal") backup.checked = false;
-      button(refresh, true, timedOut ? "Check migration status"
-        : action === "review_removal" || next.dataset.command === "recheck_release" ? "Refresh status"
-        : phase === "result" ? "Check migration status" : "Refresh list");
+      button(refresh, true, phase === "list" || phase === "waiting" ? "Refresh list" : "Refresh status");
     }
   }
 
@@ -88,8 +86,9 @@ var SwitchUpgradePage = (function () {
           read(true, false, payload.token);
         } else {
           requestFailed(action, action === "status"
-            ? "Couldn’t confirm migration status. Check the connection, then choose Check migration status."
-            : "The Coordinator did not reply. Check the connection, then refresh.", true, errorTarget);
+            ? "Couldn’t confirm migration status. Check the connection, then choose Refresh status."
+            : "The Coordinator did not reply. Check the connection, then choose "
+              + (phase === "list" || phase === "waiting" ? "Refresh list." : "Refresh status."), true, errorTarget);
         }
       }
       changed();
@@ -152,7 +151,7 @@ var SwitchUpgradePage = (function () {
       var recheck = document.createElement("button");
       recheck.type = "button";
       recheck.className = "btn btn-outline";
-      recheck.textContent = "Recheck connections";
+      recheck.textContent = "Check connections";
       item.appendChild(recheck);
       var connectionStatus = inlineStatus(item);
       recheck.onclick = function () {
@@ -194,7 +193,7 @@ var SwitchUpgradePage = (function () {
       if (index === transferStep && row.relayMigration === "available") {
         var move = document.createElement("button");
         move.type = "button";
-        move.className = "btn btn-outline";
+        move.className = "btn btn-primary";
         move.textContent = "Move verified connections";
         move.setAttribute("aria-label", "Move verified connections for " + driverLabel(row.name, row.room));
         var actions = document.createElement("div");
@@ -311,7 +310,8 @@ var SwitchUpgradePage = (function () {
     item.appendChild(label);
     var apply = document.createElement("button");
     apply.type = "button";
-    apply.className = "btn btn-primary";
+    // Moving the verified connections comes first while it is still available.
+    apply.className = row.relayMigration === "available" ? "btn btn-outline" : "btn btn-primary";
     apply.textContent = row.namesPrepared ? "Confirm testing" : "Apply original name";
     apply.setAttribute("aria-label", row.namesPrepared ? "Confirm testing for " + driverLabel(row.name, row.room)
       : "Apply the name " + driverLabel(row.name, row.room) + " to the new driver");
@@ -667,9 +667,10 @@ var SwitchUpgradePage = (function () {
     el("backup-label").hidden = false;
     display("Review migration",
       data.rows.some(function (row) { return row.settings; })
-        ? "Continuing approves the Home Assistant loads and settings shown below."
+        ? "Save a project backup and check the box below, then choose Start migration. Starting approves the Home Assistant loads and settings shown below."
         : data.rows.some(function (row) { return row.reviewedLoad; })
-        ? "Continuing approves the Home Assistant loads shown below." : "Review the drivers below before continuing.",
+        ? "Save a project backup and check the box below, then choose Start migration. Starting approves the Home Assistant loads shown below."
+        : "Review the drivers below. Save a project backup and check the box below, then choose Start migration.",
       data.rows, false, true);
     button(back, true, "Back to driver list");
     button(cleanup, false);
@@ -734,18 +735,18 @@ var SwitchUpgradePage = (function () {
     var releaseRecheck = rows.filter(function (row) { return row.state === "release_recheck"; });
     var interrupted = data.interruptedCutover;
     if (recovery.length) {
-      showHold("Restore the project backup", "After restoring the backup, select Refresh status.", recovery, focus);
+      showHold("Restore the project backup", "After restoring the backup, choose Refresh status.", recovery, focus);
     } else if (releaseRecheck.length) {
       showHold("Check the saved migration", "Quick Setup will check the original drivers, their replacements, and the saved lighting scenes. Then you can review what to do next.",
         releaseRecheck, focus, "Check saved migration");
     } else if (interrupted || data.releaseChanged) {
-      showHold(interrupted ? "Migration was interrupted" : "Recheck saved migration",
+      showHold(interrupted ? "Migration was interrupted" : "Drivers were updated",
         interrupted ? "The drivers were updated before migration finished. Restore the original connections before trying again."
-          : "The drivers were updated after migration started. Recheck the original and its replacement before confirming the Home Assistant load.",
+          : "The drivers were updated after migration started. Choose Check saved migration to recheck the original and its replacement before confirming the Home Assistant load.",
         rows.filter(function (row) { return interrupted ? row.state === "cutover" : row.targetToConfirm; }).map(function (row) {
           return { id: row.id, name: row.name, room: row.room, recheckLoad: row.targetToConfirm,
             message: row.replacement ? "Staged replacement · " + driverLabel(row.replacement, row.room) : "" };
-        }), focus, interrupted ? "Restore original connections" : "Recheck drivers");
+        }), focus, interrupted ? "Restore original connections" : "Check saved migration");
     } else {
       return false;
     }
@@ -755,36 +756,44 @@ var SwitchUpgradePage = (function () {
   // The result's next step, in priority order: the first state that holds
   // gives the heading. Summaries follow their own order below.
   var resultHeadings = [
+    ["needsNames", "Finish naming the new drivers"],
     ["programming", "Update programming"],
     ["targetPending", "Confirm the Home Assistant load"],
-    ["testPending", "Test the new drivers"],
     ["lighting", "Update lighting scenes"],
-    ["connections", "Check connections"],
+    ["connections", "Fix the marked connections"],
     ["attention", "Driver setup needs attention"],
+    ["testPending", "Test the new drivers"],
     ["manual", "Finish migration in Composer"],
-    ["allTested", "Review migrated drivers"],
+    ["allTested", "Ready to remove the old drivers"],
     ["allUpgraded", "Test the new drivers"],
   ];
   var resultSummaries = [
-    ["needsNames", function () { return "Finish applying the original names to the new drivers."; }],
-    ["allTested", function () { return "Review the old drivers for removal."; }],
+    ["needsNames", function () { return "Choose Finish naming drivers to give the new drivers their original names."; }],
+    ["allTested", function (s) {
+      return (s.noOtherDrivers ? "No other older Home Assistant drivers were found. " : "")
+        + "Testing is confirmed. Choose Show old drivers to remove to see which ones you can delete in Composer.";
+    }],
     ["allUpgraded", function (s) {
       return (s.noOtherDrivers ? "No other older Home Assistant drivers were found. " : "")
         + "In Composer’s System Design, double-click each new driver to test its controls. Follow any scene and programming checks below."
-        + (s.confirmingTests ? " Then choose Confirm testing to see which old drivers are ready to remove." : "")
+        + (s.confirmingTests ? " Then choose Confirm testing to record your checks before removal." : "")
         + (!s.noOtherDrivers ? " To see other drivers you can migrate, choose Review more drivers." : "");
     }],
-    ["programming", function () { return "Complete the Composer changes below, then check your changes. The original drivers stay connected while you work."; }],
-    ["targetPending", function () { return "The original stays connected until you confirm its load."; }],
+    ["programming", function () { return "Complete the Composer changes below, then choose Check Composer changes. The original drivers stay connected while you work."; }],
+    ["targetPending", function () { return "Check the load below, then choose Confirm load and transfer. If it looks wrong, choose Get manual setup steps. The original stays connected until then."; }],
     ["lighting", function () { return "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."; }],
     ["connections", function (s) {
-      return "Check the marked connections in Composer, then choose Check connections."
+      return "Fix the marked connections in Composer, then choose Check connections."
         + (s.confirmingTests ? " Follow the tests below for drivers that are ready." : "");
     }],
     ["attention", function (s) {
       return "Check the devices with setup issues below, then choose Retry driver setup."
         + (s.confirmingTests ? " You can test the drivers that are ready." : "");
     }],
+    ["testPending", function () {
+      return "Test each new driver below. Then check its box and choose Confirm testing or Apply original name.";
+    }],
+    ["manual", function () { return "Follow the steps under each driver. Then check its box and choose the button below it."; }],
   ];
   function firstMatch(table, states) {
     for (var index = 0; index < table.length; index++) {
@@ -852,7 +861,7 @@ var SwitchUpgradePage = (function () {
     button(back, false);
     button(refresh, true, "Refresh status");
     button(cleanup, !s.programming && data.canReviewRemoval,
-      s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Check old drivers");
+      s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Show old drivers to remove");
     button(next, (data.needsNames || (s.stageDone && !noOtherDrivers) || s.canResume),
       data.needsNames ? "Finish naming drivers" : s.stageDone ? "Review more drivers"
         : s.programming || s.lighting ? "Check Composer changes" : s.connections ? "Check connections"
@@ -896,8 +905,8 @@ var SwitchUpgradePage = (function () {
       el("backup-label").hidden = true;
       display(removed ? "Old drivers removed" : "Remove old Control4 drivers",
         removed ? "Control4 confirms the old drivers were removed."
-          : ready ? "In the Composer project tree, right-click each driver marked ready to remove and choose Delete. Then select Check removal."
-          : "Keep the old drivers listed below and resolve their remaining checks.",
+          : ready ? "In the Composer project tree, right-click each driver marked ready to remove and choose Delete. Then choose Check removal."
+          : "Resolve the check shown under each old driver, then choose Check removal.",
         rows, false, true);
       button(back, !removed, "Back to migration results");
       button(refresh, false);
@@ -923,7 +932,7 @@ var SwitchUpgradePage = (function () {
       + " I checked that no scenes, agent settings or programming still use the old drivers.";
     el("backup-label").hidden = false;
     display("Confirm testing before removal",
-      "Use the checkbox after testing and checking the old drivers’ references. Choose Check old drivers to see which ones are ready to remove in Composer.",
+      "Use the checkbox after testing and checking the old drivers’ references. Then choose Show old drivers to remove to see which ones are ready to delete in Composer.",
       completed.map(function (row) {
         return { id: row.id, name: row.replacement || row.name, room: row.room,
           message: "Old driver to check · " + driverLabel(row.oldDriver, row.room) };
@@ -931,7 +940,7 @@ var SwitchUpgradePage = (function () {
     button(back, true, "Back to migration results");
     button(refresh, false);
     button(cleanup, false);
-    button(next, true, "Check old drivers");
+    button(next, true, "Show old drivers to remove");
     changed();
   };
   refresh.onclick = function () {
