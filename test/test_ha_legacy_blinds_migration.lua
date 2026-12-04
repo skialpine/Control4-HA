@@ -47,6 +47,16 @@ T.eq("step-by-step, relay and both contacts land on the suite ports", {
   assessment.destination(93, blind).new,
 }, { 203, 4, 2, 3 })
 
+T.section("A connection on one of the original's proxies takes that proxy's role")
+local blindProfile = legacyProfile.byFile(file)
+blindProfile.proxyBindings = { ["blind.c4i"] = { [300] = { class = "BUTTON_LINK", new = 301 } } }
+T.eq("a proxy's connection maps through the proxy's roles", assessment.destination(300, blind, 91).new, 301)
+T.eq("the same port on the driver itself has no role", assessment.destination(300, blind), nil)
+T.eq("a driver port named on its proxy is not taken as the driver's", assessment.destination(91, blind, 91), nil)
+T.eq("a device that is not one of its proxies has no role", assessment.destination(300, blind, 77), nil)
+blindProfile.proxyBindings = nil
+T.eq("a proxy without listed roles keeps nothing", assessment.destination(300, blind, 91), nil)
+
 T.section("Saved settings map to the suite Blinds properties")
 T.eq("Tilt and Non-Positional carry over", blind.settings, {
   ["Control method"] = "Tilt",

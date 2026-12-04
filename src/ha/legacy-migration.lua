@@ -53,9 +53,9 @@ local legacyFlow = {
 local additionalStatus, additionalLighting
 
 -- The device shown in the room carries the project name: its proxy, or the
--- driver itself when the original has no proxy.
+-- driver itself when the original has no proxy or more than one.
 local function namedDevice(source)
-  return source.proxies[1] and source.proxies[1].id or source.id
+  return #source.proxies == 1 and source.proxies[1].id or source.id
 end
 
 local function timeEvidence(operation, read)
@@ -120,13 +120,11 @@ local function programmingBlock(programs, source)
 end
 
 local function additionalEdges(source)
-  local proxy = source.proxies[1] and source.proxies[1].id
   local gateway = legacyProfile.gatewayLink(source).input
   local result = {}
   for _, edge in ipairs(source.edges) do
-    local internal = edge.binding == ids.proxy
-      and edge.port == ids.proxy
-      and ((edge.owner == source.id and edge.device == proxy) or (edge.owner == proxy and edge.device == source.id))
+    -- Links between the original driver and its own proxies stay with it.
+    local internal = relays.member(source, edge.owner) and relays.member(source, edge.device)
     if not internal and not (edge.owner == source.id and edge.binding == gateway and edge.direction == "input") then
       result[#result + 1] = edge
     end
@@ -135,10 +133,10 @@ local function additionalEdges(source)
 end
 
 -- The suite role an original connection moves to, or nil when it cannot move:
--- either direction of a reviewed port the original owns.
+-- either direction of a reviewed port on the original or one of its proxies.
 local function movableRole(edge, source)
-  local role = assess.destination(edge.binding, source)
-  if role and role.new and edge.owner == source.id then
+  local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
+  if role and role.new then
     return role
   end
 end
@@ -158,6 +156,7 @@ local function additionalPlan(source)
       port = edge.port,
       class = role.class,
       proxy = role.onProxy,
+      owner = edge.owner ~= source.id and edge.owner or nil,
       input = input or nil,
     }
   end
@@ -321,8 +320,8 @@ function legacyFlow.viewDetails(row, record, preview)
   end)
   row.connections = {}
   for _, edge in ipairs(additionalEdges(s)) do
-    local role = assess.destination(edge.binding, s)
-    local transferable = record.mappedConnections and role and role.new and edge.owner == s.id
+    local role = assess.destination(edge.binding, s, edge.owner)
+    local transferable = record.mappedConnections and movableRole(edge, s)
     row.connections[#row.connections + 1] = {
       role = role and role.name or "Connection",
       target = assess.deviceLocation(edge.device),
@@ -610,7 +609,7 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
         if not record.mappedConnections then
           return false
         elseif missing then
-          local role = assess.destination(missing.from, source)
+          local role = assess.destination(missing.from, source, missing.owner)
           return false,
             "In Composer Connections, connect "
               .. (role and role.name or "the moved connection")
