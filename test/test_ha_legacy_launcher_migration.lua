@@ -82,6 +82,11 @@ T.eq(
 )
 T.eq("Mini App 25 lands on its last App input", last.new, 3125)
 local room = assessment.destination(7000, player, SWITCHER)
+T.eq(
+  "the room output moves only from an Additional Video End-Point, not the room's own Video End-Point",
+  { legacyProfile.accepts(room, { port = 1001 }), legacyProfile.accepts(room, { port = 1 }) },
+  { true, false }
+)
 T.eq("the room output lands on HA Media Apps' room output", { room.new, room.companion, room.class }, {
   7000,
   true,
@@ -253,6 +258,10 @@ devices[COMPANION_DRIVER] = { roomId = 3, driverFileName = "HA.Media.Apps.c4z" }
 function C4:GetProxyDevicesById(id)
   return id == COMPANION_DRIVER and COMPANION or nil
 end
+local topology = require("ha.media-topology")
+links[COMPANION .. ".4100"] = { 999, 4001 }
+T.eq("one whose audio input another player still feeds is not idle", topology.idleSwitcher("HA.Media.Apps.c4z", 3), nil)
+links[COMPANION .. ".4100"] = nil
 prepared = nil
 companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
   prepared = proxy

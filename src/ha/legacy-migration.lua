@@ -138,7 +138,7 @@ end
 -- either direction of a reviewed port on the original or one of its proxies.
 local function movableRole(edge, source)
   local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
-  if role and role.new then
+  if role and role.new and legacyProfile.accepts(role, edge) then
     return role
   end
 end

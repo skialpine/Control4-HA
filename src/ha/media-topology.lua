@@ -17,6 +17,8 @@ M.FIRST_INPUT, M.LAST_INPUT = 3101, 3125
 -- HA Media Apps' room selection output, and a room's video endpoints: its
 -- Video End-Point, then the Additional Video End-Point newer rooms have.
 M.ROOM_SELECTION, M.ROOM_VIDEO_ENDPOINTS = 7000, { 1, 1000 }
+-- A room's Additional Video End-Points number from here up.
+M.FIRST_ADDITIONAL_VIDEO_ENDPOINT = 1000
 -- A Media App's output, on its proxy.
 M.APP_OUTPUT = 3101
 -- A room's variable naming the video device it is watching.
@@ -95,10 +97,13 @@ function M.idleInRoom(file, room, isIdle)
   end
 end
 
--- An HA Media Apps in a room that no player feeds and that has no apps.
+-- An HA Media Apps in a room that no player feeds, by video or audio, and that
+-- has no apps.
 function M.idleSwitcher(file, room)
   return M.idleInRoom(file, room, function(proxy)
-    return not M.id(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN)) and #(M.apps(proxy)) == 0
+    return not M.id(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN))
+      and not M.id(C4:GetBoundProviderDevice(proxy, M.AUDIO_IN))
+      and #(M.apps(proxy)) == 0
   end)
 end
 

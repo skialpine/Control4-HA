@@ -9,6 +9,7 @@ local contract = require("ha.contract")
 local haUrl = require("ha.ha-url")
 local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
+local topology = require("ha.media-topology")
 local ORIGIN = states.origin
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
@@ -375,12 +376,15 @@ for _, name in ipairs({ "Star", "Pound", "Info", "Guide", "Prev" }) do
   playerSettings[#playerSettings + 1] = name .. " Button"
 end
 local switcherRoles = {
+  -- Only on a room's Additional Video End-Point: a player on its Video
+  -- End-Point is the room's player, which this migration does not cover.
   [7000] = {
     class = "VIDEO_SELECTION",
     name = "Room Selection on HA Media Apps",
     provider = true,
     new = 7000,
     companion = true,
+    additionalEndpoint = true,
   },
 }
 for app = 1, 25 do
@@ -452,6 +456,12 @@ local M = {}
 
 function M.contains(filename)
   return profiles[filename] ~= nil
+end
+
+-- Whether a role may move the connection it names: a room selection marked
+-- additionalEndpoint only from a room's Additional Video End-Point.
+function M.accepts(role, edge)
+  return not role.additionalEndpoint or (tonumber(edge.port) or 0) >= topology.FIRST_ADDITIONAL_VIDEO_ENDPOINT
 end
 
 function M.forSource(source)
