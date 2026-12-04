@@ -306,6 +306,46 @@ Media Player. Left empty, HA Media Apps works as it does now. The legacy suite w
 ways, so its migration recognizes each shape from the Virtual Switcher's
 connections.
 
+### Decision: a legacy player that only launches apps becomes a Media Player with HA Media Apps as its companion
+
+A legacy-suite Apple TV or Android TV player has three proxies, in declaration
+order: the media player, the apps media service and the Virtual Switcher. Its
+Mini App inputs (3201–3225), room output (7000) and AV outputs (2000, 4000) are
+on the Virtual Switcher, which Director links to the other two proxies itself.
+In the launcher-only shape the Virtual Switcher feeds the room's additional
+video endpoint and its outputs feed nothing, beside another driver that is the
+room's player.
+
+One original becomes two replacements. The migration record keeps one
+destination, the Media Player, so every existing check, the journal and the
+Light and Switch paths stay as they are. HA Media Apps joins the same record as
+a companion: added through the same journaled add (receipts, crash recovery,
+adoption of an idle HA Media Apps), connected to the Media Player before the
+original is released, and given Room Player (the room's other player) and the
+legacy Passthrough Mode. Its connections are ordinary reviewed connections
+marked for the companion, so moving, restoring and verifying them is shared
+with the Media Player's: each Mini App input moves to the same-numbered App
+input (3201 → 3101), and the room output moves to HA Media Apps' room output.
+A failure after the original is released restores every moved connection,
+the companion's included.
+
+The legacy settings carry to the Media Player under the same names (Remote
+Entity ID, Auto Power Rooms, Delay For Auto Off, Room Off and each button map);
+its value lists include every legacy value, and Player Type follows from the
+legacy file. Programming on the original's other proxies has no mapping yet and
+keeps the original for review.
+
+Before release the migration confirms that each moved App input finds its app
+and the Media Player, without opening an app on the room's TV; opening one is
+part of the installer's test. The room's other player is the one other media
+player in the room; with none or more than one, the installer chooses it in the
+review. Any other shape, including a player that is the room's own player
+(9.11), stays with the original and says why.
+
+Adding the profiles without the companion would offer a migration that can
+never finish, so the profiles, the companion and the removal review ship
+together, after a rehearsal on a Control4 controller.
+
 ## Risks / Trade-offs
 
 - **Shared refactoring can break working drivers.** Add coverage to the existing
