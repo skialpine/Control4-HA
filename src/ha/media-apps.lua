@@ -93,7 +93,10 @@ local function passthroughOn()
   return (Properties["Passthrough Mode"] or "On") == "On"
 end
 
--- Whether a room was switched from the last app opened to the room player.
+-- Whether rooms are being switched from the apps to the room player. The
+-- room's Off carries no room ID, and Director clears the room's selection
+-- before the Off arrives, so this is per switcher, not per room: it starts
+-- with the first switch and ends when Passthrough Mode or Room Player changes.
 local handedOff = false
 
 -- With Passthrough Mode off, rooms showing the app switch to the room player.
@@ -119,7 +122,6 @@ function M.launch(input)
     return false
   end
   UpdateProperty("Last App", app.name)
-  handedOff = false
   C4:SendToDevice(player, "LAUNCH_APP", {
     APP_NAME = app.name,
     APPLE_TV_ID = app.apple_tv,
@@ -135,10 +137,10 @@ function M.passthrough(command, params)
   if type(command) ~= "string" or command == "" then
     return false
   end
-  -- Once the room has switched to the player, the room's Off already reaches
-  -- it; passing the app's Off on too would carry out the player's Room Off
-  -- twice. Until then, such as during the switch or after Passthrough Mode was
-  -- turned off with an app showing, this Off is the only one the player gets.
+  -- Once rooms switch to the player, the room's Off already reaches it;
+  -- passing the app's Off on too would carry out the player's Room Off twice.
+  -- Before any room has switched, such as after Passthrough Mode was turned
+  -- off with an app showing, this Off is the only one the player gets.
   if command == "OFF" and not passthroughOn() and handedOff then
     return true
   end
@@ -175,6 +177,11 @@ function M.install()
     end
   end
   OBC[PLAYER_IN] = status
+  local function setupChanged()
+    handedOff = false
+  end
+  OPC.Passthrough_Mode = setupChanged
+  OPC.Room_Player = setupChanged
   -- Control4 doesn't report proxy video connections to the driver, so the
   -- Media Player asks for a status refresh after Device Setup wires this in.
   EC.HA_MEDIA_APPS_STATUS = status

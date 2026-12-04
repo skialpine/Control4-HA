@@ -675,6 +675,7 @@ function C4:GetDeviceVariable(device, variable)
   return variable == 1000 and (device == ROOM and HBO or 0) or nil
 end
 Properties["Passthrough Mode"] = "Off"
+OnPropertyChanged("Passthrough Mode")
 sent = {}
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
 ShimFireTimers()
@@ -683,6 +684,7 @@ T.eq("with Passthrough Mode off and no Room Player, the room watching the app sw
   { ROOM, "SELECT_VIDEO_DEVICE", { deviceid = PLAYER_PROXY } },
 })
 Properties["Room Player"] = tostring(NATIVE)
+OnPropertyChanged("Room Player")
 sent = {}
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
 ShimFireTimers()
@@ -691,6 +693,7 @@ T.eq("with Room Player set, the app still opens through the Media Player and the
   { ROOM, "SELECT_VIDEO_DEVICE", { deviceid = NATIVE } },
 })
 Properties["Passthrough Mode"] = "On"
+OnPropertyChanged("Passthrough Mode")
 sent = {}
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
 ShimFireTimers()
@@ -704,6 +707,7 @@ T.eq("the app's room controls go to Room Player as its own commands", sent[#sent
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
 T.eq("with Passthrough Mode on, the room's Off reaches Room Player through the app", sent[#sent], { NATIVE, "OFF", {} })
 Properties["Passthrough Mode"] = "Off"
+OnPropertyChanged("Passthrough Mode")
 sent = {}
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
 T.eq(
@@ -714,7 +718,7 @@ T.eq(
 ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
 sent = {}
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
-T.eq("an Off before the room has switched to Room Player still reaches it", sent, { { NATIVE, "OFF", {} } })
+T.eq("an Off before any room has switched to Room Player still reaches it", sent, { { NATIVE, "OFF", {} } })
 ShimFireTimers()
 sent = {}
 ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
@@ -723,6 +727,11 @@ T.eq(
   sent,
   {}
 )
+ReceivedFromProxy(5001, "SET_INPUT", { INPUT = "3101" })
+sent = {}
+ReceivedFromProxy(5001, "PASSTHROUGH", { PASSTHROUGH_COMMAND = "OFF" })
+T.eq("another room opening an app on the shared player doesn't make the first room's Off pass on again", sent, {})
+ShimFireTimers()
 Properties["Passthrough Mode"] = "On"
 Properties["Room Player"] = ""
 C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable
