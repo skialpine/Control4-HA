@@ -36,6 +36,25 @@ function M.target(edge, replacement)
   return replacement
 end
 
+-- The original's device a moved connection was on: the driver, or one of its
+-- proxies for an original with more than one.
+local function origin(edge, source)
+  return edge.owner or source.id
+end
+
+-- Whether a device is the original driver or one of its proxies.
+function M.member(source, id)
+  if id == source.id then
+    return true
+  end
+  for _, proxy in ipairs(source.proxies or {}) do
+    if proxy.id == id then
+      return true
+    end
+  end
+  return false
+end
+
 local function key(edge)
   return tostring(edge.device) .. "." .. tostring(edge.port)
 end
@@ -83,9 +102,9 @@ function M.canRestore(cp, replacement, current)
     local target = M.target(edge, replacement)
     if
       not (
-        connected(edge, original.id, edge.from)
+        connected(edge, origin(edge, original), edge.from)
         or (target and connected(edge, target, edge.to))
-        or (cp.pending and cp.pending[id] == true and free(edge, original.id, edge.from))
+        or (cp.pending and cp.pending[id] == true and free(edge, origin(edge, original), edge.from))
       )
     then
       return false
@@ -94,7 +113,7 @@ function M.canRestore(cp, replacement, current)
   end
   for _, edge in ipairs(current.edges) do
     if
-      edge.owner == original.id
+      M.member(original, edge.owner)
       and (edge.direction == "output" or (cp.mappedConnections and edge.direction == "input"))
       and (cp.mappedConnections or edge.binding == 1)
       and planned[key(edge)] ~= edge.binding
@@ -122,7 +141,7 @@ end
 function M.destinationIssue(cp, replacement, undo)
   local reviewed, proxyReviewed, proxyDevice = {}, {}, nil
   for _, edge in ipairs(connections(cp)) do
-    local device = undo and cp.source.id or M.target(edge, replacement)
+    local device = undo and origin(edge, cp.source) or M.target(edge, replacement)
     local port = undo and edge.from or edge.to
     -- An output lands on a provider port, an input on a consumer port.
     local destination = device and GetDeviceBindings(device, nil, not edge.input, nil, edge.class)[port]
@@ -189,7 +208,7 @@ function M.move(cp, me, undo, save)
     if not destination then
       return { error = "The replacement's proxy could not be verified. Recheck migration." }
     end
-    local fromId, fromPort, toId, toPort = original.id, edge.from, destination, edge.to
+    local fromId, fromPort, toId, toPort = origin(edge, original), edge.from, destination, edge.to
     if undo then
       fromId, fromPort, toId, toPort = toId, toPort, fromId, fromPort
     end

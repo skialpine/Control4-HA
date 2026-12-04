@@ -4,6 +4,8 @@ local relays = require("ha.migration-relays")
 local fixtures = require("ha_fixtures")
 
 local original, replacement, proxy, keypad, blind = 85, 61, 62, 90, 63
+-- An original's Virtual Switcher proxy, a media app on it, and HA Media Apps.
+local switcher, app, apps = 86, 95, 64
 -- consumer device and port -> { provider device, provider port }
 local links = { [keypad .. ".1"] = { original, 200 }, [keypad .. ".2"] = { original, 1 } }
 local ports = {
@@ -11,9 +13,13 @@ local ports = {
   [replacement] = { [999] = "SKIALPINE_HA_SUITE_V1", [4] = "RELAY", [5001] = "BLIND" },
   [proxy] = { [300] = "BUTTON_LINK" },
   [blind] = { [999] = "HA_DEVICE", [5001] = "BLIND" },
+  [switcher] = { [3201] = "RF_HOMEASSISTANT_APP" },
+  [apps] = { [999] = "SKIALPINE_HA_SUITE_V1", [3101] = "RF_HOMEASSISTANT_APP" },
 }
--- Each replacement's Coordinator input; every other port is an output.
+-- Each replacement's Coordinator input; every other port is an output, except
+-- the App inputs a media app connects to.
 local inputs = { [replacement] = 999, [blind] = 999 }
+local appInputs = { [switcher] = { [3201] = true }, [apps] = { [3101] = true } }
 
 function C4:GetProxyDevicesById(id)
   return id == replacement and proxy or nil
@@ -58,7 +64,15 @@ fixtures.deviceBindings(function(device)
         consumers[#consumers + 1] = { deviceid = tonumber(id), bindingid = tonumber(input) }
       end
     end
-    rows[port] = { class = class, provider = port ~= inputs[device], boundconsumers = consumers }
+    local consumer = port == inputs[device] or (appInputs[device] and appInputs[device][port])
+    local link = consumer and links[device .. "." .. port]
+    rows[port] = {
+      class = class,
+      provider = not consumer,
+      boundconsumers = consumers,
+      isbound = link ~= nil,
+      boundprovider = link and { bound = { deviceid = link[1], bindingid = link[2] } } or nil,
+    }
   end
   return rows
 end)
@@ -116,6 +130,32 @@ T.eq(
   { error = "A replacement connection port could not be verified." }
 )
 T.eq("the relay keeps its original link", links[keypad .. ".2"], { original, 1 })
+
+T.section("A connection on one of the original's proxies moves from that proxy and back")
+inputs[apps] = 999
+links[switcher .. ".3201"] = { app, 3101 }
+local onProxy = {
+  source = { id = original, family = "garage", edges = {}, proxies = { { id = switcher, file = "avswitch.c4i" } } },
+  mappedConnections = {
+    {
+      from = 3201,
+      to = 3101,
+      device = app,
+      port = 3101,
+      class = "RF_HOMEASSISTANT_APP",
+      input = true,
+      owner = switcher,
+    },
+  },
+}
+T.truthy("the original's proxy counts as part of the original", relays.member(onProxy.source, switcher))
+T.eq("the app link moves off the original's proxy", relays.move(onProxy, apps, false, save), {})
+T.eq("the app now feeds the replacement's App input", links[apps .. ".3101"], { app, 3101 })
+T.eq("the original's proxy input is left free", links[switcher .. ".3201"], nil)
+T.truthy("a restore check finds the moved link on the replacement", relays.canRestore(onProxy, apps, { edges = {} }))
+T.eq("the undo completes", relays.move(onProxy, apps, true, save), {})
+T.eq("the app returns to the original proxy's input", links[switcher .. ".3201"], { app, 3101 })
+T.eq("the replacement's App input is left free", links[apps .. ".3101"], nil)
 
 T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()

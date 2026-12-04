@@ -704,9 +704,19 @@ function M.switchSelectionIssue(source)
   end
 end
 
-function M.destination(sourceBinding, source)
+-- The suite role of one of the original's connections. `owner` is the device
+-- it is on, when that is one of the original's proxies.
+function M.destination(sourceBinding, source, owner)
   local profile = legacyProfile.forSource(source)
-  if profile then
+  if profile and owner and owner ~= source.id then
+    for _, proxy in ipairs(source.proxies or {}) do
+      if proxy.id == owner then
+        local roles = profile.proxyBindings and profile.proxyBindings[proxy.file]
+        return roles and roles[sourceBinding]
+      end
+    end
+    return nil
+  elseif profile then
     return profile.bindings[sourceBinding]
   end
   return roles[sourceBinding]
