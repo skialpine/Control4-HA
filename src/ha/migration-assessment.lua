@@ -338,38 +338,45 @@ local argumentCommands = { select = { ["Set Option"] = true }, lock = { ["Set Lo
 
 -- The commands each member carries over with their arguments: the family's
 -- own on the driver and, when the replacement has each of the original's
--- proxy types (as the Alarm Panel has its panel and partition), every command
--- on those proxies. proxies maps each proxy ID to its file.
+-- proxy types (as the Alarm Panel has its panel and partition), the commands
+-- the replacement carries out on each. proxies maps each proxy ID to its file.
 local function argumentsFor(id, family, proxies)
   local result = { [id] = argumentCommands[family] }
+  local package = ids.packages[family]
   if M.proxyCount(family) > 1 then
     for proxy, file in pairs(proxies) do
-      result[proxy] = { sameProxy = file }
+      result[proxy] = { sameProxy = file, commands = package.proxyCommands and package.proxyCommands[file] or {} }
     end
   end
   return result
 end
 
 -- The command's fixed arguments as one string, or nil when any argument is
--- not a plain value, such as a variable.
-local function fixedArguments(params)
+-- not a plain value, such as a variable. With only, just the arguments it
+-- names count.
+local function fixedArguments(params, only)
   local list = Select(params, "param")
   if type(list) ~= "table" then
     return nil
   end
   local parts = {}
   for _, param in ipairs(list.name and { list } or list) do
-    local value = type(param) == "table" and param.value
-    local fixed = type(value) == "table" and value.static
-    if type(param.name) ~= "string" or type(fixed) ~= "string" then
+    if type(param) ~= "table" or type(param.name) ~= "string" then
       return nil
     end
-    for key in pairs(value) do
-      if key ~= "static" and key ~= "_attr" then
+    if not only or only[param.name] then
+      local value = param.value
+      local fixed = type(value) == "table" and value.static
+      if type(fixed) ~= "string" then
         return nil
       end
+      for key in pairs(value) do
+        if key ~= "static" and key ~= "_attr" then
+          return nil
+        end
+      end
+      parts[#parts + 1] = param.name .. "=" .. fixed
     end
-    parts[#parts + 1] = param.name .. "=" .. fixed
   end
   table.sort(parts)
   return codec.encode(parts)
@@ -377,10 +384,9 @@ end
 
 -- Only single, unconditional actions have a verified mapping: power commands
 -- with empty arguments, and the family's commands that carry their arguments
--- over unchanged, named with them. A proxy the replacement has of the same
--- type takes each of its commands as it is (withArguments.sameProxy names the
--- proxy file); their arguments, which may hold an alarm code, count only by
--- their hash.
+-- over unchanged, named with them. On a proxy the replacement has of the same
+-- type (withArguments.sameProxy), only the commands the replacement carries
+-- out count, by the settings that identify them.
 local function mappedCommand(node, depth, nativePower, withArguments)
   local xml = type(node.cmdcond) == "table" and node.cmdcond.xml
   if depth ~= 1 or node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
@@ -391,15 +397,14 @@ local function mappedCommand(node, depth, nativePower, withArguments)
   if type(command) ~= "table" or type(command.command) ~= "string" then
     return
   end
-  local sameProxy = withArguments and withArguments.sameProxy
-  if command.params == nil or type(command.params) == "table" and not next(command.params) then
-    return powerCommands[command.command] and command.command
-      or nativePower and nativePower[command.command]
-      or sameProxy and sameProxy .. " " .. command.command
+  if withArguments and withArguments.sameProxy then
+    local settings = withArguments.commands[command.command]
+    local empty = command.params == nil or type(command.params) == "table" and not next(command.params)
+    local arguments = settings and (empty and codec.encode({}) or fixedArguments(command.params, settings))
+    return arguments and withArguments.sameProxy .. " " .. command.command .. " " .. arguments or nil
   end
-  if sameProxy then
-    local arguments = fixedArguments(command.params)
-    return arguments and sameProxy .. " " .. command.command .. " " .. C4:Hash("SHA256", arguments) or nil
+  if command.params == nil or type(command.params) == "table" and not next(command.params) then
+    return powerCommands[command.command] and command.command or nativePower and nativePower[command.command]
   end
   local arguments = withArguments and withArguments[command.command] and fixedArguments(command.params)
   return arguments and command.command .. " " .. arguments or nil

@@ -41,6 +41,13 @@ for _, family in ipairs(M.order) do
   }
   M.domains[domain] = true
 end
+-- The proxy commands the Alarm Panel carries out, each with the settings that
+-- identify it. Programming that sends one to an original's proxy of the same
+-- type moves with the migration; the code an action carries is not compared,
+-- so the migration never keeps it.
+M.alarm_control_panel.proxyCommands = {
+  ["security.c4i"] = { PARTITION_ARM = { ArmType = true }, PARTITION_DISARM = {} },
+}
 M.binary_sensor.file = "HA.Binary.Sensor.c4z"
 M.binary_sensor.model = "HA Binary Sensor"
 M.binary_sensor.retainsLegacyInput = true
