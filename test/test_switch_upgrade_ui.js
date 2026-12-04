@@ -14,12 +14,18 @@ function fixture() {
 
   function element() {
     let text;
-    return {
+    const node = {
+      className: "",
       children: [],
       get textContent() { return text; },
       set textContent(value) { text = value; this.children.length = 0; },
       dataset: {},
-      classList: { toggle() {} },
+      classList: {
+        toggle(name, on) {
+          const names = node.className.split(" ").filter((item) => item && item !== name);
+          node.className = (on ? [...names, name] : names).join(" ");
+        },
+      },
       contains() { return false; },
       querySelectorAll() { return []; },
       closest() { return null; },
@@ -28,6 +34,7 @@ function fixture() {
       focus() { document.activeElement = this; },
       addEventListener(event, callback) { this[event] = callback; },
     };
+    return node;
   }
   const get = elementLookup(element, "src/ha/switch-upgrade.html");
   const document = {
@@ -241,6 +248,25 @@ test("Completion prompts an immediate status read if Quick Setup reopened withou
   assert.equal(advance(18000), false);
 });
 
+test("an unanswered start names the refresh button it shows", () => {
+  const { context, get, reply, advance } = fixture();
+  const row = { state: "ready", id: 62, family: "light", name: "Porch", room: "Outside" };
+  context.window = { confirm: () => true };
+  context.SwitchUpgradePage.connect();
+  reply({ count: 1 });
+  reply({ rows: [row] });
+  get("migration-switches").children[0].children[0].children[0].onchange({ target: { checked: true } });
+  get("migration-next").onclick();
+  reply({ token: "unanswered", rows: [row] });
+  get("migration-backup").checked = true;
+  get("migration-next").onclick();
+  advance(60000);
+  advance(18000);
+  advance(18000);
+  assert.match(get("migration-summary").textContent, /then choose Refresh status\./);
+  assert.equal(get("migration-refresh").textContent, "Refresh status");
+});
+
 test("A lost start reply recovers with status reads for the requested batch only", () => {
   const { context, get, sent, reply, advance } = fixture();
   const row = { state: "ready", id: 62, family: "light", name: "Porch", room: "Outside" };
@@ -329,6 +355,7 @@ test("Quick Setup waits for the return instructions to be accepted", () => {
   assert.match(get("migration-summary").textContent, /Checking the project/);
   reply({ error: "The saved migration could not be checked." });
   assert.match(get("migration-summary").textContent, /could not be checked/);
+  assert.equal(get("migration-refresh").textContent, "Refresh status");
   assert.equal(next.hidden, false);
   assert.equal(backup.checked, true);
 });
@@ -495,6 +522,60 @@ test("completed migration explains the exact checks before offering removal", ()
   backup.onchange();
   next.onclick();
   assert.equal(sent.at(-1).scope, "latest|73:203|75:205");
+});
+
+test("a mixed result names the same next step in its heading, summary and button", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, token: "mixed", rows: [
+    { id: 80, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
+      connectedAutomatically: true, relayMigration: "moved", namesPrepared: true },
+    { id: 81, state: "review", name: "Gate", room: "Room", unresolvedConnections: true },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Fix the marked connections");
+  assert.match(get("migration-summary").textContent, /choose Check connections/);
+  assert.equal(get("migration-next").textContent, "Check connections");
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, token: "mixed", rows: [
+    { id: 80, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
+      connectedAutomatically: true, relayMigration: "moved", namesPrepared: true },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Test the new drivers");
+  assert.match(get("migration-summary").textContent, /choose Confirm testing or Apply original name/);
+});
+
+test("Move verified connections is the step to take before naming", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, token: "moving", rows: [
+    { id: 82, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
+      relayMigration: "available", buttonBehavior: "Buttons only" },
+  ] });
+  function buttons(node) {
+    return [...(node.type === "button" ? [node] : []), ...node.children.flatMap(buttons)];
+  }
+  const found = buttons(get("migration-switches"));
+  const move = found.find((node) => node.textContent === "Move verified connections");
+  const apply = found.find((node) => node.textContent === "Apply original name");
+  assert.equal(move.className, "btn btn-primary");
+  assert.equal(apply.className, "btn btn-outline");
+});
+
+test("the final result says the old drivers are ready to remove", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, canReviewRemoval: true, rows: [
+    { id: 83, state: "upgraded", name: "Porch", room: "Room", oldDriver: "Porch (old driver 83)",
+      tested: true, referencesReviewed: true },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Ready to remove the old drivers");
+  assert.match(get("migration-summary").textContent, /Choose Show old drivers to remove/);
+  assert.equal(get("migration-cleanup").textContent, "Show old drivers to remove");
+  assert.equal(get("migration-cleanup").className, "btn-primary");
 });
 
 test("mixed migration shows a completed Light's tests when confirmation is available", () => {
