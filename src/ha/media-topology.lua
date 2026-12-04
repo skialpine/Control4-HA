@@ -17,6 +17,8 @@ M.FIRST_INPUT, M.LAST_INPUT = 3101, 3125
 -- HA Media Apps' room selection output, and a room's video endpoints: its
 -- Video End-Point, then the Additional Video End-Point newer rooms have.
 M.ROOM_SELECTION, M.ROOM_VIDEO_ENDPOINTS = 7000, { 1, 1000 }
+-- A room's Additional Video End-Points number from here up.
+M.FIRST_ADDITIONAL_VIDEO_ENDPOINT = 1000
 -- A Media App's output, on its proxy.
 M.APP_OUTPUT = 3101
 -- A room's variable naming the video device it is watching.
@@ -37,10 +39,10 @@ local function deviceRow(id)
   return id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
 end
 
--- From Media Player: HA Media Apps' proxy, when the player's video output
--- passes through one.
-function M.switcher()
-  local player = M.proxyOf()
+-- HA Media Apps' proxy that a Media Player's video output passes through:
+-- this driver's player when no player proxy is given.
+function M.switcher(player)
+  player = player or M.proxyOf()
   for id in pairs(player and C4:GetBoundConsumerDevices(player, M.PLAYER_VIDEO) or {}) do
     id = M.id(id)
     if id and M.id(C4:GetBoundProviderDevice(id, M.VIDEO_IN)) == player then
@@ -79,6 +81,30 @@ function M.connected(switcher)
     end
   end
   return files, free
+end
+
+-- A driver of one file in a room whose proxy isIdle accepts. A driver cannot
+-- remove a device, so an add whose wiring failed, or that arrived after its
+-- timeout, leaves its driver in the room for the next add to reuse.
+function M.idleInRoom(file, room, isIdle)
+  for id in pairs(C4:GetDevicesByC4iName(file) or {}) do
+    id = M.id(id)
+    local row = deviceRow(id)
+    local proxy = id and M.proxyOf(id)
+    if proxy and row and M.id(row.roomId) == room and isIdle(proxy) then
+      return proxy
+    end
+  end
+end
+
+-- An HA Media Apps in a room that no player feeds, by video or audio, and that
+-- has no apps.
+function M.idleSwitcher(file, room)
+  return M.idleInRoom(file, room, function(proxy)
+    return not M.id(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN))
+      and not M.id(C4:GetBoundProviderDevice(proxy, M.AUDIO_IN))
+      and #(M.apps(proxy)) == 0
+  end)
 end
 
 return M

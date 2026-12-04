@@ -9,6 +9,7 @@ local contract = require("ha.contract")
 local haUrl = require("ha.ha-url")
 local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
+local topology = require("ha.media-topology")
 local ORIGIN = states.origin
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
@@ -362,6 +363,80 @@ profiles[identity.file("climate")] = {
   end,
 }
 
+-- A legacy Apple TV or Android TV player that only launches apps becomes a
+-- Media Player with HA Media Apps as its companion. Its Mini App inputs and
+-- room output are on the Virtual Switcher, its third proxy, and move to the
+-- same places on HA Media Apps. Its other connections have no role, so a
+-- player that is the room's own player stays for review.
+local playerSettings = { "Remote Entity ID", "Auto Power Rooms", "Delay For Auto Off", "Room Off" }
+for _, name in ipairs({ "Home", "Menu", "Custom 1", "Custom 2", "Custom 3", "Red", "Green", "Yellow", "Blue" }) do
+  playerSettings[#playerSettings + 1] = name .. " Button"
+end
+for _, name in ipairs({ "Star", "Pound", "Info", "Guide", "Prev" }) do
+  playerSettings[#playerSettings + 1] = name .. " Button"
+end
+local switcherRoles = {
+  -- Only on a room's Additional Video End-Point: a player on its Video
+  -- End-Point is the room's player, which this migration does not cover.
+  [7000] = {
+    class = "VIDEO_SELECTION",
+    name = "Room Selection on HA Media Apps",
+    provider = true,
+    new = 7000,
+    companion = true,
+    additionalEndpoint = true,
+  },
+}
+for app = 1, 25 do
+  switcherRoles[3200 + app] = {
+    class = "RF_HOMEASSISTANT_APP",
+    name = "App " .. app .. " on HA Media Apps",
+    provider = false,
+    new = 3100 + app,
+    companion = true,
+  }
+end
+for kind, platform in pairs({ appletv = { "AppleTV", "Apple TV" }, androidtv = { "AndroidTV", "Android TV" } }) do
+  profiles[identity.file("media_player_" .. kind)] = {
+    family = "media_player",
+    model = "Home Assistant Media Player - " .. platform[1],
+    manufacturer = identity.vendor,
+    version = "20261008",
+    proxies = { "media_player.c4i", "media_service.c4i", "avswitch.c4i" },
+    gateway = legacyGateway,
+    -- The driver's links to its own three proxies stay with it.
+    bindings = {
+      [5] = input,
+      [5001] = { class = "MEDIA_PLAYER", name = "Media player", provider = true },
+      [5002] = { class = "MediaService", name = "Apps", provider = true },
+      [5003] = { class = "AVSWITCH", name = "Virtual Switcher", provider = true },
+    },
+    proxyBindings = { ["avswitch.c4i"] = switcherRoles },
+    events = {},
+    domains = { media_player = true },
+    companion = "HA Media Apps",
+    -- Each setting carries under its own name; the Media Player checks the
+    -- values when they are staged.
+    settings = function(properties)
+      local settings, original = { ["Player Type"] = platform[2] }, {}
+      for _, name in ipairs(playerSettings) do
+        local value = properties[name]
+        -- An empty property reads back as an empty table.
+        if type(value) == "table" and next(value) == nil then
+          value = nil
+        end
+        if value ~= nil and value ~= "" then
+          if type(value) ~= "string" or #value > 255 then
+            return nil, false
+          end
+          settings[name], original[name] = value, value
+        end
+      end
+      return settings, true, original
+    end,
+  }
+end
+
 -- These replacements use the original's proxy type, which reports the same
 -- events for the same states.
 for _, kind in ipairs({
@@ -381,6 +456,12 @@ local M = {}
 
 function M.contains(filename)
   return profiles[filename] ~= nil
+end
+
+-- Whether a role may move the connection it names: a room selection marked
+-- additionalEndpoint only from a room's Additional Video End-Point.
+function M.accepts(role, edge)
+  return not role.additionalEndpoint or (tonumber(edge.port) or 0) >= topology.FIRST_ADDITIONAL_VIDEO_ENDPOINT
 end
 
 function M.forSource(source)

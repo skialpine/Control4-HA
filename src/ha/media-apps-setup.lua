@@ -202,30 +202,13 @@ local function adoptApp(proxy)
   end
 end
 
--- A driver cannot remove a device, so an add whose wiring failed leaves its
--- driver in the room. The next add reuses one that isIdle accepts.
-local function idleInRoom(file, isIdle)
-  local room = tointeger(C4:RoomGetId())
-  for id in pairs(C4:GetDevicesByC4iName(file) or {}) do
-    id = tointeger(id)
-    local row = id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
-    local proxy = id and proxyOf(id)
-    if proxy and row and tointeger(row.roomId) == room and isIdle(proxy) then
-      return proxy
-    end
-  end
-end
-
--- An HA Media Apps that no player feeds and that has no apps.
 local function idleSwitcher()
-  return idleInRoom(packages.switcher, function(proxy)
-    return (tointeger(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN)) or 0) == 0 and next((M.connected(proxy))) == nil
-  end)
+  return M.idleSwitcher(packages.switcher, tointeger(C4:RoomGetId()))
 end
 
 -- A Media App whose App output is connected to nothing.
 local function idleApp(file)
-  return idleInRoom(file, function(proxy)
+  return M.idleInRoom(file, tointeger(C4:RoomGetId()), function(proxy)
     return next(C4:GetBoundConsumerDevices(proxy, M.APP_OUTPUT) or {}) == nil
   end)
 end

@@ -2,6 +2,7 @@
 -- Upgrade methods and flow functions join ha.switch-upgrade through attach.
 local assess = require("ha.migration-assessment")
 local codec = require("ha.codec")
+local companion = require("ha.migration-companion")
 local contract = require("ha.contract")
 local deferred = require("deferred")
 local ids = require("ha.identities")
@@ -52,10 +53,11 @@ local legacyFlow = {
 }
 local additionalStatus, additionalLighting
 
--- The device shown in the room carries the project name: its proxy, or the
--- driver itself when the original has no proxy or more than one.
+-- The device shown in the room carries the project name: its first proxy, or
+-- the driver itself when the original has none. Director reports an original
+-- with several proxies by its first proxy's name, as on a legacy player.
 local function namedDevice(source)
-  return #source.proxies == 1 and source.proxies[1].id or source.id
+  return source.proxies[1] and source.proxies[1].id or source.id
 end
 
 local function timeEvidence(operation, read)
@@ -136,7 +138,7 @@ end
 -- either direction of a reviewed port on the original or one of its proxies.
 local function movableRole(edge, source)
   local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
-  if role and role.new then
+  if role and role.new and legacyProfile.accepts(role, edge) then
     return role
   end
 end
@@ -156,6 +158,7 @@ local function additionalPlan(source)
       port = edge.port,
       class = role.class,
       proxy = role.onProxy,
+      companion = role.companion,
       owner = edge.owner ~= source.id and edge.owner or nil,
       input = input or nil,
     }
@@ -328,6 +331,10 @@ function legacyFlow.viewDetails(row, record, preview)
       transfer = transferable and true or nil,
     }
     row.unresolvedConnections = row.unresolvedConnections or not transferable
+  end
+  local profile = legacyProfile.forSource(s)
+  if profile and profile.companion then
+    row.test = "Open each moved app from the room, and check that play, pause and volume still work."
   end
   if record.namesVerified and not row.tested then
     for _, reference in ipairs(s.programs.incoming) do
@@ -603,6 +610,15 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
       "Another driver also controls this Home Assistant device. Remove the duplicate in Composer" .. recheck,
     },
     {
+      "replacement HA Media Apps",
+      function()
+        local profile = legacyProfile.forSource(source)
+        return not (profile and profile.companion) or companion.connected(proxy)
+      end,
+      "In Composer Connections, connect the new driver’s Video output and Audio output to HA Media Apps’ Player Video In and Player Audio In"
+        .. recheck,
+    },
+    {
       "replacement connection transfer",
       function()
         local missing = record.mappedConnections and relays.missing(record, device)
@@ -613,7 +629,7 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
           return false,
             "In Composer Connections, connect "
               .. (role and role.name or "the moved connection")
-              .. " on the new driver to "
+              .. (role and role.companion and " to " or " on the new driver to ")
               .. assess.deviceLocation(missing.device)
               .. recheck
         end
@@ -676,6 +692,18 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   end
   record.phase, record.namesVerified = PHASE.upgraded, true
   record.message = "New driver connected and feedback verified."
+  local profile = legacyProfile.forSource(source)
+  if profile and profile.companion then
+    -- HA Media Apps shows the Media Player under the name it had when connected.
+    companion.refresh(proxy)
+    local apps = companion.find(proxy)
+    if apps and not companion.roomPlayer(source) then
+      record.message = record.message
+        .. " If the room has its own Apple TV or Android TV driver, set it as Room Player in the Properties of "
+        .. C4:GetDeviceDisplayName(apps)
+        .. "."
+    end
+  end
   self:save()
   traceLegacy("verified: names, replacement connection and confirmed feedback. Ready for testing.")
   return true
@@ -1323,13 +1351,33 @@ function Upgrade:declareProgrammingEvents(plan, staged, evidence)
   end)
 end
 
-function Upgrade:applyAdditional(record, device, evidence)
+-- A legacy player that only launches apps gets HA Media Apps beside its
+-- replacement, with the original's Passthrough Mode and the room's other
+-- player, before its apps and room output can move. The original stays
+-- connected throughout.
+function Upgrade:prepareCompanion(plan, evidence)
+  local record, device = plan.record, plan.device
+  self:showProgress("Setting up HA Media Apps for the new driver…")
+  return companion.prepare(record.source, plan.proxy):next(function()
+    if not self.closed then
+      return self:applyAdditional(record, device, evidence, true)
+    end
+  end, function(problem)
+    traceLegacy("check rejected: HA Media Apps beside the replacement")
+    if not self.closed then
+      record.phase, record.message = PHASE.review, type(problem) == "string" and problem or tostring(problem)
+      self:save()
+    end
+  end)
+end
+
+function Upgrade:applyAdditional(record, device, evidence, companionReady)
   self:showProgress("Checking the project and Home Assistant connection…")
   local plan = { record = record, device = device }
   if self.hub.installation and not evidence then
     return self:additionalScope(plan, "migration.preflight_installation"):next(function(result)
       if not self.closed then
-        return self:applyAdditional(record, device, result)
+        return self:applyAdditional(record, device, result, companionReady)
       end
     end)
   end
@@ -1344,6 +1392,9 @@ function Upgrade:applyAdditional(record, device, evidence)
   local profile = legacyProfile.forSource(source)
   if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
     return self:declareProgrammingEvents(plan, new, evidence)
+  end
+  if profile and profile.companion and not companionReady then
+    return self:prepareCompanion(plan, evidence)
   end
   if not self:additionalDependencies(plan, original) then
     return

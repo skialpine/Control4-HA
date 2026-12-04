@@ -20,6 +20,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Quick Setup can now migrate an older suite Apple TV or Android TV player that
+  only opens apps. It becomes a Media Player with your remote and button
+  settings, and HA Media Apps takes over its apps and room selection. When the
+  room has one other player, it is set as Room Player.
+
 ## v2026120401 - 2026-12-04
 
 ### Added

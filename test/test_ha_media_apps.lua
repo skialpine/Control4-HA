@@ -767,6 +767,30 @@ T.eq(
 Properties["Room Player"] = tostring(NATIVE)
 Properties["Passthrough Mode"] = "On"
 Properties["Room Player"] = ""
+
+T.section("A migration sets Room Player and Passthrough Mode as the original had them")
+local savedUpdate = C4.UpdateProperty
+function C4:UpdateProperty(name, value)
+  Properties[name] = value
+end
+EC.HA_MEDIA_APPS_CONFIGURE({ ROOM_PLAYER = tostring(NATIVE), PASSTHROUGH_MODE = "Off" })
+T.eq(
+  "both settings take the original's values",
+  { Properties["Room Player"], Properties["Passthrough Mode"] },
+  { tostring(NATIVE), "Off" }
+)
+EC.HA_MEDIA_APPS_CONFIGURE({ ROOM_PLAYER = "", PASSTHROUGH_MODE = "On" })
+T.eq("an empty Room Player clears it", { Properties["Room Player"], Properties["Passthrough Mode"] }, { "", "On" })
+EC.HA_MEDIA_APPS_CONFIGURE({ ROOM_PLAYER = "Kitchen", PASSTHROUGH_MODE = "Sometimes" })
+T.eq(
+  "values the original could not have had change nothing",
+  { Properties["Room Player"], Properties["Passthrough Mode"] },
+  {
+    "",
+    "On",
+  }
+)
+C4.UpdateProperty = savedUpdate
 C4.GetDevicesByC4iName, C4.GetDeviceVariable = savedByName, savedVariable
 for key, value in pairs({
   GetDeviceID = saved.id,

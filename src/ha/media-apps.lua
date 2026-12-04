@@ -184,6 +184,18 @@ function M.install()
   -- Control4 doesn't report proxy video connections to the driver, so the
   -- Media Player asks for a status refresh after Device Setup wires this in.
   EC.HA_MEDIA_APPS_STATUS = status
+  -- A migration from a legacy player's Virtual Switcher sets these as the
+  -- original had them: Room Player a device ID or empty, Passthrough Mode On
+  -- or Off.
+  EC.HA_MEDIA_APPS_CONFIGURE = function(params)
+    params = params or {}
+    local player, mode = tostring(params.ROOM_PLAYER or ""), params.PASSTHROUGH_MODE
+    if (player == "" or number(player)) and (mode == "On" or mode == "Off") then
+      UpdateProperty("Room Player", player)
+      UpdateProperty("Passthrough Mode", mode)
+      handedOffTo = nil
+    end
+  end
   local started = false
   require("ha.running-version").install(function()
     return started
