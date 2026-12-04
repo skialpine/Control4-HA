@@ -15,8 +15,9 @@ local topology = require("ha.media-topology")
 local M = {}
 local READBACKS, READBACK_MS = 10, 500
 local FAILED = "HA Media Apps could not be set up for the new driver. In Composer,"
-  .. " check that the new driver's Video output connects to HA Media Apps' Player"
-  .. " Video In. The original stays connected. Then choose Continue migration."
+  .. " connect the new driver's Video output and Audio output to HA Media Apps'"
+  .. " Player Video In and Player Audio In, with no other player on them. The"
+  .. " original stays connected. Then choose Continue migration."
 
 local function deviceRow(id)
   return id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
@@ -47,6 +48,12 @@ end
 local function wired(playerProxy, switcher)
   return M.find(playerProxy) == switcher
     and topology.id(C4:GetBoundProviderDevice(switcher, topology.AUDIO_IN)) == playerProxy
+end
+
+-- Whether the replacement feeds HA Media Apps' video and audio inputs.
+function M.connected(playerProxy)
+  local switcher = M.find(playerProxy)
+  return switcher ~= nil and wired(playerProxy, switcher)
 end
 
 -- Feeds HA Media Apps from the replacement's video and audio outputs, unless

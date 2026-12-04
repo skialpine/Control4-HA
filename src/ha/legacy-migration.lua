@@ -613,9 +613,10 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
       "replacement HA Media Apps",
       function()
         local profile = legacyProfile.forSource(source)
-        return not (profile and profile.companion) or companion.find(proxy) ~= nil
+        return not (profile and profile.companion) or companion.connected(proxy)
       end,
-      "In Composer Connections, connect the new driver’s Video output to HA Media Apps’ Player Video In" .. recheck,
+      "In Composer Connections, connect the new driver’s Video output and Audio output to HA Media Apps’ Player Video In and Player Audio In"
+        .. recheck,
     },
     {
       "replacement connection transfer",

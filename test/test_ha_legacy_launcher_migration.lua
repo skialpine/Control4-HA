@@ -240,6 +240,9 @@ companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
 end)
 T.eq("the companion is found from the replacement's wiring", prepared, COMPANION)
 T.eq("its missing audio input is connected", links[COMPANION .. ".4100"], { REPLACEMENT_PROXY, 4001 })
+T.truthy("the replacement check sees both inputs connected", companion.connected(REPLACEMENT_PROXY))
+links[COMPANION .. ".4100"] = nil
+T.falsy("without its audio input it is not connected", companion.connected(REPLACEMENT_PROXY))
 links[COMPANION .. ".4100"] = { 999, 4001 }
 local refused
 companion.prepare(source, REPLACEMENT_PROXY):next(nil, function(problem)
