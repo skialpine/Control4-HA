@@ -202,6 +202,52 @@ T.eq("a link Director keeps stops the migration", relays.releaseAutobound(plan, 
 C4.Unbind, links["245.14"] = unbind, nil
 links[room .. ".14"] = { 62, 7002 }
 
+T.section("Actions from other programs on the partition carry over by proxy type")
+local assessment = require("ha.migration-assessment")
+local function command(device, name, params)
+  local xml = '<devicecommand owneridtype="" owneriditem="-1"><command>' .. name .. "</command><params>"
+  for _, param in ipairs(params) do
+    xml = xml
+      .. "<param><name>"
+      .. param[1]
+      .. '</name><value type="string"><static>'
+      .. param[2]
+      .. "</static></value></param>"
+  end
+  return { id = 7, device = device, type = 1, enabled = true, cmdcond = { xml = xml .. "</params></devicecommand>" } }
+end
+local savedSnapshot = assessment.programmingSnapshot
+local function positions(action)
+  assessment.programmingSnapshot = function()
+    return {
+      event_mgr = {
+        { deviceid = 99, eventid = 3, codeitem = { id = 0, cmdcond = { xml = "" }, subitems = { action } } },
+      },
+    }
+  end
+  local incoming = assessment.deviceProgramming(90, "alarm_control_panel").incoming[1]
+  return incoming and incoming.positions["1"]
+end
+local function arm(device, code, mode)
+  return command(device, "PARTITION_ARM", { { "ArmType", mode or "Away" }, { "UserCode", code } })
+end
+local armed = positions(arm(92, "2468"))
+T.eq("an arm action on the partition is named by its arm type", armed, 'security.c4i PARTITION_ARM ["ArmType=Away"]')
+T.eq("its code is never kept or compared", positions(arm(92, "1357")), armed)
+T.falsy("another arm type reads differently", positions(arm(92, "2468", "Home")) == armed)
+T.eq(
+  "a disarm action is named without its code",
+  positions(command(92, "PARTITION_DISARM", { { "UserCode", "2468" } })),
+  "security.c4i PARTITION_DISARM []"
+)
+T.eq(
+  "a partition command the Alarm Panel does not carry out is not mapped",
+  positions(command(92, "SET_DEFAULT_USER_CODE", { { "UserCode", "2468" } })),
+  nil
+)
+T.eq("the same action on the panel is not mapped", positions(arm(91, "2468")), nil)
+assessment.programmingSnapshot = savedSnapshot
+
 T.section("A replacement is checked against its family's proxy count")
 local _, proxy, wrongCount = shared.replacementDevice({ destination = 90, source = { family = "alarm_control_panel" } })
 T.eq("an Alarm Panel with both proxies passes", { proxy, wrongCount }, { 91, false })

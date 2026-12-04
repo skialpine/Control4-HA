@@ -336,26 +336,47 @@ local powerCommands = { ["Turn On"] = true, ["Turn Off"] = true, TurnOn = true, 
 -- Family commands whose replacement takes the same name and arguments.
 local argumentCommands = { select = { ["Set Option"] = true }, lock = { ["Set Lock State"] = true } }
 
+-- The commands each member carries over with their arguments: the family's
+-- own on the driver and, when the replacement has each of the original's
+-- proxy types (as the Alarm Panel has its panel and partition), the commands
+-- the replacement carries out on each. proxies maps each proxy ID to its file.
+local function argumentsFor(id, family, proxies)
+  local result = { [id] = argumentCommands[family] }
+  local package = ids.packages[family]
+  if M.proxyCount(family) > 1 then
+    for proxy, file in pairs(proxies) do
+      result[proxy] = { sameProxy = file, commands = package.proxyCommands and package.proxyCommands[file] or {} }
+    end
+  end
+  return result
+end
+
 -- The command's fixed arguments as one string, or nil when any argument is
--- not a plain value, such as a variable.
-local function fixedArguments(params)
+-- not a plain value, such as a variable. With only, just the arguments it
+-- names count.
+local function fixedArguments(params, only)
   local list = Select(params, "param")
   if type(list) ~= "table" then
     return nil
   end
   local parts = {}
   for _, param in ipairs(list.name and { list } or list) do
-    local value = type(param) == "table" and param.value
-    local fixed = type(value) == "table" and value.static
-    if type(param.name) ~= "string" or type(fixed) ~= "string" then
+    if type(param) ~= "table" or type(param.name) ~= "string" then
       return nil
     end
-    for key in pairs(value) do
-      if key ~= "static" and key ~= "_attr" then
+    if not only or only[param.name] then
+      local value = param.value
+      local fixed = type(value) == "table" and value.static
+      if type(fixed) ~= "string" then
         return nil
       end
+      for key in pairs(value) do
+        if key ~= "static" and key ~= "_attr" then
+          return nil
+        end
+      end
+      parts[#parts + 1] = param.name .. "=" .. fixed
     end
-    parts[#parts + 1] = param.name .. "=" .. fixed
   end
   table.sort(parts)
   return codec.encode(parts)
@@ -363,7 +384,9 @@ end
 
 -- Only single, unconditional actions have a verified mapping: power commands
 -- with empty arguments, and the family's commands that carry their arguments
--- over unchanged, named with them.
+-- over unchanged, named with them. On a proxy the replacement has of the same
+-- type (withArguments.sameProxy), only the commands the replacement carries
+-- out count, by the settings that identify them.
 local function mappedCommand(node, depth, nativePower, withArguments)
   local xml = type(node.cmdcond) == "table" and node.cmdcond.xml
   if depth ~= 1 or node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
@@ -371,8 +394,14 @@ local function mappedCommand(node, depth, nativePower, withArguments)
   end
   local ok, parsed = pcall(ParseXml, xml)
   local command = ok and Select(parsed, "devicecommand")
-  if type(command) ~= "table" then
+  if type(command) ~= "table" or type(command.command) ~= "string" then
     return
+  end
+  if withArguments and withArguments.sameProxy then
+    local settings = withArguments.commands[command.command]
+    local empty = command.params == nil or type(command.params) == "table" and not next(command.params)
+    local arguments = settings and (empty and codec.encode({}) or fixedArguments(command.params, settings))
+    return arguments and withArguments.sameProxy .. " " .. command.command .. " " .. arguments or nil
   end
   if command.params == nil or type(command.params) == "table" and not next(command.params) then
     return powerCommands[command.command] and command.command or nativePower and nativePower[command.command]
@@ -574,7 +603,11 @@ function M.deviceProgramming(id, family)
       and not next(row.proxies, first)
       and numeric(first)
     or nil
-  local withArguments = argumentCommands[family] and { [id] = argumentCommands[family] }
+  local files = {}
+  for key, entry in pairs(row.proxies or {}) do
+    files[numeric(key)] = type(entry) == "table" and entry.driverFileName or nil
+  end
+  local withArguments = argumentsFor(id, family, files)
   return readProgramming(members, nil, family and nativePower, family ~= nil, lightProxy, withArguments)
 end
 
@@ -666,6 +699,10 @@ function M.assess(requested, options)
       legacyProfile.familySettings(ok and props, profile, report.entity, eventNames)
     if not (options and options.skipPrograms) then
       local proxy = #report.proxies == 1 and report.proxies[1].id
+      local proxyFiles = {}
+      for _, entry in ipairs(report.proxies) do
+        proxyFiles[entry.id] = entry.file
+      end
       local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
       report.programs = readProgramming(
         members,
@@ -673,7 +710,7 @@ function M.assess(requested, options)
         nativePower,
         true,
         profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil,
-        argumentCommands[profile.family] and { [id] = argumentCommands[profile.family] }
+        argumentsFor(id, profile.family, proxyFiles)
       )
       if not (options and options.skipLighting) then
         report.lighting = lighting.checkpoint(

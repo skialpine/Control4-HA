@@ -5,6 +5,7 @@ local Endpoint = require("ha.endpoint-adapter")
 local values = require("lib.values")
 local notifications = require("ha.notifications")
 local zones = require("ha.alarm-zones")
+local partitionCommands = require("ha.endpoint-families").alarm_control_panel.proxyCommands["security.c4i"]
 
 local PANEL, PARTITION = 5001, 5002
 local states = {
@@ -258,7 +259,7 @@ local function install(owner)
     end
   end
   owner:handle(RFP, PARTITION, function(_, command, params)
-    if command == "PARTITION_ARM" or command == "PARTITION_DISARM" then
+    if partitionCommands[command] then
       return alarmCommand(owner, command == "PARTITION_DISARM", params)
     elseif command == "EXECUTE_EMERGENCY" then
       -- Like the original BP driver, accept emergency buttons without acting:

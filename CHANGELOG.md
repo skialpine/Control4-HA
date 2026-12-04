@@ -29,8 +29,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Quick Setup can now migrate an older suite Alarm to the Alarm Panel. Its
   security panel and partition keep their names and room connections, and its
   arm, delay, zone and notification settings carry over. Migrate its zone binary
-  sensors first. An alarm that checks its own PIN in Control4 waits until Home
-  Assistant asks for the code and the PIN is cleared.
+  sensors first. Programming that arms or disarms it moves to the new partition.
+  An alarm that checks its own PIN in Control4 waits until Home Assistant asks
+  for the code and the PIN is cleared.
 
 ### Changed
 
