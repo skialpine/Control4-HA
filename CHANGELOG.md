@@ -33,6 +33,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   An alarm that checks its own PIN in Control4 waits until Home Assistant asks
   for the code and the PIN is cleared.
 
+### Fixed
+
+- An older suite sensor that shows a temperature or humidity reading can now be
+  migrated, and a temperature or humidity connection on it moves to the new
+  sensor. Before, it stopped every other older suite driver from migrating.
+
 ### Changed
 
 - Each step of the migration in Quick Setup names the button to choose next, and

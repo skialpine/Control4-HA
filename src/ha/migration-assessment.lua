@@ -322,8 +322,9 @@ local function bindings(report, owner)
     end
   end
   if owner == report.id then
-    for id in pairs(expected) do
-      if not seen[id] then
+    -- A dynamic connection exists only once the original has added it.
+    for id, role in pairs(expected) do
+      if not seen[id] and not role.dynamic then
         known = false
       end
     end

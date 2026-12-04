@@ -29,6 +29,20 @@ T.eq("it keeps its family, saved target and room", { sensor.family, sensor.entit
 T.eq("its unavailable event maps to the suite event", legacyProfile.forSource(sensor).events[1], 1002)
 T.eq("it carries no settings", { sensor.settings, sensor.settingsMapped }, { nil, true })
 
+T.section("The outputs the sensor adds once it knows its type are its own")
+bindings[600] = { "HUMIDITY_VALUE", true }
+T.truthy("a humidity output keeps its connections verified", assessment.assess(70, { skipPrograms = true }).interfaces)
+bindings[500] = { "TEMPERATURE_VALUE", true }
+T.truthy("so do both outputs together", assessment.assess(70, { skipPrograms = true }).interfaces)
+T.eq(
+  "each moves to the suite sensor's output of the same type",
+  { assessment.destination(500, sensor).new, assessment.destination(600, sensor).new },
+  { 500, 600 }
+)
+bindings[600] = { "TEMPERATURE_VALUE", true }
+T.falsy("an output of another type is not", assessment.assess(70, { skipPrograms = true }).interfaces)
+bindings[500], bindings[600] = nil, nil
+
 T.section("Only sensor entities are carried over")
 properties["Entity ID Selected"] = "light.head"
 T.eq(
