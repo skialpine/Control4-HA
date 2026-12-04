@@ -47,9 +47,12 @@ var SwitchUpgradePage = (function () {
   }
 
   // Before a migration starts, refreshing shows the driver list again (or a
-  // migration saved meanwhile), so the button reads Refresh list there.
-  function listPhase() {
-    return phase === "list" || phase === "waiting" || phase === "review";
+  // migration saved meanwhile), so the button reads Refresh list there. A
+  // failed status read is about a migration that may be saved, so it reads
+  // Refresh status in any phase.
+  function refreshLabel(action) {
+    return action !== "status" && (phase === "list" || phase === "waiting" || phase === "review")
+      ? "Refresh list" : "Refresh status";
   }
 
   function requestFailed(action, message, timedOut, errorTarget) {
@@ -65,7 +68,7 @@ var SwitchUpgradePage = (function () {
     } else {
       summary.textContent = message;
       if (action === "review_removal") backup.checked = false;
-      button(refresh, true, listPhase() ? "Refresh list" : "Refresh status");
+      button(refresh, true, refreshLabel(action));
     }
   }
 
@@ -92,9 +95,9 @@ var SwitchUpgradePage = (function () {
           read(true, false, payload.token);
         } else {
           requestFailed(action, action === "status"
-            ? "Couldn’t confirm migration status. Check the connection, then choose Refresh status."
-            : "The Coordinator did not reply. Check the connection, then choose "
-              + (listPhase() ? "Refresh list." : "Refresh status."), true, errorTarget);
+            ? "Couldn’t confirm migration status. Check the connection, then choose " + refreshLabel(action) + "."
+            : "The Coordinator did not reply. Check the connection, then choose " + refreshLabel(action) + ".",
+          true, errorTarget);
         }
       }
       changed();

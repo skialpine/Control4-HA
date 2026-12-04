@@ -248,6 +248,25 @@ test("Completion prompts an immediate status read if Quick Setup reopened withou
   assert.equal(advance(18000), false);
 });
 
+test("an unanswered start names the refresh button it shows", () => {
+  const { context, get, reply, advance } = fixture();
+  const row = { state: "ready", id: 62, family: "light", name: "Porch", room: "Outside" };
+  context.window = { confirm: () => true };
+  context.SwitchUpgradePage.connect();
+  reply({ count: 1 });
+  reply({ rows: [row] });
+  get("migration-switches").children[0].children[0].children[0].onchange({ target: { checked: true } });
+  get("migration-next").onclick();
+  reply({ token: "unanswered", rows: [row] });
+  get("migration-backup").checked = true;
+  get("migration-next").onclick();
+  advance(60000);
+  advance(18000);
+  advance(18000);
+  assert.match(get("migration-summary").textContent, /then choose Refresh status\./);
+  assert.equal(get("migration-refresh").textContent, "Refresh status");
+});
+
 test("A lost start reply recovers with status reads for the requested batch only", () => {
   const { context, get, sent, reply, advance } = fixture();
   const row = { state: "ready", id: 62, family: "light", name: "Porch", room: "Outside" };
