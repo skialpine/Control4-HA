@@ -467,8 +467,8 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "e5f9c7881978d87c44107d9015d882fd24862448023630cc45bd146b6dec8426",
-          "changes": "Let C4:AddDevice add a file already in the driver store, and add C4:GetDeviceVariable for another device's variable and C4:FileList for the current folder, as a controller does"
+          "sha256": "29a64e3632fbd701c4f69379c039e1a4071f45d1c3aba8c7cf94bbec70fbaf59",
+          "changes": "Let C4:AddDevice add a file already in the driver store and connect the new driver to its proxy, and add C4:GetDeviceVariable for another device's variable and C4:FileList for the current folder, as a controller does"
         },
         {
           "path": "test/test_update_property.lua",

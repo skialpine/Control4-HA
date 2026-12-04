@@ -1845,6 +1845,8 @@ function ShimAnswerAdds()
       shim_devices[id] =
         { deviceName = name, driverFileName = add.file, roomId = add.room, proxies = { [id + 1] = true } }
       shim_devices[id + 1] = { deviceName = name, driverFileName = "proxy.c4i", roomId = add.room }
+      -- Director connects the new driver to its proxy before it answers the add.
+      C4:Bind(id, 5001, id + 1, 5001, "PROXY")
       info = {
         Name = "devices",
         Value = "",

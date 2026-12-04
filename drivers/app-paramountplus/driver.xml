@@ -22,7 +22,7 @@
       <property>
         <name>Connected Players</name>
         <type>STRING</type>
-        <default />
+        <default>Not connected</default>
         <readonly>true</readonly>
       </property>
     </properties>
