@@ -6,7 +6,10 @@ Subcommands:
       Print /devicedata/name. (replaces: xmlstarlet sel)
 
   package.py c4z-filename <driver.c4zproj>
-      Print the archive filename declared by the packager project.
+      Print the packed archive filename declared in the project.
+
+  package.py embedded-drivers <.copier-answers.yml>
+      Print the configured host:child,child entries for the packaging loop.
 
   package.py xml-set <driver.xml> <version|modified> <value>
       Set /devicedata/<version|modified> text in place, preserving the rest of
@@ -63,10 +66,33 @@ def xml_get_name(xml_path: Path) -> None:
 
 
 def c4z_filename(project: Path) -> str:
-    name = ElementTree.parse(project).getroot().get("name", "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name):
+    root = ElementTree.parse(project).getroot()
+    name = root.get("name", "")
+    if (
+        root.tag != "Driver"
+        or root.get("type") != "c4z"
+        or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name)
+    ):
         raise SystemExit(f"invalid driver archive name in {project}")
     return f"{name}.c4z"
+
+
+def embedded_drivers(answers: Path) -> str:
+    # Copier records this answer as a top-level scalar of space-separated groups.
+    match = re.search(r"^embedded_drivers:[ \t]*(.*)$", answers.read_text(), re.M)
+    if not match:
+        return ""
+    inline = match[1].strip()
+    if inline.startswith(("'", '"')) and inline.endswith(inline[0]):
+        inline = inline[1:-1]
+    slug = r"[A-Za-z0-9_-]+"
+    pairs = inline.split()
+    if any(not re.fullmatch(rf"{slug}:{slug}(?:,{slug})*", pair) for pair in pairs):
+        raise SystemExit(f"invalid embedded_drivers in {answers}")
+    hosts = [pair.split(":", 1)[0] for pair in pairs]
+    if len(hosts) != len(set(hosts)):
+        raise SystemExit(f"duplicate embedded_drivers host in {answers}")
+    return " ".join(pairs)
 
 
 def xml_set(xml_path: Path, tag: str, value: str) -> None:
@@ -191,6 +217,7 @@ def c4z_version(c4z: Path) -> str:
 
 
 def check_version(build: str, version: str) -> int:
+    release_version.validate(version)
     packages = sorted((Path("dist") / build / "c4z").glob("*.c4z"))
     if not packages:
         print(f"Error: dist/{build}/c4z has no package to check", file=sys.stderr)
@@ -252,6 +279,8 @@ def main() -> int:
         xml_get_name(Path(rest[0]).resolve())
     elif cmd == "c4z-filename" and len(rest) == 1:
         print(c4z_filename(Path(rest[0])))
+    elif cmd == "embedded-drivers" and len(rest) == 1:
+        print(embedded_drivers(Path(rest[0])))
     elif cmd == "xml-set" and len(rest) == 3:
         xml_set(Path(rest[0]).resolve(), rest[1], rest[2])
     elif cmd == "zip" and len(rest) >= 2:

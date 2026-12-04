@@ -290,5 +290,21 @@ PersistSetValue = persistSet
 T.section("Climate's Temperature input on binding 1 is not treated as its Coordinator")
 OBC[1], OBC[999] = nil, nil
 assert(loadfile(drivers .. "climate/driver.lua"))()
-T.eq("Climate registers setup on its Coordinator input only", { OBC[1] == nil, type(OBC[999]) }, { true, "function" })
+T.eq("The sensor and Coordinator use different handlers", {
+  type(OBC[1]),
+  type(OBC[999]),
+  OBC[1] == OBC[999],
+}, { "function", "function", false })
+local ThermostatDrivers = require("thermostat_drivers")
+ShimSetCapabilities(
+  require("c4_fixtures").capabilities(assert(ThermostatDrivers.xml(ThermostatDrivers.root(), "climate")))
+)
+local sent = {}
+local previousSendToProxy = C4.SendToProxy
+C4.SendToProxy = function(_, binding, command)
+  sent[#sent + 1] = { binding, command }
+end
+OBC[1](1, "TEMPERATURE_VALUE", true)
+C4.SendToProxy = previousSendToProxy
+T.eq("Binding a sensor queries its value", sent[#sent], { 1, "GET_SENSOR_VALUE" })
 T.finish()

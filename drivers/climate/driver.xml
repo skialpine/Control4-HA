@@ -189,28 +189,67 @@
   </events>
   <capabilities>
     <has_connection_status>true</has_connection_status>
+    <can_inc_dec_setpoints>true</can_inc_dec_setpoints>
+    <can_change_scale>true</can_change_scale>
+    <has_vacation_mode>false</has_vacation_mode>
+    <can_lock_buttons>false</can_lock_buttons>
+    <can_calibrate>false</can_calibrate>
     <has_temperature>true</has_temperature>
+    <has_outdoor_temperature>false</has_outdoor_temperature>
+    <has_humidity>true</has_humidity>
+    <can_humidify>false</can_humidify>
+    <can_dehumidify>false</can_dehumidify>
+    <has_remote_sensor>true</has_remote_sensor>
+    <has_extras>true</has_extras>
+    <can_heat>false</can_heat>
+    <can_cool>false</can_cool>
+    <can_do_auto>false</can_do_auto>
+    <has_single_setpoint>true</has_single_setpoint>
+    <hvac_modes>Off,Heat,Cool,Auto,Heat/Cool,Dry,Fan Only</hvac_modes>
+    <hvac_states>Off,Idle,Heating,Cooling,Fan,Drying,Defrosting,Preheating</hvac_states>
+    <fan_modes></fan_modes>
+    <fan_states></fan_states>
+    <hold_modes>Off,Permanent,2 Hours,4 Hours</hold_modes>
+    <humidity_modes></humidity_modes>
+    <humidity_states>Off,Idle,Humidifying,Dehumidifying</humidity_states>
+    <can_preset>true</can_preset>
+    <can_preset_schedule>true</can_preset_schedule>
+    <scheduling>false</scheduling>
     <current_temperature_min_c>-50</current_temperature_min_c>
     <current_temperature_max_c>150</current_temperature_max_c>
     <current_temperature_min_f>-58</current_temperature_min_f>
     <current_temperature_max_f>302</current_temperature_max_f>
     <current_temperature_resolution_c>0.5</current_temperature_resolution_c>
     <current_temperature_resolution_f>1</current_temperature_resolution_f>
-    <has_humidity>false</has_humidity>
-    <can_humidify>false</can_humidify>
-    <can_dehumidify>false</can_dehumidify>
-    <humidity_states>Off,Idle,Humidifying,Dehumidifying</humidity_states>
-    <has_remote_sensor>true</has_remote_sensor>
-    <has_extras>true</has_extras>
-    <has_single_setpoint>false</has_single_setpoint>
-    <can_heat>false</can_heat>
-    <can_cool>false</can_cool>
-    <can_auto>false</can_auto>
-    <can_change_scale>true</can_change_scale>
-    <can_preset_schedule>false</can_preset_schedule>
-    <can_preset>true</can_preset>
-    <hvac_modes>Off</hvac_modes>
-    <hvac_states>Off,Idle,Heating,Cooling,Fan,Drying,Defrosting,Preheating</hvac_states>
+    <outdoor_temperature_resolution_c>0.5</outdoor_temperature_resolution_c>
+    <outdoor_temperature_resolution_f>1</outdoor_temperature_resolution_f>
+    <setpoint_heat_min_c>5</setpoint_heat_min_c>
+    <setpoint_heat_max_c>35</setpoint_heat_max_c>
+    <setpoint_heat_min_f>41</setpoint_heat_min_f>
+    <setpoint_heat_max_f>95</setpoint_heat_max_f>
+    <setpoint_heat_resolution_c>0.5</setpoint_heat_resolution_c>
+    <setpoint_heat_resolution_f>1</setpoint_heat_resolution_f>
+    <setpoint_cool_min_c>5</setpoint_cool_min_c>
+    <setpoint_cool_max_c>35</setpoint_cool_max_c>
+    <setpoint_cool_min_f>41</setpoint_cool_min_f>
+    <setpoint_cool_max_f>95</setpoint_cool_max_f>
+    <setpoint_cool_resolution_c>0.5</setpoint_cool_resolution_c>
+    <setpoint_cool_resolution_f>1</setpoint_cool_resolution_f>
+    <setpoint_single_min_c>5</setpoint_single_min_c>
+    <setpoint_single_max_c>35</setpoint_single_max_c>
+    <setpoint_single_min_f>41</setpoint_single_min_f>
+    <setpoint_single_max_f>95</setpoint_single_max_f>
+    <setpoint_single_resolution_c>0.5</setpoint_single_resolution_c>
+    <setpoint_single_resolution_f>1</setpoint_single_resolution_f>
+    <setpoint_heatcool_deadband_c>0</setpoint_heatcool_deadband_c>
+    <setpoint_heatcool_deadband_f>0</setpoint_heatcool_deadband_f>
+    <setpoint_humidify_min>0</setpoint_humidify_min>
+    <setpoint_humidify_max>100</setpoint_humidify_max>
+    <setpoint_humidify_resolution>1</setpoint_humidify_resolution>
+    <setpoint_dehumidify_min>0</setpoint_dehumidify_min>
+    <setpoint_dehumidify_max>100</setpoint_dehumidify_max>
+    <setpoint_dehumidify_resolution>1</setpoint_dehumidify_resolution>
+    <setpoint_humidity_deadband>10</setpoint_humidity_deadband>
   </capabilities>
   <proxies qty="1">
     <proxy proxybindingid="5001" primary="True" name="HA Thermostat">thermostatV2</proxy>

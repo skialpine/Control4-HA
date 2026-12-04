@@ -36,13 +36,6 @@ local hygrostat = demo("off", {
   supported_features = 1,
 })
 
-local function recorder()
-  local notes = {}
-  return notes, function(command, params)
-    notes[#notes + 1] = { command, params }
-  end
-end
-
 local function sender()
   local sent = {}
   return sent,
@@ -60,37 +53,34 @@ T.eq("A humidifier humidifies", { control.role, control.on, control.target, cont
   65,
   45,
 })
-T.eq("Its step is the setpoint resolution", humidity.capabilities(control), {
-  CAN_HUMIDIFY = true,
-  CAN_DEHUMIDIFY = false,
-  HUMIDIFY_SETPOINT_MIN = 0,
-  HUMIDIFY_SETPOINT_MAX = 100,
-  HUMIDIFY_SETPOINT_RESOLUTION = 5,
-})
+local humidifierDevice = humidity.describe(control, control.current)
+T.eq("Its step and bounds reach the profile", {
+  humidifierDevice.humidity.step,
+  humidifierDevice.humidityRanges.humidify,
+}, { 5, { min = 0, max = 100 } })
 T.eq("Without modes the list is Off and Humidify", control.modes.csv, "Off,Humidify")
 local dry = humidity.fromHumidifier(dehumidifier)
-T.eq("A dehumidifier dehumidifies within its range", humidity.capabilities(dry), {
-  CAN_HUMIDIFY = false,
-  CAN_DEHUMIDIFY = true,
-  DEHUMIDIFY_SETPOINT_MIN = 30,
-  DEHUMIDIFY_SETPOINT_MAX = 80,
-  DEHUMIDIFY_SETPOINT_RESOLUTION = 1,
+local dryDevice = humidity.describe(dry, dry.current)
+T.eq("A dehumidifier dehumidifies within its range", dryDevice.humidityRanges, {
+  dehumidify = { min = 30, max = 80 },
 })
 local modes = humidity.fromHumidifier(hygrostat)
 T.eq("Reported modes follow Off", modes.modes.csv, "Off,Home,Eco")
 T.eq("No controls without a state", humidity.fromHumidifier(demo("unavailable", {})), nil)
-T.eq("No capabilities without controls", humidity.capabilities(nil), { CAN_HUMIDIFY = false, CAN_DEHUMIDIFY = false })
+local noDevice = humidity.describe(nil)
+T.eq("No humidity setpoint without controls", noDevice.humidity.setpoints, nil)
 local climateOnly = humidity.fromClimate({
   canSetHumidity = true,
   targetHumidity = 40,
   minimumHumidity = 20,
   maximumHumidity = 60,
 })
-local climateNotes, climateNotify = recorder()
-humidity.publish({}, climateOnly, climateNotify)
-T.eq("A climate target humidity offers the setpoint only", climateNotes, {
-  { "HUMIDIFY_SETPOINT_CHANGED", { SETPOINT = 40 } },
-})
+local climateDevice, climateReport = humidity.describe(climateOnly)
+T.eq("A climate target humidity offers the setpoint only", {
+  climateDevice.humidityModes,
+  climateDevice.humidity.setpoints,
+  climateReport,
+}, { {}, "humidify", { humidify = 40 } })
 T.eq(
   "and refuses modes",
   { humidity.command(climateOnly, "SET_MODE_HUMIDITY", { MODE = "Off" }, error) },
@@ -101,32 +91,6 @@ T.eq(
   { humidity.command(nil, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "40" }, error) },
   { false, "Humidity control is unavailable." }
 )
-
-T.section("Only changes are published, and a lost device starts over")
-local published, notes, notify = {}, recorder()
-humidity.publish(published, control, notify)
-T.eq("The first publication sends modes, mode, state and setpoint", notes, {
-  { "ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = "Off,Humidify" } },
-  { "HUMIDITY_MODE_CHANGED", { MODE = "Humidify" } },
-  { "HUMIDITY_STATE_CHANGED", { STATE = "Humidifying" } },
-  { "HUMIDIFY_SETPOINT_CHANGED", { SETPOINT = 65 } },
-})
-humidity.publish(published, control, notify)
-T.eq("An unchanged device sends nothing", #notes, 4)
-humidity.publish(published, humidity.fromHumidifier(hygrostat), notify)
-T.eq("An off hygrostat shows Off and its modes", { notes[5], notes[6], notes[7] }, {
-  { "ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = "Off,Home,Eco" } },
-  { "HUMIDITY_MODE_CHANGED", { MODE = "Off" } },
-  { "HUMIDITY_STATE_CHANGED", { STATE = "Off" } },
-})
-humidity.publish(published, nil, notify)
-humidity.publish(published, humidity.fromHumidifier(hygrostat), notify)
-T.eq("After a loss everything is sent again", { notes[9][1], notes[10][1], notes[11][1], notes[12][1] }, {
-  "ALLOWED_HUMIDITY_MODES_CHANGED",
-  "HUMIDITY_MODE_CHANGED",
-  "HUMIDITY_STATE_CHANGED",
-  "HUMIDIFY_SETPOINT_CHANGED",
-})
 
 T.section("Setpoints stay inside the reported range")
 local sent, send = sender()
@@ -185,20 +149,31 @@ do
   local fixtures = require("ha_fixtures")
   local values = require("lib.values")
   require("drivers-common-public.global.handlers")
+  ShimSetTemperatureScale("FAHRENHEIT")
   local rig = fixtures.adapter("ha.humidifier-adapter", "humidifier.hall")
   rig.send("snapshot", "on", dehumidifier.attributes)
   T.eq("It connects to the proxy", rig.lastNote("CONNECTION"), { CONNECTED = "true" })
   local capabilities = rig.lastNote("DYNAMIC_CAPABILITIES_CHANGED")
-  T.eq("A dehumidifier shows humidity without temperature", {
+  T.eq("A dehumidifier has humidity controls and the opening dial", {
     capabilities.CAN_DEHUMIDIFY,
     capabilities.CAN_HUMIDIFY,
     capabilities.HAS_HUMIDITY,
     capabilities.HAS_TEMPERATURE,
     capabilities.DEHUMIDIFY_SETPOINT_MAX,
-  }, { true, false, true, false, 80 })
-  T.eq("The room humidity shows", rig.lastNote("HUMIDITY_CHANGED"), { HUMIDITY = 59 })
+  }, { "true", "false", "true", "true", "80" })
+  T.eq("The dial leaves heat, cool and single setpoints disabled", {
+    capabilities.CAN_HEAT,
+    capabilities.CAN_COOL,
+    capabilities.HAS_SINGLE_SETPOINT,
+  }, { "false", "false", "false" })
+  T.eq("The room humidity shows", rig.lastNote("HUMIDITY_CHANGED"), { HUMIDITY = "59" })
+  T.eq("The opening dial shows the humidity number in Fahrenheit projects", rig.lastNote("TEMPERATURE_CHANGED"), {
+    TEMPERATURE = "59",
+    SCALE = "F",
+  })
+  T.eq("The opening dial is labeled as humidity", rig.lastNote("MESSAGE_CHANGED"), { MESSAGE = "% Humidity" })
   T.eq("It shows dehumidifying", rig.lastNote("HUMIDITY_STATE_CHANGED"), { STATE = "Dehumidifying" })
-  T.eq("The target shows", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 54 })
+  T.eq("The target shows", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = "54" })
   T.truthy("A target in range is sent", ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "40" }))
   T.eq("to its own entity", {
     rig.lastRequest().domain,
@@ -218,6 +193,26 @@ do
   )
   T.truthy("Off turns it off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
   T.eq("with turn_off", rig.lastRequest().service, "turn_off")
+  T.truthy(
+    "The legacy role mode turns on the dehumidifier",
+    ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Dehumidify" })
+  )
+  T.eq("with turn_on", rig.lastRequest().service, "turn_on")
+  T.falsy("An unknown mode is refused by the adapter", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" }))
+  T.eq(
+    "Programming gets the current modes",
+    values:getValue("Last Command Result").value,
+    "Boost is not a current mode. Current modes: Off,Dehumidify."
+  )
+  T.eq(
+    "The target changes only after confirmed HA state",
+    rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"),
+    { SETPOINT = "54" }
+  )
+  T.eq("The mirrored dial does not enable scale or HVAC controls", {
+    rig.lastNote("SCALE_CHANGED"),
+    rig.lastNote("ALLOWED_HVAC_MODES_CHANGED"),
+  }, {})
   local notes = #rig.notes
   rig.send("state", "on", dehumidifier.attributes)
   T.eq("An unchanged report sends nothing", #rig.notes, notes)
@@ -230,14 +225,23 @@ do
   T.eq(
     "and withdraws its humidity controls",
     { withdrawn.CAN_DEHUMIDIFY, withdrawn.CAN_HUMIDIFY, withdrawn.HAS_HUMIDITY },
-    { false, false, false }
+    { "false", "false", "false" }
   )
+  T.eq("An unavailable humidifier clears the dial label", rig.lastNote("MESSAGE_CHANGED"), { MESSAGE = "" })
+  T.eq("An unavailable humidifier hides the opening dial reading", withdrawn.HAS_TEMPERATURE, "false")
   local file = assert(io.open("drivers/humidifier/driver.xml"))
   local xml = file:read("*a")
   file:close()
   T.truthy("A new driver starts without humidity controls", xml:find("<can_humidify>false</can_humidify>", 1, true))
+  ShimSetTemperatureScale("CELSIUS")
   rig.send("state", "on", dehumidifier.attributes)
-  T.eq("Its return sends the controls again", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED", notes), { SETPOINT = 54 })
+  T.eq("Its return sends the controls again", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED", notes), { SETPOINT = "54" })
+  T.eq("The opening dial uses the same number in Celsius projects", rig.lastNote("TEMPERATURE_CHANGED"), {
+    TEMPERATURE = "59",
+    SCALE = "C",
+  })
+  T.eq("The label returns with current humidity", rig.lastNote("MESSAGE_CHANGED"), { MESSAGE = "% Humidity" })
   rig.owner:destroy()
+  ShimResetTemperatureScale()
 end
 T.finish()

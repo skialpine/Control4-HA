@@ -10,20 +10,21 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from package import (  # noqa: E402
-    MAX_C4Z_BYTES,
     c4z_filename,
     check_encrypted,
     check_pdfs,
     check_size,
     check_sort_order,
     check_version,
+    embedded_drivers,
     tag_version,
+    xml_set,
 )
 
 ENCRYPTED_XML = '<devicedata><config><script encryption="2" file="driver.lua" jit="1"/></config></devicedata>'
@@ -52,6 +53,43 @@ class InTempDir(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = fn(*args)
         return code, out.getvalue(), err.getvalue()
+
+
+class C4zFilenameTest(InTempDir):
+    def test_project_name_selects_the_archive(self):
+        project = Path("example_companion") / "driver.c4zproj"
+        project.parent.mkdir()
+        project.write_text('<Driver type="c4z" name="Example.Companion"/>')
+        self.assertEqual(c4z_filename(project), "Example.Companion.c4z")
+
+    def test_invalid_archive_paths_are_rejected(self):
+        project = Path("driver.c4zproj")
+        for name, package_type in (
+            ("", "c4z"),
+            ("../fixture", "c4z"),
+            ("fixture..child", "c4z"),
+            ("fixture/child", "c4z"),
+            ("fixture", "c4i"),
+        ):
+            with self.subTest(name=name, package_type=package_type):
+                project.write_text(f'<Driver type="{package_type}" name="{name}"/>')
+                with self.assertRaises(SystemExit):
+                    c4z_filename(project)
+
+
+class EmbeddedDriversTest(InTempDir):
+    def test_uses_the_current_configured_roster(self):
+        answers = Path(".copier-answers.yml")
+        answers.write_text("embedded_drivers: 'coordinator:light,fan hub:sensor'\n")
+        self.assertEqual(embedded_drivers(answers), "coordinator:light,fan hub:sensor")
+        answers.write_text("embedded_drivers: coordinator:fan\n")
+        self.assertEqual(embedded_drivers(answers), "coordinator:fan")
+
+    def test_rejects_invalid_driver_paths(self):
+        answers = Path(".copier-answers.yml")
+        answers.write_text("embedded_drivers: coordinator:../outside\n")
+        with self.assertRaises(SystemExit):
+            embedded_drivers(answers)
 
 
 class CheckEncryptedTest(InTempDir):
@@ -128,14 +166,6 @@ class CheckEncryptedTest(InTempDir):
         self.assertIn("release has no package to check", err)
 
 
-class C4zFilenameTest(InTempDir):
-    def test_archive_name_can_differ_from_source_folder(self):
-        project = Path("example_companion/driver.c4zproj")
-        project.parent.mkdir()
-        project.write_text('<Driver type="c4z" name="Example.Companion"/>')
-        self.assertEqual(c4z_filename(project), "Example.Companion.c4z")
-
-
 class TagVersionTest(InTempDir):
     def test_legacy_cli_uses_project_version_rules(self):
         with patch("release_version.current", return_value="2026111801"):
@@ -173,17 +203,15 @@ class CheckSizeTest(InTempDir):
         (c4z / name).write_bytes(b"\0" * size)
 
     def test_a_package_at_the_limit_passes(self):
-        # The limit is 4 MiB; the tests below would pass with any value.
-        self.assertEqual(MAX_C4Z_BYTES, 4_194_304)
-        self._sized("a.c4z", MAX_C4Z_BYTES)
+        self._sized("a.c4z", 4_194_304)
         self.assertEqual(self._run(check_size, "oss")[0], 0)
 
     def test_a_package_past_the_limit_fails(self):
-        self._sized("a.c4z", MAX_C4Z_BYTES)
-        self._sized("b.c4z", MAX_C4Z_BYTES + 1)
+        self._sized("a.c4z", 4_194_304)
+        self._sized("b.c4z", 4_194_305)
         code, _, err = self._run(check_size, "oss")
         self.assertEqual(code, 1)
-        self.assertIn(f"b.c4z is {MAX_C4Z_BYTES + 1:,} bytes", err)
+        self.assertIn("b.c4z is 4,194,305 bytes", err)
         self.assertNotIn("a.c4z", err)
 
 
@@ -191,31 +219,50 @@ def version_xml(version):
     return f"<devicedata><version>{version}</version></devicedata>"
 
 
+class XmlSetTest(InTempDir):
+    def test_invalid_release_version_leaves_xml_unchanged(self):
+        driver = Path("driver.xml")
+        original = version_xml("2026110101")
+        driver.write_text(original)
+        with self.assertRaises(ValueError):
+            xml_set(driver, "version", "9")
+        self.assertEqual(driver.read_text(), original)
+        xml_set(driver, "version", "2026110201")
+        self.assertEqual(driver.read_text(), version_xml("2026110201"))
+
+
 class CheckVersionTest(InTempDir):
+    def test_matching_invalid_version_is_rejected(self):
+        self._package("oss", {"driver.xml": version_xml("9")})
+        with self.assertRaises(ValueError):
+            check_version("oss", "9")
+
     def test_every_package_at_the_version_passes(self):
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "b.c4z")
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 0)
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "b.c4z")
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 0)
 
     def test_a_package_at_another_version_fails(self):
-        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("20261031")}, "b.c4z")
-        code, _, err = self._run(check_version, "oss", "20261101")
+        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("2026103101")}, "b.c4z")
+        code, _, err = self._run(check_version, "oss", "2026110101")
         self.assertEqual(code, 1)
-        self.assertIn("b.c4z has driver version '20261031', expected '20261101'", err)
+        self.assertIn(
+            "b.c4z has driver version '2026103101', expected '2026110101'", err
+        )
         self.assertNotIn("a.c4z", err)
 
     def test_a_package_with_no_version_fails(self):
         self._package("oss", {"driver.xml": "<devicedata><version/></devicedata>"})
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
     def test_a_package_with_no_driver_xml_fails(self):
         self._package("oss", {"driver.lua": "print(1)"})
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
     def test_no_package_fails(self):
         (Path("dist") / "oss" / "c4z").mkdir(parents=True)
-        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
 
 
 class CheckSortOrderTest(InTempDir):

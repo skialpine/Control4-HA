@@ -2,6 +2,7 @@ local T = require("testlib")
 local F = require("c4_fixtures")
 local FakeProxy = require("light_proxy_fake")
 local Adapter = require("ha.light-adapter")
+require("light_drivers").seedCapabilities()
 local Setup = require("ha.setup")
 local ids = require("ha.identities")
 local metrics = require("ha.performance").shared

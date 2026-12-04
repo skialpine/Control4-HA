@@ -1613,6 +1613,7 @@ T.section("fault-injected cleanup releases actual template Light work and preven
 do
   local P = require("light_proxy_fake")
   local Light = require("lib.light")
+  require("light_drivers").seedCapabilities({ supports_default_on = "False" })
   local proxy = P.install(clock)
   local commands = {}
   local light = Light.new({
@@ -1621,7 +1622,7 @@ do
     end,
     refresh = function() end,
     show = function() end,
-  }, { api = 1, dims = true, fades = true, defaultOn = false, links = { top = 300, toggle = 301, bottom = 302 } })
+  }, { api = 2, links = { top = 300, toggle = 301, bottom = 302 } })
   light:declare({ dims = true, color = false, fade = { kind = "walk", stepMs = 50 }, feedback = { refresh = false } })
   light:start()
   local f = fixture()

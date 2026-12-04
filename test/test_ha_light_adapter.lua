@@ -2,6 +2,7 @@ local T = require("testlib")
 local F = require("c4_fixtures")
 local P = require("light_proxy_fake")
 local Adapter = require("ha.light-adapter")
+local staticCapabilities = require("light_drivers").seedCapabilities()
 local codec = require("ha.codec")
 local operations = require("ha.operations")
 local color = require("lib.light.color")
@@ -93,10 +94,7 @@ T.section("A binary light keeps its optional Control4 keypad links without claim
 do
   local f = fixture("switch.lamp")
   f.proxy.links = require("ha.identities").lightLinks
-  local declared = {}
-  for _, row in ipairs(require("lib.light.caps").static(f.adapter.light.profile)) do
-    declared[row.key] = row.value
-  end
+  local declared = staticCapabilities
   T.eq("Composer exposes the standard light_v2 settings", declared.hide_proxy_properties, "False")
   T.eq("both static proxy features remain available to saved keypad programming", {
     declared.has_leds,

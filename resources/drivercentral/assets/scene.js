@@ -209,7 +209,10 @@
   const logo = new Image();
   const go = () => {
     const max = draw(el, document.body.clientWidth < 1600, logo.naturalWidth && logo.naturalHeight ? logo.naturalWidth / logo.naturalHeight : 1);
-    document.fonts.ready.then(() => guard(max));
+    document.fonts.ready.then(() => {
+      guard(max);
+      document.body.dataset.ready = "1";
+    });
   };
   if (el.dataset.logo) { logo.onload = go; logo.onerror = go; logo.src = el.dataset.logo; } else go();
 })();

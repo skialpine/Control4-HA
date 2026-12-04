@@ -43,7 +43,17 @@ local function reset(properties, keepPersisted)
     Properties[name] = value
   end
   if not keepPersisted then
-    for _, key in ipairs({ "HA.Thermostat.Hold", "HA.Thermostat.Presets", "HA.Thermostat.RemoteSensor" }) do
+    for _, key in ipairs({
+      "HA.Thermostat.Hold",
+      "HA.Thermostat.Presets",
+      "HA.Thermostat.RemoteSensor",
+      "RemoteSensorInUse",
+      "RemoteReading",
+      "thermostat_scale",
+      "Presets",
+      "Schedule",
+      "ScheduledPreset",
+    }) do
       persist:set(key, nil)
     end
   end
@@ -207,6 +217,28 @@ T.eq(
 T.eq("The manual change does not press clear hold", #rig.requests, presses + 1)
 owner:destroy()
 
+T.section("The library migrates an existing preset and skips its scheduled event during a timed hold")
+persist:set("HA.Thermostat.Presets", codec.encode({ Night = { single_setpoint_c = "19" } }))
+owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
+report("snapshot", "climate.hall", "heat", climate())
+T.eq("The old preset is read into the library", owner.thermostat.presets:get("Night"), { single_setpoint_c = "19" })
+T.truthy("Start a two-hour hold", ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" }))
+T.falsy("A held schedule event is skipped", ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Night" }))
+clock.run(7200001)
+T.eq("Expiry does not replay the skipped event", #rig.requests, 0)
+T.truthy("The next event is accepted", ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Night" }))
+T.eq("It applies the migrated setpoint", lastRequest().service_data, { temperature = 19 })
+local revisedPreset = '<presets><preset name="Night" preset_fields="'
+  .. "&lt;field id=&quot;single_setpoint_c&quot; value=&quot;22&quot;/&gt;"
+  .. '"/></presets>'
+local requestsBeforeSave = #rig.requests
+T.truthy("The active preset can be edited", ReceivedFromProxy(5001, "SET_PRESETS", { XML = revisedPreset }))
+T.eq("Saving the active preset does not change the HA setpoint", #rig.requests, requestsBeforeSave)
+T.eq("The prior driver can read the saved edit", codec.storedObject(persist:get("HA.Thermostat.Presets")).Night, {
+  single_setpoint_c = "22",
+})
+owner:destroy()
+
 T.section("A missing clear-hold button leaves holds working and retries")
 owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" })
 report("snapshot", "climate.hall", "heat", climate())
@@ -256,7 +288,7 @@ T.eq("The preset goes to the thermostat", { lastRequest().domain, lastRequest().
   { preset_mode = "eco" },
 })
 local extras = lastNote("EXTRAS_SETUP_CHANGED").XML
-T.truthy("Navigator offers the comfort list", extras:find('command="EXTRAS_CHANGE_COMFORT"', 1, true) ~= nil)
+T.truthy("Navigator offers the comfort list", extras:find('command="THERMOSTAT_EXTRA_comfortSwitch"', 1, true) ~= nil)
 T.truthy("Navigator offers HA presets", extras:find('value="eco"', 1, true) ~= nil)
 T.truthy(
   "The current helper option shows as Home",
@@ -329,7 +361,7 @@ end
 T.section("Schedule presets apply as one exact request and respect holds")
 owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
 report("snapshot", "climate.hall", "heat", climate())
-T.eq("Scheduling is advertised", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET_SCHEDULE, true)
+T.eq("Scheduling is advertised", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET_SCHEDULE, "true")
 local fields = lastNote("PRESET_FIELDS_CHANGED").XML
 T.truthy("Preset fields include the HA modes", fields:find('value="heat_cool"', 1, true) ~= nil)
 T.truthy("Preset fields include both bounds", fields:find('id="heat_setpoint_f"', 1, true) ~= nil)
@@ -346,7 +378,7 @@ local presetXml = '<presets><preset name="Morning &amp; Day" preset_fields="'
   .. "&lt;field id=&quot;script&quot; value=&quot;rm&quot;/&gt;"
   .. '"/></presets>'
 T.truthy("The proxy's presets are saved", ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml }))
-T.truthy("Unknown preset fields are dropped", owner.presets["Morning & Day"].script == nil)
+T.truthy("Unknown preset fields are dropped", owner.thermostat.presets:get("Morning & Day").script == nil)
 T.truthy("A Permanent hold blocks scheduled events", lastNote("HOLD_MODE_CHANGED").MODE ~= "Off")
 T.falsy(
   "A scheduled event during a hold is skipped",
@@ -374,7 +406,70 @@ T.truthy(
 T.falsy("An unknown preset is refused", ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Missing" }))
 owner:destroy()
 owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
-T.truthy("Saved presets survive a reload", owner.presets["Morning & Day"] ~= nil)
+T.truthy("Saved presets survive a reload", owner.thermostat.presets:get("Morning & Day") ~= nil)
+owner:destroy()
+
+T.section("Disabling scheduling stops automatic preset repeats")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+T.truthy(
+  "An explicit schedule event applies the preset",
+  ReceivedFromProxy(5001, "SET_EVENT", {
+    PRESET = "Morning & Day",
+  })
+)
+local date = os.date
+local due = os.time() + 60
+local boundary = date("*t", due)
+ReceivedFromProxy(5001, "SET_EVENTS", {
+  XML = ('<events><event preset="Morning &amp; Day" weekday="%d" hour="%d" minute="%d"/></events>'):format(
+    boundary.wday - 1,
+    boundary.hour,
+    boundary.min
+  ),
+})
+Properties["Scheduling Enabled"] = "False"
+OnPropertyChanged("Scheduling Enabled")
+local requests = #rig.requests
+os.date = function(format)
+  return date(format, due)
+end
+clock.run(60000)
+os.date = date
+T.eq("The stored boundary sends nothing while disabled", #rig.requests, requests)
+T.falsy("The disabled boundary timer is stopped", owner.thermostat.events.polling)
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Morning & Day" })
+T.truthy("Manual selection remains available", #rig.requests > requests)
+Properties["Scheduling Enabled"] = "True"
+OnPropertyChanged("Scheduling Enabled")
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+requests = #rig.requests
+os.date = function(format)
+  return date(format, due)
+end
+clock.run(60000)
+os.date = date
+T.truthy("Re-enabling scheduling restores automatic repeats", #rig.requests > requests)
+owner:destroy()
+
+T.section("Saving a corrected preset does not replay a refused schedule event")
+owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabled"] = "True" })
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+local invalid = presetXml:gsub("heat_cool", "unsupported")
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = invalid })
+T.falsy("The invalid preset is refused", ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" }))
+T.eq("The invalid event sends nothing", #rig.requests, 0)
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+T.eq("Correcting the stored preset sends nothing", #rig.requests, 0)
+T.truthy(
+  "A fresh event can use the corrected preset",
+  ReceivedFromProxy(5001, "SET_EVENT", {
+    PRESET = "Morning & Day",
+  })
+)
 owner:destroy()
 
 T.section("Swing modes appear only when the thermostat reports them")
@@ -425,7 +520,7 @@ T.eq("The swing mode goes to the thermostat", { lastRequest().service, lastReque
 local swingRequests = #rig.requests
 T.falsy("An unreported swing mode is refused", ExecuteCommand("Set Swing Mode", { Mode = "horizontal" }))
 T.eq("A refused swing mode sends nothing", #rig.requests, swingRequests)
-T.contains("Navigator offers the swing list", noteXml("EXTRAS_SETUP_CHANGED"), 'command="SELECT_HA_SWING_MODE"')
+T.contains("Navigator offers the swing list", noteXml("EXTRAS_SETUP_CHANGED"), 'command="THERMOSTAT_EXTRA_swingMode"')
 T.contains("Navigator shows the current swing mode", noteXml("EXTRAS_STATE_CHANGED"), 'id="swingMode" value="vertical"')
 T.truthy("Navigator can choose a swing mode", ReceivedFromProxy(5001, "SELECT_HA_SWING_MODE", { value = "off" }))
 T.eq("Navigator's choice reaches the thermostat", lastRequest().service_data, { swing_mode = "off" })
@@ -493,8 +588,12 @@ local escapedPreset = '<presets><preset name="Weekend" preset_fields="'
   .. "&lt;field id=&quot;fan_mode&quot; value=&quot;a,b&quot;/&gt;"
   .. '"/></presets>'
 ReceivedFromProxy(5001, "SET_PRESETS", { XML = escapedPreset })
-T.eq("A saved schedule preset keeps the exact name", owner.presets.Weekend.preset_mode, "Eco & Comfort")
-T.eq("A saved preset drops a value no thermostat list can hold", owner.presets.Weekend.fan_mode, nil)
+T.eq(
+  "A saved schedule preset keeps the exact name",
+  owner.thermostat.presets:get("Weekend").preset_mode,
+  "Eco & Comfort"
+)
+T.eq("A saved preset drops a value no thermostat list can hold", owner.thermostat.presets:get("Weekend").fan_mode, nil)
 owner:destroy()
 
 T.section("A remote temperature sensor replaces only the displayed temperature")
@@ -507,6 +606,11 @@ T.eq(
 )
 T.truthy("The proxy can select the remote sensor", ReceivedFromProxy(5001, "SET_REMOTE_SENSOR", { IN_USE = "True" }))
 T.eq("The selection is confirmed", lastNote("REMOTE_SENSOR_CHANGED"), { IN_USE = "true" })
+T.eq(
+  "The prior driver can read the selection",
+  codec.storedObject(persist:get("HA.Thermostat.RemoteSensor")).inUse,
+  true
+)
 ReceivedFromProxy(1, "VALUE_CHANGED", { FAHRENHEIT = 68 })
 T.eq("The sensor reading is converted to the thermostat's scale", lastNote("TEMPERATURE_CHANGED"), {
   TEMPERATURE = "20",
@@ -516,6 +620,20 @@ report("state", "climate.hall", "heat", climate({ current_temperature = 23 }))
 T.eq("The thermostat's reading no longer replaces the sensor", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "20")
 ReceivedFromProxy(1, "VALUE_UNAVAILABLE", {})
 T.eq("Losing the sensor falls back to the thermostat", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "23")
+local noTemperature = climate()
+noTemperature.current_temperature = nil
+report("state", "climate.hall", "heat", noTemperature)
+T.eq(
+  "Without a reading the temperature display is hidden",
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").HAS_TEMPERATURE,
+  "false"
+)
+ReceivedFromProxy(1, "VALUE_CHANGED", { FAHRENHEIT = 68 })
+T.eq("A remote-only reading enables the display", lastNote("DYNAMIC_CAPABILITIES_CHANGED").HAS_TEMPERATURE, "true")
+ReceivedFromProxy(1, "VALUE_CHANGED", { CELSIUS = 32767 })
+T.eq("A sensor placeholder cannot replace the last reading", lastNote("TEMPERATURE_CHANGED").TEMPERATURE, "20")
+ReceivedFromProxy(1, "VALUE_UNAVAILABLE", {})
+T.eq("Losing the sole reading hides the display", lastNote("DYNAMIC_CAPABILITIES_CHANGED").HAS_TEMPERATURE, "false")
 owner:destroy()
 owner, report = thermostat(nil, true)
 local asked = {}
@@ -582,6 +700,18 @@ owner, report = thermostat()
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("The scale chosen on the proxy outranks the project", lastNote("SCALE_CHANGED"), { SCALE = "F" })
 T.eq("A Celsius reading stays in Celsius", lastNote("TEMPERATURE_CHANGED"), { TEMPERATURE = "21", SCALE = "C" })
+T.eq(
+  "The proxy keeps its existing upper reading limit",
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").TEMPERATURE_MAX_C,
+  "150"
+)
+local highReading = climate()
+highReading.current_temperature = 110
+report("snapshot", "climate.hall", "heat", highReading)
+T.eq("A reading within the existing limit is still published", lastNote("TEMPERATURE_CHANGED"), {
+  TEMPERATURE = "110",
+  SCALE = "C",
+})
 local scaleNotes = #rig.notes
 OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
 T.eq("An unchanged proxy scale sends nothing", #rig.notes, scaleNotes)
@@ -607,8 +737,8 @@ local caps = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
 T.eq("Display precision reaches the proxy, with 0.2 in Fahrenheit", {
   caps.TEMPERATURE_RESOLUTION_C,
   caps.TEMPERATURE_RESOLUTION_F,
-}, { 0.1, 0.2 })
-T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, 0.5)
+}, { "0.1", "0.2" })
+T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, "0.5")
 owner:destroy()
 for _, case in ipairs({ { "0.5", 0.5, 1 }, { "1.0", 0.5, 1 } }) do
   owner, report = thermostat({ ["Display Precision"] = case[1] })
@@ -617,13 +747,13 @@ for _, case in ipairs({ { "0.5", 0.5, 1 }, { "1.0", 0.5, 1 } }) do
   T.eq(
     "Display precision " .. case[1] .. " never sends a whole Celsius degree, which shows 0 after a reload",
     { caps.TEMPERATURE_RESOLUTION_C, caps.TEMPERATURE_RESOLUTION_F },
-    { case[2], case[3] }
+    { tostring(case[2]), tostring(case[3]) }
   )
   owner:destroy()
 end
 owner, report = thermostat({ ["Display Precision"] = "0.1", ["Setpoint Precision"] = "0.5" })
 report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1 }))
-T.truthy("Presets are available on the native thermostat", caps.CAN_PRESET)
+T.eq("Presets are available on the native thermostat", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET, "true")
 Variables.FORCED_STATE = "Heating"
 OnVariableChanged("FORCED_STATE")
 T.eq("Programming can force the displayed HVAC state", lastNote("HVAC_STATE_CHANGED"), { STATE = "Heating" })
@@ -645,6 +775,19 @@ T.eq("After a lost connection, a report without an action clears heating", lastN
 T.eq("The fan mode reaches the thermostat", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "low" }))
 T.eq("A mode outside the allowed list clears the shown fan mode", lastNote("FAN_MODE_CHANGED"), { MODE = "" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "auto" }))
+T.eq("The available fan modes were published", lastNote("ALLOWED_FAN_MODES_CHANGED"), { MODES = "auto,high" })
+local noFanOrStep = climate({ supported_features = 1 + 2 + 16 })
+noFanOrStep.target_temp_step = nil
+report("state", "climate.hall", "heat", noFanOrStep)
+T.eq("Withdrawing fan support clears Navigator's choices", lastNote("ALLOWED_FAN_MODES_CHANGED"), { MODES = "" })
+T.truthy(
+  "An explicit temperature works without an advertised step",
+  ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", {
+    CELSIUS = 22.3,
+  })
+)
+T.eq("The unstepped temperature arrives unchanged", lastRequest().service_data, { temperature = 22.3 })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, fan_mode = "auto" }))
 T.eq("It shows again once Home Assistant reports it", lastNote("FAN_MODE_CHANGED"), { MODE = "auto" })
 owner:destroy()
@@ -684,7 +827,7 @@ do
   T.eq("Before the humidifier reports no humidity control is offered", {
     lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY,
     lastNote("DYNAMIC_CAPABILITIES_CHANGED").HAS_HUMIDITY,
-  }, { false, false })
+  }, { "false", "false" })
   report("snapshot", "humidifier.hall", "on", humidifierState)
   local capabilities = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
   T.eq("The thermostat can humidify within the humidifier's range", {
@@ -692,12 +835,12 @@ do
     capabilities.HUMIDIFY_SETPOINT_MIN,
     capabilities.HUMIDIFY_SETPOINT_MAX,
     capabilities.HAS_HUMIDITY,
-  }, { true, 30, 60, true })
+  }, { "true", "30", "60", "true" })
   T.eq("Its modes follow Off", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), { MODES = "Off,Auto,Manual" })
   T.eq("The current mode shows", lastNote("HUMIDITY_MODE_CHANGED"), { MODE = "Auto" })
   T.eq("It shows humidifying", lastNote("HUMIDITY_STATE_CHANGED"), { STATE = "Humidifying" })
-  T.eq("The target shows", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 45 })
-  T.eq("The room humidity comes from the humidifier", lastNote("HUMIDITY_CHANGED"), { HUMIDITY = 35 })
+  T.eq("The target shows", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = "45" })
+  T.eq("The room humidity comes from the humidifier", lastNote("HUMIDITY_CHANGED"), { HUMIDITY = "35" })
   T.eq("Programming sees the target", values:getValue("Target humidity").value, 45)
   T.truthy("A target in range is sent", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "50" }))
   T.eq("to the humidifier", {
@@ -726,12 +869,23 @@ do
     })
   )
   T.eq("as its target", lastRequest().target.entity_id, "humidifier.hall")
+  T.truthy(
+    "The legacy Humidify mode still turns on the linked humidifier",
+    ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Humidify" })
+  )
+  T.eq("The linked humidifier receives turn_on", lastRequest().service, "turn_on")
+  T.falsy("An unsupported humidity mode is refused", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" }))
+  T.eq(
+    "Programming gets the mode error",
+    values:getValue("Last Command Result").value,
+    "Boost is not a current mode. Current modes: Off,Auto,Manual."
+  )
   T.truthy("Off turns the humidifier off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
   T.eq("with its own service", { lastRequest().domain, lastRequest().service }, { "humidifier", "turn_off" })
   rig.requests[#rig.requests].promise:reject({ kind = "rejected" })
   T.eq("The humidifier's refusal is reported like the thermostat's own", rig.results[#rig.results], "rejected")
   report("state", "humidifier.hall", "unavailable", humidifierState)
-  T.eq("A lost humidifier withdraws humidity control", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY, false)
+  T.eq("A lost humidifier withdraws humidity control", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY, "false")
   T.truthy("The installer sees why", Properties["Comfort Status"]:find("humidifier is unavailable") ~= nil)
   T.truthy("Thermostat control still works", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
   T.eq("The setpoint reaches the thermostat", lastRequest().service_data, { temperature = 22 })
@@ -750,7 +904,7 @@ do
   OnPropertyChanged("Humidifier Entity ID")
   report("state", "climate.hall", "heat", climate({ supported_features = 1 + 4, humidity = 41 }))
   T.eq("Removing the link withdraws its modes", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), { MODES = "" })
-  T.eq("and the thermostat's own target takes over", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = 41 })
+  T.eq("and the thermostat's own target takes over", lastNote("HUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = "41" })
   owner:destroy()
 
   owner, report = thermostat()
@@ -758,7 +912,7 @@ do
   T.eq("A thermostat that sets humidity humidifies on its own", {
     lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_HUMIDIFY,
     lastNote("HUMIDIFY_SETPOINT_CHANGED"),
-  }, { true, { SETPOINT = 40 } })
+  }, { "true", { SETPOINT = "40" } })
   T.eq("It offers no humidity modes", lastNote("ALLOWED_HUMIDITY_MODES_CHANGED"), nil)
   report(
     "state",
@@ -769,7 +923,7 @@ do
   T.eq(
     "Its own humidity step is the resolution",
     lastNote("DYNAMIC_CAPABILITIES_CHANGED").HUMIDIFY_SETPOINT_RESOLUTION,
-    5
+    "5"
   )
   T.truthy("Its target is set on the thermostat", ReceivedFromProxy(5001, "SET_SETPOINT_HUMIDIFY", { SETPOINT = "35" }))
   T.eq("with set_humidity", { lastRequest().domain, lastRequest().service_data }, { "climate", { humidity = 35 } })
