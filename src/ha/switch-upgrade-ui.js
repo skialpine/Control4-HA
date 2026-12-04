@@ -46,16 +46,12 @@ var SwitchUpgradePage = (function () {
     refresh.setAttribute("aria-disabled", pending ? "true" : "false");
   }
 
-  // Before a migration starts, refreshing shows the driver list again (or a
-  // migration saved meanwhile), so the button reads Refresh list there. A
-  // failed status read is about a migration that may be saved, so it reads
-  // Refresh status in any phase.
-  function refreshLabel(action) {
-    return action !== "status" && (phase === "list" || phase === "waiting" || phase === "review")
-      ? "Refresh list" : "Refresh status";
+  // Matches what refresh.onclick does: rescan the list, or reread the status.
+  function refreshLabel() {
+    return phase === "list" || phase === "waiting" ? "Refresh list" : "Refresh status";
   }
 
-  function requestFailed(action, message, timedOut, errorTarget) {
+  function requestFailed(action, message, errorTarget) {
     if (errorTarget) {
       errorTarget.textContent = message;
       if (errorTarget.parentElement.contains(document.activeElement)) {
@@ -68,7 +64,7 @@ var SwitchUpgradePage = (function () {
     } else {
       summary.textContent = message;
       if (action === "review_removal") backup.checked = false;
-      button(refresh, true, refreshLabel(action));
+      button(refresh, true, refreshLabel());
     }
   }
 
@@ -94,10 +90,8 @@ var SwitchUpgradePage = (function () {
         if (startingMigration) {
           read(true, false, payload.token);
         } else {
-          requestFailed(action, action === "status"
-            ? "Couldn’t confirm migration status. Check the connection, then choose " + refreshLabel(action) + "."
-            : "The Coordinator did not reply. Check the connection, then choose " + refreshLabel(action) + ".",
-          true, errorTarget);
+          requestFailed(action, (action === "status" ? "Couldn’t confirm migration status." : "The Coordinator did not reply.")
+            + " Check the connection, then choose " + refreshLabel() + ".", errorTarget);
         }
       }
       changed();
@@ -132,7 +126,7 @@ var SwitchUpgradePage = (function () {
     clearTimeout(task.timer);
     pending = null;
     if (data.error) {
-      requestFailed(task.action, data.error, false, task.errorTarget);
+      requestFailed(task.action, data.error, task.errorTarget);
     } else {
       task.answer(data.running && task.progress && task.progress.token === data.token ? task.progress : data);
       if (data.running && task.completedBeforeReply) read(true, false, data.token);

@@ -355,8 +355,7 @@ test("Quick Setup waits for the return instructions to be accepted", () => {
   assert.match(get("migration-summary").textContent, /Checking the project/);
   reply({ error: "The saved migration could not be checked." });
   assert.match(get("migration-summary").textContent, /could not be checked/);
-  // Refreshing from the review returns to the driver list.
-  assert.equal(get("migration-refresh").textContent, "Refresh list");
+  assert.equal(get("migration-refresh").textContent, "Refresh status");
   assert.equal(next.hidden, false);
   assert.equal(backup.checked, true);
 });
@@ -576,7 +575,7 @@ test("the final result says the old drivers are ready to remove", () => {
   assert.equal(get("migration-heading").textContent, "Ready to remove the old drivers");
   assert.match(get("migration-summary").textContent, /Choose Show old drivers to remove/);
   assert.equal(get("migration-cleanup").textContent, "Show old drivers to remove");
-  assert.equal(get("migration-cleanup").className.includes("btn-primary"), true);
+  assert.equal(get("migration-cleanup").className, "btn-primary");
 });
 
 test("mixed migration shows a completed Light's tests when confirmation is available", () => {
