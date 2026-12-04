@@ -26,6 +26,7 @@
 --
 --   9. Validate the upgrade before draining coalesced frames, and complete
 --      close even if network or timer operations fail.
+--  10. Keep a single ping outstanding until its pong arrives or the deadline expires.
 --
 -- test/test_websocket.lua covers these HA compatibility cases and the upstream fixes the fork once carried
 -- as its own: the zero-padded 64-bit length (v17), the pong echo and the split frame
@@ -692,7 +693,8 @@ function WebSocket:parseHTTPPacket()
 end
 
 function WebSocket:Ping()
-  if self.connected then
+  local responseTimer = self.timerPrefix .. "PongResponse"
+  if self.connected and Timer[responseTimer] == nil then
     -- MASK of 0x00's
     local pkt = string.char(0x89, 0x80, 0x00, 0x00, 0x00, 0x00)
     if DEBUG_WEBSOCKET then
@@ -715,7 +717,7 @@ function WebSocket:Ping()
         self:Close()
       end
     end
-    SetTimer(self.timerPrefix .. "PongResponse", self.pongResponseTimeout * ONE_SECOND, _timer)
+    SetTimer(responseTimer, self.pongResponseTimeout * ONE_SECOND, _timer)
 
     self:sendToNetwork(pkt)
   end

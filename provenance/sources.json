@@ -605,8 +605,8 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "38038e9a1991a2c7709b7b7e06092ac1700530beee5ea656e66dc955ecc3abb6",
-          "changes": "Template v18 cases plus suite checks for coalesced authentication and retirement after close errors"
+          "sha256": "d635791ea77a4ee8233f5e273807bc1e0c5bed89fc51d7df9a7f9509f535b2d4",
+          "changes": "Template v18 cases plus suite checks for coalesced authentication and retirement after close errors. Exercise a long pong deadline with the virtual clock"
         },
         {
           "path": "test/test_persist_reload.lua",
@@ -1013,8 +1013,8 @@
         {
           "path": "resources/drivercentral/README.md",
           "source_path": "template/resources/drivercentral/README.md",
-          "sha256": "7a27ad8660aacb281cefce6cae467d1a35a00eef913a5b3041fd09295c52c2a1",
-          "changes": "Unmodified copy"
+          "sha256": "e9233f448ee2846ffc39fa1abf91668daae5ca0872d95de1b1ca98fa99faba0b",
+          "changes": "Use the rendered 1200 × 68 facts-strip filename in the upload instructions"
         },
         {
           "path": "resources/drivercentral/description.md",
@@ -1367,8 +1367,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "ebc9ab085870624745c6d981fc712f30c73e4989f6dc6d2c71487f411561fa32",
-          "changes": "Template v18 fork with validated upgrade, preserved close ownership and a connected guard around late keepalive callbacks"
+          "sha256": "07e4ed1400a0febaa3bf1fc6789739f06ebc61ab323eee39cf7fc7d487376376",
+          "changes": "Template v18 fork with validated upgrade, preserved close ownership and a connected guard around late keepalive callbacks. Keep the original pong deadline when ping ticks overlap"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",

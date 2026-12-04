@@ -548,4 +548,30 @@ do
   simulateClose(ws)
 end
 
+T.section("A long pong timeout survives repeating pings")
+do
+  resetBindings()
+  local clock = require("c4_fixtures").virtualClock()
+  local ws = WebSocket:new(
+    "wss://keepalive-long-timeout.example.com/ws",
+    nil,
+    nil,
+    { pingInterval = 15, pongResponseTimeout = 20 }
+  )
+  ws:ConnectionChanged("ONLINE")
+  local initialFrames = #sentFrames
+  clock.run(15000)
+  T.eq("The first ping starts a response timer", #sentFrames, initialFrames + 1)
+  clock.run(15000)
+  T.eq("The next tick leaves the outstanding ping alone", #sentFrames, initialFrames + 1)
+  T.eq("The connection still has time to answer", ws.missedPongs, 0)
+  clock.run(5000)
+  T.eq("The original pong deadline expires", ws.missedPongs, 1)
+  T.falsy("The silent connection closes", ws.connected)
+  clock.run(3000)
+  simulateClose(ws)
+  T.eq("No timer errors", clock.errors, {})
+  clock.restore()
+end
+
 T.finish()
