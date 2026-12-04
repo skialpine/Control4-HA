@@ -28,6 +28,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- In a project with more than one Home Assistant Connection, a device added from
+  one connection's Quick Setup is set up on that connection, instead of left not
+  set up when Control4 had connected it to another one.
 - HA Media Apps shows its Media Player as soon as Device Setup connects it,
   instead of "Not connected" until the controller restarts.
 - Each Media App shows the player it is connected to as soon as Device Setup
