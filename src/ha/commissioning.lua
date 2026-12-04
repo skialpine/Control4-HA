@@ -433,8 +433,9 @@ local function same(approved, actual)
 end
 
 -- Director connects a new driver to a Coordinator on its own, which may be
--- another Home Assistant Connection. A driver this Quick Setup just added is
--- this connection's, so it moves here before anything is set up.
+-- another Home Assistant Connection. A driver this Quick Setup added, now or
+-- by a receipt it saved, is this connection's, so it moves here before
+-- anything is set up.
 local function claim(deviceId)
   local device = project.device(deviceId)
   local coordinator = tonumber(C4:GetDeviceID())
@@ -559,7 +560,7 @@ function Commissioning:_deploy(item, operation)
     save(current)
     return { status = item.decision == "resume" and "resumed" or "added", device_id = deviceId }
   end
-  local function bind(deviceId, added)
+  local function bind(deviceId)
     if self.destroyed then
       return attention("retired")
     end
@@ -573,9 +574,7 @@ function Commissioning:_deploy(item, operation)
             return attention(item.family == "light" and "light_add_unverified" or "retained_add_unverified")
           end
         end
-        if added then
-          claim(deviceId)
-        end
+        claim(deviceId)
         return self:_inventory():next(function(devices)
           local current = self:_item(item.choice, self:rooms(), devices, receipts())
           if not sameSelection(item, current) or current.decision ~= "resume" or current.device_id ~= deviceId then
@@ -610,7 +609,7 @@ function Commissioning:_deploy(item, operation)
     if self.destroyed then
       return attention("retired")
     end
-    return bind(added.id, true):next(function(result)
+    return bind(added.id):next(function(result)
       if result.reason then
         return result
       end

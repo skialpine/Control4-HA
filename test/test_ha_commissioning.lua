@@ -399,6 +399,39 @@ operation = await(commissioning:execute(preview.id))
 T.eq("resumes exact prior add", operation.value.items[1].status, "resumed")
 T.eq("late completion only added one driver", addCount, 1)
 
+T.section("A late add Director connected to another Coordinator resumes here")
+do
+  local other = 867
+  commissioning = start()
+  preview = await(commissioning:preview(request(A))).value
+  local add = C4.AddDevice
+  local late
+  -- Director's HA_DEVICE autobind to the other Coordinator, then the late callback.
+  function C4:AddDevice(file, room, name, callback)
+    return add(self, file, room, name, function(id, info)
+      late = id
+      C4:Bind(other, 1, id, ids.lightCoordinatorBinding, class)
+      callback(id, info)
+    end)
+  end
+  operation = await(commissioning:execute(preview.id))
+  C4.AddDevice = add
+  clock.run(30000)
+  T.eq("the add timed out", operation.value.items[1].reason, "add_unconfirmed")
+  ShimAnswerAdds()
+  preview = await(commissioning:preview(request(A))).value
+  T.eq("the late add is offered to resume", preview.items[1].decision, "resume")
+  operation = await(commissioning:execute(preview.id))
+  clock.run(5000)
+  T.eq("the late add resumes", operation.value.items[1].status, "resumed")
+  T.eq(
+    "the late add is moved to the Coordinator that added it",
+    C4:GetBoundProviderDevice(late, ids.lightCoordinatorBinding),
+    me
+  )
+  T.eq("the late add is set up once and not added again", { #configuration, addCount }, { 1, 1 })
+end
+
 T.section("Ambiguous SDK receipts are never treated as a definite rejection")
 commissioning = start()
 preview = await(commissioning:preview(request(stagedChoice))).value
