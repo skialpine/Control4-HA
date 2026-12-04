@@ -49,9 +49,11 @@ Setup** to confirm the selected device and its current state.
 Quick Setup's guided migration moves an older Home Assistant suite Alarm to this
 driver. The new alarm keeps the original's room, its security panel and
 partition names, the rooms its partition is connected to, and the Programming
-you move on its events. It carries the original's arm mode, code to arm, delay,
-zone and notification settings. Code to arm becomes **Automatic** when the
-original did not ask for one.
+you move on its events. Actions elsewhere that arm or disarm its partition move
+too: in Composer, point each listed action at the new partition with the same
+settings, and Quick Setup checks it. It carries the original's arm mode, code to
+arm, delay, zone and notification settings. Code to arm becomes **Automatic**
+when the original did not ask for one.
 
 The original checked its own PIN in Control4. This driver leaves the code to
 Home Assistant, so an original with **PIN Code Authentication** set waits for

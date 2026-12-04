@@ -202,6 +202,44 @@ T.eq("a link Director keeps stops the migration", relays.releaseAutobound(plan, 
 C4.Unbind, links["245.14"] = unbind, nil
 links[room .. ".14"] = { 62, 7002 }
 
+T.section("Actions from other programs on the partition carry over by proxy type")
+local assessment = require("ha.migration-assessment")
+local function arm(device, code)
+  return {
+    id = 7,
+    device = device,
+    type = 1,
+    enabled = true,
+    cmdcond = {
+      xml = '<devicecommand owneridtype="" owneriditem="-1"><command>PARTITION_ARM</command><params>'
+        .. '<param><name>ArmType</name><value type="string"><static>Away</static></value></param>'
+        .. '<param><name>UserCode</name><value type="string"><static>'
+        .. code
+        .. "</static></value></param></params></devicecommand>",
+    },
+    subitems = {},
+  }
+end
+local savedSnapshot = assessment.programmingSnapshot
+local function positions(device, code)
+  assessment.programmingSnapshot = function()
+    return {
+      event_mgr = {
+        { deviceid = 99, eventid = 3, codeitem = { id = 0, cmdcond = { xml = "" }, subitems = { arm(device, code) } } },
+      },
+    }
+  end
+  local incoming = assessment.deviceProgramming(90, "alarm_control_panel").incoming[1]
+  return incoming and incoming.positions
+end
+local armed = positions(92, "2468")
+T.truthy("an arm action on the partition is mapped", armed["1"] and armed["1"]:find("^security%.c4i PARTITION_ARM "))
+T.falsy("the mapping never holds the code", armed["1"]:find("2468", 1, true))
+T.eq("the same action reads the same", positions(92, "2468"), armed)
+T.falsy("another code reads differently", positions(92, "1357")["1"] == armed["1"])
+T.falsy("the same action on the panel reads differently", positions(91, "2468")["1"] == armed["1"])
+assessment.programmingSnapshot = savedSnapshot
+
 T.section("A replacement is checked against its family's proxy count")
 local _, proxy, wrongCount = shared.replacementDevice({ destination = 90, source = { family = "alarm_control_panel" } })
 T.eq("an Alarm Panel with both proxies passes", { proxy, wrongCount }, { 91, false })
