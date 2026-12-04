@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "340e597f455ad9b9dfd51f7dbc73534b02a0e41b",
+      "revision": "9ca799d82ace9331dfb096c7c93ff4f5cfdcf205",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "9934cc0311812f060f24fdc4df354109c80d081df2f9c1938bddeea673de5333",
-          "changes": "Copier 9.19.1 render at v0.10.0 with suite companions and light, ui and thermostat modules"
+          "sha256": "d587c1c9558e261379dc65f658bab318b4fc62b183e4e7c1db4704ee7d3e13ee",
+          "changes": "Copier 9.19.1 render at v0.10.2 with suite companions and light, ui and thermostat modules"
         },
         {
           "path": "LICENSE",
@@ -539,7 +539,7 @@
         {
           "path": "test/light_conformance.lua",
           "source_path": "template/test/light_conformance.lua",
-          "sha256": "57b6b09e3189460248d43abe8e801f52ca3f22edae17da54aaba075eccaf9a20",
+          "sha256": "a8d530311be3554f666958c34a7fd90ecf1433c69a64c13ec28a33f9b2543568",
           "changes": "Suite adapter rig coverage and the upstream v0.9.112 keypad color expectations; register live groups in membership conformance cases"
         },
         {
@@ -737,7 +737,7 @@
         {
           "path": "src/lib/light.lua",
           "source_path": "template/src/lib/light.lua",
-          "sha256": "bb6e6b0538a3c018b9712c7bc92ae937aed4e3c77fb2ed29a34effbca2489f72",
+          "sha256": "01253fec60de61cb55be45d885b6c042296c43a1ebe061f23ae80db5f15819fd",
           "changes": "Preserve explicit power intent, feedback and teardown with API 2 lazy initialization"
         },
         {
@@ -893,7 +893,7 @@
         {
           "path": "src/lib/light/fade.lua",
           "source_path": "template/src/lib/light/fade.lua",
-          "sha256": "80f9cd4560cfd3bb4af637f86a56a99cb1c72984c0de448b99e7d243bef893c2",
+          "sha256": "1aa5e6d560b8af41173729131618e397b6b80b413028b947e5ce167cd2d6b844",
           "changes": "Unmodified copy"
         },
         {
@@ -953,7 +953,7 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "4d33085616a786c6e6a3042eb1ee21301563da2e120545509b34e39fe2e898b1",
+          "sha256": "9bdffbcc1a9873e7d2eba4d20df365f55a8f3cee93ddb11c95e0e7b052d7bf45",
           "changes": "API 2 with the suite’s existing adapter hooks and command intent"
         },
         {
@@ -965,7 +965,7 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "3ceb45276afd68c44060806349ad2ab859da609f949607b4446894e4f7c25cce",
+          "sha256": "f9b0e25f3c1ccce7740c4fabd3cb9dcc7cb3adb6642bc669dd19038ddeb41ec9",
           "changes": "Limit delegated target capabilities, support static Composer proxy properties and validate deadline-only feedback reads"
         },
         {
@@ -1115,8 +1115,8 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "296efe9e1ce66eef7b01ce278e11e410a6f6a191dfd7dde2744fba9bec8b4f8b",
-          "changes": "Pin the v0.9.114 Light API documentation and its optional deadline-only suite feedback extension"
+          "sha256": "ae67aa2817bfd429d73254c3db528104528c862d3c1e8db68182e2173b85f48b",
+          "changes": "Pin the v0.10.2 Light API documentation and its optional deadline-only suite feedback extension"
         },
         {
           "path": "test/driver_restores_probe.lua",
@@ -1229,7 +1229,7 @@
         {
           "path": "test/thermostat_conformance.lua",
           "source_path": "template/test/thermostat_conformance.lua",
-          "sha256": "8ba2998a51484caa0d35111fc585a4d7232dd849e274cb8ba7a19472a5297645",
+          "sha256": "ff4ab20c9943a6d58689f98181be2494ca6ac2a212535d2e592cea310aab6ce6",
           "changes": "Compare displayed temperatures across wire scales and qualify humidity-only proxy behavior"
         },
         {
@@ -1241,8 +1241,8 @@
         {
           "path": "test/thermostat_proxy_fake.lua",
           "source_path": "template/test/thermostat_proxy_fake.lua",
-          "sha256": "b3aaa705c02c18ff59cb6e2363ba515db72728fd1c74b18631691cbd49769c50",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "sha256": "be5fb91e2a207163ff3f9f502f8554aaea1944bc9f346170ec7a404a4d7241aa",
+          "changes": "Vendored from the v0.10.2 Copier output"
         },
         {
           "path": "test/thermostat_rig.lua",
