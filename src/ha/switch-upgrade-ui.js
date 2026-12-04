@@ -46,6 +46,12 @@ var SwitchUpgradePage = (function () {
     refresh.setAttribute("aria-disabled", pending ? "true" : "false");
   }
 
+  // Before a migration starts, refreshing shows the driver list again (or a
+  // migration saved meanwhile), so the button reads Refresh list there.
+  function listPhase() {
+    return phase === "list" || phase === "waiting" || phase === "review";
+  }
+
   function requestFailed(action, message, timedOut, errorTarget) {
     if (errorTarget) {
       errorTarget.textContent = message;
@@ -59,7 +65,7 @@ var SwitchUpgradePage = (function () {
     } else {
       summary.textContent = message;
       if (action === "review_removal") backup.checked = false;
-      button(refresh, true, phase === "list" || phase === "waiting" ? "Refresh list" : "Refresh status");
+      button(refresh, true, listPhase() ? "Refresh list" : "Refresh status");
     }
   }
 
@@ -88,7 +94,7 @@ var SwitchUpgradePage = (function () {
           requestFailed(action, action === "status"
             ? "Couldn’t confirm migration status. Check the connection, then choose Refresh status."
             : "The Coordinator did not reply. Check the connection, then choose "
-              + (phase === "list" || phase === "waiting" ? "Refresh list." : "Refresh status."), true, errorTarget);
+              + (listPhase() ? "Refresh list." : "Refresh status."), true, errorTarget);
         }
       }
       changed();
@@ -665,12 +671,12 @@ var SwitchUpgradePage = (function () {
     backup.checked = false;
     el("confirmation").textContent = "I saved a backup of this Control4 project.";
     el("backup-label").hidden = false;
+    var start = "Save a project backup and check the box below, then choose Start migration.";
     display("Review migration",
       data.rows.some(function (row) { return row.settings; })
-        ? "Save a project backup and check the box below, then choose Start migration. Starting approves the Home Assistant loads and settings shown below."
+        ? start + " Starting approves the Home Assistant loads and settings shown below."
         : data.rows.some(function (row) { return row.reviewedLoad; })
-        ? "Save a project backup and check the box below, then choose Start migration. Starting approves the Home Assistant loads shown below."
-        : "Review the drivers below. Save a project backup and check the box below, then choose Start migration.",
+        ? start + " Starting approves the Home Assistant loads shown below." : "Review the drivers below. " + start,
       data.rows, false, true);
     button(back, true, "Back to driver list");
     button(cleanup, false);
