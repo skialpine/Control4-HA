@@ -426,12 +426,14 @@ exercise humidity feedback with temperature controls hidden.
 
 ### v0.10.2
 
-The update applies without conflicts to the suite's changes. A Light's device
-fade can now declare a shortest fade time (`fade.minMs`), and commands never ask
-the device for less. The suite's Light sets no shortest time, so its commands
-are unchanged; the pinned Light API contract test now pins the new text. The
-thermostat conformance tests now check that the proxy offers only the device's
-own fan and humidity modes, and both Thermostat rigs pass.
+The diff of `example-driver/drivers/example_light` from v0.10.0 is empty, so
+there is no example fix to import. The update applies without conflicts to the
+suite's changes. A Light's device fade can now declare a shortest fade time
+(`fade.minMs`), and commands never ask the device for less. The suite's Light
+sets no shortest time, so its commands are unchanged; the pinned Light API
+contract test now pins the new text. The thermostat conformance tests now check
+that the proxy offers only the device's own fan and humidity modes, and both
+Thermostat rigs pass.
 
 ### Applying the rule by driver
 
