@@ -1,9 +1,10 @@
 {
-  "comment": "Source for the Media App drivers, their icons and src/ha/media-app-catalog.lua. Run tools/media_apps.py after editing.",
+  "comment": "Each app the suite knows: its name, other names Home Assistant may list it under, its Control4 Universal Minidriver file, its Apple TV and Android TV app IDs and its Device Setup tile. Source for src/ha/media-app-catalog.lua, the tiles and the Custom App driver. Run tools/media_apps.py after editing.",
   "apps": [
     {
       "slug": "netflix",
       "name": "Netflix",
+      "um": "um_netflix.c4z",
       "aliases": [],
       "apple_tv": "com.netflix.Netflix",
       "android_tv": "com.netflix.ninja",
@@ -12,6 +13,7 @@
     {
       "slug": "hbomax",
       "name": "HBO Max",
+      "um": "um_hbo_max.c4z",
       "aliases": ["Max"],
       "apple_tv": "com.wbd.stream",
       "android_tv": "com.wbd.stream",
@@ -20,6 +22,7 @@
     {
       "slug": "disneyplus",
       "name": "Disney+",
+      "um": "um_Disney_Plus.c4z",
       "aliases": ["Disney Plus"],
       "apple_tv": "com.disney.disneyplus",
       "android_tv": "com.disney.disneyplus",
@@ -28,6 +31,7 @@
     {
       "slug": "plex",
       "name": "Plex",
+      "um": "um_plex.c4z",
       "aliases": [],
       "apple_tv": "com.plexapp.plex",
       "android_tv": "com.plexapp.android",
@@ -36,6 +40,7 @@
     {
       "slug": "primevideo",
       "name": "Prime Video",
+      "um": "um_amazon.c4z",
       "aliases": ["Amazon Prime Video", "Prime"],
       "apple_tv": "com.amazon.aiv.AIVApp",
       "android_tv": "com.amazon.amazonvideo.livingroom",
@@ -44,6 +49,7 @@
     {
       "slug": "youtube",
       "name": "YouTube",
+      "um": "um_youtube.c4z",
       "aliases": [],
       "apple_tv": "com.google.ios.youtube",
       "android_tv": "com.google.android.youtube.tv",
@@ -52,6 +58,7 @@
     {
       "slug": "appletv",
       "name": "Apple TV",
+      "um": "um_Apple_TV.c4z",
       "aliases": ["Apple TV+"],
       "apple_tv": "com.apple.TVWatchList",
       "android_tv": "com.apple.atve.androidtv.appletv",
@@ -60,6 +67,7 @@
     {
       "slug": "paramountplus",
       "name": "Paramount+",
+      "um": "um_CBS_All_Access.c4z",
       "aliases": ["Paramount Plus"],
       "apple_tv": "com.cbsvideo.app",
       "android_tv": "com.cbs.ott",
@@ -68,6 +76,7 @@
     {
       "slug": "hulu",
       "name": "Hulu",
+      "um": "um_hulu.c4z",
       "aliases": [],
       "apple_tv": "com.hulu.plus",
       "android_tv": "com.hulu.livingroomplus",
@@ -76,6 +85,7 @@
     {
       "slug": "peacock",
       "name": "Peacock",
+      "um": "um_Peacock.c4z",
       "aliases": [],
       "apple_tv": "com.peacocktv.peacock",
       "android_tv": "com.peacocktv.peacockandroid",
@@ -84,6 +94,7 @@
     {
       "slug": "espn",
       "name": "ESPN",
+      "um": "um_espn.c4z",
       "aliases": [],
       "apple_tv": "com.espn.ScoreCenter",
       "android_tv": "com.espn.score_center",
@@ -92,6 +103,7 @@
     {
       "slug": "applemusic",
       "name": "Apple Music",
+      "um": "um_Apple_Music.c4z",
       "aliases": ["Music"],
       "apple_tv": "com.apple.TVMusic",
       "android_tv": "com.apple.android.music",

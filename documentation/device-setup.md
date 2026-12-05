@@ -70,13 +70,30 @@ device it will control. A Light used for an on/off load keeps its Light role.
    changes** to verify those edits. While you make them, the original driver
    retains its Home Assistant connection. A scene or script you move can operate
    the replacement after it connects.
+1. A legacy Apple TV or Android TV player's mini-apps are replaced, not moved.
+   Each one's replacement is Control4's Universal Minidriver for the same app,
+   from those already in the project. It takes the mini-app's name and room and
+   connects to the same-numbered **App** input of HA Media Apps. If the project
+   has none for an app, Quick Setup shows **Add the missing apps** and names the
+   app and the room: add Control4's Universal Minidriver for it to that room in
+   Composer, then choose **Check Composer changes**. If Control4 has none,
+   select **Use HA Custom App instead** beside the app first. The Custom App is
+   named after the app. Programming that uses a mini-app is listed with the
+   player's: move it to the app that replaces it. When the run ends, the result
+   lists each **App** input with the app connected to it. If Control4 does not
+   rename an added app, rename it as the message says, then choose **Retry
+   driver setup**.
 1. When Quick Setup shows **Test the new drivers**, double-click each
    replacement in **System Design** to test its controls. The replacement uses
    the original name and room. Run the scenes and programming listed under the
    driver, then return to Quick Setup and choose **Confirm testing**.
 1. Confirm the checks and choose **Show old drivers to remove**. Delete the
    drivers marked ready in Composer, then return to Quick Setup and choose
-   **Check removal**.
+   **Check removal**. A legacy player's mini-apps are listed with it, renamed as
+   old drivers, and each is ready once its replacement is connected. If one is
+   not, connect the app that replaces it to the named **App** input in Composer
+   Connections, then choose **Check removal**. The migration is finished when
+   the player and every mini-app are removed.
 
 If a setting or connection needs review, leave the original in place. If the
 wizard reports that a migration must be recovered, use the saved project backup
@@ -116,7 +133,7 @@ Log** does both. Logging turns off after three hours and returns **Log Level**
 to **Info**. Changing the output mode or restarting the driver while logging is
 on starts a new timer. The Coordinator has the same options in **Properties**.
 
-Each device driver except HA Media Apps and the HA App drivers has these
+Each device driver except HA Media Apps and the Custom App has these
 **Actions**. **Print device diagnostics to Lua** shows its status, how many
 button events it has received and its last command result in the Lua tab.
 **Print timing summary to Lua** shows how long its commands and reports took,

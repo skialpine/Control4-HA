@@ -1,9 +1,12 @@
 # Media App sources
 
-`apps.json` lists each Media App: its name, the other names Home Assistant may
-list it under, its Apple TV and Android TV app IDs and its icon. Run
-`tools/media_apps.py --icons` after editing it. That regenerates the
-`drivers/app-*` drivers, their icons and `src/ha/media-app-catalog.lua`.
+`apps.json` lists each app the suite knows: its name, the other names Home
+Assistant may list it under, its Apple TV and Android TV app IDs, its icon and
+the file of Control4's Universal Minidriver for it. Run
+`tools/media_apps.py --icons` after editing it. That regenerates
+`src/ha/media-app-catalog.lua`, the Device Setup tiles in `tiles/`, and the
+Custom App driver in `drivers/app-custom` with its icons. The suite ships no
+other app driver: every other app is the Universal Minidriver.
 `resources/media-apps/icons.lock.json` records what each icon was drawn from;
 `make test` fails when a generated file or icon is out of date.
 

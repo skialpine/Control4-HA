@@ -14,7 +14,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 # kind: "suite" (Coordinator, Light, Switch), "endpoint", "variant" (a Fan
-# speed-count package) or "companion" (HA Media Apps and each Media App).
+# speed-count package) or "companion" (HA Media Apps and the Custom App).
 LUA = r"""
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")

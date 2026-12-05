@@ -345,14 +345,7 @@
     {
       "name": "Media apps",
       "suite": [
-        "HA.App.Netflix.c4z",
-        "HA.App.AppleTV.c4z",
         "HA.App.Custom.c4z",
-        "HA.App.DisneyPlus.c4z",
-        "HA.App.ParamountPlus.c4z",
-        "HA.App.Plex.c4z",
-        "HA.App.PrimeVideo.c4z",
-        "HA.App.YouTube.c4z",
         "HA.Media.Apps.c4z"
       ],
       "legacy": [
@@ -370,16 +363,16 @@
       "bp": [],
       "packages": true,
       "equivalents": {
-        "package:chowmain_homeassistant_media_player_miniapp_appletv+.c4z": "The HA App driver for Apple TV, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_custom.c4z": "HA Custom App, which opens the app it is named after",
-        "package:chowmain_homeassistant_media_player_miniapp_disney+.c4z": "The HA App driver for Disney+, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_netflix.c4z": "The HA App driver for Netflix, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_paramount+.c4z": "The HA App driver for Paramount+, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_plex.c4z": "The HA App driver for Plex, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_prime_video.c4z": "The HA App driver for Prime Video, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_stremio.c4z": "HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_youtube.c4z": "The HA App driver for YouTube, on an App input of HA Media Apps",
-        "package:chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z": "HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_appletv+.c4z": "Replaced by Control4's Apple TV Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_custom.c4z": "Replaced by the Universal Minidriver for the app it opens, or HA Custom App when Control4 has none",
+        "package:chowmain_homeassistant_media_player_miniapp_disney+.c4z": "Replaced by Control4's Disney+ Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_netflix.c4z": "Replaced by Control4's Netflix Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_paramount+.c4z": "Replaced by Control4's Paramount+ Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_plex.c4z": "Replaced by Control4's Plex Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_prime_video.c4z": "Replaced by Control4's Prime Video Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_stremio.c4z": "Replaced by Control4's Stremio Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_youtube.c4z": "Replaced by Control4's YouTube Universal Minidriver on the same App input of HA Media Apps",
+        "package:chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z": "Replaced by Control4's YouTube TV Universal Minidriver on the same App input of HA Media Apps",
         "connection:3101 RF_HOMEASSISTANT_APP": "connection:3101 RF_MINI_APP",
         "property:Home Assistant Media Player App": "Each app is its own driver",
         "property:Home Assistant Media Player Type": "HA Media Apps opens the app the way the connected player needs"

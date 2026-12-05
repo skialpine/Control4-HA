@@ -1068,14 +1068,14 @@ do
     a:select(codec.array({ "media_player.lab" }))
   end)
   f.ack(1)
-  local files = { "HA.Media.Apps.c4z", "HA.App.Plex.c4z" }
+  local files = { "HA.Media.Apps.c4z", "HA.App.Custom.c4z" }
   local result = operation(f, a, "install_apps", "media_player.lab", { files = files })
   T.eq("the Coordinator installs exactly the requested packages", installs, {
-    { { name = "HA.Media.Apps.c4z" }, { name = "HA.App.Plex.c4z" } },
+    { { name = "HA.Media.Apps.c4z" }, { name = "HA.App.Custom.c4z" } },
   })
-  answer:resolve({ "HA.Media.Apps.c4z", "HA.App.Plex.c4z" })
+  answer:resolve({ "HA.Media.Apps.c4z", "HA.App.Custom.c4z" })
   T.eq("the player hears they are installed", result.value, { status = "installed" })
-  local failed = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.App.Plex.c4z" } })
+  local failed = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.App.Custom.c4z" } })
   answer:reject("could not write the driver store")
   T.eq("a failed install is reported as failed", failed.failure, { kind = "request_failed" })
   local foreign = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.Coordinator.c4z" } })

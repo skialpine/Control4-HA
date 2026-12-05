@@ -189,15 +189,17 @@ function M.remoteCommand(command)
   return keys.apple_tv[command] ~= nil or M.buttons[command] ~= nil
 end
 
--- The source in the player's list that names the app, if any.
+-- The source in the player's list that names the app, if any. app is the
+-- catalog app, so a source under another of its names matches too.
 local function listed(state, name, app)
-  local wanted = catalog.key(name)
   for source in pairs(state.sources or {}) do
-    if catalog.key(source) == wanted or (app and catalog.find(source) == app) then
+    if catalog.same(source, name) or catalog.same(source, app) then
       return source
     end
   end
 end
+
+M.listed = listed
 
 -- How the app opens on this player now: a source to select, or an app ID for
 -- the platform. Returns nil when the player offers neither.
@@ -318,26 +320,6 @@ function M.choices(state)
     list[#list + 1] = source
   end
   return list
-end
-
--- The catalog apps this player has: those in its source list, or every app
--- when Home Assistant lists no sources for it.
-function M.available(state)
-  local found, any = {}, false
-  for source in pairs(state and state.sources or {}) do
-    any = true
-    local app = catalog.find(source)
-    if app then
-      found[app.slug] = true
-    end
-  end
-  local list = {}
-  for _, app in ipairs(catalog.apps) do
-    if app.custom or not any or found[app.slug] then
-      list[#list + 1] = app
-    end
-  end
-  return list, any
 end
 
 return M

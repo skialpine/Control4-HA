@@ -14,6 +14,19 @@ assert(
   "require ha_fixtures before replacing GetDeviceBindings"
 )
 
+--- Puts every suite package in the Coordinator's own package, as a release
+--- carries them, so InstallDrivers can install any of them in the driver store.
+--- With `installed`, the driver store already has them too, so installing them
+--- writes nothing.
+function M.carryPackages(installed)
+  local files = ShimFiles(installed and "C4Z_ROOT" or "C4Z/c4z")
+  for _, package in pairs(require("ha.identities").packages) do
+    files[package.file] = files[package.file] or ("Carried " .. package.file)
+  end
+  local apps = require("ha.media-app-packages").switcher
+  files[apps] = files[apps] or ("Carried " .. apps)
+end
+
 --- Answers C4:GetBindingsByDevice for other drivers from `model`, so the suite's
 --- own GetDeviceBindings applies its provider and class filters as on a
 --- controller. `model(deviceId)` returns the device's bindings, read on each
@@ -242,6 +255,27 @@ function M.lockCodeManager(entity)
     text = text:gsub("lock%.lcm_front_door", entity)
   end
   return require("ha.codec").decode(text)
+end
+
+--- A deferred already resolved with value.
+function M.resolved(value)
+  return deferred.new():resolve(value)
+end
+
+--- What a migration tells the installer when Quick Setup could not install
+--- file, or Control4 could not load it: nothing changed, import it, retry.
+function M.notInstalled(file)
+  return "Quick Setup could not install "
+    .. file
+    .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer,"
+    .. " then choose Retry driver setup."
+end
+
+function M.notLoaded(file)
+  return "Control4 could not load "
+    .. file
+    .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer,"
+    .. " then choose Retry driver setup."
 end
 
 return M

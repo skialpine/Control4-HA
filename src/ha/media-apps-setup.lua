@@ -1,6 +1,8 @@
--- Apps in Media Player's Device Setup. Lists the Media Apps that match the
--- player's apps, and adds the chosen ones to the player's room: HA Media Apps
--- first when the player has none, then each Media App on a free App input.
+-- Apps in Media Player's Device Setup. Offers the mini-apps already in the
+-- project that the player can open, such as Control4's Universal Minidrivers,
+-- and the suite's Custom App. Connects the chosen ones in the player's room:
+-- HA Media Apps first when the player has none, then each app on a free App
+-- input, as a copy when the room has no free one of its own.
 require("drivers-common-public.global.timer")
 require("lib.bindings")
 require("lib.utils")
@@ -22,20 +24,62 @@ local function roomName()
   return C4:GetDeviceDisplayName(tointeger(C4:RoomGetId()) or 0)
 end
 
+-- Whether the player can open a mini-app: Home Assistant lists it, or it has
+-- an app ID for the player's platform, or for either while that is unknown.
+local function opens(adapter, state, app)
+  if launch.listed(state, app.name, app.known) then
+    return true
+  end
+  local platform = launch.platform(adapter)
+  if platform then
+    return app[platform] ~= ""
+  end
+  return app.apple_tv ~= "" or app.android_tv ~= ""
+end
+
+-- What Device Setup offers: the project's mini-apps this player can open,
+-- those Home Assistant lists first, then the Custom App. Each is { key, file,
+-- name, slug, listed, custom }; key is what the page sends back, and slug the
+-- catalog app whose tile it shows. rows is as for topology.appFile.
+function M.offer(adapter, state, rows)
+  local list = {}
+  for _, app in ipairs(M.projectApps(rows)) do
+    if opens(adapter, state, app) then
+      list[#list + 1] = {
+        key = app.file,
+        file = app.file,
+        name = app.name,
+        slug = app.known and app.known.slug,
+        listed = launch.listed(state, app.name, app.known) ~= nil,
+      }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.listed ~= b.listed then
+      return a.listed
+    end
+    return a.name:lower() < b.name:lower()
+  end)
+  local custom = catalog.custom
+  list[#list + 1] = { key = custom.slug, file = custom.file, name = custom.name, slug = custom.slug, custom = true }
+  return list
+end
+
+-- What the page shows: custom is the Custom App's key, which Select all
+-- leaves out.
 function M.view(adapter)
   local state = adapter and adapter:confirmed()
-  local switcher = M.switcher()
-  local files = M.connected(switcher)
-  local list, listed = launch.available(state)
+  local rows = M.devices()
+  local files = M.connected(M.switcher(), rows)
   local apps = {}
-  for _, app in ipairs(list) do
-    apps[#apps + 1] = { slug = app.slug, name = app.name, added = files[app.file] ~= nil }
+  for _, app in ipairs(state and M.offer(adapter, state, rows) or {}) do
+    apps[#apps + 1] = { key = app.key, slug = app.slug, name = app.name, added = files[app.file] ~= nil }
   end
   return {
     ready = state ~= nil,
-    listed = listed,
     busy = running,
     room = roomName(),
+    custom = catalog.custom.slug,
     apps = apps,
   }
 end
@@ -172,30 +216,23 @@ local function bindSwitcher(switcher)
   return true
 end
 
--- Control4 doesn't report proxy connections to the driver behind the proxy,
--- so a connected driver is asked to refresh its status.
-local function askStatus(proxy, command)
-  local driver = topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY))
-  if driver then
-    C4:SendToDevice(driver, command, {})
+-- Connects an app's proxy to the switcher's first free App input, unless it
+-- is on the switcher already: HA Media Apps connects an app added to its room
+-- itself, and may have done so first. Returns whether it is connected.
+local function attach(proxy, switcher)
+  if M.appOn(proxy, switcher) then
+    return true
   end
-end
-
-local function bindApp(app, switcher, input)
-  Bind(app, M.APP_OUTPUT, switcher, input, "RF_MINI_APP")
-  if tointeger(C4:GetBoundProviderDevice(switcher, input)) ~= app then
-    return false
-  end
-  askStatus(app, "HA_MEDIA_APP_STATUS")
-  return true
+  -- Read the free inputs now: an app that arrived late may have taken one.
+  local input = select(2, M.apps(switcher))[1]
+  return input ~= nil and M.bindApp(proxy, switcher, input)
 end
 
 -- A Media App that arrived after its add was reported as failed takes a free
 -- App input, so it is not left in the room connected to nothing.
 local function adoptApp(proxy)
   local switcher = M.switcher()
-  local _, free = M.connected(switcher)
-  if switcher and free[1] and bindApp(proxy, switcher, free[1]) then
+  if switcher and attach(proxy, switcher) then
     pcall(RefreshNavs)
   else
     log:warn("Media apps: %s arrived late and has no free App input", tostring(proxy))
@@ -209,7 +246,7 @@ end
 -- A Media App whose App output is connected to nothing.
 local function idleApp(file)
   return M.idleInRoom(file, tointeger(C4:RoomGetId()), function(proxy)
-    return next(C4:GetBoundConsumerDevices(proxy, M.APP_OUTPUT) or {}) == nil
+    return not M.appConsumer(proxy)
   end)
 end
 
@@ -226,33 +263,45 @@ local PLAYER_CHANGED = "The media player was changed while its apps were being a
 
 -- An add keeps its state in one run table: adapter, entity (the player the add
 -- started for), switcher (HA Media Apps, once there is one), wanted (the
--- catalog apps to add), files (the drivers to install), added (a count),
--- failed (app names) and done (the page's callback).
+-- offered apps to connect), files (the suite drivers to install), connected
+-- and added (the names of apps connected as they were, and of apps added to
+-- the room), failed (offered apps not connected), full (offered apps left out
+-- because every App input is in use) and done (the page's callback).
 
--- Checks the chosen apps. Returns a run table, or nil and a reply for the page.
-local function planAdd(adapter, slugs)
+-- Checks the chosen apps, by their offer keys. Returns a run table, or nil
+-- and a reply for the page.
+local function planAdd(adapter, keys)
   local state = adapter and adapter:confirmed()
   if running then
     return nil, { error = "Apps are already being added." }
   elseif not state then
     return nil, { error = "Connect the media player before adding apps." }
-  elseif type(slugs) ~= "table" or #slugs == 0 or #slugs > #catalog.apps then
+  end
+  if type(keys) ~= "table" or #keys == 0 then
     return nil, { error = "Choose the apps to add." }
   end
+  local rows = M.devices()
+  local offered = {}
+  for _, app in ipairs(M.offer(adapter, state, rows)) do
+    offered[app.key] = app
+  end
   local switcher = M.switcher()
-  local present = M.connected(switcher)
+  local present = M.connected(switcher, rows)
   local wanted, files, seen = {}, {}, {}
   if not switcher then
     files[1] = packages.switcher
   end
-  for _, slug in ipairs(slugs) do
-    local app = catalog.bySlug[slug]
-    if not app or seen[slug] then
+  for _, key in ipairs(keys) do
+    local app = type(key) == "string" and offered[key]
+    if not app or seen[key] then
       return nil, { error = "Choose the apps to add." }
     end
-    seen[slug] = true
+    seen[key] = true
     if not present[app.file] then
-      wanted[#wanted + 1], files[#files + 1] = app, app.file
+      wanted[#wanted + 1] = app
+      if app.custom then
+        files[#files + 1] = app.file
+      end
     end
   end
   if #wanted == 0 then
@@ -265,35 +314,88 @@ local function planAdd(adapter, slugs)
     switcher = switcher,
     wanted = wanted,
     files = files,
-    added = 0,
+    connected = {},
+    added = {},
     failed = {},
+    full = {},
   }
+end
+
+-- Names as "A", "A and B" or "A, B and C".
+local function listOf(names)
+  local copy = { unpack(names) }
+  local last = table.remove(copy)
+  return #copy > 0 and table.concat(copy, ", ") .. " and " .. last or last
+end
+
+-- The apps' names, as listOf lists them.
+local function namesOf(apps)
+  local names = {}
+  for _, app in ipairs(apps) do
+    names[#names + 1] = app.name
+  end
+  return listOf(names)
+end
+
+-- What was connected, or why not, for the page.
+local function summary(run)
+  local room = roomName() or "the room"
+  local done = {}
+  if #run.added > 0 then
+    done[#done + 1] = string.format("added %s to %s", listOf(run.added), room)
+  end
+  if #run.connected > 0 then
+    done[#done + 1] =
+      string.format("connected %s, already in %s", listOf(run.connected), #run.added > 0 and "it" or room)
+  end
+  local count = #run.added + #run.connected
+  local said = #done > 0 and (table.concat(done, " and "):gsub("^%l", string.upper)) .. "." or nil
+  if said then
+    said = said .. (count > 1 and " They appear" or " It appears") .. " in its Watch menu."
+    -- The Custom App opens nothing until it has an app name.
+    if run.custom then
+      said = said .. " Set App Name in the Custom App's Properties in Composer."
+    end
+  end
+  if #run.failed + #run.full == 0 then
+    return { message = said }
+  end
+  local problems = { said }
+  if #run.failed > 0 then
+    local miniApps = {}
+    for _, app in ipairs(run.failed) do
+      if not app.custom then
+        miniApps[#miniApps + 1] = app.name
+      end
+    end
+    -- A copy that arrives after its add timed out is still connected, so trying
+    -- again here comes before adding a driver in Composer, which could leave two.
+    local text = string.format("Not added: %s. Select Add apps to try again.", namesOf(run.failed))
+    if #miniApps > 0 then
+      text = text
+        .. string.format(
+          " If it still fails, add the Universal Minidriver%s for %s to %s in Composer.",
+          #miniApps > 1 and "s" or "",
+          listOf(miniApps),
+          room
+        )
+    end
+    problems[#problems + 1] = text
+  end
+  if #run.full > 0 then
+    problems[#problems + 1] = string.format(
+      "Not added: %s. All %d App inputs on HA Media Apps are in use."
+        .. " Disconnect an app you don't need from one in Composer, then select Add apps again.",
+      namesOf(run.full),
+      M.LAST_INPUT - M.FIRST_INPUT + 1
+    )
+  end
+  return { error = table.concat(problems, " ") }
 end
 
 local function finishAdd(run, err)
   running = false
-  local wanted, failed = run.wanted, run.failed
-  if err then
-    run.done({ error = err })
-  elseif #failed > 0 then
-    run.done({
-      error = string.format("Added %d of %d apps. Not added: %s.", run.added, #wanted, table.concat(failed, ", ")),
-    })
-  else
-    local names = {}
-    for _, app in ipairs(wanted) do
-      names[#names + 1] = app.name
-    end
-    local last = table.remove(names)
-    run.done({
-      message = string.format(
-        "Added %s to %s. %s in its Watch menu.",
-        #names > 0 and table.concat(names, ", ") .. " and " .. last or last,
-        roomName() or "the room",
-        #names > 0 and "They appear" or "It appears"
-      ),
-    })
-  end
+  run.done(err and { error = err } or summary(run))
   -- Navigators show the new apps after a refresh; a refresh that fails changes nothing.
   pcall(RefreshNavs)
 end
@@ -307,18 +409,20 @@ local function playerChanged(run)
   return false
 end
 
-local function connectApp(run, app, proxy)
-  -- Read the free inputs now: an app that arrived late may have taken one.
-  local free = select(2, M.connected(run.switcher))
-  if proxy and free[1] and bindApp(proxy, run.switcher, free[1]) then
-    run.added = run.added + 1
+-- Connects an app's proxy to a free App input; into names the app when it
+-- connects.
+local function connectApp(run, app, proxy, into)
+  if proxy and attach(proxy, run.switcher) then
+    into[#into + 1] = app.name
+    run.custom = run.custom or app.custom
   else
     log:warn("Media apps: %s was not added and connected", app.file)
-    run.failed[#run.failed + 1] = app.name
+    run.failed[#run.failed + 1] = app
   end
 end
 
--- Adds the wanted apps from index on, one at a time.
+-- Connects the wanted apps from index on, one at a time: an idle one in the
+-- room as it is, else a new copy of its driver.
 local function addApp(run, index)
   local app = run.wanted[index]
   if playerChanged(run) then
@@ -326,15 +430,15 @@ local function addApp(run, index)
   elseif not app then
     return finishAdd(run)
   end
-  if #select(2, M.connected(run.switcher)) == 0 then
+  if not select(2, M.apps(run.switcher))[1] then
     for i = index, #run.wanted do
-      run.failed[#run.failed + 1] = run.wanted[i].name
+      run.full[#run.full + 1] = run.wanted[i]
     end
     return finishAdd(run)
   end
   local idle = idleApp(app.file)
   if idle then
-    connectApp(run, app, idle)
+    connectApp(run, app, idle, run.connected)
     return addApp(run, index + 1)
   end
   addDevice(app.file, app.name, function(proxy)
@@ -342,7 +446,7 @@ local function addApp(run, index)
     if playerChanged(run) then
       return
     end
-    connectApp(run, app, proxy)
+    connectApp(run, app, proxy, run.added)
     companions:afterAdd():next(function()
       addApp(run, index + 1)
     end)
@@ -364,7 +468,7 @@ local function installSwitcher(run)
     end
     run.switcher = proxy
     companions:afterAdd():next(function()
-      askStatus(proxy, "HA_MEDIA_APPS_STATUS")
+      M.askStatus(proxy, "HA_MEDIA_APPS_STATUS")
       addApp(run, 1)
     end)
   end
@@ -376,24 +480,36 @@ local function installSwitcher(run)
   addDevice(packages.switcher, name, wire, adoptSwitcher)
 end
 
--- Adds the chosen apps. slugs names catalog apps; ones already connected are
--- skipped. done receives a message or an error for the page.
-function M.add(adapter, slugs, done)
-  local run, reply = planAdd(adapter, slugs)
+-- Connects the chosen apps. keys names offered apps by their offer keys;
+-- ones already connected are skipped. done receives a message or an error for
+-- the page.
+function M.add(adapter, keys, done)
+  local run, reply = planAdd(adapter, keys)
   if not run then
     return done(reply)
   end
   run.done = done
   running = true
   done({ message = "Adding apps…", pending = true })
-  adapter.consumer:request("install_apps", run.entity, { files = run.files }):next(function()
+  local function start()
     if playerChanged(run) then
       return
     elseif run.switcher then
       return addApp(run, 1)
     end
     installSwitcher(run)
-  end, function(err)
+  end
+  -- Universal Minidrivers are already on the controller; only HA Media Apps
+  -- and the Custom App come from the Coordinator.
+  if #run.files == 0 then
+    return start()
+  end
+  adapter.consumer:request("install_apps", run.entity, { files = run.files }):next(start, function(err)
+    log:warn(
+      "Media apps: installing %s failed: %s",
+      table.concat(run.files, ", "),
+      type(err) == "table" and tostring(err.kind) or tostring(err)
+    )
     if type(err) == "table" and err.kind == "busy" then
       return finishAdd(run, "A driver update is being installed. Try adding apps again once it finishes.")
     end
@@ -409,13 +525,14 @@ function M.install(register, current)
     M.add(owner.adapter, params.apps, done)
   end)
   -- The same as Add apps on the page, for a command sent through Director.
-  -- APPS lists the apps' catalog slugs, such as netflix,hbomax.
+  -- APPS lists the apps' driver files, or custom for the Custom App, such as
+  -- um_netflix.c4z,custom.
   EC.ADD_MEDIA_APPS = function(params)
-    local owner, slugs = current(), {}
-    for slug in tostring(params.APPS or ""):gmatch("[^,%s]+") do
-      slugs[#slugs + 1] = slug
+    local owner, keys = current(), {}
+    for key in tostring(params.APPS or ""):gmatch("[^,%s]+") do
+      keys[#keys + 1] = key
     end
-    M.add(owner and owner.adapter, slugs, function(reply)
+    M.add(owner and owner.adapter, keys, function(reply)
       log:info("Media apps: %s", reply.error or reply.message)
     end)
   end

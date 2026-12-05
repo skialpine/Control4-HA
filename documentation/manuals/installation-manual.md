@@ -18,23 +18,23 @@ Setup** adds a driver for each Home Assistant device you choose. Each driver
 shows its device's state in Control4 and sends Control4's commands to Home
 Assistant.
 
-| Home Assistant device                  | Chapter                      | Shown in Composer as              |
-| -------------------------------------- | ---------------------------- | --------------------------------- |
-| Light                                  | Home Assistant Light         | Home Assistant Light              |
-| Switch, outlet or on/off equipment     | Home Assistant Switch        | Home Assistant Switch             |
-| Door, window, motion or other sensor   | Home Assistant Binary Sensor | HA Binary Sensor                  |
-| Temperature, humidity or other reading | Home Assistant Sensor        | HA Generic Sensor                 |
-| Thermostat                             | Home Assistant Thermostat    | HA Thermostat                     |
-| Humidifier or dehumidifier             | Home Assistant Humidifier    | HA Humidifier                     |
-| Fan                                    | Home Assistant Fan           | HA Fan (2 to 9 speeds)            |
-| Blind, shade or cover                  | Home Assistant Blinds        | HA Blinds                         |
-| Garage door                            | Home Assistant Garage Door   | HA Garage Door                    |
-| Lock                                   | Home Assistant Lock          | HA Lock                           |
-| Alarm panel                            | Home Assistant Alarm Panel   | HA Alarm Panel                    |
-| Media player                           | Home Assistant Media Player  | HA Media Player                   |
-| Streaming apps on a media player       | Home Assistant Media Apps    | HA Media Apps, and HA App drivers |
-| Event, such as a button or doorbell    | Home Assistant Event         | HA Event                          |
-| Choice list, such as a mode            | Home Assistant Select        | HA Select                         |
+| Home Assistant device                  | Chapter                      | Shown in Composer as                   |
+| -------------------------------------- | ---------------------------- | -------------------------------------- |
+| Light                                  | Home Assistant Light         | Home Assistant Light                   |
+| Switch, outlet or on/off equipment     | Home Assistant Switch        | Home Assistant Switch                  |
+| Door, window, motion or other sensor   | Home Assistant Binary Sensor | HA Binary Sensor                       |
+| Temperature, humidity or other reading | Home Assistant Sensor        | HA Generic Sensor                      |
+| Thermostat                             | Home Assistant Thermostat    | HA Thermostat                          |
+| Humidifier or dehumidifier             | Home Assistant Humidifier    | HA Humidifier                          |
+| Fan                                    | Home Assistant Fan           | HA Fan (2 to 9 speeds)                 |
+| Blind, shade or cover                  | Home Assistant Blinds        | HA Blinds                              |
+| Garage door                            | Home Assistant Garage Door   | HA Garage Door                         |
+| Lock                                   | Home Assistant Lock          | HA Lock                                |
+| Alarm panel                            | Home Assistant Alarm Panel   | HA Alarm Panel                         |
+| Media player                           | Home Assistant Media Player  | HA Media Player                        |
+| Streaming apps on a media player       | Home Assistant Media Apps    | HA Media Apps, and HA App - Custom App |
+| Event, such as a button or doorbell    | Home Assistant Event         | HA Event                               |
+| Choice list, such as a mode            | Home Assistant Select        | HA Select                              |
 
 A driver that replaces a BP driver keeps the BP name in Composer, so a project
 updated in place looks the same.
@@ -77,18 +77,6 @@ updated in place looks the same.
 
 <!-- #chapter drivers/app-custom/www/documentation/index.md -->
 
-## Streaming app drivers
-
-Each app below has its own driver with its logo. HA Media Apps adds them to a
-room when you choose them in the Media Player's **Device Setup**, so you rarely
-add one yourself. Selecting an app in the room opens it on the player. Use the
-Custom App for a service not listed here.
-
-Apple Music, Apple TV, Disney+, ESPN, HBO Max, Hulu, Netflix, Paramount+,
-Peacock, Plex, Prime Video and YouTube.
-
-<!-- #covers app-applemusic app-appletv app-disneyplus app-espn app-hbomax app-hulu app-netflix app-paramountplus app-peacock app-plex app-primevideo app-youtube -->
-
 <!-- #chapter drivers/event/www/documentation/index.md -->
 
 <!-- #chapter drivers/select/www/documentation/index.md -->
@@ -125,7 +113,9 @@ each one in place when it loads. Then check each driver's **Device Setup** tab.
 in the same room and moves its device and connections. You move the listed
 Programming to the new driver in Composer, such as copying each listed event's
 script, and Quick Setup checks your changes (**Check Composer changes**) before
-moving control. Test the result before you remove the original. See **Migrate
+moving control. A legacy Apple TV or Android TV player's mini-apps are replaced
+by Control4's Universal Minidrivers for their apps, or by the Custom App when
+you choose it. Test the result before you remove the original. See **Migrate
 older drivers** in the Home Assistant Connection chapter and **Replace a legacy
 Home Assistant driver** in the Device Setup chapter.
 

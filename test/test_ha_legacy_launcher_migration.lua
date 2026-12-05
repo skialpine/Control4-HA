@@ -76,11 +76,11 @@ T.truthy("HA Media Apps is its companion", legacyProfile.forSource(player).compa
 T.section("The Virtual Switcher's apps and room output move to HA Media Apps")
 local first, last = assessment.destination(3201, player, SWITCHER), assessment.destination(3225, player, SWITCHER)
 T.eq(
-  "Mini App 1 lands on HA Media Apps' first App input, named as Composer shows it",
-  { first.new, first.companion, first.provider, first.name },
-  { 3101, true, false, "App 1 on HA Media Apps" }
+  "Mini App 1 is a legacy mini-app on the first App input",
+  { first.miniApp, first.provider, first.class },
+  { 1, false, "RF_HOMEASSISTANT_APP" }
 )
-T.eq("Mini App 25 lands on its last App input", last.new, 3125)
+T.eq("Mini App 25 is on the last", last.miniApp, 25)
 local room = assessment.destination(7000, player, SWITCHER)
 T.eq(
   "the room output moves only from an Additional Video End-Point, not the room's own Video End-Point",
@@ -153,7 +153,7 @@ local devices = {
   [OTHER_ROOM] = { roomId = 4, driverFileName = "media_player.c4i" },
   [OTHER_ROOM + 1] = { roomId = 4, driverFileName = "apple_tv.c4z" },
   [PLEX] = { roomId = 3, driverFileName = "media_player.c4i" },
-  [PLEX_APP] = { roomId = 3, driverFileName = "HA.App.Plex.c4z" },
+  [PLEX_APP] = { roomId = 3, driverFileName = "HA.App.Custom.c4z" },
 }
 local protocolOf = { [OSD] = PLAYER, [NATIVE] = NATIVE + 1, [OTHER_ROOM] = OTHER_ROOM + 1, [PLEX] = PLEX_APP }
 function C4:GetDevicesByC4iName(name)
@@ -178,16 +178,79 @@ function C4:GetBoundProviderDevice(device, port)
   return link and link[1] or 0
 end
 local source = { id = PLAYER, room_id = 3, name = "Bedroom Apple TV", proxies = player.proxies }
+-- As in a project with Control4's Apple TV driver, its HDMI to the receiver.
+-- The original's own proxy shows video too, and is never offered. A Media App
+-- has only its App output, so it never reaches a display.
+-- The receiver is on each room's Video End-Point. A second receiver's video
+-- goes nowhere, and a switch feeds the first.
+local RECEIVER, IDLE_RECEIVER, SWITCH = 430, 431, 432
+local outputs = {
+  [NATIVE] = {},
+  [OSD] = { video = 1011 },
+  [PLEX] = {},
+  [OTHER_ROOM] = { video = 1015 },
+  [SWITCH] = { video = 1016 },
+}
+local function output(class, input, to)
+  return {
+    class = class,
+    provider = true,
+    boundconsumers = input and { { deviceid = to or RECEIVER, bindingid = input } },
+  }
+end
+local endpoint = { [1] = { class = "VIDEO_SELECTION", provider = false } }
+links["3.1"], links["4.1"] = { RECEIVER, 7000 }, { RECEIVER, 7000 }
+local restoreBindings = fixtures.deviceBindings(function(id)
+  if id == 3 or id == 4 then
+    return endpoint
+  end
+  local feeds = outputs[id]
+  return feeds and { [2001] = output("HDMI", feeds.video, feeds.to), [4001] = output("STEREO", feeds.audio) }
+end)
+local function ids(players)
+  local found = {}
+  for _, player in ipairs(players) do
+    found[#found + 1] = player.id
+  end
+  return found
+end
+T.eq("a player whose video reaches no display is not offered", ids(companion.roomPlayers(source)), {})
+T.eq("so Room Player stays empty", companion.choose(source, {}), nil)
+outputs[NATIVE].video, outputs[NATIVE].to = 1013, IDLE_RECEIVER
+T.eq("nor one whose video goes to a receiver that shows nothing in the room", companion.choose(source, {}), nil)
+outputs[NATIVE].to = SWITCH
+T.eq("one whose video reaches the room through a switch is chosen", companion.choose(source, {}), NATIVE)
+outputs[NATIVE].to = nil
 T.eq(
   "Control4's own player in the room is chosen, not the original or a Media App",
-  companion.roomPlayer(source),
+  companion.choose(source, {}),
   NATIVE
 )
+-- Beside it, a second Apple TV driver that only adds control.
 devices[420] = { roomId = 3, driverFileName = "media_player.c4i" }
 devices[421] = { roomId = 3, driverFileName = "roku.c4z" }
-protocolOf[420] = 421
-T.eq("with two other players, the installer chooses", companion.roomPlayer(source), nil)
-devices[420], devices[421], protocolOf[420] = nil, nil, nil
+protocolOf[420], outputs[420] = 421, {}
+T.eq("a second player with nothing connected is not offered", companion.choose(source, {}), NATIVE)
+outputs[420].audio = 4013
+T.eq("nor one with only its audio connected", companion.choose(source, {}), NATIVE)
+outputs[420].video = 1014
+T.eq("with two other players both showing video, the installer chooses", companion.choose(source, {}), false)
+T.eq("both are offered", ids(companion.roomPlayers(source)), { NATIVE, 420 })
+T.eq("a player that is not offered is refused", (companion.choose(source, { [tostring(PLAYER)] = PLEX })), false)
+T.eq("the installer's choice is taken", companion.choose(source, { [tostring(PLAYER)] = 420 }), 420)
+outputs[420].video = nil
+T.eq("with only one showing video, it is chosen without asking", companion.choose(source, {}), NATIVE)
+-- A receiver's Bluetooth is a player in the room whose video feeds only the
+-- receiver it belongs to.
+local BLUETOOTH, RECEIVER_DRIVER = 440, 441
+devices[BLUETOOTH] = { roomId = 3, driverFileName = "media_player.c4i" }
+devices[RECEIVER_DRIVER] = { roomId = 3, driverFileName = "receiver_ip.c4i" }
+protocolOf[BLUETOOTH], protocolOf[RECEIVER] = RECEIVER_DRIVER, RECEIVER_DRIVER
+outputs[BLUETOOTH] = { video = 1090 }
+T.eq("a receiver's own source is not offered beside the player the room watches", companion.choose(source, {}), NATIVE)
+devices[BLUETOOTH], devices[RECEIVER_DRIVER], outputs[BLUETOOTH] = nil, nil, nil
+protocolOf[BLUETOOTH], protocolOf[RECEIVER] = nil, nil
+devices[420], devices[421], protocolOf[420], outputs[420] = nil, nil, nil, nil
 local racked = {
   id = PLAYER,
   room_id = 3,
@@ -197,9 +260,10 @@ local racked = {
 }
 T.eq(
   "an original in an equipment room takes the player of the room it selects in",
-  companion.roomPlayer(racked),
+  companion.choose(racked, {}),
   OTHER_ROOM
 )
+-- Control4's player stays connected to the receiver for the tests below.
 
 T.section("HA Media Apps already fed by the replacement is set up as the original was")
 local REPLACEMENT_PROXY, COMPANION, COMPANION_DRIVER = 501, 600, 601
@@ -235,7 +299,7 @@ function GetDeviceProperties(id)
   return savedProperties(id)
 end
 local prepared
-companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
+companion.prepare(source, REPLACEMENT_PROXY, NATIVE):next(function(proxy)
   prepared = proxy
 end)
 T.eq("the companion is found from the replacement's wiring", prepared, COMPANION)
@@ -256,7 +320,7 @@ T.eq("it takes the original's Passthrough Mode and the room's other player", com
   ["Passthrough Mode"] = "Off",
 })
 sent = {}
-companion.prepare(source, REPLACEMENT_PROXY)
+companion.prepare(source, REPLACEMENT_PROXY, NATIVE)
 T.eq("a companion already set up is left as it is", sent, {})
 companion.refresh(REPLACEMENT_PROXY)
 T.eq(
@@ -264,6 +328,44 @@ T.eq(
   sent,
   { { COMPANION_DRIVER, "HA_MEDIA_APPS_STATUS" } }
 )
+
+T.section("The installer's Room Player choice is the one set, and the result names it")
+local displayNames = { [COMPANION] = "Bedroom Apple TV Apps", [777] = "Den Player" }
+local savedDisplayName = C4.GetDeviceDisplayName
+function C4:GetDeviceDisplayName(id)
+  return displayNames[id]
+end
+companion.prepare(source, REPLACEMENT_PROXY, 777)
+T.eq("the chosen player is set as Room Player", companionSettings["Room Player"], "777")
+T.eq(
+  "the result names it",
+  companion.roomPlayerResult(REPLACEMENT_PROXY),
+  "Room Player on Bedroom Apple TV Apps is Den Player."
+)
+companion.prepare(source, REPLACEMENT_PROXY)
+T.eq("with none chosen, Room Player is cleared", companionSettings["Room Player"], "")
+T.eq(
+  "the result says there is none and how to set one",
+  companion.roomPlayerResult(REPLACEMENT_PROXY),
+  "Bedroom Apple TV Apps has no Room Player, so the apps use the new Media Player."
+    .. " To use another player, set it as Room Player in the Properties of Bedroom Apple TV Apps."
+)
+companionSettings["Room Player"] = "778"
+T.eq(
+  "a Room Player Control4 cannot name is not shown as an ID",
+  companion.roomPlayerResult(REPLACEMENT_PROXY),
+  "Could not read Room Player on Bedroom Apple TV Apps. Check it in the Properties of Bedroom Apple TV Apps in Composer."
+)
+local readable = companionSettings
+companionSettings = nil
+T.eq(
+  "nor are properties that cannot be read shown as no Room Player",
+  companion.roomPlayerResult(REPLACEMENT_PROXY),
+  "Could not read Room Player on Bedroom Apple TV Apps. Check it in the Properties of Bedroom Apple TV Apps in Composer."
+)
+companionSettings = readable
+C4.GetDeviceDisplayName = savedDisplayName
+companion.prepare(source, REPLACEMENT_PROXY, NATIVE)
 
 T.section("An empty Room Player reads back as empty")
 devices[NATIVE], devices[NATIVE + 1] = nil, nil
@@ -285,14 +387,541 @@ local topology = require("ha.media-topology")
 links[COMPANION .. ".4100"] = { 999, 4001 }
 T.eq("one whose audio input another player still feeds is not idle", topology.idleSwitcher("HA.Media.Apps.c4z", 3), nil)
 links[COMPANION .. ".4100"] = nil
+links[COMPANION .. ".3101"] = { 999, 3101 }
+T.eq(
+  "nor is one with apps on it, which another player's migration set up",
+  topology.idleSwitcher("HA.Media.Apps.c4z", 3),
+  nil
+)
+links[COMPANION .. ".3101"] = nil
+local ensured
+companion.ensure(source, REPLACEMENT_PROXY):next(function(proxy)
+  ensured = proxy
+end)
+T.eq("one left by a late add, or added in Composer, counts as the original's, so none is added", ensured, COMPANION)
+T.eq("the replacement feeds its video and audio inputs at once, so it is this player's from then on", {
+  links[COMPANION .. ".2100"],
+  links[COMPANION .. ".4100"],
+}, { { REPLACEMENT_PROXY, 2001 }, { REPLACEMENT_PROXY, 4001 } })
+T.eq("so the replacement's wiring finds it", companion.find(REPLACEMENT_PROXY), COMPANION)
 prepared = nil
 companion.prepare(source, REPLACEMENT_PROXY):next(function(proxy)
   prepared = proxy
 end)
-T.eq("the idle one is connected", prepared, COMPANION)
-T.eq("the replacement now feeds its video and audio inputs", {
-  links[COMPANION .. ".2100"],
-  links[COMPANION .. ".4100"],
-}, { { REPLACEMENT_PROXY, 2001 }, { REPLACEMENT_PROXY, 4001 } })
+T.eq("the migration sets up the one it fed", prepared, COMPANION)
 
+T.section("An HA Media Apps removed before the player migrates is named, not added again")
+links[COMPANION .. ".2100"], links[COMPANION .. ".4100"] = nil, nil
+devices[COMPANION_DRIVER] = nil
+local removed
+companion.prepare(source, REPLACEMENT_PROXY):next(nil, function(problem)
+  removed = problem
+end)
+T.eq(
+  "the message says the run adds it again",
+  removed,
+  "HA Media Apps for the new driver is no longer in the project. The original stays connected."
+    .. " Choose Continue migration to add it again."
+)
+
+-- The mini-app sections below share one project: the original's legacy
+-- mini-apps in the Bedroom (room 3), Control4's Universal Minidrivers the
+-- project uses, and HA Media Apps fed by the replacement. Each section
+-- restores what it overrides.
+local miniApps = require("ha.migration-mini-apps")
+local project = require("ha.commissioning-project")
+local companions = require("lib.companions")
+local BEDROOM, DEN = 3, 4
+local appProperties, appVariables, umProxies = {}, {}, {}
+local legacyCustom = identity.file("media_player_miniapp_custom")
+-- The original's mini-apps on its Virtual Switcher, by App input, as { driver,
+-- name, driver file, Home Assistant source }: a catalog app, one the catalog
+-- doesn't know, one whose Universal Minidriver has another name, one with none
+-- in the project, a per-app legacy mini-app, which names its app in APP_NAME,
+-- and a custom one whose source property is empty. Each driver's proxy is the
+-- next ID.
+local legacyApps = {
+  [3201] = { 700, "Netflix", legacyCustom, "Netflix" },
+  [3202] = { 702, "YouTube TV", legacyCustom, "YouTube TV" },
+  [3203] = { 704, "Paramount+", legacyCustom, "Paramount+" },
+  [3204] = { 706, "Stremio", legacyCustom, "Stremio" },
+  [3205] = { 708, "Kids Netflix", identity.file("media_player_miniapp_netflix") },
+  [3206] = { 710, "Paramount Plus", legacyCustom, "" },
+}
+local launcher = {}
+for key, value in pairs(player) do
+  launcher[key] = value
+end
+launcher.edges = {}
+for input, app in pairs(legacyApps) do
+  local driver = app[1]
+  devices[driver] = { roomId = BEDROOM, roomName = "Bedroom", deviceName = app[2], driverFileName = app[3] }
+  devices[driver + 1] =
+    { roomId = BEDROOM, roomName = "Bedroom", deviceName = app[2], driverFileName = "media_player.c4i" }
+  protocolOf[driver + 1] = driver
+  appProperties[driver] = app[4] and { ["Home Assistant Media Player App"] = app[4] } or {}
+  launcher.edges[#launcher.edges + 1] =
+    { owner = SWITCHER, binding = input, device = driver + 1, port = 3101, direction = "input" }
+end
+appVariables[708] = { { name = "APP_NAME", value = "Netflix" } }
+-- A Control4 Universal Minidriver, as { driver, file, APP_NAME }, in room, by
+-- default another room the project uses it in.
+local function addUm(driver, file, name, room)
+  local roomName = (room or DEN) == BEDROOM and "Bedroom" or "Den"
+  devices[driver] = { roomId = room or DEN, roomName = roomName, deviceName = name, driverFileName = file }
+  devices[driver + 1] =
+    { roomId = room or DEN, roomName = roomName, deviceName = name, driverFileName = "media_player.c4i" }
+  protocolOf[driver + 1], umProxies[driver + 1] = driver, true
+  appVariables[driver] = { { name = "APP_NAME", value = name } }
+end
+addUm(720, "um_netflix.c4z", "Netflix")
+addUm(722, "um_youtube_TV.c4z", "YouTube TV")
+addUm(724, "um_CBS_All_Access.c4z", "CBS All Access")
+devices[COMPANION_DRIVER] = { roomId = BEDROOM, driverFileName = "HA.Media.Apps.c4z" }
+devices[COMPANION] = { roomId = BEDROOM, deviceName = "Bedroom Apple TV Apps", driverFileName = "avswitch.c4i" }
+links[COMPANION .. ".2100"], links[COMPANION .. ".4100"] = { REPLACEMENT_PROXY, 2001 }, { REPLACEMENT_PROXY, 4001 }
+local requested, nextDriver = {}, 800
+-- Adds as Director does, named as asked, counting each add.
+local function addCopy(need)
+  requested[#requested + 1] = { need.file, need.room, need.name }
+  nextDriver = nextDriver + 2
+  devices[nextDriver] = { roomId = need.room, deviceName = need.name, driverFileName = need.file }
+  devices[nextDriver + 1] = { roomId = need.room, deviceName = need.name, driverFileName = "media_player.c4i" }
+  protocolOf[nextDriver + 1], umProxies[nextDriver + 1] = nextDriver, true
+  appProperties[nextDriver] = { ["App Name"] = "Custom App" }
+  return resolve({ id = nextDriver })
+end
+local saved = {
+  getDevices = C4.GetDevices,
+  variables = C4.GetDeviceVariables,
+  displayName = C4.GetDeviceDisplayName,
+  proxies = C4.GetProxyDevicesById,
+  send = C4.SendToDevice,
+  properties = GetDeviceProperties,
+  rename = RenameDevice,
+  bind = Bind,
+  addStaged = project.addStaged,
+  afterAdd = companions.afterAdd,
+  readProgramming = assessment.deviceProgramming,
+}
+function C4:GetDevices(filter)
+  if not filter then
+    return devices
+  end
+  return saved.getDevices(self, filter)
+end
+function C4:GetDeviceVariables(id)
+  return appVariables[id] or {}
+end
+function C4:GetDeviceDisplayName(id)
+  return devices[id] and devices[id].deviceName
+end
+function RenameDevice(id, name)
+  devices[id].deviceName = name
+end
+function C4:GetProxyDevicesById(id)
+  if id == COMPANION_DRIVER then
+    return COMPANION
+  end
+  return devices[id + 1] and protocolOf[id + 1] == id and id + 1 or nil
+end
+function GetDeviceProperties(id)
+  return appProperties[id] or saved.properties(id)
+end
+function C4:SendToDevice(device, command, params)
+  sent[#sent + 1] = { device, command }
+  if command == "HA_MEDIA_APP_CONFIGURE" then
+    appProperties[device]["App Name"] = params.APP_NAME
+  end
+end
+project.addStaged = addCopy
+companions.afterAdd = function()
+  return resolve()
+end
+local restoreAppBindings = fixtures.deviceBindings(function(id)
+  if umProxies[id] then
+    return { [3101] = { class = "RF_MINI_APP", provider = true } }
+  end
+  if id == SWITCHER then
+    return { [3201] = { class = "RF_HOMEASSISTANT_APP", provider = false } }
+  end
+end)
+-- The driver file and name on each of HA Media Apps' App inputs, from 3101.
+local function onInputs(count)
+  local found = {}
+  for input = 3101, 3100 + count do
+    local proxy = topology.id(C4:GetBoundProviderDevice(COMPANION, input))
+    found[#found + 1] = proxy and { topology.appFile(proxy), C4:GetDeviceDisplayName(proxy) } or false
+  end
+  return found
+end
+local function attempt(plan)
+  local outcome
+  miniApps.add(plan, COMPANION):next(function()
+    outcome = true
+  end, function(problem)
+    outcome = problem
+  end)
+  return outcome
+end
+
+T.section("Each legacy mini-app is replaced by the Universal Minidriver for its app")
+do
+  local function files(plan)
+    local found = {}
+    for _, entry in ipairs(plan) do
+      found[#found + 1] = { entry.input, entry.name, entry.appName, entry.file or false, miniApps.label(entry) }
+    end
+    return found
+  end
+  T.eq(
+    "each mini-app has the replacement the project has for its app, by name or catalog alias",
+    files(miniApps.plan(launcher)),
+    {
+      { 3201, "Netflix", "Netflix", "um_netflix.c4z", "Control4's Netflix Universal Minidriver" },
+      { 3202, "YouTube TV", "YouTube TV", "um_youtube_TV.c4z", "Control4's YouTube TV Universal Minidriver" },
+      { 3203, "Paramount+", "Paramount+", "um_CBS_All_Access.c4z", "Control4's Paramount+ Universal Minidriver" },
+      {
+        3204,
+        "Stremio",
+        "Stremio",
+        false,
+        "Control4's Stremio Universal Minidriver, once you add it to Bedroom in Composer",
+      },
+      { 3205, "Kids Netflix", "Netflix", "um_netflix.c4z", "Control4's Netflix Universal Minidriver" },
+      {
+        3206,
+        "Paramount Plus",
+        "Paramount Plus",
+        "um_CBS_All_Access.c4z",
+        "Control4's Paramount Plus Universal Minidriver",
+      },
+    }
+  )
+  T.eq(
+    "an app with none in the project names what to add, and offers a Custom App instead",
+    miniApps.composerSteps(miniApps.plan(launcher)),
+    "Add Control4's Stremio Universal Minidriver to Bedroom in Composer, then choose Check Composer changes."
+      .. " If Control4 has none for an app, select Use HA Custom App instead beside it, then choose Check Composer changes."
+  )
+  local customPlan = miniApps.plan(launcher, { ["3204"] = true })
+  T.eq("the installer may choose a Custom App for it", files(customPlan)[4], {
+    3204,
+    "Stremio",
+    "Stremio",
+    "HA.App.Custom.c4z",
+    "HA Custom App named Stremio",
+  })
+  T.eq("then nothing waits for Composer", miniApps.composerSteps(customPlan), nil)
+  T.truthy("the legacy Virtual Switcher counts as a device with App inputs", topology.hasAppInput(SWITCHER))
+end
+
+T.section("Each replacement takes its mini-app's name and room and the same-numbered App input")
+do
+  -- The installer adds Stremio's Universal Minidriver to the Bedroom, which
+  -- also has a free YouTube TV copy; the others are added.
+  addUm(730, "um_Stremio.c4z", "Stremio", BEDROOM)
+  addUm(740, "um_youtube_TV.c4z", "YouTube TV", BEDROOM)
+  local plan = miniApps.plan(launcher)
+  T.eq("once the installer adds its Universal Minidriver, the migration uses it", plan[4].file, "um_Stremio.c4z")
+  T.eq(
+    "before anything is added, the first mini-app is reported unconnected",
+    miniApps.unconnected(launcher, COMPANION).input,
+    3201
+  )
+  T.eq("every replacement is in place", attempt(plan), true)
+  T.eq("only those not already free in the room are added, there, with the mini-apps' names", requested, {
+    { "um_netflix.c4z", BEDROOM, "Netflix" },
+    { "um_CBS_All_Access.c4z", BEDROOM, "Paramount+" },
+    { "um_netflix.c4z", BEDROOM, "Kids Netflix" },
+    { "um_CBS_All_Access.c4z", BEDROOM, "Paramount Plus" },
+  })
+  T.eq("each is on the mini-app's App input number, named as the mini-app", onInputs(6), {
+    { "um_netflix.c4z", "Netflix" },
+    { "um_youtube_TV.c4z", "YouTube TV" },
+    { "um_CBS_All_Access.c4z", "Paramount+" },
+    { "um_Stremio.c4z", "Stremio" },
+    { "um_netflix.c4z", "Kids Netflix" },
+    { "um_CBS_All_Access.c4z", "Paramount Plus" },
+  })
+  T.eq("the installer's own copies are the ones connected", {
+    C4:GetBoundProviderDevice(COMPANION, 3102),
+    C4:GetBoundProviderDevice(COMPANION, 3104),
+  }, { 741, 731 })
+  T.eq("now no mini-app lacks its replacement", miniApps.unconnected(launcher, COMPANION), nil)
+  requested = {}
+  T.eq("a second attempt changes nothing", { attempt(plan), requested }, { true, {} })
+  local first = C4:GetBoundProviderDevice(COMPANION, 3101)
+  links[COMPANION .. ".3101"] = nil
+  T.eq(
+    "a copy left free in the room is connected again, not added",
+    { attempt(plan), requested, C4:GetBoundProviderDevice(COMPANION, 3101) },
+    { true, {}, first }
+  )
+end
+
+T.section("The installer's Custom App choice adds one named after the app, once")
+do
+  local plan = miniApps.plan(launcher, { ["3204"] = true })
+  links[COMPANION .. ".3104"] = nil
+  requested = {}
+  T.eq("the Custom App is in place", attempt(plan), true)
+  T.eq("it is added in the room with the mini-app's name", requested, { { "HA.App.Custom.c4z", BEDROOM, "Stremio" } })
+  local custom = C4:GetBoundProviderDevice(COMPANION, 3104)
+  T.eq("it opens the mini-app's app", appProperties[protocolOf[custom]]["App Name"], "Stremio")
+  -- An earlier attempt added it and stopped before naming it.
+  links[COMPANION .. ".3104"] = nil
+  appProperties[protocolOf[custom]]["App Name"] = "Custom App"
+  requested = {}
+  T.eq("a retry names and connects that one instead of adding another", {
+    attempt(plan),
+    requested,
+    C4:GetBoundProviderDevice(COMPANION, 3104),
+    appProperties[protocolOf[custom]]["App Name"],
+  }, { true, {}, custom, "Stremio" })
+  links[COMPANION .. ".3104"] = { 731, 3101 }
+end
+
+T.section("A free copy the installer added takes the mini-app's name")
+do
+  addUm(750, "um_netflix.c4z", "Netflix", BEDROOM)
+  links[COMPANION .. ".3107"] = nil
+  local entry = {
+    input = 3207,
+    app = 3107,
+    name = "Den Kids Netflix",
+    room = BEDROOM,
+    roomName = "Bedroom",
+    appName = "Netflix",
+    file = "um_netflix.c4z",
+  }
+  requested = {}
+  T.eq("it is connected without another add", { attempt({ entry }), requested }, { true, {} })
+  T.eq("and renamed after the mini-app", onInputs(7)[7], { "um_netflix.c4z", "Den Kids Netflix" })
+end
+
+T.section("Each way a replacement can fail names what to do, and adds nothing more")
+do
+  local function entry(fields)
+    local made = {
+      input = 3208,
+      app = 3108,
+      name = "Hulu",
+      room = BEDROOM,
+      roomName = "Bedroom",
+      appName = "Hulu",
+      file = "um_hulu.c4z",
+    }
+    for key, value in pairs(fields or {}) do
+      made[key] = value
+    end
+    return made
+  end
+  local function refuse(problem)
+    return function()
+      return reject(problem)
+    end
+  end
+  local readBack = companion.readBack
+  local cases = {
+    {
+      "an App input another app already has",
+      entry(),
+      function()
+        links[COMPANION .. ".3108"] = { 723, 3101 }
+      end,
+      {
+        attention = "App 8 on Bedroom Apple TV Apps already has YouTube TV. Disconnect it in Composer,"
+          .. " then choose Retry driver setup.",
+      },
+    },
+    {
+      "a Universal Minidriver Control4 cannot add",
+      entry(),
+      function()
+        project.addStaged = refuse({ missingDrivers = { "um_hulu.c4z" } })
+      end,
+      {
+        attention = "Control4 could not add a copy of um_hulu.c4z to Bedroom, so nothing changed and the old driver"
+          .. " remains in place. Add Control4's Hulu Universal Minidriver to Bedroom in Composer, then choose Retry"
+          .. " driver setup.",
+      },
+    },
+    {
+      "an add that answered too late, whose copy the next attempt connects",
+      entry(),
+      function()
+        project.addStaged = refuse({ lateAdd = "Hulu" })
+      end,
+      {
+        attention = "Control4 did not confirm adding Hulu to Bedroom in time, so nothing changed and the old driver"
+          .. " remains in place. Choose Retry driver setup.",
+      },
+    },
+    {
+      "a Custom App that cannot be added, with the common message",
+      entry({ file = "HA.App.Custom.c4z", custom = true }),
+      function()
+        project.addStaged = refuse({ driverLoad = "HA.App.Custom.c4z" })
+      end,
+      { driverLoad = "HA.App.Custom.c4z" },
+    },
+    {
+      "a Custom App that does not take the app name",
+      entry({ file = "HA.App.Custom.c4z", custom = true }),
+      function()
+        C4.SendToDevice = function() end
+        companion.readBack = function(check, problem)
+          return check() and resolve() or reject(problem)
+        end
+      end,
+      {
+        attention = "Hulu did not take the app name Hulu. Set App Name to Hulu in its Properties in Composer,"
+          .. " then choose Retry driver setup.",
+      },
+    },
+    {
+      "a copy that keeps its own name",
+      entry(),
+      function()
+        addUm(760, "um_hulu.c4z", "Hulu Kids", BEDROOM)
+        RenameDevice = function() end
+      end,
+      { attention = "Rename Hulu Kids in Bedroom to Hulu in Composer, then choose Retry driver setup." },
+    },
+    {
+      "a connection Director refuses",
+      entry(),
+      function()
+        Bind = function() end
+      end,
+      {
+        attention = "Connect the App output of Hulu to App 8 on Bedroom Apple TV Apps in Composer,"
+          .. " then choose Retry driver setup.",
+      },
+    },
+  }
+  local bind, rename, send = Bind, RenameDevice, C4.SendToDevice
+  for _, case in ipairs(cases) do
+    case[3]()
+    T.eq(case[1], attempt({ case[2] }), case[4])
+    links[COMPANION .. ".3108"] = nil
+    project.addStaged, Bind, RenameDevice, C4.SendToDevice, companion.readBack = addCopy, bind, rename, send, readBack
+  end
+end
+
+T.section("The legacy mini-apps are listed for removal once each replacement is connected")
+do
+  assessment.deviceProgramming = function()
+    return { readable = true, attached = {}, incoming = {} }
+  end
+  local function states(rows)
+    local found = {}
+    for _, row in ipairs(rows) do
+      found[#found + 1] = { row.id, row.state, row.message }
+    end
+    return found
+  end
+  local first = links[COMPANION .. ".3101"]
+  links[COMPANION .. ".3101"] = nil
+  local rows = states(miniApps.removalRows(launcher, COMPANION))
+  T.eq("one without its replacement waits, saying where to connect it", rows[1], {
+    700,
+    "blocked",
+    "In Composer Connections, connect the app that replaces this one to App 1 on Bedroom Apple TV Apps,"
+      .. " then choose Check removal.",
+  })
+  for index = 2, 6 do
+    T.eq("one whose replacement is connected is ready: " .. index, rows[index][2], "ready")
+  end
+  -- HA Media Apps' App inputs also take the legacy class: a legacy mini-app
+  -- connected there by hand is no replacement, and stops working once the
+  -- legacy player goes.
+  links[COMPANION .. ".3101"] = { 701, 3101 }
+  T.eq(
+    "a legacy mini-app on the App input is not its own replacement",
+    states(miniApps.removalRows(launcher, COMPANION))[1],
+    rows[1]
+  )
+  T.eq("so it still lacks one", miniApps.unconnected(launcher, COMPANION).name, "Netflix")
+  local refusedWith
+  miniApps.add({ miniApps.plan(launcher)[1] }, COMPANION):next(nil, function(problem)
+    refusedWith = problem
+  end)
+  T.eq("the run names the legacy mini-app holding the input, and adds nothing", refusedWith, {
+    attention = "App 1 on Bedroom Apple TV Apps already has Netflix. Disconnect it in Composer, then choose Retry"
+      .. " driver setup.",
+  })
+  links[COMPANION .. ".3101"] = first
+  assessment.deviceProgramming = function(id)
+    return { readable = true, attached = {}, incoming = id == 702 and { { device = 720, event = 1 } } or {} }
+  end
+  T.eq("one still used in Programming waits for it to move", states(miniApps.removalRows(launcher, COMPANION))[2], {
+    702,
+    "blocked",
+    "Move the programming that uses this driver to YouTube TV, then choose Check removal.",
+  })
+  T.eq(
+    "the review lists that Programming to move to the replacement",
+    miniApps.programmingSteps(launcher)[1].instruction,
+    "Change the actions that use the legacy YouTube TV mini-app to use the app that replaces it."
+  )
+  assessment.deviceProgramming = saved.readProgramming
+  local kept = devices[700]
+  devices[700] = nil
+  T.eq("one the installer deleted reads as removed", states(miniApps.removalRows(launcher, COMPANION))[1][2], "removed")
+  devices[700] = kept
+end
+
+T.section("The result names the app on each App input")
+do
+  local lines = miniApps.connected(launcher, COMPANION)
+  T.eq("each mini-app's replacement and where it is connected", { lines[1].replacement, lines[4].replacement }, {
+    "Netflix, connected to App 1 on Bedroom Apple TV Apps",
+    "Stremio, connected to App 4 on Bedroom Apple TV Apps",
+  })
+  local stremio = links[COMPANION .. ".3104"]
+  links[COMPANION .. ".3104"] = nil
+  T.eq(
+    "an App input left empty says so",
+    { miniApps.connected(launcher, COMPANION)[4].replacement, miniApps.connected(launcher, COMPANION)[4].unconnected },
+    { "Not connected to App 4 on Bedroom Apple TV Apps", true }
+  )
+  links[COMPANION .. ".3104"] = stremio
+end
+
+T.section("Each legacy mini-app takes an old driver's name beside its replacement")
+do
+  local retired = {}
+  T.truthy("the names read back", miniApps.retire(launcher, retired))
+  T.eq(
+    "each is named as an old driver",
+    { devices[701].deviceName, devices[707].deviceName },
+    { "Netflix (old driver 700)", "Stremio (old driver 706)" }
+  )
+  T.eq("and recorded with its driver", retired["701"], { driver = 700, name = "Netflix (old driver 700)" })
+  T.truthy("naming again changes nothing", miniApps.retire(launcher, retired))
+  T.eq("so each keeps one suffix", devices[701].deviceName, "Netflix (old driver 700)")
+  assessment.deviceProgramming = function()
+    return { readable = true, attached = {}, incoming = {} }
+  end
+  local driver, proxy = devices[700], devices[701]
+  devices[700], devices[701] = nil, nil
+  local row = miniApps.removalRows(launcher, COMPANION, retired)[1]
+  T.eq(
+    "once the installer removes it, Check removal still names it as Composer did",
+    { row.id, row.name, row.state },
+    { 700, "Netflix (old driver 700)", "removed" }
+  )
+  T.eq("and so does the result", miniApps.connected(launcher, COMPANION, retired)[1].name, "Netflix (old driver 700)")
+  devices[700], devices[701] = driver, proxy
+  assessment.deviceProgramming = saved.readProgramming
+end
+
+C4.GetDevices, C4.GetDeviceVariables, C4.GetDeviceDisplayName = saved.getDevices, saved.variables, saved.displayName
+C4.GetProxyDevicesById, C4.SendToDevice, GetDeviceProperties = saved.proxies, saved.send, saved.properties
+RenameDevice, Bind, project.addStaged, companions.afterAdd = saved.rename, saved.bind, saved.addStaged, saved.afterAdd
+restoreAppBindings()
+
+restoreBindings()
 T.finish()

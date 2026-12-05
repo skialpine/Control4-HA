@@ -628,16 +628,16 @@ Regenerate with `make parity-inventory` before qualifying a family.
 
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
-| package | chowmain_homeassistant_media_player_miniapp_appletv+.c4z | Legacy | Equivalent | The HA App driver for Apple TV, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_custom.c4z | Legacy | Equivalent | HA Custom App, which opens the app it is named after |
-| package | chowmain_homeassistant_media_player_miniapp_disney+.c4z | Legacy | Equivalent | The HA App driver for Disney+, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_netflix.c4z | Legacy | Equivalent | The HA App driver for Netflix, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_paramount+.c4z | Legacy | Equivalent | The HA App driver for Paramount+, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_plex.c4z | Legacy | Equivalent | The HA App driver for Plex, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_prime_video.c4z | Legacy | Equivalent | The HA App driver for Prime Video, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_stremio.c4z | Legacy | Equivalent | HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_youtube.c4z | Legacy | Equivalent | The HA App driver for YouTube, on an App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z | Legacy | Equivalent | HA Custom App opens it by name; the legacy app driver also works on an App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_appletv+.c4z | Legacy | Equivalent | Replaced by Control4's Apple TV Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_custom.c4z | Legacy | Equivalent | Replaced by the Universal Minidriver for the app it opens, or HA Custom App when Control4 has none |
+| package | chowmain_homeassistant_media_player_miniapp_disney+.c4z | Legacy | Equivalent | Replaced by Control4's Disney+ Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_netflix.c4z | Legacy | Equivalent | Replaced by Control4's Netflix Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_paramount+.c4z | Legacy | Equivalent | Replaced by Control4's Paramount+ Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_plex.c4z | Legacy | Equivalent | Replaced by Control4's Plex Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_prime_video.c4z | Legacy | Equivalent | Replaced by Control4's Prime Video Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_stremio.c4z | Legacy | Equivalent | Replaced by Control4's Stremio Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_youtube.c4z | Legacy | Equivalent | Replaced by Control4's YouTube Universal Minidriver on the same App input of HA Media Apps |
+| package | chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z | Legacy | Equivalent | Replaced by Control4's YouTube TV Universal Minidriver on the same App input of HA Media Apps |
 | connection | 3101 AppleTV+ (RF_HOMEASSISTANT_APP) | Legacy | Equivalent | 3101 App (RF_MINI_APP) |
 | connection | 5001 MEDIA_PLAYER (MEDIA_PLAYER) | Legacy | Same | 5001 MEDIA_PLAYER (MEDIA_PLAYER) |
 | property | Home Assistant Media Player App | Legacy | Equivalent | Each app is its own driver |

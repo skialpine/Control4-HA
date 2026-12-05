@@ -25,11 +25,7 @@ end)
 
 local readLighting = lighting.read
 local revision, gateway, coordinator = 2026112210, 30, 40
-local function resolved(value)
-  local promise = deferred.new()
-  promise:resolve(value)
-  return promise
-end
+local resolved = fixtures.resolved
 local function settings(id, rate)
   local saved = tostring(rate)
   return {
@@ -41,6 +37,7 @@ local function settings(id, rate)
 end
 local emptyPrograms = { readable = true, incoming = {}, attached = {} }
 local function fixture(family, options)
+  fixtures.carryPackages()
   family = family or "light"
   options = options or {}
   -- A BP original reaches Home Assistant through the Coordinator itself.
@@ -360,6 +357,443 @@ do
     row.message,
     "light is unavailable in Home Assistant. Retry when"
   )
+end
+
+T.section("Every driver a migration adds is installed before any record starts")
+do
+  -- The project's first device of a family: the controller does not have its
+  -- package until the migration installs the one the Coordinator carries.
+  local file = ids.packages.light.file
+  local apps = require("ha.media-app-packages").switcher
+  local root, carried = ShimFiles("C4Z_ROOT"), ShimFiles("C4Z/c4z")
+  local stored = { root[file], carried[file], root[apps], carried[apps] }
+  local first = fixture()
+  first.wizard.batch.records = { first.record }
+  first.record.destination, first.record.phase = nil, "pending"
+  local storedAtAdd
+  first.wizard.destination = function()
+    storedAtAdd = root[file] ~= nil
+    local stop = deferred.new()
+    stop:reject("stop after the add")
+    return stop
+  end
+  root[file] = nil
+  first.wizard:run()
+  T.eq("the package is installed before the replacement is added", storedAtAdd, true)
+
+  local missing = fixture()
+  missing.wizard.batch.records = { missing.record }
+  missing.record.destination, missing.record.phase = nil, "pending"
+  root[file], carried[file] = nil, nil
+  local adds = 0
+  missing.wizard.destination = function()
+    adds = adds + 1
+    return resolved(61)
+  end
+  local row = missing.wizard:run().rows[1]
+  T.eq("a package that cannot be installed adds nothing and keeps the original", { row.state, adds, missing.link }, {
+    "attention",
+    0,
+    gateway,
+  })
+  T.eq("the message names the file to import and the next step", row.message, fixtures.notInstalled(file))
+
+  -- A record that already has its replacement keeps its own recovery.
+  local added = fixture()
+  added.wizard.batch.records = { added.record }
+  root[file], carried[file] = nil, nil
+  local resumed = 0
+  added.wizard.destination = function()
+    resumed = resumed + 1
+    local stop = deferred.new()
+    stop:reject("stop after resuming")
+    return stop
+  end
+  local installing = false
+  local showProgress = added.wizard.showProgress
+  added.wizard.showProgress = function(self, message)
+    installing = installing or message == "Installing the new drivers…"
+    return showProgress(self, message)
+  end
+  added.wizard:run()
+  T.eq("a record with its replacement resumes without the install check", { resumed, installing }, { 1, false })
+  root[file], carried[file], root[apps], carried[apps] = unpack(stored, 1, 4)
+end
+
+T.section("A player whose apps move to HA Media Apps adds it after its replacement, before any original moves")
+do
+  local apps = require("ha.media-app-packages").switcher
+  local companions = require("lib.companions")
+  local topology = require("ha.media-topology")
+  local root, carried = ShimFiles("C4Z_ROOT"), ShimFiles("C4Z/c4z")
+  local stored = { root[apps], carried[apps] }
+  local addSelected, afterAdd, idleSwitcher = companions.addSelected, companions.afterAdd, topology.idleSwitcher
+  -- Each case answers the HA Media Apps add as given, and counts the
+  -- replacement's add and the original's move. uninstalled leaves no copy to
+  -- install.
+  local function run(answer, uninstalled)
+    local player = fixture("media_player", { file = require("ha.legacy-identity").file("media_player_appletv") })
+    if uninstalled then
+      root[apps], carried[apps] = nil, nil
+    end
+    -- The replacement's outputs reach HA Media Apps as Director connects them.
+    Bind = function(provider, port, device, input, class)
+      C4:Bind(provider, port, device, input, class)
+    end
+    player.wizard.batch.records = { player.record }
+    player.record.destination, player.record.phase = nil, "pending"
+    local counts = { apps = 0, replacement = 0, moved = 0 }
+    companions.addSelected = function(_, need)
+      counts.apps = counts.apps + (need.file == apps and 1 or 0)
+      return answer()
+    end
+    companions.afterAdd = function()
+      return resolved()
+    end
+    player.wizard.destination = function()
+      counts.replacement = counts.replacement + 1
+      return resolved(61)
+    end
+    player.wizard.applyAdditional = function()
+      counts.moved = counts.moved + 1
+      counts.fedBeforeMove = C4:GetBoundProviderDevice(70, 2100) == 62
+    end
+    local row = player.wizard:run().rows[1]
+    ShimResetDynamicBindings()
+    return row, counts
+  end
+  local function staged(counts)
+    return { counts.apps, counts.replacement, counts.moved }
+  end
+
+  local row, counts = run(function()
+    return resolved({ id = 70 })
+  end, true)
+  T.eq("without HA Media Apps to install, its add is not tried and nothing moves", { row.state, staged(counts) }, {
+    "attention",
+    { 0, 1, 0 },
+  })
+  T.eq("the message names HA Media Apps and the next step", row.message, fixtures.notInstalled(apps))
+  root[apps], carried[apps] = unpack(stored, 1, 2)
+
+  row, counts = run(function()
+    return resolved(nil)
+  end)
+  T.eq(
+    "one Control4 cannot load stops the record before the original moves, in attention like the replacement's own",
+    { row.state, staged(counts) },
+    { "attention", { 1, 1, 0 } }
+  )
+  T.eq("the message names the file and the button the page shows", row.message, fixtures.notLoaded(apps))
+
+  row, counts = run(function()
+    return reject("no answer to adding " .. apps)
+  end)
+  T.eq("an add with no answer stops the record before the original moves", { row.state, staged(counts) }, {
+    "attention",
+    { 1, 1, 0 },
+  })
+  T.eq(
+    "the message says what to look for in Composer",
+    row.message,
+    "Look for “Light Apps” in this room in Composer, then return to Quick Setup to continue."
+  )
+
+  -- The late add arrives, or the installer adds HA Media Apps in Composer.
+  topology.idleSwitcher = function(file, room)
+    return file == apps and room == 7 and 70 or nil
+  end
+  row, counts = run(function()
+    return resolved({ id = 71 })
+  end)
+  T.eq("the idle one in the room is used, with no second add, and the original then moves", staged(counts), {
+    0,
+    1,
+    1,
+  })
+  T.truthy("the replacement feeds it before the original moves", counts.fedBeforeMove)
+  companions.addSelected, companions.afterAdd, topology.idleSwitcher = addSelected, afterAdd, idleSwitcher
+end
+
+T.section("A launcher's legacy mini-apps are replaced through the run, before the original moves")
+do
+  local appletv = require("ha.legacy-identity").file("media_player_appletv")
+  local legacyCustom = require("ha.legacy-identity").file("media_player_miniapp_custom")
+  local miniApps = require("ha.migration-mini-apps")
+  local companion = require("ha.migration-companion")
+  local topology = require("ha.media-topology")
+  local companions = require("lib.companions")
+  local SWITCHER, ROOM, DEN = 54, 7, 8
+  local proxies = {
+    { id = 52, file = "media_player.c4i" },
+    { id = 53, file = "media_service.c4i" },
+    { id = SWITCHER, file = "avswitch.c4i" },
+  }
+  -- The project as Director lists it: the original, its legacy mini-apps on
+  -- its Virtual Switcher in the room, and the Universal Minidrivers the project
+  -- uses in the Den. Each driver's proxy is the next ID.
+  local devices, properties = {}, {}
+  local function addDevice(id, file, name, room, appName)
+    devices[id] = { deviceName = name, driverFileName = file, roomId = room, proxies = { [id + 1] = true } }
+    devices[id + 1] = { deviceName = name, driverFileName = "media_player.c4i", roomId = room }
+    C4:Bind(id, 5001, id + 1, 5001, "PROXY")
+    if appName then
+      devices[id].variables = { ["1"] = { name = "APP_NAME", value = appName } }
+    end
+  end
+  local legacyApps = { { 3600, "Netflix" }, { 3602, "YouTube TV" }, { 3604, "Stremio" } }
+  local function setUp(customApps)
+    local f = fixture("media_player", { file = appletv, proxies = proxies })
+    ShimResetDynamicBindings()
+    devices = { [51] = { deviceName = "Light", driverFileName = appletv, roomId = ROOM } }
+    properties = {}
+    f.original.edges = {}
+    for index, app in ipairs(legacyApps) do
+      addDevice(app[1], legacyCustom, app[2], ROOM)
+      properties[app[1]] = { ["Home Assistant Media Player App"] = app[2] }
+      f.original.edges[index] =
+        { owner = SWITCHER, binding = 3200 + index, device = app[1] + 1, port = 3101, direction = "input" }
+    end
+    addDevice(3700, "um_netflix.c4z", "Netflix", DEN, "Netflix")
+    addDevice(3702, "um_youtube_TV.c4z", "YouTube TV", DEN, "YouTube TV")
+    for _, proxy in ipairs({ 3701, 3703 }) do
+      declaredBindings[proxy] = { [3101] = { class = "RF_MINI_APP", provider = true } }
+    end
+    ShimSetDevices(devices)
+    f.calls = {}
+    f.wizard.batch.records, f.wizard.batch.token = { f.record }, "apps"
+    f.record.destination, f.record.phase, f.record.customApps = nil, "pending", customApps
+    f.wizard.destination = function()
+      f.calls[#f.calls + 1] = "replacement"
+      f.record.destination = 61
+      return resolved(61)
+    end
+    f.wizard.applyAdditional = function()
+      f.calls[#f.calls + 1] = "original moves"
+    end
+    return f
+  end
+  -- Only the adds are stubbed: each adds the driver and its proxy as Director
+  -- does, in the room asked, with the name asked.
+  local nextDevice, addAnswer = 3800, nil
+  local function addStaged(need)
+    local refused = addAnswer and addAnswer(need)
+    if refused then
+      return refused
+    end
+    nextDevice = nextDevice + 2
+    addDevice(nextDevice, need.file, need.name, need.room)
+    properties[nextDevice] = need.file == "HA.App.Custom.c4z" and { ["App Name"] = "Custom App" } or {}
+    if need.file ~= "HA.Media.Apps.c4z" then
+      declaredBindings[nextDevice + 1] = { [3101] = { class = "RF_MINI_APP", provider = true } }
+    end
+    return resolved({ id = nextDevice })
+  end
+  local saved = {
+    addStaged = project.addStaged,
+    afterAdd = companions.afterAdd,
+    proxies = C4.GetProxyDevicesById,
+    send = C4.SendToDevice,
+    properties = GetDeviceProperties,
+  }
+  local current
+  project.addStaged = function(need)
+    current.calls[#current.calls + 1] = { need.file, need.room, need.name }
+    return addStaged(need)
+  end
+  companions.afterAdd = function()
+    return resolved()
+  end
+  local function proxyOf(_, id)
+    if id == 61 then
+      return 62
+    end
+    local row = devices[id]
+    return row and row.proxies and next(row.proxies) or nil
+  end
+  function GetDeviceProperties(id)
+    return properties[id] or {}
+  end
+  function C4:SendToDevice(device, command, params)
+    if command == "HA_MEDIA_APP_CONFIGURE" then
+      properties[device]["App Name"] = params.APP_NAME
+    end
+  end
+  local function run(customApps)
+    current = setUp(customApps)
+    -- The fixture's own stand-ins serve the original's gateway; these serve
+    -- the apps as Director does.
+    C4.GetProxyDevicesById = proxyOf
+    Bind = function(provider, port, device, input, class)
+      C4:Bind(provider, port, device, input, class)
+    end
+    return current.wizard:run().rows[1], current
+  end
+
+  local row, f = run()
+  local plan = miniApps.plan(f.record.source)
+  T.eq("each app the project has a Universal Minidriver for is matched to it", {
+    plan[1].file or false,
+    plan[2].file or false,
+    plan[3].file or false,
+  }, { "um_netflix.c4z", "um_youtube_TV.c4z", false })
+  T.eq("with none for one app, nothing is added", { row.state, f.calls }, { "review", {} })
+  T.eq("the review says what to add, as the plan has it", row.message, miniApps.composerSteps(plan))
+  local listed = {}
+  for index, entry in ipairs(plan) do
+    listed[index] = { row.miniApps[index].name, row.miniApps[index].replacement, row.miniApps[index].missing }
+    T.eq("the row shows " .. entry.name .. " with its replacement", listed[index], {
+      entry.name,
+      miniApps.label(entry),
+      not entry.file or nil,
+    })
+  end
+  T.eq(
+    "a choice that includes an app the review didn't offer keeps nothing",
+    { f.wizard:chooseCustomApps("apps", { ["51"] = { 3203, 3299 } }), f.record.customApps },
+    { { error = "Choose Refresh status, then choose the apps again." }, nil }
+  )
+  T.eq(
+    "the installer chooses a Custom App for the app with none",
+    f.wizard:chooseCustomApps("apps", {
+      ["51"] = { 3203 },
+    }),
+    nil
+  )
+  T.eq("the choice is kept with the migration", f.record.customApps, { ["3203"] = true })
+
+  row, f = run({ ["3203"] = true })
+  T.eq(
+    "then the replacement, HA Media Apps and each mini-app's replacement are added before the original moves",
+    f.calls,
+    {
+      "replacement",
+      { "HA.Media.Apps.c4z", ROOM, "Light Apps" },
+      { "um_netflix.c4z", ROOM, "Netflix" },
+      { "um_youtube_TV.c4z", ROOM, "YouTube TV" },
+      { "HA.App.Custom.c4z", ROOM, "Stremio" },
+      "original moves",
+    }
+  )
+  local switcher = companion.find(62)
+  T.truthy("the replacement feeds HA Media Apps", switcher)
+  local onInputs = {}
+  for input = 3101, 3103 do
+    local proxy = topology.id(C4:GetBoundProviderDevice(switcher, input))
+    onInputs[#onInputs + 1] = { topology.appFile(proxy), C4:GetDeviceDisplayName(proxy) }
+  end
+  T.eq("each replacement is on its mini-app's App input, named as the mini-app", onInputs, {
+    { "um_netflix.c4z", "Netflix" },
+    { "um_youtube_TV.c4z", "YouTube TV" },
+    { "HA.App.Custom.c4z", "Stremio" },
+  })
+
+  f.record.phase = "review"
+  f.programs = { readable = true, attached = {}, incoming = { { device = 3700, event = 1 } } }
+  local steps = {}
+  for _, item in ipairs(f.wizard:state().rows[1].details) do
+    steps[#steps + 1] = item.instruction
+  end
+  T.eq("the reference review lists the Programming that uses each mini-app, to move to its replacement", steps, {
+    "Change the actions that use the legacy Netflix mini-app to use the app that replaces it.",
+    "Change the actions that use the legacy YouTube TV mini-app to use the app that replaces it.",
+    "Change the actions that use the legacy Stremio mini-app to use the app that replaces it.",
+  })
+  f.programs = emptyPrograms
+
+  T.section("Check removal waits for every replacement and names each mini-app left in the project")
+  f.record.phase, f.record.namesVerified, f.record.retiredName = "upgraded", true, "Light (old driver 51)"
+  f.record.tested, f.record.referencesReviewed = true, true
+  f.selected, f.link = true, 0
+  devices[51].deviceName = f.record.retiredName
+  local result = {}
+  for _, line in ipairs(f.wizard:state().rows[1].miniApps) do
+    result[#result + 1] = line.name .. ": " .. line.replacement
+  end
+  T.eq("the result names the app on each App input", result, {
+    "Netflix: Netflix, connected to App 1 on Light Apps",
+    "YouTube TV: YouTube TV, connected to App 2 on Light Apps",
+    "Stremio: Stremio, HA Custom App named Stremio, connected to App 3 on Light Apps",
+  })
+  devices[52] = { deviceName = "Light", driverFileName = "media_player.c4i", roomId = ROOM }
+  f.replacement.provider = coordinator
+  local netflix = C4:GetBoundProviderDevice(switcher, 3101)
+  local connections = ShimConnections()
+  for index = #connections, 1, -1 do
+    if connections[index].consumer == switcher and connections[index].consumerBinding == 3101 then
+      table.remove(connections, index)
+    end
+  end
+  local rows = reviewRemoval(f.wizard).rows
+  T.eq("while one App input is empty, the player waits for its replacement", { rows[1].state, rows[1].message }, {
+    "blocked",
+    "In Composer Connections, connect the app that replaces Netflix to App 1 on Light Apps, then choose Check removal.",
+  })
+  T.eq("and so does that mini-app", { rows[2].id, rows[2].state, rows[2].message }, {
+    3600,
+    "blocked",
+    "In Composer Connections, connect the app that replaces this one to App 1 on Light Apps, then choose Check removal.",
+  })
+  C4:Bind(netflix, 3101, switcher, 3101, "RF_MINI_APP")
+  devices[51] = nil
+  local function states(found)
+    local result = {}
+    for _, item in ipairs(found) do
+      result[#result + 1] = { item.id, item.state, item.name }
+    end
+    return result
+  end
+  T.eq("with the player deleted, each mini-app is listed by name and ready", states(reviewRemoval(f.wizard).rows), {
+    { 51, "removed", "Light (old driver 51)" },
+    { 3600, "ready", "Netflix" },
+    { 3602, "ready", "YouTube TV" },
+    { 3604, "ready", "Stremio" },
+  })
+  T.eq("so the migration stays open", f.wizard:availability().pending, true)
+  devices[3600], devices[3602] = nil, nil
+  T.eq("one mini-app left is still named", states(reviewRemoval(f.wizard).rows)[4], { 3604, "ready", "Stremio" })
+  T.eq("and keeps the migration open", f.wizard:availability().pending, true)
+  devices[3604] = nil
+  T.eq("once every old driver is gone, all read as removed", states(reviewRemoval(f.wizard).rows), {
+    { 51, "removed", "Light (old driver 51)" },
+    { 3600, "removed", "Netflix" },
+    { 3602, "removed", "YouTube TV" },
+    { 3604, "removed", "Stremio" },
+  })
+
+  T.section("A mini-app's replacement that cannot be added keeps the original in place")
+  addAnswer = function(need)
+    if need.file == "um_youtube_TV.c4z" then
+      return reject({ driverLoad = need.file })
+    end
+  end
+  row, f = run({ ["3203"] = true })
+  T.eq("the record stops before the original moves, with nothing added after it", { row.state, f.calls }, {
+    "attention",
+    {
+      "replacement",
+      { "HA.Media.Apps.c4z", ROOM, "Light Apps" },
+      { "um_netflix.c4z", ROOM, "Netflix" },
+      { "um_youtube_TV.c4z", ROOM, "YouTube TV" },
+    },
+  })
+  T.eq(
+    "the message says to add the Universal Minidriver in Composer",
+    row.message,
+    "Control4 could not add a copy of um_youtube_TV.c4z to Room, so nothing changed and the old driver remains in"
+      .. " place. Add Control4's YouTube TV Universal Minidriver to Room in Composer, then choose Retry driver setup."
+  )
+  T.truthy("the legacy mini-app is still there", devices[3602])
+  addAnswer = nil
+  project.addStaged, companions.afterAdd, C4.GetProxyDevicesById = saved.addStaged, saved.afterAdd, saved.proxies
+  C4.SendToDevice, GetDeviceProperties = saved.send, saved.properties
+  for id in pairs(declaredBindings) do
+    if id >= 3700 then
+      declaredBindings[id] = nil
+    end
+  end
+  ShimResetDynamicBindings()
+  ShimResetDevices()
 end
 
 T.section("Legacy migration recovers once from a Home Assistant state read timeout")
@@ -893,6 +1327,60 @@ do
   T.falsy("a separate naming retry rejects a newly changed scene", scenario.wizard:finishRecordNames(scenario.record))
   T.eq("the retry reads the affected scene again", scenario.sceneReads[4], "affected")
   RenameDevice, C4.GetDeviceDisplayName, assess.assess = previousRename, previousDisplay, readOriginal
+end
+
+T.section("A player whose apps move to HA Media Apps gives the Media Player only the name rooms show")
+do
+  local scenario = fixture("media_player", {
+    file = require("ha.legacy-identity").file("media_player_appletv"),
+    entity = "media_player.bedroom",
+    proxies = {
+      { id = 52, file = "media_player.c4i", name = "Bedroom Apple TV" },
+      { id = 53, file = "media_service.c4i", name = "Apps" },
+      { id = 54, file = "avswitch.c4i", name = "Virtual Switcher" },
+    },
+  })
+  scenario.original.name = "Bedroom Apple TV"
+  local names = { [52] = "Bedroom Apple TV", [53] = "Apps", [54] = "Virtual Switcher", [62] = "New Driver" }
+  local previousRename, previousDisplay, readOriginal = RenameDevice, C4.GetDeviceDisplayName, assess.assess
+  assess.assess = function(...)
+    local current = readOriginal(...)
+    current.name = names[52]
+    return current
+  end
+  RenameDevice = function(id, name)
+    names[id] = name
+  end
+  function C4:GetDeviceDisplayName(id)
+    return names[id]
+  end
+  scenario.wizard.checkOwnership = function()
+    return true
+  end
+  -- HA Media Apps is connected to the Media Player's outputs.
+  local companion = require("ha.migration-companion")
+  local connected, find, refresh = companion.connected, companion.find, companion.refresh
+  companion.connected = function(proxy)
+    return proxy == 62
+  end
+  companion.find, companion.refresh = function() end, function() end
+  scenario.link = 0
+  scenario.replacement.provider = coordinator
+  scenario.selected = true
+  scenario.wizard.batch.records = { scenario.record }
+  scenario.wizard.finishRecordNames = nil
+  scenario.record.phase, scenario.record.retiredName = "naming", "Bedroom Apple TV (old driver 51)"
+  T.truthy("naming finishes", scenario.wizard:finishRecordNames(scenario.record))
+  T.eq("the Media Player takes the player's name and nothing else is renamed", {
+    scenario.record.phase,
+    names[62],
+    names[52],
+    names[53],
+    names[54],
+  }, { "upgraded", "Bedroom Apple TV", "Bedroom Apple TV (old driver 51)", "Apps", "Virtual Switcher" })
+  T.eq("a launcher without mini-apps records none to retire", scenario.record.retiredApps, {})
+  RenameDevice, C4.GetDeviceDisplayName, assess.assess = previousRename, previousDisplay, readOriginal
+  companion.connected, companion.find, companion.refresh = connected, find, refresh
 end
 
 T.section("Explicit Light settings are staged and confirmed before releasing the original")

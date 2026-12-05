@@ -48,15 +48,41 @@ players show only what is playing now.
 
 ## Apps
 
-Under **Apps** in **Device Setup**, choose the apps to show in the room, such as
-Netflix or HBO Max, and select **Add apps**. The list shows the apps Home
-Assistant lists for the player, or every app when it lists none, and a Custom
-App for any other service. The first time, HA Media Apps is added to the room.
-The player's audio and video outputs move to HA Media Apps, and its outputs take
-the connections the player had. A player with no video connection is watched on
-HA Media Apps instead, which becomes the room's video endpoint, or its
-additional video endpoint when the room already has one. Each app is then added
-to the room and connected to HA Media Apps.
+Apps are Control4's Universal Minidrivers, plus the suite's **Custom App** for a
+service that has none. Under **Apps** in **Device Setup**, choose the apps to
+show in the room and select **Add apps**.
+
+The list shows the apps already in the project that open on this player, such as
+a Netflix Universal Minidriver on a TV in another room. Apps Home Assistant
+lists for the player come first. The list leaves out the older Home Assistant
+suite's apps, which the guided migration replaces, and a TV maker's own app
+drivers, which can't connect to HA Media Apps. On an Apple TV, it also leaves
+out an app that Home Assistant doesn't list and that the suite doesn't know,
+because a Universal Minidriver has no Apple TV ID. On an Android TV, it leaves
+out an app that Home Assistant doesn't list and that has no Android TV package.
+The **Custom App** is always offered. To add an app that isn't listed, add its
+Universal Minidriver to the room in Composer, then reopen **Device Setup** to
+add it. When HA Media Apps is already the room's only device with **App**
+inputs, it connects the new app itself, and the list shows it as added. **Select
+all** chooses every listed app except the **Custom App**.
+
+The first time, HA Media Apps is added to the room. The player's audio and video
+outputs move to HA Media Apps, and its outputs take the connections the player
+had. A player with no video connection is watched on HA Media Apps instead,
+which becomes the room's video endpoint, or its additional video endpoint when
+the room already has one. Then, for each app chosen:
+
+- an app of the same driver already in the room and connected to nothing is
+  connected to HA Media Apps;
+- otherwise a copy is added to the room and connected. This is also how an app
+  used in another room gets to this one. An app connected to the room's TV stays
+  on the TV, and HA Media Apps gets its own copy.
+
+The result says which apps were added and which were connected. An app that
+could not be copied is named: select **Add apps** to try again, and if it is
+still not added, add its Universal Minidriver to the room in Composer. After
+adding the **Custom App**, the result reminds you to set its **App Name** in
+Composer.
 
 When Control4's own Apple TV or Android TV driver is the room's player, the
 Media Player can serve only to open apps: leave its video output unconnected,

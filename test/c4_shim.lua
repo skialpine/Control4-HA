@@ -593,6 +593,37 @@ function C4:SendUIRequest(id, request, params)
   end
   return ""
 end
+-- The system events a driver can register for, by name, as the C4SystemEvents global has them.
+C4SystemEvents = {
+  OnAll = 1,
+  OnAlive = 2,
+  OnProjectChanged = 3,
+  OnProjectNew = 4,
+  OnProjectLoaded = 5,
+  OnPIP = 6,
+  OnItemAdded = 7,
+  OnItemNameChanged = 8,
+  OnItemDataChanged = 9,
+  OnDeviceDataChanged = 10,
+  OnItemRemoved = 11,
+  OnItemMoved = 12,
+  OnDriverAdded = 13,
+  OnDeviceIdentified = 14,
+  OnBindingAdded = 15,
+  OnBindingRemoved = 16,
+  OnVariableAdded = 34,
+}
+local system_events = {}
+
+function C4:RegisterSystemEvent(eventId, deviceId)
+  system_events[tonumber(eventId)] = tonumber(deviceId)
+end
+
+--- @return table events The system events registered, as { [event id] = device id }.
+function ShimSystemEvents()
+  return system_events
+end
+
 function C4:RegisterVariableListener() end
 function C4:UnregisterVariableListener() end
 function C4:UnregisterAllVariableListeners() end
@@ -1699,10 +1730,16 @@ function ShimSetDeviceHidden(deviceId, hidden)
 end
 
 -- As on 4.3.0, it lists the DeviceIds asked for, whatever their driver, and every device of a
--- driver in C4iNames: a union, not an intersection. An empty filter lists every device.
-function C4:GetDevices(filter)
+-- driver in C4iNames: a union, not an intersection. An empty filter lists every device. A location
+-- filter, a comma-separated list of location ids, keeps the devices in those rooms (only rooms are
+-- modeled, not floors or buildings).
+function C4:GetDevices(filter, locationFilter)
   filter = filter or {}
-  local asked, named = {}, {}
+  local asked, named, rooms = {}, {}, nil
+  for roomId in string.gmatch(locationFilter or "", "([^,]+)") do
+    rooms = rooms or {}
+    rooms[tonumber(roomId)] = true
+  end
   for deviceId in string.gmatch(filter.DeviceIds or "", "([^,]+)") do
     asked[tonumber(deviceId) or deviceId] = true
   end
@@ -1716,6 +1753,7 @@ function C4:GetDevices(filter)
       not device.hidden
       and device.driverFileName ~= ROOM_C4I_NAME
       and (all or asked[deviceId] or named[device.driverFileName])
+      and (rooms == nil or rooms[tonumber(device.roomId)])
     then
       devices[deviceId] = {
         driverFileName = device.driverFileName,

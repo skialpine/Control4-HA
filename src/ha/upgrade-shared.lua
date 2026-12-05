@@ -315,12 +315,26 @@ local function blankStage(record, device, coordinator)
     and (record.buttonBehavior ~= nil or status(device.id, record.source) == REPLACEMENT.blank)
 end
 
+local function oldDriverSuffix(id)
+  return " (old driver " .. id .. ")"
+end
+
 local function oldDriverName(source)
-  local suffix = " (old driver " .. source.id .. ")"
+  local suffix = oldDriverSuffix(source.id)
   if type(source.name) == "string" and #source.name + #suffix <= 128 then
     return source.name .. suffix
   end
   return "Old " .. families.noun(source.family) .. " driver " .. source.id
+end
+
+-- Whether source.name is already the old driver's name oldDriverName gives
+-- it, so naming it again would add a second suffix.
+local function isOldDriverName(source)
+  local suffix = oldDriverSuffix(source.id)
+  return type(source.name) == "string"
+    and (
+      source.name:sub(-#suffix) == suffix or source.name == oldDriverName({ id = source.id, family = source.family })
+    )
 end
 
 local function hasProgrammingWork(programs)
@@ -389,6 +403,7 @@ M.settingsTransferIssue = settingsTransferIssue
 M.migrationCheck = migrationCheck
 M.movedScenesNeedRecheck = movedScenesNeedRecheck
 M.oldDriverName = oldDriverName
+M.isOldDriverName = isOldDriverName
 M.ownershipMessage = ownershipMessage
 M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice

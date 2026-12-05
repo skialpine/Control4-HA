@@ -18,13 +18,13 @@ KNOWN = set(
     "assert bit error getmetatable ipairs math next os pairs pcall print require select"
     " setmetatable string table tonumber tostring type unpack"
     # DriverWorks
-    " C4 Properties Variables"
+    " C4 C4SystemEvents Properties Variables"
     # Template handler tables and helpers (vendor/drivers-common-public, src/lib)
-    " EC GCPL OBC OCS OPC OWVC RFN RFP TC UIR"
+    " EC GCPL OBC OCS OPC OSE OWVC RFN RFP TC UIR"
     " AddVariable Bind c2f CancelTimer CheckMinimumVersion CopyTable f2c FileRead"
-    " FileWrite GetAgentId GetDeviceBindings GetDeviceProperties GetTableSize"
+    " FileWrite GetAgentId GetDeviceBindings GetDeviceProperties GetDriverVersion GetTableSize"
     " InstallDrivers IsList ONE_HOUR ParseDeviceIdPropertyList ParseXml PersistData"
-    " RefreshNavs RegisterVariableListener reject ReloadDriverArchive RenameDevice"
+    " RefreshNavs RegisterVariableListener reject ReloadDriverArchive RenameDevice resolve"
     " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
     " SensorValueParams SetPropertyVisible SetTimer TableDeepCopy"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"

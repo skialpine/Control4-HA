@@ -80,8 +80,8 @@ If these drivers help you, you can support the project:
   fans and media players behave like any other Control4 device in scenes,
   keypads and Programming
 - Live state from Home Assistant, shown in Control4 apps as it changes
-- Streaming app drivers that put Netflix, YouTube and other apps in the room and
-  open them on a Home Assistant media player
+- Streaming apps in the room, such as Netflix and YouTube, through Control4's
+  Universal Minidrivers, opened on a Home Assistant media player
 - Push and email notifications for binary sensors, alarm panels and the
   connection
 - In-place updates for the BP drivers, and guided migration for the BP Switch
@@ -96,23 +96,23 @@ If these drivers help you, you can support the project:
 
 <div style="font-size: small">
 
-| Home Assistant device                  | Home Assistant domain    | Control4 driver                   | In Control4                                                      |
-| -------------------------------------- | ------------------------ | --------------------------------- | ---------------------------------------------------------------- |
-| Light                                  | `light`                  | Home Assistant Light              | A light with on/off, level and, where reported, color and white  |
-| Switch, outlet or on/off equipment     | `switch`, on/off `light` | Home Assistant Switch             | An on/off button and relay, with Turn On, Turn Off and Toggle    |
-| Door, window, motion or other sensor   | `binary_sensor`          | HA Binary Sensor                  | A contact or motion sensor, with optional notifications          |
-| Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor                 | A reading with its unit, and variables for Programming           |
-| Thermostat                             | `climate`                | HA Thermostat                     | A thermostat with modes, setpoints, presets, schedules and holds |
-| Humidifier or dehumidifier             | `humidifier`             | HA Humidifier                     | A humidity control with its modes and target                     |
-| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds)            | A fan with on/off and its speeds                                 |
-| Blind, shade or cover                  | `cover`                  | HA Blinds                         | A blind with open, close, level and, where reported, tilt        |
-| Garage door                            | `cover` (garage)         | HA Garage Door                    | Relay and contact connections for a garage door controller       |
-| Lock                                   | `lock`                   | HA Lock                           | A lock with lock, unlock and jam reporting                       |
-| Alarm panel                            | `alarm_control_panel`    | HA Alarm Panel                    | A security panel and partition, with its arm modes and codes     |
-| Media player                           | `media_player`           | HA Media Player                   | A media source with transport controls, volume and Now Playing   |
-| Streaming apps on a media player       | `media_player`           | HA Media Apps, and HA App drivers | Apple TV, Netflix, YouTube and other apps in the room            |
-| Event, such as a button or doorbell    | `event`                  | HA Event                          | Programming events for each press or ring                        |
-| Choice list, such as a mode            | `select`                 | HA Select                         | The current option, and a command to choose another              |
+| Home Assistant device                  | Home Assistant domain    | Control4 driver                        | In Control4                                                      |
+| -------------------------------------- | ------------------------ | -------------------------------------- | ---------------------------------------------------------------- |
+| Light                                  | `light`                  | Home Assistant Light                   | A light with on/off, level and, where reported, color and white  |
+| Switch, outlet or on/off equipment     | `switch`, on/off `light` | Home Assistant Switch                  | An on/off button and relay, with Turn On, Turn Off and Toggle    |
+| Door, window, motion or other sensor   | `binary_sensor`          | HA Binary Sensor                       | A contact or motion sensor, with optional notifications          |
+| Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor                      | A reading with its unit, and variables for Programming           |
+| Thermostat                             | `climate`                | HA Thermostat                          | A thermostat with modes, setpoints, presets, schedules and holds |
+| Humidifier or dehumidifier             | `humidifier`             | HA Humidifier                          | A humidity control with its modes and target                     |
+| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds)                 | A fan with on/off and its speeds                                 |
+| Blind, shade or cover                  | `cover`                  | HA Blinds                              | A blind with open, close, level and, where reported, tilt        |
+| Garage door                            | `cover` (garage)         | HA Garage Door                         | Relay and contact connections for a garage door controller       |
+| Lock                                   | `lock`                   | HA Lock                                | A lock with lock, unlock and jam reporting                       |
+| Alarm panel                            | `alarm_control_panel`    | HA Alarm Panel                         | A security panel and partition, with its arm modes and codes     |
+| Media player                           | `media_player`           | HA Media Player                        | A media source with transport controls, volume and Now Playing   |
+| Streaming apps on a media player       | `media_player`           | HA Media Apps, and HA App - Custom App | Control4's Universal Minidrivers for Netflix, YouTube and others |
+| Event, such as a button or doorbell    | `event`                  | HA Event                               | Programming events for each press or ring                        |
+| Choice list, such as a mode            | `select`                 | HA Select                              | The current option, and a command to choose another              |
 
 </div>
 
@@ -130,14 +130,14 @@ so a project updated in place looks the same.
 
 <div style="font-size: small">
 
-| Older driver                                                                                                                                    | How it moves                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                        |
-| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                         |
-| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door          |
-| Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                        | Guided migration in Quick Setup. HA Media Apps takes over their apps and room selection |
-| Older suite Alarm                                                                                                                               | Guided migration in Quick Setup. Migrate its zone binary sensors first                  |
-| Older suite Apple TV and Android TV media players that are the room's player                                                                    | Guided migration in a later release; keep them in the project until then                |
+| Older driver                                                                                                                                    | How it moves                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                                                                  |
+| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                                                                   |
+| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door                                                    |
+| Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                        | Guided migration in Quick Setup. HA Media Apps takes over room selection, and Control4's Universal Minidrivers replace their apps |
+| Older suite Alarm                                                                                                                               | Guided migration in Quick Setup. Migrate its zone binary sensors first                                                            |
+| Older suite Apple TV and Android TV media players that are the room's player                                                                    | Guided migration in a later release; keep them in the project until then                                                          |
 
 </div>
 
@@ -441,6 +441,35 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- HA Media Apps connects a Universal Minidriver you add to its room in Composer
+  when it is the room's only device with App inputs; its new **Added App**
+  property says what it connected, or why not.
+- On an Android TV, a Universal Minidriver opens by its Android TV package even
+  when Home Assistant doesn't list the app.
+
+### Fixed
+
+- A migration can add a project's first Media Player, or first driver of any
+  kind; if a driver can't be installed, it names the file to import and changes
+  nothing.
+- Migrating an older suite Apple TV or Android TV player that only opens apps
+  sets Room Player, and asks in the review when the room has several players.
+- The Media Player that replaces such a player keeps the name rooms showed.
+
+### Changed
+
+- Streaming apps are Control4's Universal Minidrivers: the suite no longer
+  carries its own twelve app drivers, and the Custom App remains for a service
+  without one. The Media Player's Device Setup offers the apps already in the
+  project.
+- A migration of several drivers adds all the new drivers before it moves the
+  first original; one that can't be added leaves its original as it was.
+- Migrating an older suite Apple TV or Android TV player replaces its mini-apps
+  with Control4's Universal Minidrivers already in the project, or asks you to
+  add one, or to choose a Custom App; the old mini-apps are removed with it.
 
 ## v2026120501 - 2026-12-05
 

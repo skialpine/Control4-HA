@@ -1,6 +1,7 @@
--- A Media App: one service's icon in the room. Selecting it routes its App
--- output on HA Media Apps, which opens the app on the Media Player. Its room
--- controls pass through to the player the same way.
+-- The Custom App: a Media App for a service with no Control4 Universal
+-- Minidriver, named and identified by its properties. Selecting it routes its
+-- App output on HA Media Apps, which opens the app on the Media Player. Its
+-- room controls pass through to the player the same way.
 require("drivers-common-public.global.lib")
 require("drivers-common-public.global.handlers")
 require("lib.utils")
@@ -20,16 +21,13 @@ local function text(value, limit)
 end
 
 -- The name and app IDs HA Media Apps reads from this driver's variables.
-function M.identity(app)
-  if app.custom then
-    local name = text(Properties["App Name"])
-    return {
-      APP_NAME = name ~= "" and name or app.name,
-      HA_APPLE_TV_ID = text(Properties["Apple TV App ID"]),
-      HA_ANDROID_TV_ID = text(Properties["Android TV App ID"]),
-    }
-  end
-  return { APP_NAME = app.name, HA_APPLE_TV_ID = app.apple_tv or "", HA_ANDROID_TV_ID = app.android_tv or "" }
+function M.identity()
+  local name = text(Properties["App Name"])
+  return {
+    APP_NAME = name ~= "" and name or catalog.custom.name,
+    HA_APPLE_TV_ID = text(Properties["Apple TV App ID"]),
+    HA_ANDROID_TV_ID = text(Properties["Android TV App ID"]),
+  }
 end
 
 -- The App output is on this driver's proxy.
@@ -97,10 +95,9 @@ local function connected()
   UpdateProperty("Connected Players", #names > 0 and table.concat(names, ", ") or "Not connected")
 end
 
-function M.install(slug)
-  local app = assert(catalog.bySlug[slug], "unknown Media App")
+function M.install()
   local function publish()
-    local identity = M.identity(app)
+    local identity = M.identity()
     for _, name in ipairs({ "APP_NAME", "HA_APPLE_TV_ID", "HA_ANDROID_TV_ID" }) do
       AddVariable(name, identity[name], "STRING", true, false)
     end
@@ -117,19 +114,24 @@ function M.install(slug)
   OBC[OUTPUT] = connected
   -- Apps setup asks after connecting the App output, which is on the proxy.
   EC.HA_MEDIA_APP_STATUS = connected
-  if app.custom then
-    OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish
-    -- The room shows the app by its proxy's name. A name changed in Composer
-    -- since the last App Name is the installer's choice and is kept.
-    OPC.App_Name = function()
-      local proxy = topology.proxyOf()
-      local shown = proxy and C4:GetDeviceDisplayName(proxy)
-      local name = M.identity(app).APP_NAME
-      if shown and shown == (persist:get(NAME_KEY) or app.name) then
-        RenameDevice(proxy, name)
-        persist:set(NAME_KEY, name)
-      end
-      publish()
+  OPC.Apple_TV_App_ID, OPC.Android_TV_App_ID = publish, publish
+  -- The room shows the app by its proxy's name. A name changed in Composer
+  -- since the last App Name is the installer's choice and is kept.
+  OPC.App_Name = function()
+    local proxy = topology.proxyOf()
+    local shown = proxy and C4:GetDeviceDisplayName(proxy)
+    local name = M.identity().APP_NAME
+    if shown and shown == (persist:get(NAME_KEY) or catalog.custom.name) then
+      RenameDevice(proxy, name)
+      persist:set(NAME_KEY, name)
+    end
+    publish()
+  end
+  -- A migration that replaces a legacy mini-app names the app it opens.
+  EC.HA_MEDIA_APP_CONFIGURE = function(params)
+    local name = text(params and params.APP_NAME)
+    if name ~= "" then
+      UpdateProperty("App Name", name, true)
     end
   end
   local started = false
