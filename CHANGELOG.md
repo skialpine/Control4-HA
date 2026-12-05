@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120501 - 2026-12-05
+
 ### Added
 
 - Quick Setup can now migrate an older suite Apple TV or Android TV player that
