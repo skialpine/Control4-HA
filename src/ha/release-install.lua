@@ -340,6 +340,7 @@ function Installer:runPending(mayWrite, onDone)
     if run.attempted[name] then
       run.checks[name] = (run.checks[name] or 0) + 1
       if run.checks[name] >= 15 then
+        log:warn("Suite update: %s did not report version %s", name, tostring(job.revision))
         return finish("attention")
       end
       SetTimer(TIMER, 1000, check)
@@ -355,16 +356,25 @@ function Installer:runPending(mayWrite, onDone)
       updater:writeArchive(ROOT, name, updater:readArchive(STAGING, "previous-" .. name))
       return finish("attention")
     end
+    -- Director's reply only says when to start checking: each package counts
+    -- as installed once its drivers report the new version. A reply can go
+    -- missing after Director has reloaded the package, so its absence starts
+    -- the same checks rather than stopping the update.
     SetTimer(TIMER, 20000, function()
-      finish("attention")
+      log:warn("Suite update: Director did not confirm reloading %s; checking its version", name)
+      check()
     end)
+    if run.cancelReload then
+      run.cancelReload()
+    end
     local reload, cancel = ReloadDriverArchive(name, name == COORDINATOR)
     run.cancelReload = cancel
     reload:next(function()
       if self.run == run and name ~= COORDINATOR then
         SetTimer(TIMER, 1000, check)
       end
-    end, function()
+    end, function(err)
+      log:warn("Suite update: Director could not reload %s: %s", name, tostring(err))
       finish("attention")
     end)
   end

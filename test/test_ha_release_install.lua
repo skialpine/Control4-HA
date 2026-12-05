@@ -181,10 +181,13 @@ installer = newInstaller()
 T.truthy("stage the batch again", installer:prepare(setup()))
 tcp = F.captureTcpClient({ holdReplies = true })
 installer:runPending(allowWrites, done)
-ShimFireTimers()
-T.eq("a missing Director response times out", status, "attention")
-T.eq("a timeout never submits the next package", sent(tcp), { light.file })
+for _ = 1, 16 do
+  ShimFireTimers()
+end
+T.eq("a missing Director response falls back to the version checks", status, "attention")
+T.eq("an unconfirmed reload never submits the next package", sent(tcp), { light.file })
 tcp.restore()
+
 tcp = F.captureTcpClient({ holdReplies = true })
 status, revision, progress = nil, nil, nil
 local beforeRejection = replies
@@ -282,5 +285,18 @@ do
   end
   InstallDrivers = savedInstall
 end
+
+T.section("a missing Director response still finds the reloaded package")
+installer = newInstaller()
+T.truthy("stage the batch", installer:prepare(setup()))
+tcp = F.captureTcpClient({ holdReplies = true })
+status = nil
+installer:runPending(allowWrites, done)
+versions[10], versions[11], liveVersions[10], liveVersions[11] = target, target, target, target
+ShimFireTimers()
+T.eq("the running version confirms the package without a reply", sent(tcp), { light.file, switch.file })
+T.eq("the update goes on", status, nil)
+installer:stop()
+tcp.restore()
 
 T.finish()
