@@ -43,7 +43,8 @@ local function customAppName(proxy)
 end
 
 -- Each mini-app on the original's Virtual Switcher, by App input: { input
--- (the switcher's), app (HA Media Apps'), proxy, driver, name, room, roomName }.
+-- (the switcher's), app (HA Media Apps'), proxy, driver, name, appName (the app
+-- it opens), room, roomName }.
 -- rows is every device's row (topology.devices()). retired is what M.retire
 -- recorded, so a mini-app the installer has since removed keeps its driver ID
 -- and old driver's name.
@@ -66,6 +67,8 @@ function M.originals(source, rows, retired)
         room = room,
         roomName = row.roomName or (room and C4:GetDeviceDisplayName(room)) or source.room or "its room",
       }
+      local entry = found[#found]
+      entry.appName = (next(row) and haSource(entry, rows)) or gone.app
     end
   end
   table.sort(found, function(a, b)
@@ -74,22 +77,25 @@ function M.originals(source, rows, retired)
   return found
 end
 
--- The originals, each with appName, the app it opens, and file, its
--- replacement's: the Custom App when customApps (switcher inputs, as strings,
--- to true) chose it, else the Universal Minidriver for the same app among apps
--- (topology.projectApps, read here when not given). file is nil while the
--- project has none.
+-- Whether app (a mini-app as topology.miniApp reads it) opens appName.
+local function opens(appName, app)
+  return catalog.same(appName, app.name) or catalog.same(appName, app.known)
+end
+
+-- The originals, each with file, its replacement's: the Custom App when
+-- customApps (switcher inputs, as strings, to true) chose it, else the Universal
+-- Minidriver for the same app among apps (topology.projectApps, read here when
+-- not given). file is nil while the project has none.
 function M.plan(source, customApps, apps)
   local rows = topology.devices()
   local plan = M.originals(source, rows)
   apps = apps or topology.projectApps(rows)
   for _, entry in ipairs(plan) do
-    entry.appName = haSource(entry, rows)
     if type(customApps) == "table" and customApps[tostring(entry.input)] then
       entry.file, entry.custom = catalog.custom.file, true
     else
       for _, app in ipairs(apps) do
-        if catalog.same(entry.appName, app.name) or catalog.same(entry.appName, app.known) then
+        if opens(entry.appName, app) then
           entry.file = app.file
           break
         end
@@ -145,6 +151,19 @@ local function onInput(entry, switcher)
   if on and not legacy.owns(topology.appFile(on)) then
     return on
   end
+end
+
+-- The app on a mini-app's App input of HA Media Apps when it opens the
+-- mini-app's app (a Custom App by its App Name), or nil. The installer can
+-- connect another app there after the migration; it replaces nothing.
+local function replacementOn(entry, switcher, rows)
+  local on = onInput(entry, switcher)
+  if not on or not entry.appName then
+    return nil
+  elseif topology.appFile(on, rows) == catalog.custom.file then
+    return catalog.same(entry.appName, customAppName(on)) and on or nil
+  end
+  return opens(entry.appName, topology.miniApp(on, rows)) and on or nil
 end
 
 -- A copy of the replacement's file in the mini-app's room whose App output is
@@ -299,8 +318,9 @@ end
 -- The first mini-app whose App input on HA Media Apps has no replacement, or
 -- nil when each has one. retired is what M.retire recorded.
 function M.unconnected(source, switcher, retired)
-  for _, entry in ipairs(M.originals(source, nil, retired)) do
-    if not onInput(entry, switcher) then
+  local rows = topology.devices()
+  for _, entry in ipairs(M.originals(source, rows, retired)) do
+    if not replacementOn(entry, switcher, rows) then
       return entry
     end
   end
@@ -313,10 +333,17 @@ function M.connected(source, switcher, retired)
   local rows = topology.devices()
   local found = {}
   for _, entry in ipairs(M.originals(source, rows, retired)) do
-    local on, where = onInput(entry, switcher), inputName(entry, switcher)
+    local on, where = replacementOn(entry, switcher, rows), inputName(entry, switcher)
     local line =
       { input = entry.input, name = entry.name, replacement = "Not connected to " .. where, unconnected = true }
-    if on then
+    local other = not on and onInput(entry, switcher)
+    if other then
+      line.replacement = ("%s is on %s, but it doesn't open %s"):format(
+        C4:GetDeviceDisplayName(other) or "Another app",
+        where,
+        entry.appName or entry.name
+      )
+    elseif on then
       local name = C4:GetDeviceDisplayName(on) or topology.appFile(on, rows) or "An app"
       local custom = topology.appFile(on, rows) == catalog.custom.file and customAppName(on)
       line.replacement = custom and ("%s, HA Custom App named %s, connected to %s"):format(name, custom, where)
@@ -364,9 +391,10 @@ end
 -- The Programming that uses each replacement, for the installer to test.
 function M.testEvents(source, switcher)
   local events = {}
-  for _, entry in ipairs(M.originals(source)) do
-    local on = onInput(entry, switcher)
-    local driver = on and select(2, topology.appFile(on))
+  local rows = topology.devices()
+  for _, entry in ipairs(M.originals(source, rows)) do
+    local on = replacementOn(entry, switcher, rows)
+    local driver = on and select(2, topology.appFile(on, rows))
     for _, reference in ipairs(driver and assess.deviceProgramming(driver).incoming or {}) do
       events[#events + 1] = assess.programReference(reference)
     end
@@ -386,7 +414,7 @@ function M.retire(source, retired)
       RenameDevice(entry.proxy, shared.oldDriverName(old))
     end
     old.name = C4:GetDeviceDisplayName(entry.proxy)
-    retired[tostring(entry.proxy)] = { driver = entry.driver, name = old.name }
+    retired[tostring(entry.proxy)] = { driver = entry.driver, name = old.name, app = entry.appName }
     named = named and shared.isOldDriverName(old)
   end
   return named
@@ -401,7 +429,7 @@ function M.removalRows(source, switcher, retired)
   local found = {}
   for _, entry in ipairs(M.originals(source, rows, retired)) do
     local row = { id = entry.driver, name = entry.name, room = entry.roomName, state = "blocked" }
-    local on = onInput(entry, switcher)
+    local on = replacementOn(entry, switcher, rows)
     if not rows[entry.driver] then
       row.state, row.message = "removed", "Removed from Control4."
     elseif not on then

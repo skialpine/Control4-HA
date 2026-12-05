@@ -169,14 +169,19 @@ end
 
 -- The Room Player for the original: the installer's choice from chosen
 -- (original's ID to player ID) when the room has several, else the only one,
--- else nil. False when the room has several and none of them was chosen, as
--- when its players changed after the review.
+-- else nil. False when the room has several and none of them was chosen, or
+-- the installer chose one the room no longer offers, as when its players
+-- changed after the review.
 function M.choose(source, chosen)
   local players = M.roomPlayers(source)
-  if #players <= 1 then
-    return players[1] and players[1].id or nil
-  end
   local pick = type(chosen) == "table" and tonumber(chosen[tostring(source.id)]) or nil
+  if #players <= 1 then
+    local only = players[1] and players[1].id or nil
+    if pick and pick ~= only then
+      return false
+    end
+    return only
+  end
   for _, player in ipairs(players) do
     if player.id == pick then
       return pick

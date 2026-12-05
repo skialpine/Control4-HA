@@ -240,6 +240,12 @@ T.eq("a player that is not offered is refused", (companion.choose(source, { [tos
 T.eq("the installer's choice is taken", companion.choose(source, { [tostring(PLAYER)] = 420 }), 420)
 outputs[420].video = nil
 T.eq("with only one showing video, it is chosen without asking", companion.choose(source, {}), NATIVE)
+T.eq("and the installer's choice of it still holds", companion.choose(source, { [tostring(PLAYER)] = NATIVE }), NATIVE)
+T.eq(
+  "but a choice of a player the room no longer offers asks for another review",
+  companion.choose(source, { [tostring(PLAYER)] = 420 }),
+  false
+)
 -- A receiver's Bluetooth is a player in the room whose video feeds only the
 -- receiver it belongs to.
 local BLUETOOTH, RECEIVER_DRIVER = 440, 441
@@ -852,7 +858,27 @@ do
     attention = "App 1 on Bedroom Apple TV Apps already has Netflix. Disconnect it in Composer, then choose Retry"
       .. " driver setup.",
   })
+  -- Another app connected there after the migration opens something else.
+  links[COMPANION .. ".3101"] = links[COMPANION .. ".3102"]
+  T.eq("another app on the App input is no replacement", states(miniApps.removalRows(launcher, COMPANION))[1], rows[1])
+  T.eq("so Netflix still lacks one", miniApps.unconnected(launcher, COMPANION).name, "Netflix")
+  T.truthy(
+    "and the result says the app there doesn't open it",
+    miniApps.connected(launcher, COMPANION)[1].replacement:find("but it doesn't open Netflix", 1, true)
+  )
   links[COMPANION .. ".3101"] = first
+  local stremio = links[COMPANION .. ".3104"]
+  devices[900] = { roomId = BEDROOM, deviceName = "Stremio", driverFileName = "HA.App.Custom.c4z" }
+  devices[901] = { roomId = BEDROOM, deviceName = "Stremio", driverFileName = "media_player.c4i" }
+  protocolOf[901], appProperties[900], links[COMPANION .. ".3104"] = 900, { ["App Name"] = "Hulu" }, { 901, 3101 }
+  T.eq(
+    "a Custom App set to open another app is no replacement either",
+    states(miniApps.removalRows(launcher, COMPANION))[4][2],
+    "blocked"
+  )
+  appProperties[900]["App Name"] = "Stremio"
+  T.eq("set to open the mini-app's app, it is", states(miniApps.removalRows(launcher, COMPANION))[4][2], "ready")
+  devices[900], devices[901], links[COMPANION .. ".3104"] = nil, nil, stremio
   assessment.deviceProgramming = function(id)
     return { readable = true, attached = {}, incoming = id == 702 and { { device = 720, event = 1 } } or {} }
   end
@@ -899,7 +925,11 @@ do
     { devices[701].deviceName, devices[707].deviceName },
     { "Netflix (old driver 700)", "Stremio (old driver 706)" }
   )
-  T.eq("and recorded with its driver", retired["701"], { driver = 700, name = "Netflix (old driver 700)" })
+  T.eq(
+    "and recorded with its driver",
+    retired["701"],
+    { driver = 700, name = "Netflix (old driver 700)", app = "Netflix" }
+  )
   T.truthy("naming again changes nothing", miniApps.retire(launcher, retired))
   T.eq("so each keeps one suffix", devices[701].deviceName, "Netflix (old driver 700)")
   assessment.deviceProgramming = function()
