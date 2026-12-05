@@ -1,6 +1,3 @@
-# This suite builds only the free distribution. Never compile a licensing client.
-override DISTRIBUTIONS := oss
-
 .PHONY: check-provenance check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
