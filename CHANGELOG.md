@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- **Check for driver updates** no longer stops partway when Director reloads a
+  driver without confirming it; it checks that the new version is running and
+  goes on.
+
 ## v2026120502 - 2026-12-05
 
 ### Added
