@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120502 - 2026-12-05
+
 ### Added
 
 - HA Media Apps connects a Universal Minidriver you add to its room in Composer
