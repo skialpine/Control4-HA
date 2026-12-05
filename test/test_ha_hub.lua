@@ -3370,23 +3370,35 @@ do
     end
   end
   table.sort(exact)
-  T.eq("only malformed or omitted IDs fall back", exact, { "switch.absent", "switch.bad" })
+  T.eq("only a malformed ID falls back", exact, { "switch.bad" })
   T.eq("healthy state continues on filtered path", f.hub.entities["switch.one"].filtered.id, group)
+  local absent = f.hub.entities["switch.absent"]
+  T.eq("an ID Home Assistant has not loaded stays in its group", absent.filtered.id, group)
+  T.eq("and is read once, as an exact subscription's entity is", #f.connection.reads, 1)
+  f.packet(group, { a = { ["switch.absent"] = compressed("on") } })
+  T.eq("its state arrives once Home Assistant adds it", absent.state.state, "on")
   at(10, function()
     clock.run(1)
   end)
   local replacement = lastRequest(f)
-  T.eq("replacement prunes failed IDs", replacement.entity_ids, { "switch.one" })
+  table.sort(replacement.entity_ids)
+  T.eq("replacement prunes failed IDs", replacement.entity_ids, { "switch.absent", "switch.one" })
   f.ack(replacement.id)
-  f.packet(replacement.id, { a = { ["switch.one"] = compressed("off") } })
+  f.packet(replacement.id, { a = { ["switch.absent"] = compressed("on"), ["switch.one"] = compressed("off") } })
   f.ack(lastRequest(f).id)
   at(10, function()
     local raw = '{"id":' .. replacement.id .. ',"type":"event","event":"' .. string.rep("x", 65536) .. '"}'
     T.truthy("oversize packet is scoped before decode", f.connection.discardMessage(raw))
   end)
-  T.eq("oversize falls back exactly", lastRequest(f).trigger.entity_id, "switch.one")
+  local oversize = {}
+  for index = #f.connection.sent - 1, #f.connection.sent do
+    oversize[#oversize + 1] = f.connection.sent[index].trigger.entity_id
+  end
+  table.sort(oversize)
+  T.eq("oversize falls back exactly", oversize, { "switch.absent", "switch.one" })
   f.packet(replacement.id, { c = { ["switch.one"] = { ["+"] = { s = "on" } } } })
   T.falsy("stale filtered traffic cannot restore discarded state", f.hub.entities["switch.one"].state)
+  local readsBefore = #f.connection.reads
   local denied = selectFiltered(f, 22, "switch", { "switch.denied" })
   at(10, function()
     clock.run(1)
@@ -3397,7 +3409,7 @@ do
     denied:refreshSelected()
   end)
   T.eq("permission rejection sends no fallback reads or subscriptions", lastRequest(f).id, permission)
-  T.eq("permission rejection sends no HTTP reads", #f.connection.reads, 0)
+  T.eq("permission rejection sends no HTTP reads", #f.connection.reads, readsBefore)
   at(10, function()
     f.hub:retry()
     clock.run(1)
