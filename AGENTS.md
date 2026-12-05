@@ -18,6 +18,16 @@ user action reaches. Decline an edge condition that users are unlikely to hit,
 even a real one, with a one-line reason on its thread or in the audit report. At
 most, add a log line for it. Never add machinery only to close a review thread.
 
+You own every bug you find. You are the only agent on this repository, so there
+is no one else to leave a bug for. Resolve each one in the current work, whether
+a lab run, a test, an audit or a review found it. Fix every bug a user can be
+expected to hit; a bug seen in a lab run or reached by a normal user action is
+not an improbable edge condition. Decline, with its one-line reason, an
+improbable edge condition or a bug our code never reaches. Being old or outside
+the current change is never that reason. For a bug in the Finite Labs template's
+code, file an issue or a pull request against the template rather than changing
+the template code here.
+
 # Pull request merge
 
 A ruleset on `main` blocks a merge until every review thread is resolved and the
