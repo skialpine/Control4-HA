@@ -850,6 +850,11 @@ do
     rows[1]
   )
   T.eq("so it still lacks one", miniApps.unconnected(launcher, COMPANION).name, "Netflix")
+  T.eq(
+    "and the result says the old mini-app is there",
+    miniApps.connected(launcher, COMPANION)[1].replacement,
+    "Netflix is on App 1 on Bedroom Apple TV Apps, but it's the old mini-app, not its replacement"
+  )
   local refusedWith
   miniApps.add({ miniApps.plan(launcher)[1] }, COMPANION):next(nil, function(problem)
     refusedWith = problem

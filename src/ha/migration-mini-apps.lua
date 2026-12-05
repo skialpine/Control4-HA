@@ -336,8 +336,13 @@ function M.connected(source, switcher, retired)
     local on, where = replacementOn(entry, switcher, rows), inputName(entry, switcher)
     local line =
       { input = entry.input, name = entry.name, replacement = "Not connected to " .. where, unconnected = true }
-    local other = not on and onInput(entry, switcher)
-    if other then
+    local other = not on and switcher and topology.id(C4:GetBoundProviderDevice(switcher, entry.app))
+    if other and legacy.owns(topology.appFile(other, rows)) then
+      line.replacement = ("%s is on %s, but it's the old mini-app, not its replacement"):format(
+        C4:GetDeviceDisplayName(other) or entry.name,
+        where
+      )
+    elseif other then
       line.replacement = ("%s is on %s, but it doesn't open %s"):format(
         C4:GetDeviceDisplayName(other) or "Another app",
         where,
