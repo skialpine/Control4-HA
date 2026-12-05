@@ -14,9 +14,10 @@ replacing anything, and updates Home Assistant Connection last. It keeps the
 previous driver files, so a failed update can be put back. Update by hand
 instead when the project has more than one Home Assistant Connection, or when a
 certificate file is kept in the driver's folder rather than pasted into
-Properties, since an update replaces that folder: import every changed driver
-from the same release, Home Assistant Connection last, then check each driver's
-**Device Setup** tab.
+Properties, since an update replaces that folder: import Home Assistant
+Connection from the release first. It carries every driver of the release and
+updates each one in place when it loads. Then check each driver's **Device
+Setup** tab.
 
 If an update stops partway through, **Driver update status** lists the drivers
 still to install and those already done. Run **Check for driver updates** to

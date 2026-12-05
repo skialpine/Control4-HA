@@ -59,6 +59,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Each step of the migration in Quick Setup names the button to choose next, and
   the last step's button is now **Show old drivers to remove**.
+- To update by hand, import Home Assistant Connection first: it carries every
+  driver of the release and updates each one in place when it loads. The guides
+  also say that a BP Switch and the older suite drivers keep working as they are
+  until you migrate them.
 
 ## v2026120401 - 2026-12-04
 
