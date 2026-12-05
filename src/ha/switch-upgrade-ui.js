@@ -4,6 +4,12 @@ var SwitchUpgradePage = (function () {
   var panel = document.getElementById("migration");
   var selection = new Set(), phase = "loading", plan, pending, sequence = 0, cached = [], results = [];
   var resultToken, removalScope, migrationRunning = false;
+  // The Room Player chosen in review for each player whose apps move, by its
+  // ID, and the pickers showing them.
+  var roomPlayers = {}, roomPlayerPickers = {};
+  // The mini-apps the installer chose HA Custom App for, by the original's ID:
+  // their App inputs on its Virtual Switcher.
+  var customApps = {};
   var migrationStatusTimer, statusWait = 18000;
   var openingRecheckToken;
   var readinessChecks = 0, readinessTimer, connectedDuringScan = false;
@@ -37,6 +43,30 @@ var SwitchUpgradePage = (function () {
   function button(element, visible, label) {
     element.hidden = !visible;
     if (label) element.textContent = label;
+  }
+
+  // Whether a row waits for a Universal Minidriver the installer adds in
+  // Composer, or for a choice of HA Custom App.
+  function waitsForApp(row) {
+    return (row.miniApps || []).some(function (app) { return app.missing; });
+  }
+
+  function offered(row, id) {
+    return (row.roomPlayers || []).some(function (player) { return player.id === id; });
+  }
+  // The first reviewed row whose room has several players and none chosen yet.
+  function roomPlayerMissing() {
+    return phase === "review" && plan.rows.find(function (row) {
+      return row.roomPlayers && row.roomPlayers.length > 1 && !offered(row, roomPlayers[row.id]);
+    });
+  }
+  // Start migration stays available; choosing it without a Room Player says
+  // which one is missing beside its picker.
+  function askRoomPlayer(row) {
+    var choice = roomPlayerPickers[row.id];
+    choice.note.textContent = "Choose the Room Player for " + row.name + ", then choose Start migration.";
+    choice.picker.setAttribute("aria-invalid", "true");
+    choice.picker.focus();
   }
 
   function changed() {
@@ -300,6 +330,37 @@ var SwitchUpgradePage = (function () {
     item.appendChild(links);
   }
 
+  // Each legacy mini-app with what replaces it. One with no Universal
+  // Minidriver in the project offers HA Custom App instead, once the migration
+  // waits for it.
+  function miniAppList(item, row) {
+    item.appendChild(detailLine("Mini-apps"));
+    var apps = document.createElement("ul");
+    apps.className = "upgrade-worklist";
+    row.miniApps.forEach(function (app) {
+      var line = document.createElement("li");
+      line.appendChild(document.createTextNode(app.name + " → " + app.replacement));
+      if (app.missing && row.state === "review") {
+        var label = document.createElement("label"), choice = document.createElement("input");
+        label.className = "upgrade-backup";
+        choice.type = "checkbox";
+        var chosen = customApps[row.id] || [];
+        choice.checked = chosen.indexOf(app.input) >= 0;
+        choice.onchange = function () {
+          var inputs = (customApps[row.id] || []).filter(function (input) { return input !== app.input; });
+          if (choice.checked) inputs.push(app.input);
+          if (inputs.length) customApps[row.id] = inputs;
+          else delete customApps[row.id];
+        };
+        label.appendChild(choice);
+        label.appendChild(document.createTextNode("Use HA Custom App instead, named " + app.app));
+        line.appendChild(label);
+      }
+      apps.appendChild(line);
+    });
+    item.appendChild(apps);
+  }
+
   function manualNaming(item, row) {
     var label = document.createElement("label"), tested = document.createElement("input");
     label.className = "upgrade-backup upgrade-programming-confirm";
@@ -425,6 +486,54 @@ var SwitchUpgradePage = (function () {
     return body;
   }
 
+  // The player rooms use for the apps: the only one, or the installer's pick
+  // when the room has several players with their video connected.
+  function roomPlayerChoice(item, row) {
+    var players = row.roomPlayers;
+    if (players.length < 2) {
+      var line = detailLine(players.length
+        ? "Room Player on HA Media Apps · " + players[0].name
+        : "Room Player on HA Media Apps · none. The apps use the new Media Player because "
+          + row.room + " has no other player connected to a display.");
+      line.className += " upgrade-room-player";
+      item.appendChild(line);
+      return;
+    }
+    var field = document.createElement("label");
+    field.className = "setup-detail upgrade-room-player";
+    field.textContent = "Room Player on HA Media Apps ";
+    var picker = document.createElement("select");
+    picker.required = true;
+    picker.setAttribute("aria-label", "Room Player on HA Media Apps for " + row.name);
+    var prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.disabled = true;
+    prompt.textContent = "Choose the player this room watches";
+    picker.appendChild(prompt);
+    players.forEach(function (player) {
+      var option = document.createElement("option");
+      option.value = String(player.id);
+      option.textContent = player.name;
+      picker.appendChild(option);
+    });
+    var note = detailLine("");
+    note.className += " upgrade-room-player-note";
+    note.id = prefix + "room-player-" + row.id;
+    note.setAttribute("role", "status");
+    picker.setAttribute("aria-describedby", note.id);
+    picker.value = offered(row, roomPlayers[row.id]) ? String(roomPlayers[row.id]) : "";
+    picker.setAttribute("aria-invalid", "false");
+    picker.onchange = function () {
+      roomPlayers[row.id] = Number(picker.value);
+      picker.setAttribute("aria-invalid", "false");
+      note.textContent = "";
+    };
+    roomPlayerPickers[row.id] = { picker: picker, note: note };
+    field.appendChild(picker);
+    item.appendChild(field);
+    item.appendChild(note);
+  }
+
   // The Home Assistant load and settings a reviewed row will move to.
   function reviewedLoad(item, row) {
     item.appendChild(detailLine(row.reviewedLoad.previous
@@ -535,8 +644,10 @@ var SwitchUpgradePage = (function () {
     var connectionReview = row.state === "review" && row.unresolvedConnections;
     label.appendChild(rowBody(row, testRow, connectionReview));
     item.appendChild(label);
-    if (phase === "review" && row.reviewedLoad) reviewedLoad(item, row);
-    else if (row.recheckLoad) showLoad(item, row.recheckLoad);
+    if (phase === "review") {
+      if (row.reviewedLoad) reviewedLoad(item, row);
+      if (row.roomPlayers) roomPlayerChoice(item, row);
+    } else if (row.recheckLoad) showLoad(item, row.recheckLoad);
     if (row.lighting && row.lighting.length && (phase === "review" || row.state === "review" || testRow)) {
       lightingList(item, row, testRow);
     }
@@ -544,6 +655,7 @@ var SwitchUpgradePage = (function () {
     if (phase === "review" || row.state === "manual" || connectionReview || row.family && row.state === "review") {
       showConnections(item, row);
     }
+    if (row.miniApps && row.miniApps.length) miniAppList(item, row);
     if (!view.running && row.state === "manual") manualSteps(item, row);
     if (!view.running && row.state === "target" && row.targetToConfirm) confirmLoad(item, row);
     if ((row.state === "review" || row.state === "manual" || phase === "review") && row.details && row.details.length) {
@@ -665,10 +777,19 @@ var SwitchUpgradePage = (function () {
   function renderReview(data) {
     phase = "review";
     plan = data;
+    // Choices made before going back stay while their player is still offered.
+    var kept = {};
+    data.rows.forEach(function (row) {
+      if (offered(row, roomPlayers[row.id])) kept[row.id] = roomPlayers[row.id];
+    });
+    roomPlayers = kept;
+    roomPlayerPickers = {};
     backup.checked = false;
     el("confirmation").textContent = "I saved a backup of this Control4 project.";
     el("backup-label").hidden = false;
-    var start = "Save a project backup and check the box below, then choose Start migration.";
+    var start = (data.rows.some(function (row) { return row.roomPlayers && row.roomPlayers.length > 1; })
+      ? "Choose each Room Player, save a project backup and check the box below,"
+      : "Save a project backup and check the box below,") + " then choose Start migration.";
     display("Review migration",
       data.rows.some(function (row) { return row.settings; })
         ? start + " Starting approves the Home Assistant loads and settings shown below."
@@ -683,7 +804,7 @@ var SwitchUpgradePage = (function () {
 
   function startMigration() {
     if (phase !== "review" || pending || !backup.checked) return;
-    request("start", { token: plan.token, backup: true }, function (data) { renderStatus(data, true); });
+    request("start", { token: plan.token, backup: true, roomPlayers: roomPlayers }, function (data) { renderStatus(data, true); });
   }
 
   function confirmStart() {
@@ -760,6 +881,7 @@ var SwitchUpgradePage = (function () {
   // gives the heading. Summaries follow their own order below.
   var resultHeadings = [
     ["needsNames", "Finish naming the new drivers"],
+    ["apps", "Add the missing apps"],
     ["programming", "Update programming"],
     ["targetPending", "Confirm the Home Assistant load"],
     ["lighting", "Update lighting scenes"],
@@ -782,6 +904,7 @@ var SwitchUpgradePage = (function () {
         + (s.confirmingTests ? " Then choose Confirm testing to record your checks before removal." : "")
         + (!s.noOtherDrivers ? " To see other drivers you can migrate, choose Review more drivers." : "");
     }],
+    ["apps", function () { return "Add each Universal Minidriver listed below in Composer, or choose HA Custom App, then choose Check Composer changes."; }],
     ["programming", function () { return "Complete the Composer changes below, then choose Check Composer changes. The original drivers stay connected while you work."; }],
     ["targetPending", function () { return "Check the load below, then choose Confirm load and transfer. If it looks wrong, choose Get manual setup steps. The original stays connected until then."; }],
     ["lighting", function () { return "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."; }],
@@ -812,8 +935,9 @@ var SwitchUpgradePage = (function () {
       count: count,
       needsNames: data.needsNames,
       noOtherDrivers: noOtherDrivers,
+      apps: any(function (row) { return row.state === "review" && waitsForApp(row); }),
       programming: any(function (row) {
-        return row.state === "review" && (row.details && row.details.length || row.programming === "check");
+        return row.state === "review" && (row.details && row.details.length || row.programming === "check" || waitsForApp(row));
       }),
       connections: any(function (row) { return row.state === "review" && row.unresolvedConnections; }),
       lighting: any(function (row) { return row.state === "review" && row.lightingReview; }),
@@ -968,7 +1092,9 @@ var SwitchUpgradePage = (function () {
     if (phase === "list") {
       request("review", { selected: Array.from(selection) }, renderReview);
     } else if (phase === "review") {
-      confirmStart();
+      var missing = roomPlayerMissing();
+      if (missing) askRoomPlayer(missing);
+      else confirmStart();
     } else if (phase === "cleanup-confirm" || phase === "cleanup") {
       checkRemoval();
     } else if (phase === "cleanup-done") {
@@ -985,8 +1111,14 @@ var SwitchUpgradePage = (function () {
           return Number(checkbox.dataset.manualReview);
         });
         if (reviewed.length) params.reviewed = reviewed;
+        if (Object.keys(customApps).length) params.customApps = customApps;
       }
-      request(next.dataset.command, params, function (data) { renderStatus(data, true); });
+      request(next.dataset.command, params, function (data) {
+        // Kept until the Coordinator accepts them, so a refused or lost reply
+        // sends the same choices again.
+        if (params.customApps) customApps = {};
+        renderStatus(data, true);
+      });
     }
   };
   Kit.listen("HA_SWITCH_UPGRADE_REPLY", receive);

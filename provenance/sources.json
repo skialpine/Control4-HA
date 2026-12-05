@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "996d9e99cb371f204a08c86d22a901b12fd1a0e3b7d6bf54589d5d8f713aac20",
-          "changes": "Copier 9.19.1 render at v0.10.7 with the OSS distribution, suite companions and light, ui and thermostat modules"
+          "sha256": "05b36600f12caa067fab005747c628b0c1b58dd16973ac58972f1c1ce6d1ef1d",
+          "changes": "Copier 9.19.1 render at v0.10.7 with the OSS distribution, suite companions and light, ui and thermostat modules; embedded drivers list the Custom App as the suite's only app driver"
         },
         {
           "path": "LICENSE",
@@ -467,8 +467,8 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "40f00ea69e21348174dd2e30802758c1cad2b760afaf143c6e49799eb4c90097",
-          "changes": "Keep suite-specific fixtures and add peer binding records and one-provider attachment semantics"
+          "sha256": "99b4cab3b6d50e7d8a0533b9c14b777ed11175384d8e2adfbe422e47091b6719",
+          "changes": "Keep suite-specific fixtures and add peer binding records and one-provider attachment semantics, GetDevices location filters, and system event registration"
         },
         {
           "path": "test/test_update_property.lua",

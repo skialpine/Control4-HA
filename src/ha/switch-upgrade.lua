@@ -46,6 +46,7 @@ local PHASE = states.phase
 local REPLACEMENT = states.replacement
 local approvedSceneMoves = shared.approvedSceneMoves
 local KEY, LIMIT = "HA.SwitchUpgrade.v1", 16
+local PROJECT_CHANGED = "The project changed. Review the drivers again before starting."
 local SCENE_REMOVAL_KEY = "HA.SwitchUpgrade.SceneRemoval.v1."
 local movedScenesVerified =
   "The lighting scenes already use the new driver. Choose Continue migration to finish moving control."
@@ -582,8 +583,21 @@ local function worklist(programs, original, manualOnly)
 end
 
 function switchFlow.viewDetails() end
+function switchFlow.referenceDetails() end
+function switchFlow.roomPlayerChoice() end
+function switchFlow.checkDrivers() end
+function switchFlow.addDrivers() end
+function switchFlow.removalRows()
+  return {}
+end
+function switchFlow.customAppChoice() end
+function switchFlow.retiredDrivers()
+  return {}
+end
 
-local function view(record, preview)
+-- A record's row. context is shared by the rows of one reply, so what every
+-- row reads from the project is read once.
+local function view(record, preview, context)
   local s = record.source
   local reviewed = preview and record.reviewedLoad
   local row = {
@@ -614,7 +628,7 @@ local function view(record, preview)
     referencesReviewed = record.referencesReviewed == true or nil,
     unresolvedConnections = record.connectionLabels ~= nil and record.mappedConnections == nil or nil,
   }
-  flowOf(record).viewDetails(row, record, preview)
+  flowOf(record).viewDetails(row, record, preview, context or {})
   if record.namesVerified then
     row.replacement, row.oldDriver = s.name, record.retiredName
     for _, action in ipairs(record.powerPlan or {}) do
@@ -651,6 +665,7 @@ local function view(record, preview)
         details[#details + 1] = item
       end
     end
+    flowOf(record).referenceDetails(record, details)
     row.details = details
     if #details > 0 then
       row.programming = "found"
@@ -706,8 +721,9 @@ function Upgrade:state()
   local revision = not self.running
     and (waitingForLoad or interrupted or waitingForScenes or waitingForRelease)
     and installed.upgradeRevision(self.coordinator)
+  local context = {}
   for _, record in ipairs(records) do
-    local row = view(record)
+    local row = view(record, nil, context)
     if not self.running and record.phase == PHASE.scene_transfer then
       row.state, row.message = PHASE.recovery, sceneRecoveryMessage
     elseif canRecheckSaved(record, revision, batch.revision) then
@@ -912,6 +928,16 @@ function switchFlow.upgradeable(self, source)
   return source.family ~= "light" and legacyLink(source.id) == self.coordinator
 end
 
+-- The record's original and the other old drivers its migration retired, as
+-- Director IDs (strings): each keeps the migration open until it is removed.
+local function oldDriverIds(record)
+  local old = { tostring(record.source.id) }
+  for _, retired in ipairs(flowOf(record).retiredDrivers(record)) do
+    old[#old + 1] = tostring(retired)
+  end
+  return old
+end
+
 function Upgrade:availability()
   local records = self.batch and self.batch.records or {}
   local originals, sourceIds = {}, {}
@@ -922,9 +948,11 @@ function Upgrade:availability()
     if record.phase ~= PHASE.upgraded and record.phase ~= PHASE.manual then
       return { count = 0, pending = true }
     end
-    local id = tostring(record.source.id)
-    originals[id] = record.source.file
-    sourceIds[#sourceIds + 1] = id
+    -- A retired driver counts while it exists; the original only as itself.
+    for _, id in ipairs(oldDriverIds(record)) do
+      originals[id] = id == tostring(record.source.id) and record.source.file or true
+      sourceIds[#sourceIds + 1] = id
+    end
   end
   -- Reopening a migration only needs to know whether a saved original still exists.
   -- Assess the whole project only when looking for other migrations.
@@ -933,7 +961,7 @@ function Upgrade:availability()
     if type(devices) == "table" then
       for key, device in pairs(devices) do
         local file = originals[tostring(key)]
-        if file and type(device) == "table" and device.driverFileName == file then
+        if file and type(device) == "table" and (file == true or device.driverFileName == file) then
           return { count = 0, pending = true }
         end
       end
@@ -1046,9 +1074,9 @@ function Upgrade:list(evidence, revision)
   local rows, records = {}, {}
   self:listSwitches(scan, rows, records)
   self:listAdditional(scan, rows, records)
-  local views = {}
+  local views, context = {}, {}
   for _, record in ipairs(rows) do
-    views[#views + 1] = view(record)
+    views[#views + 1] = view(record, nil, context)
   end
   metrics:finish(span, "ok")
   return views, records, revision
@@ -1071,7 +1099,7 @@ function Upgrade:review(selected, evidence)
   end
   self.preview = nil
   local _, records, revision = self:list(evidence)
-  local chosen, rows, seen = {}, {}, {}
+  local chosen, rows, seen, context = {}, {}, {}, {}
   for _, id in ipairs(selected) do
     local record = contract.integer(id) and records[id]
     if not record or record.phase ~= PHASE.ready or seen[id] then
@@ -1081,7 +1109,7 @@ function Upgrade:review(selected, evidence)
       record.reviewedLoad = migrationLoadPreview(self.hub.catalog, record.source)
     end
     seen[id] = true
-    chosen[#chosen + 1], rows[#rows + 1] = record, view(record, true)
+    chosen[#chosen + 1], rows[#rows + 1] = record, view(record, true, context)
   end
   self.serial = self.serial + 1
   local token = tostring(C4:GetTime()) .. "-" .. self.serial
@@ -1173,7 +1201,8 @@ function Upgrade:destination(record)
   record.name = page.cut(record.source.name, 128 - #suffix) .. suffix
   assert(#preparedInRoom(record) == 0, "The replacement name is already used in this room.")
   record.addNameWasFree, record.addReceipt = true, nil
-  record.phase = PHASE.adding
+  -- Adding starts once the review is done, so its message no longer applies.
+  record.phase, record.message = PHASE.adding, nil
   self:save()
   local token, name = self.batch.token, record.name
   local function remember(added)
@@ -1204,7 +1233,7 @@ function Upgrade:destination(record)
     :next(function(added)
       remember(added)
       if not record.destination then
-        error("Control4 could not add the replacement.")
+        error({ driverLoad = ids.packages[record.source.family].file }, 0)
       end
       return companions:afterAdd():next(function()
         return record.destination
@@ -1700,6 +1729,9 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       end
       flowOf(record).trace("old driver removal review: %s", row.state)
       rows[#rows + 1] = row
+      for _, extra in ipairs(flowOf(record).removalRows(record)) do
+        rows[#rows + 1] = extra
+      end
     end
   end
   return { rows = rows }
@@ -2103,7 +2135,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
       local original = record.endpoint and record.endpoint.entity and record.source.entity
       loadKeys = catalog:endpointKeys({ load.entity_id, original })
       if not loadKeys then
-        return false
+        return false, nil, nil, "its Home Assistant device is not in the catalog"
       end
     else
       loadKeys = { [load.entity_id] = true }
@@ -2130,7 +2162,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
       and peer.selected ~= ""
     then
       if not peer.selected then
-        return false, peer
+        return false, peer, nil, "its selection cannot be read"
       elseif peer.legacy then
         -- The old bridge exposes its event, but its saved linked load is
         -- private to the driver and need not match current event metadata.
@@ -2139,12 +2171,12 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
         for _, claimed in ipairs(project.claims(peer)) do
           local event = peer.family ~= "event" and claimed:match("^event%.")
           if buttons and claimed == buttons.gesture_entity_id then
-            return false, peer
+            return false, peer, nil, "it uses the same buttons"
           elseif load and ownsLoad then
             if event then
               unresolvedLegacy = unresolvedLegacy or peer
             elseif loadKeys[claimed] then
-              return false, peer
+              return false, peer, nil, "it uses the same Home Assistant device"
             end
           end
         end
@@ -2160,7 +2192,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
           end
         end
         if not verified then
-          return false, peer
+          return false, peer, nil, "its selection is not verified"
         end
         if load and verified.mode == MODE.device and verified.load then
           local comparable = loadRegistry and verified.registry
@@ -2168,7 +2200,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
             (comparable and loadRegistry == verified.registry)
             or ((sameCoordinator or not comparable) and loadKeys[verified.load])
           then
-            return false, peer
+            return false, peer, nil, "it uses the same Home Assistant device"
           end
         end
         if buttons and verified.buttons then
@@ -2177,23 +2209,34 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
             (comparable and buttons.device_id == verified.device and buttons.control_id == verified.control)
             or ((sameCoordinator or not comparable) and verified.gesture == buttons.gesture_entity_id)
           then
-            return false, peer
+            return false, peer, nil, "it uses the same buttons"
           end
         end
       end
     end
   end
   if unresolvedLegacy then
-    return false, unresolvedLegacy, true
+    return false, unresolvedLegacy, true, "it may use a Home Assistant event"
   end
   return true
 end
 
 function Upgrade:checkOwnership(record, device, load, buttons, ownerInventory, evidence, reviewedSelections)
   local span = metrics:start("migration.ownership")
-  local owned, peer, unresolved =
+  local owned, peer, unresolved, reason =
     checkOwnership(self, record, device, load, buttons, ownerInventory, evidence, reviewedSelections)
   metrics:finish(span, owned and "ok" or "rejected")
+  if not owned then
+    local refused = peer or {}
+    flowOf(record).trace(
+      "ownership of %s refused by driver %s (%s, selection %s): %s",
+      load and load.entity_id or buttons and buttons.gesture_entity_id or "the target",
+      tostring(refused.id),
+      tostring(refused.file),
+      tostring(refused.selected),
+      reason or "unknown"
+    )
+  end
   return owned, peer, unresolved
 end
 
@@ -2428,6 +2471,182 @@ function switchFlow.apply(self, record, device, reviewed)
   return self:apply(record, device, reviewed)
 end
 
+-- Whether a run adds the record's replacement: it has none yet, nor awaits an
+-- add's answer.
+local function adds(record)
+  return not record.destination and record.phase ~= PHASE.adding
+end
+
+-- Director adds only a driver its store has, and nothing installs a family's
+-- package before the project's first device of it, so every replacement the
+-- run adds is installed before any record starts. A record that already has
+-- its replacement, or awaits an add's answer, keeps its own recovery. Resolves
+-- the set of files the driver store still lacks.
+function Upgrade:installDrivers(records)
+  local needed, missing, seen = {}, {}, {}
+  for _, record in ipairs(records) do
+    local package = adds(record) and ids.packages[record.source.family]
+    if package and not seen[package.file] then
+      needed[#needed + 1], seen[package.file] = package.file, true
+    end
+  end
+  if #needed == 0 then
+    return resolve(missing)
+  end
+  self:showProgress("Installing the new drivers…")
+  return project
+    .stageFiles(needed)
+    :next(nil, function(problem)
+      log:warn("Migration could not install the new drivers: %s", tostring(problem))
+      return needed
+    end)
+    :next(function(absent)
+      for _, file in ipairs(absent) do
+        missing[file] = true
+      end
+      return missing
+    end)
+end
+
+-- Adds the record's new drivers, so a failed add moves nothing: its
+-- replacement, then any drivers the flow adds beside it. Before anything is
+-- added, the flow checks the project has what those need (checkDrivers);
+-- waiting for the installer there is a review, not a failed stage. Resolves
+-- the replacement device.
+function Upgrade:stageRecord(record, missing)
+  local package = adds(record) and ids.packages[record.source.family]
+  if package and missing[package.file] then
+    error({ missingDrivers = { package.file } }, 0)
+  end
+  local flow = flowOf(record)
+  local needs = flow.checkDrivers(self, record)
+  self:showProgress("Adding the new drivers…")
+  local span = metrics:start("migration.stage")
+  local staged
+  return resolve()
+    :next(function()
+      return self:destination(record)
+    end)
+    :next(function(device)
+      staged = device
+      return flow.addDrivers(self, record, device, needs)
+    end)
+    :next(function()
+      metrics:finish(span, "ok")
+      return staged
+    end, function(problem)
+      metrics:finish(span, "failed")
+      error(problem, 0)
+    end)
+end
+
+-- Moves the original to its staged replacement.
+function Upgrade:applyStaged(record, device, reviewed)
+  local span = metrics:start("migration.cutover")
+  return resolve()
+    :next(function()
+      return flowOf(record).apply(self, record, device, reviewed)
+    end)
+    :next(function()
+      local phase = record.phase
+      local blocked = phase == PHASE.review
+        or phase == PHASE.attention
+        or phase == PHASE.recovery
+        or phase == PHASE.restored
+      metrics:finish(span, phase == PHASE.upgraded and "ok" or blocked and "rejected" or "accepted")
+      if not self.closed then
+        flowOf(record).trace("run finished in phase %s", record.phase)
+      end
+    end, function(problem)
+      metrics:finish(span, "failed")
+      error(problem, 0)
+    end)
+end
+
+local function lookFor(name)
+  return "Look for “" .. name .. "” in this room in Composer, then return to Quick Setup to continue."
+end
+
+-- The phase and message of a record whose new drivers were not all added, so
+-- nothing moved: a review step the installer takes in Composer, or what to
+-- fix before Retry driver setup. nil for any other problem.
+local function stagingProblem(problem)
+  if type(problem) ~= "table" then
+    return nil
+  end
+  local files = problem.missingDrivers
+  if files then
+    return PHASE.attention,
+      "Quick Setup could not install "
+        .. table.concat(files, " and ")
+        .. ", so nothing changed and the old driver remains in place. Import "
+        .. (#files > 1 and "them" or "it")
+        .. " from the release in Composer, then choose Retry driver setup."
+  elseif problem.driverLoad then
+    return PHASE.attention,
+      "Control4 could not load "
+        .. problem.driverLoad
+        .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer, then choose Retry driver setup."
+  elseif problem.lateAdd then
+    return PHASE.attention, lookFor(problem.lateAdd)
+  elseif problem.review then
+    return PHASE.review, problem.review
+  elseif problem.attention then
+    return PHASE.attention, problem.attention
+  end
+end
+
+-- Records why a record stopped and what the installer does next.
+function Upgrade:recordFailure(record, problem)
+  if self.closed then
+    return
+  end
+  local stagedPhase, staged = stagingProblem(problem)
+  local loadRetry = type(problem) == "table" and loadRetryMessages[problem.migrationLoad]
+  local flow = flowOf(record)
+  local step = record.cutoverStep and ": " .. record.cutoverStep or ""
+  flow.trace("run failed in phase %s%s: %s", record.phase, step, staged or tostring(problem))
+  if record.phase == PHASE.cutover then
+    local restored = self:restoreControl(record)
+    flow.trace("original gateway recovery: %s", restored and "verified" or "unverified")
+  elseif staged then
+    record.phase, record.message = stagedPhase, staged
+  elseif record.phase == PHASE.scene_transfer then
+    record.movingScenes = true
+    record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+  elseif record.phase == PHASE.naming then
+    record.message = "Check the old and new driver names in Composer, then finish naming again."
+  elseif record.phase == PHASE.adding then
+    record.message = lookFor(record.name)
+  elseif problem == "original_changed" then
+    record.phase, record.message =
+      PHASE.attention, "Check the original driver’s name, room and Home Assistant connection in Composer."
+  elseif loadRetry then
+    record.phase, record.message = PHASE.attention, loadRetry:format(families.noun(record.source.family))
+  else
+    record.phase, record.message =
+      PHASE.attention, "The old driver remains in place. Check the Home Assistant connection and new driver."
+  end
+  self:save()
+end
+
+-- The records a run continues: each one not finished, naming, left to the
+-- installer or awaiting a target confirmation.
+local function runnableRecords(batch)
+  local runnable = {}
+  for _, record in ipairs(batch.records) do
+    if
+      record.phase ~= PHASE.upgraded
+      and record.phase ~= PHASE.naming
+      and record.phase ~= PHASE.manual
+      and record.phase ~= PHASE.target
+    then
+      runnable[#runnable + 1] = record
+    end
+  end
+  return runnable
+end
+
 function Upgrade:run(reviewed)
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -2439,76 +2658,39 @@ function Upgrade:run(reviewed)
     self.running, self.progress = false, nil
     return { error = "Could not save migration progress. Check the project, then try again." }
   end
-  local nextWork = deferred.new()
-  nextWork:resolve()
-  for _, record in ipairs(self.batch.records) do
-    if
-      record.phase ~= PHASE.upgraded
-      and record.phase ~= PHASE.naming
-      and record.phase ~= PHASE.manual
-      and record.phase ~= PHASE.target
-    then
-      local cutover
-      nextWork = nextWork
-        :next(function()
-          if self.closed or recoveryRequired(self.batch) then
-            return
-          end
-          self:showProgress("Preparing the new driver…")
-          local staging = metrics:start("migration.stage")
-          return self:destination(record):next(function(device)
-            metrics:finish(staging, "ok")
-            cutover = metrics:start("migration.cutover")
-            return flowOf(record).apply(self, record, device, reviewed and reviewed[record.source.id])
-          end, function(problem)
-            metrics:finish(staging, "failed")
-            error(problem, 0)
+  local runnable = runnableRecords(self.batch)
+  local function stopped()
+    return self.closed or recoveryRequired(self.batch)
+  end
+  local missing, staged = {}, {}
+  local nextWork = self:installDrivers(runnable):next(function(absent)
+    missing = absent
+  end)
+  -- Every record's new drivers are added before any original moves, so
+  -- Composer shows the adds together instead of between migrations.
+  for _, record in ipairs(runnable) do
+    nextWork = nextWork
+      :next(function()
+        if not stopped() then
+          return self:stageRecord(record, missing):next(function(device)
+            staged[record] = device
           end)
-        end)
-        :next(function()
-          local phase = record.phase
-          local blocked = phase == PHASE.review
-            or phase == PHASE.attention
-            or phase == PHASE.recovery
-            or phase == PHASE.restored
-          local outcome = phase == PHASE.upgraded and "ok" or blocked and "rejected" or "accepted"
-          metrics:finish(cutover, outcome)
-          if not self.closed then
-            flowOf(record).trace("run finished in phase %s", record.phase)
-          end
-        end)
-        :next(nil, function(problem)
-          metrics:finish(cutover, "failed")
-          if self.closed then
-            return
-          end
-          local loadRetry = type(problem) == "table" and loadRetryMessages[problem.migrationLoad]
-          local flow = flowOf(record)
-          flow.trace("run failed in phase %s%s", record.phase, record.cutoverStep and ": " .. record.cutoverStep or "")
-          if record.phase == PHASE.cutover then
-            local restored = self:restoreControl(record)
-            flow.trace("original gateway recovery: %s", restored and "verified" or "unverified")
-          elseif record.phase == PHASE.scene_transfer then
-            record.movingScenes = true
-            record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
-          elseif record.phase == PHASE.naming then
-            record.message = "Check the old and new driver names in Composer, then finish naming again."
-          elseif record.phase == PHASE.adding then
-            record.message = "Look for “"
-              .. record.name
-              .. "” in this room in Composer, then return to Quick Setup to continue."
-          elseif problem == "original_changed" then
-            record.phase, record.message =
-              PHASE.attention, "Check the original driver’s name, room and Home Assistant connection in Composer."
-          elseif loadRetry then
-            record.phase, record.message = PHASE.attention, loadRetry:format(families.noun(record.source.family))
-          else
-            record.phase, record.message =
-              PHASE.attention, "The old driver remains in place. Check the Home Assistant connection and new driver."
-          end
-          self:save()
-        end)
-    end
+        end
+      end)
+      :next(nil, function(problem)
+        self:recordFailure(record, problem)
+      end)
+  end
+  for _, record in ipairs(runnable) do
+    nextWork = nextWork
+      :next(function()
+        if staged[record] and not stopped() then
+          return self:applyStaged(record, staged[record], reviewed and reviewed[record.source.id])
+        end
+      end)
+      :next(nil, function(problem)
+        self:recordFailure(record, problem)
+      end)
   end
   local function finish()
     if not self.closed then
@@ -2599,7 +2781,7 @@ function switchFlow.sameReview()
   return false
 end
 
-function Upgrade:start(token, backup, evidence)
+function Upgrade:start(token, backup, evidence, roomPlayers)
   if require("ha.release-install"):pending() then
     return { error = "Finish the saved driver update before starting migration." }
   end
@@ -2618,11 +2800,11 @@ function Upgrade:start(token, backup, evidence)
         return { error = "Finish or recover the saved migration before starting another." }
       end
       local id = record.source.id
-      local rows = C4:GetDevices({ DeviceIds = tostring(id) })
+      local rows = C4:GetDevices({ DeviceIds = table.concat(oldDriverIds(record), ",") })
       if type(rows) ~= "table" then
         return { error = "Check the old driver removal status before starting another migration." }
       end
-      if not selected[id] and (rows[id] or rows[tostring(id)]) then
+      if not selected[id] and next(rows) then
         outstanding[#outstanding + 1] = record
       end
     end
@@ -2641,11 +2823,21 @@ function Upgrade:start(token, backup, evidence)
       unchanged = flowOf(record).sameReview(current, record)
     end
     if not unchanged then
-      return { error = "The project changed. Review the drivers again before starting." }
+      return { error = PROJECT_CHANGED }
     end
   end
-  for _, record in ipairs(preview.records) do
-    record.phase = PHASE.pending
+  -- A room whose players changed since the review needs its Room Player
+  -- chosen again.
+  local players = {}
+  for index, record in ipairs(preview.records) do
+    local player = flowOf(record).roomPlayerChoice(record, roomPlayers)
+    if player == false then
+      return { error = PROJECT_CHANGED }
+    end
+    players[index] = player
+  end
+  for index, record in ipairs(preview.records) do
+    record.phase, record.roomPlayer = PHASE.pending, players[index]
   end
   for _, record in ipairs(outstanding) do
     preview.records[#preview.records + 1] = record
@@ -2774,11 +2966,47 @@ function Upgrade:recheckStagedRelease(revision, restoredRecord)
   return true, recovered
 end
 
-function Upgrade:resume(token, confirmed)
+-- Records the mini-apps the installer chose HA Custom App for, as { [the
+-- original's ID] = { its App input, ... } }, on records waiting in review.
+-- Returns an error reply, and keeps nothing, when any choice is not one the
+-- page offered.
+function Upgrade:chooseCustomApps(token, chosen)
+  if chosen == nil then
+    return nil
+  end
+  local invalid = { error = "Choose Refresh status, then choose the apps again." }
+  if type(chosen) ~= "table" or token ~= self.batch.token then
+    return invalid
+  end
+  local choices = {}
+  for key, inputs in pairs(chosen) do
+    local found
+    for _, record in ipairs(self.batch.records) do
+      if tostring(record.source.id) == tostring(key) and record.phase == PHASE.review then
+        found = record
+      end
+    end
+    local choice = found and flowOf(found).customAppChoice(found, inputs)
+    if not choice then
+      return invalid
+    end
+    choices[found] = choice
+  end
+  for record, choice in pairs(choices) do
+    record.customApps = choice
+  end
+  self:save()
+end
+
+function Upgrade:resume(token, confirmed, customApps)
   if self.running or not self.batch then
     return self:state()
   end
   self.batch = restorableBatch() or self.batch
+  local refused = self:chooseCustomApps(token, customApps)
+  if refused then
+    return refused
+  end
   if token ~= self.batch.token then
     for _, record in ipairs(self.batch.records) do
       if flowOf(record).savedStage then

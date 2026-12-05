@@ -26,16 +26,13 @@ local physical = ("a"):rep(32)
 local endpoint = ("b"):rep(32)
 local choice = "device:" .. physical .. ":" .. endpoint
 local event = "event.hall_gestures"
-local function resolved(value)
-  local task = deferred.new()
-  task:resolve(value)
-  return task
-end
+local resolved = fixtures.resolved
 local function topology()
   return { oldLink, newLink, relayOwner, relayPort, selection }
 end
 local function fixture()
   persist:delete("HA.SwitchUpgrade.v1")
+  fixtures.carryPackages(true)
   oldLink, newLink, relayOwner, relayPort, selection = coordinator, coordinator, source, 1, "reserved"
   writes, programs, rejectTransfer = 0, false, false
   attachedPrograms = false
@@ -565,7 +562,12 @@ companions.afterAdd = function()
 end
 upgrade = wizard()
 review = upgrade:review({ source })
-T.eq("times out without releasing the old switch", upgrade:start(review.token, true).rows[1].state, "adding")
+local adding = upgrade:start(review.token, true).rows[1]
+T.eq("times out without releasing the old switch", adding.state, "adding")
+T.truthy(
+  "and shows what happened to the add, not the review's message",
+  adding.message ~= review.rows[1].message and adding.message:find("Look for", 1, true)
+)
 T.eq("a missing candidate does not retry AddDevice", wizard():resume().rows[1].state, "adding")
 replacementPresent, duplicatePrepared = true, true
 T.eq("ambiguous names cannot authorize cutover", wizard():resume().rows[1].state, "adding")
@@ -591,6 +593,74 @@ sourceEntity = "switch.unrelated"
 T.eq("a changed original is shown before another add", wizard():resume().rows[1].state, "attention")
 T.eq("no add or controller write after the original selection changes", { adds, writes }, { 3, 0 })
 companions.addSelected, companions.afterAdd = addSelected, afterAdd
+
+T.section("a replacement Control4 cannot load names the file and leaves the original")
+fixture()
+replacementPresent, selection, newLink = false, "blank", 0
+local loadAttempts = 0
+companions.addSelected = function()
+  loadAttempts = loadAttempts + 1
+  return resolved(nil)
+end
+companions.afterAdd = function()
+  return resolved()
+end
+upgrade = wizard()
+review = upgrade:review({ source })
+local unloaded = upgrade:start(review.token, true).rows[1]
+T.eq("the original stays connected", { unloaded.state, writes, oldLink }, { "attention", 0, coordinator })
+T.eq("the message names the file and what to do", unloaded.message, fixtures.notLoaded("Control4.HA.Switch.c4z"))
+T.eq("the add is asked once", loadAttempts, 1)
+companions.addSelected, companions.afterAdd = addSelected, afterAdd
+
+T.section("every record's new driver is added before any original moves")
+fixture()
+upgrade = wizard()
+local order = {}
+upgrade.batch = {
+  token = "order",
+  records = {
+    { source = { id = 901, family = "switch", name = "Porch", programs = {} }, phase = "pending" },
+    { source = { id = 902, family = "switch", name = "Hall", programs = {} }, phase = "pending" },
+  },
+}
+function upgrade:destination(record)
+  order[#order + 1] = "add " .. record.source.id
+  record.destination = record.source.id + 100
+  return resolved(record.destination)
+end
+function upgrade:apply(record)
+  order[#order + 1] = "move " .. record.source.id
+  record.phase = "upgraded"
+  return resolved()
+end
+upgrade:run()
+T.eq(
+  "Composer shows both adds together, then each original moves",
+  order,
+  { "add 901", "add 902", "move 901", "move 902" }
+)
+order = {}
+upgrade.batch.records[1].phase, upgrade.batch.records[2].phase = "pending", "pending"
+upgrade.batch.records[1].destination, upgrade.batch.records[2].destination = nil, nil
+function upgrade:destination(record)
+  order[#order + 1] = "add " .. record.source.id
+  if record.source.id == 901 then
+    local refused = deferred.new()
+    refused:reject({ driverLoad = "Control4.HA.Switch.c4z" })
+    return refused
+  end
+  return resolved(record.source.id + 100)
+end
+T.eq("the run starts", upgrade:run().error, nil)
+T.eq("a record whose add fails is not moved; the others still are", order, { "add 901", "add 902", "move 902" })
+T.eq("the failed record says what to import", {
+  upgrade.batch.records[1].phase,
+  upgrade.batch.records[1].message,
+}, {
+  "attention",
+  fixtures.notLoaded("Control4.HA.Switch.c4z"),
+})
 
 T.section("button switches create a blank driver in the same room and keep the original name after testing")
 for mode, behavior in pairs({ bridge = "Control device and report presses", buttons = "Buttons only" }) do

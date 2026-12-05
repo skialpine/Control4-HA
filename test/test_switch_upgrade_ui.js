@@ -248,6 +248,50 @@ test("Completion prompts an immediate status read if Quick Setup reopened withou
   assert.equal(advance(18000), false);
 });
 
+test("Review asks which player a room watches when it has several, and says when there is one", () => {
+  const { context, document, get, sent, reply } = fixture();
+  const launcher = {
+    state: "ready", id: 501, family: "media_player", name: "Den Apple TV", room: "Den",
+    roomPlayers: [{ id: 511, name: "Den Player" }, { id: 512, name: "Den Streamer" }],
+  };
+  const single = {
+    state: "ready", id: 502, family: "media_player", name: "Loft Apple TV", room: "Loft",
+    roomPlayers: [{ id: 521, name: "Loft Player" }],
+  };
+  const alone = { state: "ready", id: 503, family: "media_player", name: "Study Apple TV", room: "Study", roomPlayers: [] };
+  context.window = { confirm: () => true };
+  context.SwitchUpgradePage.connect();
+  reply({ count: 3 });
+  reply({ rows: [launcher, single, alone] });
+  get("migration-next").onclick();
+  reply({ token: "players", rows: [launcher, single, alone] });
+  assert.match(get("migration-summary").textContent, /Review the drivers below\. Choose each Room Player, save a project backup/);
+  const [first, second, third] = get("migration-switches").children;
+  const roomPlayerLine = (item) => item.children.find((child) => child.className.includes("upgrade-room-player"));
+  const field = roomPlayerLine(first);
+  const picker = field.children[0];
+  assert.deepEqual(picker.children.map((option) => option.textContent),
+    ["Choose the player this room watches", "Den Player", "Den Streamer"]);
+  assert.equal(picker.value, "");
+  assert.equal(roomPlayerLine(second).textContent, "Room Player on HA Media Apps · Loft Player");
+  assert.equal(roomPlayerLine(third).textContent,
+    "Room Player on HA Media Apps · none. The apps use the new Media Player because Study has no other player connected to a display.");
+  get("migration-backup").checked = true;
+  get("migration-backup").onchange();
+  assert.equal(get("migration-next").disabled, false, "Start stays available to say what is missing");
+  get("migration-next").onclick();
+  assert.equal(sent.at(-1).action, "review", "Start without a Room Player sends nothing");
+  const note = first.children[first.children.indexOf(field) + 1];
+  assert.equal(note.textContent, "Choose the Room Player for Den Apple TV, then choose Start migration.");
+  assert.equal(document.activeElement, picker, "the missing picker takes focus");
+  picker.value = "512";
+  picker.onchange();
+  assert.equal(note.textContent, "");
+  get("migration-next").onclick();
+  assert.equal(sent.at(-1).action, "start");
+  assert.deepEqual({ ...sent.at(-1).roomPlayers }, { 501: 512 });
+});
+
 test("an unanswered start names the refresh button it shows", () => {
   const { context, get, reply, advance } = fixture();
   const row = { state: "ready", id: 62, family: "light", name: "Porch", room: "Outside" };
@@ -647,4 +691,93 @@ test("the result shows each programming step as Lua words it", () => {
   const rows = copy(get("migration-switches"));
   assert.ok(rows.includes("Den Keypad · Pressed"));
   assert.ok(rows.includes("Step from Lua."));
+});
+
+test("a launcher's mini-apps show their replacements, and a missing one offers HA Custom App", () => {
+  const { context, sent, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  const miniApps = [
+    { input: 3201, name: "Netflix", app: "Netflix", replacement: "Control4's Netflix Universal Minidriver" },
+    { input: 3203, name: "Stremio", app: "Stremio", missing: true,
+      replacement: "Control4's Stremio Universal Minidriver, once you add it to Den in Composer" },
+  ];
+  const waiting = { saved: true, token: "apps", rows: [{
+    id: 51, state: "review", family: "media_player", name: "Den Apple TV", room: "Den", replacement: "Den Apple TV",
+    message: "Add Control4's Stremio Universal Minidriver to Den in Composer, then choose Check Composer changes.",
+    miniApps,
+  }] };
+  reply(waiting);
+  function nodes(node) {
+    return [node, ...node.children.flatMap(nodes)];
+  }
+  const all = nodes(get("migration-switches"));
+  const text = all.map((node) => node.textContent).filter(Boolean);
+  assert.ok(text.includes("Netflix → Control4's Netflix Universal Minidriver"));
+  assert.ok(text.includes("Stremio → Control4's Stremio Universal Minidriver, once you add it to Den in Composer"));
+  assert.ok(text.includes("Use HA Custom App instead, named Stremio"));
+  assert.equal(get("migration-heading").textContent, "Add the missing apps");
+  assert.equal(get("migration-summary").textContent,
+    "Add each Universal Minidriver listed below in Composer, or choose HA Custom App, then choose Check Composer changes.");
+  const choices = all.filter((node) => node.type === "checkbox");
+  assert.equal(choices.length, 1, "only the missing app offers a Custom App");
+  assert.equal(get("migration-next").textContent, "Check Composer changes");
+  choices[0].checked = true;
+  choices[0].onchange();
+  get("migration-next").onclick();
+  assert.equal(sent.at(-1).action, "resume");
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1).customApps)), { 51: [3203] });
+  reply({ error: "Choose Refresh status, then choose the apps again." });
+  get("migration-next").onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1).customApps)), { 51: [3203] },
+    "a refused reply keeps the choice to send again");
+  reply(waiting);
+  get("migration-next").onclick();
+  assert.equal(sent.at(-1).customApps, undefined, "an accepted choice is sent once");
+});
+
+test("the result shows the app the migration connected for each mini-app", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, token: "apps", rows: [{
+    id: 51, state: "upgraded", family: "media_player", name: "Den Apple TV", room: "Den",
+    oldDriver: "Den Apple TV (old driver 51)",
+    miniApps: [
+      { input: 3201, name: "Netflix", replacement: "Netflix, connected to App 1 on Den Apps" },
+      { input: 3203, name: "Stremio", replacement: "Stremio, HA Custom App named Stremio, connected to App 3 on Den Apps" },
+    ],
+  }] });
+  function nodes(node) {
+    return [node, ...node.children.flatMap(nodes)];
+  }
+  const all = nodes(get("migration-switches"));
+  const text = all.map((node) => node.textContent).filter(Boolean);
+  assert.ok(text.includes("Netflix → Netflix, connected to App 1 on Den Apps"));
+  assert.ok(text.includes("Stremio → Stremio, HA Custom App named Stremio, connected to App 3 on Den Apps"));
+  assert.equal(all.filter((node) => node.type === "checkbox").length, 0, "nothing to choose once it is set");
+});
+
+test("Check removal lists a mini-app left after its player is deleted, with its own state", () => {
+  const { context, sent, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, canReviewRemoval: true, removalScope: "batch|51:61", rows: [
+    { id: 51, state: "upgraded", name: "Den Apple TV", room: "Den", oldDriver: "Den Apple TV (old driver 51)",
+      tested: true, referencesReviewed: true },
+  ] });
+  get("migration-cleanup").onclick();
+  assert.equal(sent.at(-1).action, "review_removal");
+  reply({ rows: [
+    { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "removed", message: "Removed from Control4." },
+    { id: 3601, name: "Netflix", room: "Den", state: "ready", message: "Ready to remove in Composer." },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Remove old Control4 drivers");
+  assert.equal(get("migration-next").textContent, "Check removal");
+  function copy(node) {
+    return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
+  }
+  const shown = copy(get("migration-switches")).join("\n");
+  assert.match(shown, /Netflix[\s\S]*Ready to remove in Composer\./);
+  assert.match(shown, /Den Apple TV \(old driver 51\)[\s\S]*Removed from Control4\./);
 });

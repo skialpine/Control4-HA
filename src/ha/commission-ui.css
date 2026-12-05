@@ -83,6 +83,11 @@
 #migration-guide { margin: 6px 0; }
 .upgrade-backup { display: flex; gap: 8px; align-items: start; }
 .upgrade-programming-confirm { margin: 6px 0 10px 24px; }
+.upgrade-room-player { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0 0 10px 24px; font-size: inherit; font-weight: inherit; color: var(--text-muted); }
+.upgrade-room-player select { min-width: 0; max-width: 100%; }
+.upgrade-room-player [aria-invalid="true"] { border-color: var(--danger); }
+.upgrade-room-player-note { margin: -6px 0 10px 24px; }
+.upgrade-room-player-note:empty { display: none; }
 .upgrade-footer { position: static; }
 .upgrade-step-status:empty { margin: 0; }
 .upgrade-load-id { display: block; overflow-wrap: anywhere; }

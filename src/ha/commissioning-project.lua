@@ -32,12 +32,29 @@ end
 -- older version. Director then updates every device using that file in place,
 -- original BP drivers included, before the new device is added.
 function M.stagePackage(family)
-  local file = M.file(family)
-  return InstallDrivers({ { name = file } }):next(function()
-    -- Nothing is written when the store already has a current file or the
-    -- package is not carried, so the file itself shows whether it is ready.
+  return M.stageFiles({ M.file(family) }):next(function(missing)
+    return #missing == 0
+  end)
+end
+
+-- Installs each file the same way, and resolves with the files the driver
+-- store still lacks. Nothing is written when the store already has a current
+-- file or the package is not carried, so the file itself shows whether it is
+-- ready.
+function M.stageFiles(files)
+  local packages = {}
+  for i, file in ipairs(files) do
+    packages[i] = { name = file }
+  end
+  return InstallDrivers(packages):next(function()
     UnlockC4ZRoot()
-    return C4:FileSetDir("C4Z_ROOT") ~= false and C4:FileExists(file) == true
+    local store, missing = C4:FileSetDir("C4Z_ROOT") ~= false, {}
+    for _, file in ipairs(files) do
+      if not (store and C4:FileExists(file) == true) then
+        missing[#missing + 1] = file
+      end
+    end
+    return missing
   end)
 end
 
@@ -388,11 +405,13 @@ local function nameAdded(added, need)
   end
 end
 
--- Adds one suite driver with the name given, naming it whether Director
--- answers in time or late.
+-- Adds one driver with the name given, naming a suite driver again whether
+-- Director answers in time or late. Director's add already names any driver;
+-- only a suite driver may rename itself as it starts, and only a suite
+-- driver's identity can be read back.
 function M.addNamed(need, late)
   local function named(added)
-    if added and need.name then
+    if added and need.name and packages[need.file] then
       nameAdded(added, need)
     end
     return added
@@ -410,6 +429,33 @@ function M.addNamed(need, late)
       result:reject(problem)
     end)
   return result
+end
+
+-- Installs the carried copy of need.file when the driver store lacks it, then
+-- adds the driver to need.room named need.name. Resolves the added { id };
+-- rejects with what a migration tells the installer: { missingDrivers } when
+-- the file is not in the store, { driverLoad } when Director added nothing,
+-- or { lateAdd } with the name to look for when the add got no answer.
+function M.addStaged(need)
+  return M.stageFiles({ need.file })
+    :next(function(absent)
+      if #absent > 0 then
+        error({ missingDrivers = absent }, 0)
+      end
+      return M.addNamed(need, function() end):next(nil, function()
+        error({ lateAdd = need.name }, 0)
+      end)
+    end, function()
+      error({ missingDrivers = { need.file } }, 0)
+    end)
+    :next(function(added)
+      if not added then
+        error({ driverLoad = need.file }, 0)
+      end
+      return companions:afterAdd():next(function()
+        return added
+      end)
+    end)
 end
 
 return M

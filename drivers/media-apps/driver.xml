@@ -51,6 +51,13 @@
         <default />
         <readonly>true</readonly>
       </property>
+      <property>
+        <name>Added App</name>
+        <type>STRING</type>
+        <default />
+        <readonly>true</readonly>
+        <description>The last app added to this room, in Composer or by the Media Player's Device Setup, and whether it was connected to an App input.</description>
+      </property>
     </properties>
   </config>
   <capabilities />

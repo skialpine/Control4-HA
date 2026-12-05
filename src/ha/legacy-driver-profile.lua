@@ -549,9 +549,11 @@ profiles[identity.file("climate")] = {
 
 -- A legacy Apple TV or Android TV player that only launches apps becomes a
 -- Media Player with HA Media Apps as its companion. Its Mini App inputs and
--- room output are on the Virtual Switcher, its third proxy, and move to the
--- same places on HA Media Apps. Its other connections have no role, so a
--- player that is the room's own player stays for review.
+-- room output are on the Virtual Switcher, its third proxy. The room output
+-- moves to HA Media Apps; each mini-app stays with the legacy suite, and its
+-- replacement takes the same-numbered App input (ha.migration-mini-apps). Its
+-- other connections have no role, so a player that is the room's own player
+-- stays for review.
 local playerSettings = { "Remote Entity ID", "Auto Power Rooms", "Delay For Auto Off", "Room Off" }
 for _, name in ipairs({ "Home", "Menu", "Custom 1", "Custom 2", "Custom 3", "Red", "Green", "Yellow", "Blue" }) do
   playerSettings[#playerSettings + 1] = name .. " Button"
@@ -571,14 +573,10 @@ local switcherRoles = {
     additionalEndpoint = true,
   },
 }
+-- miniApp is the input's number, 1 to 25, which the replacement takes on HA
+-- Media Apps.
 for app = 1, 25 do
-  switcherRoles[3200 + app] = {
-    class = "RF_HOMEASSISTANT_APP",
-    name = "App " .. app .. " on HA Media Apps",
-    provider = false,
-    new = 3100 + app,
-    companion = true,
-  }
+  switcherRoles[3200 + app] = { class = "RF_HOMEASSISTANT_APP", provider = false, miniApp = app }
 end
 for kind, platform in pairs({ appletv = { "AppleTV", "Apple TV" }, androidtv = { "AndroidTV", "Android TV" } }) do
   profiles[identity.file("media_player_" .. kind)] = {

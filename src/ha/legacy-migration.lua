@@ -12,8 +12,10 @@ local compatibility = require("ha.light-compatibility")
 local lighting = require("ha.migration-lighting")
 local log = require("lib.logging")
 local migrationSelection = require("ha.migration-selection")
+local miniApps = require("ha.migration-mini-apps")
 local project = require("ha.commissioning-project")
 local relays = require("ha.migration-relays")
+local topology = require("ha.media-topology")
 local states = require("ha.migration-states")
 local ORIGIN = states.origin
 local PHASE = states.phase
@@ -59,6 +61,19 @@ local additionalStatus, additionalLighting
 -- with several proxies by its first proxy's name, as on a legacy player.
 local function namedDevice(source)
   return source.proxies[1] and source.proxies[1].id or source.id
+end
+
+-- Whether the original is a legacy player that only launches apps, whose
+-- replacement gets HA Media Apps and an app for each legacy mini-app.
+local function launcher(source)
+  local profile = legacyProfile.forSource(source)
+  return profile ~= nil and profile.companion ~= nil
+end
+
+-- The HA Media Apps the record's replacement feeds, or nil.
+local function appsOf(record)
+  local proxy = record.destination and replacementProxies(record.destination, record.source.family)
+  return proxy and companion.find(proxy)
 end
 
 local function timeEvidence(operation, read)
@@ -125,13 +140,20 @@ local function programmingBlock(programs, source)
   end
 end
 
+-- The original's connections a migration moves. Links between the original
+-- driver and its own proxies stay with it, and so does each legacy mini-app,
+-- which a replacement app takes over (ha.migration-mini-apps).
 local function additionalEdges(source)
   local gateway = legacyProfile.gatewayLink(source).input
   local result = {}
   for _, edge in ipairs(source.edges) do
-    -- Links between the original driver and its own proxies stay with it.
     local internal = relays.member(source, edge.owner) and relays.member(source, edge.device)
-    if not internal and not (edge.owner == source.id and edge.binding == gateway and edge.direction == "input") then
+    local role = edge.direction == "input" and assess.destination(edge.binding, source, edge.owner)
+    if
+      not internal
+      and not (role and role.miniApp)
+      and not (edge.owner == source.id and edge.binding == gateway and edge.direction == "input")
+    then
       result[#result + 1] = edge
     end
   end
@@ -297,7 +319,8 @@ local function additionalProgramming(source, original, destination)
 end
 
 -- Adds what a Legacy HA migration's row shows beyond a BP Switch upgrade's.
-function legacyFlow.viewDetails(row, record, preview)
+-- view is shared by the rows of one state, so the project is read once.
+function legacyFlow.viewDetails(row, record, preview, view)
   local s = record.source
   row.family = s.family
   row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
@@ -305,6 +328,30 @@ function legacyFlow.viewDetails(row, record, preview)
   if preview and record.settings then
     local replacement = profile and profile.describe and profile.describe(record.settings) or record.settings
     row.settings = { original = s.settingsOriginal, replacement = replacement }
+  end
+  if preview and launcher(s) then
+    -- The players rooms could switch to from the apps; the installer picks one
+    -- when there are several.
+    row.roomPlayers = companion.roomPlayers(s)
+  end
+  if launcher(s) and record.namesVerified then
+    -- What the migration set: the app on each App input of HA Media Apps.
+    row.miniApps = miniApps.connected(s, appsOf(record), record.retiredApps)
+  elseif launcher(s) and (preview or record.phase == PHASE.review) then
+    -- Each mini-app with what replaces it; one with no Universal Minidriver in
+    -- the project waits for the installer to add one or choose a Custom App.
+    view.projectApps = view.projectApps or topology.projectApps()
+    row.miniApps = {}
+    for _, entry in ipairs(miniApps.plan(s, record.customApps, view.projectApps)) do
+      row.miniApps[#row.miniApps + 1] = {
+        input = entry.input,
+        name = entry.name,
+        app = entry.appName,
+        replacement = miniApps.label(entry),
+        missing = not entry.file or nil,
+        custom = entry.custom,
+      }
+    end
   end
   row.lighting = {}
   row.lightingReview = record.phase == PHASE.review and record.lightingReview or nil
@@ -338,8 +385,8 @@ function legacyFlow.viewDetails(row, record, preview)
     }
     row.unresolvedConnections = row.unresolvedConnections or not transferable
   end
-  if profile and profile.companion then
-    row.test = "Open each moved app from the room, and check that play, pause and volume still work."
+  if launcher(s) then
+    row.test = "Open each app from the room, and check that play, pause and volume still work."
   end
   if record.namesVerified and not row.tested then
     for _, reference in ipairs(s.programs.incoming) do
@@ -347,6 +394,19 @@ function legacyFlow.viewDetails(row, record, preview)
       row.testEvents = row.testEvents or {}
       row.testEvents[#row.testEvents + 1] = item
     end
+    -- The Programming moved from the legacy mini-apps to their replacements.
+    for _, item in ipairs(launcher(s) and miniApps.testEvents(s, appsOf(record)) or {}) do
+      row.testEvents = row.testEvents or {}
+      row.testEvents[#row.testEvents + 1] = item
+    end
+  end
+end
+
+-- The review's programming steps beyond the original's own: those that move
+-- the Programming using each legacy mini-app to the app that replaces it.
+function legacyFlow.referenceDetails(record, details)
+  for _, step in ipairs(launcher(record.source) and miniApps.programmingSteps(record.source) or {}) do
+    details[#details + 1] = step
   end
 end
 
@@ -647,11 +707,26 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
     {
       "replacement HA Media Apps",
       function()
-        local profile = legacyProfile.forSource(source)
-        return not (profile and profile.companion) or companion.connected(proxy)
+        return not launcher(source) or companion.connected(proxy)
       end,
       "In Composer Connections, connect the new driver’s Video output and Audio output to HA Media Apps’ Player Video In and Player Audio In"
         .. recheck,
+    },
+    {
+      "replacement mini-apps",
+      function()
+        local switcher = launcher(source) and companion.find(proxy)
+        local missing = launcher(source) and miniApps.unconnected(source, switcher, record.retiredApps)
+        if missing then
+          return false,
+            ("In Composer Connections, connect the app that replaces %s to %s%s"):format(
+              missing.name,
+              miniApps.inputName(missing, switcher),
+              recheck
+            )
+        end
+        return true
+      end,
     },
     {
       "replacement connection transfer",
@@ -707,6 +782,7 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   if original.name == source.name then
     RenameDevice(namedDevice(source), record.retiredName)
   end
+  -- A legacy mini-app takes an old driver's name too, beside its replacement.
   if
     not migrationCheck(
       C4:GetDeviceDisplayName(namedDevice(source)) == record.retiredName,
@@ -715,11 +791,21 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   then
     return false
   end
+  if launcher(source) then
+    record.retiredApps = record.retiredApps or codec.object({})
+    local named = miniApps.retire(source, record.retiredApps)
+    self:save()
+    if not migrationCheck(named, "legacy mini-app names") then
+      return false
+    end
+  end
   -- A replacement with one proxy takes the original's name. One with several,
   -- as the Alarm Panel has, names each proxy as the original's proxy of the
-  -- same type, such as its partition shown in Navigator.
+  -- same type, such as its partition shown in Navigator. A player whose apps
+  -- move to HA Media Apps gives the Media Player only the name rooms show;
+  -- HA Media Apps keeps its own, and the original's other proxy names stay.
   local names = { [proxy] = source.name }
-  if #source.proxies > 1 then
+  if #source.proxies > 1 and not launcher(source) then
     names = {}
     for _, old in ipairs(source.proxies) do
       local other = type(old.name) == "string" and relays.replacementProxy(record.destination, old.file)
@@ -745,16 +831,13 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   end
   record.phase, record.namesVerified = PHASE.upgraded, true
   record.message = "New driver connected and feedback verified."
-  local profile = legacyProfile.forSource(source)
-  if profile and profile.companion then
+  if launcher(source) then
     -- HA Media Apps shows the Media Player under the name it had when connected.
     companion.refresh(proxy)
-    local apps = companion.find(proxy)
-    if apps and not companion.roomPlayer(source) then
-      record.message = record.message
-        .. " If the room has its own Apple TV or Android TV driver, set it as Room Player in the Properties of "
-        .. C4:GetDeviceDisplayName(apps)
-        .. "."
+    -- Says which player rooms use for the apps, as HA Media Apps has it.
+    local roomPlayer = companion.roomPlayerResult(proxy)
+    if roomPlayer then
+      record.message = record.message .. " " .. roomPlayer
     end
   end
   self:save()
@@ -1122,6 +1205,10 @@ function Upgrade:additionalDependencies(plan, original)
   if not additionalProgramming(source, original, device) then
     traceLegacy("check rejected: current programming references")
     issue = "In Composer Programming, move the listed actions to the new driver, then recheck."
+  elseif launcher(source) and #miniApps.programmingSteps(source) > 0 then
+    traceLegacy("check rejected: programming still uses a legacy mini-app")
+    issue =
+      "In Composer Programming, move the listed actions to the apps that replace the legacy mini-apps, then recheck."
   elseif not ok and not scenePlan then
     traceLegacy("stopped for scene review: automatic scene transfer unavailable")
     record.lightingReview = true
@@ -1404,6 +1491,37 @@ function Upgrade:declareProgrammingEvents(plan, staged, evidence)
   end)
 end
 
+-- Before anything is added for a player whose apps move to HA Media Apps,
+-- the project must have a Universal Minidriver for each legacy mini-app's
+-- app, or the installer must have chosen a Custom App for it; until then the
+-- review names what to add. Returns the plan addDrivers adds.
+function legacyFlow.checkDrivers(_, record)
+  if not launcher(record.source) then
+    return nil
+  end
+  local plan = miniApps.plan(record.source, record.customApps)
+  local steps = miniApps.composerSteps(plan)
+  if steps then
+    error({ review = steps }, 0)
+  end
+  return plan
+end
+
+-- After its replacement, such a player gets HA Media Apps, fed by the
+-- replacement at once so it is this player's, and the app that replaces each
+-- legacy mini-app on the same-numbered App input: all with the run's other new
+-- drivers, before any original moves. An add that fails adds nothing more.
+-- Room Player and Passthrough Mode are set when the player migrates.
+function legacyFlow.addDrivers(self, record, device, plan)
+  if not plan then
+    return
+  end
+  self:showProgress("Adding HA Media Apps and the apps for the new driver…")
+  return companion.ensure(record.source, replacementProxies(device, record.source.family)):next(function(switcher)
+    return miniApps.add(plan, switcher)
+  end)
+end
+
 -- A legacy player that only launches apps gets HA Media Apps beside its
 -- replacement, with the original's Passthrough Mode and the room's other
 -- player, before its apps and room output can move. The original stays
@@ -1411,7 +1529,7 @@ end
 function Upgrade:prepareCompanion(plan, evidence)
   local record, device = plan.record, plan.device
   self:showProgress("Setting up HA Media Apps for the new driver…")
-  return companion.prepare(record.source, plan.proxy):next(function()
+  return companion.prepare(record.source, plan.proxy, record.roomPlayer):next(function()
     if not self.closed then
       return self:applyAdditional(record, device, evidence, true)
     end
@@ -1455,7 +1573,7 @@ function Upgrade:applyAdditional(record, device, evidence, companionReady)
   if profile and profile.eventVariable and record.settings and record.eventsDeclared ~= device then
     return self:declareProgrammingEvents(plan, new, evidence)
   end
-  if profile and profile.companion and not companionReady then
+  if launcher(source) and not companionReady then
     return self:prepareCompanion(plan, evidence)
   end
   if not self:additionalDependencies(plan, original) then
@@ -1617,6 +1735,47 @@ function legacyFlow.removalReview(_, record, source, original, new)
   return PHASE.blocked, "Keep this driver until its connections and programming are verified."
 end
 
+-- The legacy mini-apps listed for removal with their player (see
+-- ha.migration-mini-apps).
+function legacyFlow.removalRows(record)
+  return launcher(record.source) and miniApps.removalRows(record.source, appsOf(record), record.retiredApps) or {}
+end
+
+-- The legacy mini-apps a launcher's migration retired, which keep it open
+-- until the installer removes them too.
+function legacyFlow.retiredDrivers(record)
+  local retired = {}
+  for _, entry in ipairs(launcher(record.source) and miniApps.originals(record.source, nil, record.retiredApps) or {}) do
+    retired[#retired + 1] = entry.driver
+  end
+  return retired
+end
+
+-- The installer's choice of HA Custom App for the mini-apps on inputs (the
+-- Virtual Switcher's App inputs), merged into those already chosen, as
+-- record.customApps keeps them; nil unless each is one of its mini-apps.
+-- Changes nothing, so a caller can check every record before keeping any.
+function legacyFlow.customAppChoice(record, inputs)
+  if type(inputs) ~= "table" or #inputs == 0 then
+    return nil
+  end
+  local offered = {}
+  for _, entry in ipairs(launcher(record.source) and miniApps.originals(record.source) or {}) do
+    offered[entry.input] = true
+  end
+  local chosen = codec.object({})
+  for key in pairs(record.customApps or {}) do
+    chosen[key] = true
+  end
+  for _, input in ipairs(inputs) do
+    if not offered[tonumber(input)] then
+      return nil
+    end
+    chosen[tostring(input)] = true
+  end
+  return chosen
+end
+
 function legacyFlow.apply(self, record, device)
   return self:applyAdditional(record, device)
 end
@@ -1636,6 +1795,15 @@ local function reviewedPlan(record)
     end
   end
   return plan
+end
+
+-- The Room Player for a player whose apps move to HA Media Apps, from the
+-- installer's choices (see companion.choose): a player, nil for none, or false
+-- when the room has several and none of them was chosen.
+function legacyFlow.roomPlayerChoice(record, chosen)
+  if launcher(record.source) then
+    return companion.choose(record.source, chosen)
+  end
 end
 
 -- A Legacy HA record is unchanged when its plan, apart from the lighting

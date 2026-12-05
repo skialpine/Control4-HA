@@ -1,23 +1,15 @@
 {
   "applemusic": {
     "files": {
-      "device/experience_300.png": "25a7e24016a97a8cbbff0d0aea62f562891518e9fbd2fedeaf98b4ed9045d409",
-      "device/experience_70.png": "2ad4ab4ac3ed91d1d11f418c5de6ed62698c3246deace7fa022cd68c3dd91d46",
-      "device/experience_90.png": "0c8c11a364f7c381a2f117ffc6cfe388038ae6639b9fe4f70180a41f3e84e722",
-      "device_lg.png": "e6b7ce6712a6dc546725e147874bdbc130010bbaa7d18d3e29a9e92be71d50c1",
-      "device_sm.png": "bfc2e25eca0cdaf7e9051a608c5db841d477cf0189ca77b676e481fed31f21cd"
+      "device/experience_90.png": "0c8c11a364f7c381a2f117ffc6cfe388038ae6639b9fe4f70180a41f3e84e722"
     },
-    "source": "6d5e4bf7b17f33efb69b35ba856e22bd2b2b4452c85eff39d768a86344715b98"
+    "source": "f21f298857a70110448a603ea91131a83f27f89cf33639b09fe9d9c06b169de7"
   },
   "appletv": {
     "files": {
-      "device/experience_300.png": "0c4444a93a19216f9f99092cf9d4056e21a68cfd66480b67e81365dad73b76e5",
-      "device/experience_70.png": "7d74b9e64edbe4960f09a4b5fc9e30ddb3db4b3974cf32e9090a7062edf3d17d",
-      "device/experience_90.png": "058bd5d73f2688e494da740b073a9fd295f13ddedef9667876e30bdc6f6e13f6",
-      "device_lg.png": "6560d2a0d410ddf72bb27a04981dfab62389c918daff4e4fa2bd9a176b2e4953",
-      "device_sm.png": "84910725de2fbdf597d93afd8bccffeca4fc77c853904765bc058f01a61db147"
+      "device/experience_90.png": "058bd5d73f2688e494da740b073a9fd295f13ddedef9667876e30bdc6f6e13f6"
     },
-    "source": "23187d83fabdcba591f010a66af82130c34a733ef6d2aa9607ed7e146c3a51cd"
+    "source": "206eee4a537cd6abbb585cbf44affb645dea40b520eddf722a33c5a18d52d281"
   },
   "custom": {
     "files": {
@@ -27,106 +19,66 @@
       "device_lg.png": "ce431236a6faf2018fd066e37f46a21386ab91e936c1dfba7a8dc51d8bfec944",
       "device_sm.png": "1f3526adf88cd5d8ebc6c30042ff44ab1f3919e59a7086c13880de7c5f31ee43"
     },
-    "source": "a81d0bfd4c656254c18f57e968359c65bb801d5ee41a9081afa119e0ed9eb419"
+    "source": "4e25aaf206b77a3723a01624516befaf96c52b29a548f0bd1e07df47d4329663"
   },
   "disneyplus": {
     "files": {
-      "device/experience_300.png": "44a8867988a81ee7b7d8bb2094369a1a2a5299558a4931bc738ee9e501c37c4f",
-      "device/experience_70.png": "10e38f90e7ed51d615b0ff397c929bca37e504fb5dbda1938b97aa87b1d8fc94",
-      "device/experience_90.png": "c5105698e74da26fd35d93859d327136ad8411c78f7776c0c50f85f57af3ae2a",
-      "device_lg.png": "135a3121df304c6336a7655257f78911e515092524adf3012785701c15923136",
-      "device_sm.png": "f03582dc779843797b172aea0495c0db3c09ccedeee58099023218160b2d9b42"
+      "device/experience_90.png": "c5105698e74da26fd35d93859d327136ad8411c78f7776c0c50f85f57af3ae2a"
     },
-    "source": "ba0999e16cebdfe4b7a4b051057451d3a9fec7cc2a5f6656a1d5d5a544964f69"
+    "source": "77ae55befe63518befa563720b6e64fb84f8a3dbef045e44727d92b4921cc8e3"
   },
   "espn": {
     "files": {
-      "device/experience_300.png": "1bcc0cd6c30683fdc684df759e2703ebf63467523c7a278482ed84f9704a0395",
-      "device/experience_70.png": "7e09533cbd6df3b26f90ab33296523aa0b497728b89ea0a13e74e59cefa4b68b",
-      "device/experience_90.png": "c4eb38719abd9eb60eb0f4d7e710ecc029b0804fa26ebcca367ba3f6bcccca06",
-      "device_lg.png": "aac92eba6c1b942b5d1a60ae5b9b380172ddf3f11489f50bf48c806618525f61",
-      "device_sm.png": "2d385f63453ec92e591fce24e8aed6d41eda07b52650ce5cbc74994db1188871"
+      "device/experience_90.png": "c4eb38719abd9eb60eb0f4d7e710ecc029b0804fa26ebcca367ba3f6bcccca06"
     },
-    "source": "e9ba32406e3dc9213a8bf5f0e4f37174cb28883e7dbc5ae1adbb1b3f25971b70"
+    "source": "9d036d5a04447804cc639f6f742b4423f89748dd1c0e0f8879c11b26c9ec7cfc"
   },
   "hbomax": {
     "files": {
-      "device/experience_300.png": "67c2002d144379a8bb49da52399ca76e515526e719c38e1b4550a5d5508f7086",
-      "device/experience_70.png": "67a0eb2aa734ca1ffeca53bc330731881e85b9b3360c022717fcf2c38c03a431",
-      "device/experience_90.png": "9508021a937bce97db244df77a1d8a87407e4ed7dd1f0682f30f7584d5ed1b82",
-      "device_lg.png": "c88a02bc6eec1fbbb559dbccbb2a26c11b904dc44e1cb104dd10d90e7af0322e",
-      "device_sm.png": "5454375ae198409b052106e82b3f31d0c777feb8c40571e83bfe98cc666d4c46"
+      "device/experience_90.png": "9508021a937bce97db244df77a1d8a87407e4ed7dd1f0682f30f7584d5ed1b82"
     },
-    "source": "57cddecf918fdee04c973090daabd34473d0f7c01652b75fc1c668d75b9629e9"
+    "source": "5b272478e128543663f09fe36617cc2087261437a9088c0c16dee2ffda57cecd"
   },
   "hulu": {
     "files": {
-      "device/experience_300.png": "77ab004939815fcbe9b8deea4df23ea54db9b9ab0150ec158186378b34690662",
-      "device/experience_70.png": "aa8607786070061910693e1ad167dba272a0da7c62e363431d760b7bdd078e14",
-      "device/experience_90.png": "eda2c60da38689f96cc07802c1a78f706d3b305ba9d38b30f4db74131dee241f",
-      "device_lg.png": "62e3640b46b04d330fff962a0cbcab6da128b8b8eae8302a66de37f2b7f94251",
-      "device_sm.png": "804c8480c7e142982624f4a54275891191f70418540f94afe2e7fc99a838aacd"
+      "device/experience_90.png": "eda2c60da38689f96cc07802c1a78f706d3b305ba9d38b30f4db74131dee241f"
     },
-    "source": "1dd08c75ff6740c6eb7aa209d062a40e628a6410fe39ae86124309359d490f7e"
+    "source": "26ada78344b96184762f0e684dbcbed33f245ecad21796b9d502e86e4efac60b"
   },
   "netflix": {
     "files": {
-      "device/experience_300.png": "711255f272aa47ca670c1581368b77c4312a4cf2f4199ea09d66bcd1c0c0d4d4",
-      "device/experience_70.png": "330760175b62e6f63c62460e083e7951b8f4a5ea1c83cb9d022f9456744c4297",
-      "device/experience_90.png": "166f6ad0e36354a70db6955ce57597cdb9a3e8f3920dc7f591df9a32dcab4280",
-      "device_lg.png": "c755aefbeaf3c202add463effd333bd60c895cd5170f358d6af7ca97cd9220f2",
-      "device_sm.png": "a2724229c243fda03656c2473a809b6a78d83a3d1e4b930aa1472a96a5d83b69"
+      "device/experience_90.png": "166f6ad0e36354a70db6955ce57597cdb9a3e8f3920dc7f591df9a32dcab4280"
     },
-    "source": "d056f05a7c0c99f63f8db1911d876e19725edfc9f35e2654db02f15fb1057b32"
+    "source": "04772159c5b0e2f52fea1a76a12e29f40890569de085b303afd73334cbe7598e"
   },
   "paramountplus": {
     "files": {
-      "device/experience_300.png": "4818375167822d386f8c06fff0b026b1863f573915a408083ecf07e743ed7bb4",
-      "device/experience_70.png": "e0b84875a8f38eb3bf998c2d2fa4fc70bb1457db77cdf361726329a432b055fd",
-      "device/experience_90.png": "91eb535e2077549e185418ad0f6fbe07a2f5fc4be777efcdfed901f3bf1d6069",
-      "device_lg.png": "e15fe55f6bbf9bba51d85bebec706fac7876be39169b539265ed68b614761d6b",
-      "device_sm.png": "e0eb97c3ffd8de1da9281f56f2d78c11c0ceeb084b5feeed706081fc06aa4717"
+      "device/experience_90.png": "91eb535e2077549e185418ad0f6fbe07a2f5fc4be777efcdfed901f3bf1d6069"
     },
-    "source": "b51297dafc4607d7054833d3b51cdeb843dda7baa5cb841281f24280b1d2d391"
+    "source": "7c847a31cf17f66c517f2e482cb4a623245418463f77dbf3626ae976fe3e2453"
   },
   "peacock": {
     "files": {
-      "device/experience_300.png": "fd8d8afe5d069b1f5545b9eef89685107a849fd5b681d413dde14290930093d1",
-      "device/experience_70.png": "2769e2268bc2a9af4c355694c650662770fbb3e641123b795b4fa6075da0f817",
-      "device/experience_90.png": "8d16553f6bec66754903a52c7877530956db4a847a19b51df035b9a48986fc4a",
-      "device_lg.png": "1f6be0d69bd139d10cedebdd31327f16cdabae2e1de3ec75d2d6cdc8754a76f6",
-      "device_sm.png": "1699545e85729b1e5a12cbb79be796b7b66f7a1fed85fa9cbe158fd639153c62"
+      "device/experience_90.png": "8d16553f6bec66754903a52c7877530956db4a847a19b51df035b9a48986fc4a"
     },
-    "source": "645c16ec673c354d9a430b3d1064ba240b3345ed035ae0097b5daf4fbd839aad"
+    "source": "ee7fc2f113d47e260e87667c872549b8f1dd82bf987a41767b324e74c711cfe7"
   },
   "plex": {
     "files": {
-      "device/experience_300.png": "51225a4a1d87edb34c7007bd2635f38f32105a04aab81308c440e0e3f0196359",
-      "device/experience_70.png": "6e29c837896a562c535f3bc46d78ddbcd85536b632664297c704294ec4bf4e3c",
-      "device/experience_90.png": "41060cdafcedd5f7a4d1c801b6fbb6e75bd95789fea34dba3291bd2e6f46dbbb",
-      "device_lg.png": "32e0738ac14b4eea9e13a4a2cb9c8cf7f5db7895d197a9977a31fda3597c01cb",
-      "device_sm.png": "f7d31271d5d564a062fec90d706dd88f771247795db0bde85b1f2a809aee4eaa"
+      "device/experience_90.png": "41060cdafcedd5f7a4d1c801b6fbb6e75bd95789fea34dba3291bd2e6f46dbbb"
     },
-    "source": "6f1216e2aa0ac125acc8e4dc05c0069f76bfcb44a9ad0f6ff12d3bc164a2357e"
+    "source": "bffc98e391edd8e1b5d4fe248a3a2fa366bb2cc85aff81e16941f04d57edd7af"
   },
   "primevideo": {
     "files": {
-      "device/experience_300.png": "74c6a87fca078e372e44d639d800570c23584a506ffdde7abb3cc078b65632b2",
-      "device/experience_70.png": "ae2dff4cd0cd45268964ec62e1f350287ee4d73d4399a9a8aa84b93621a90ac5",
-      "device/experience_90.png": "c3b35b4938f95d57a7bc0891f93bb166746fce713f61ae8cc55df72f3d514a66",
-      "device_lg.png": "ed22f54823dc7fe896c0aaf9cb0dcf0f66af04fb5d36c17dd808d294d020ebeb",
-      "device_sm.png": "58df4518d8fc6a3cb0b25b9fc4fa20faabb1ae51a6ac863692b4d860f3320098"
+      "device/experience_90.png": "c3b35b4938f95d57a7bc0891f93bb166746fce713f61ae8cc55df72f3d514a66"
     },
-    "source": "e57f20c98cd5294afff768f6b0c1e5944e754e549730f6c4750e9caf672da914"
+    "source": "d1b10e15d2b7ad2f3d04417cbc951b438995e4d018dcb015a0d006099deaa1a0"
   },
   "youtube": {
     "files": {
-      "device/experience_300.png": "53fed6871e6d38d9dab3f83f78c49cfbb070509ec0920e8fcbd85991e772b46e",
-      "device/experience_70.png": "4803c790f3c45f73dad4c950fb4844e1c6adb7343f39e88a4a360f99256977f7",
-      "device/experience_90.png": "295afd825c6e39beff552aa3692742bbda8bde646a39d6357382da2bee093899",
-      "device_lg.png": "f537599760282c0cb691ea6db53fa0ddf9615b78bb8ef34ff952d462394fa1e0",
-      "device_sm.png": "ad1f446c82bebfa63d5c3ec7f10f001d90f6587b057ae8457cfcfdccbe098230"
+      "device/experience_90.png": "295afd825c6e39beff552aa3692742bbda8bde646a39d6357382da2bee093899"
     },
-    "source": "1bdd0bd2cc8af93368b5b58fa2f11508d9c0fe266bcafd8a25fe93a19fcfdd07"
+    "source": "156ef3762a7081ac9c03bad6b1e69ec465c485138bb8fcdb823890bf18f40e95"
   }
 }

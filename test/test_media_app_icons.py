@@ -28,15 +28,21 @@ class MediaAppIconTest(unittest.TestCase):
     def test_an_icon_source_changed_since_rendering_is_stale(self):
         slug = self.apps[0]["slug"]
         self.record[slug]["source"] = "0" * 64
+        self.assertEqual(
+            self.stale(self.record),
+            [f"resources/media-apps/tiles/{slug}/device/experience_90.png"],
+        )
+
+    def test_the_custom_app_driver_has_every_icon_size(self):
+        self.record["custom"]["source"] = "0" * 64
         stale = self.stale(self.record)
         self.assertEqual(len(stale), len(media_apps.ICON_SIZES))
-        self.assertTrue(all(f"app-{slug}/" in path for path in stale))
+        self.assertTrue(all("drivers/app-custom/" in path for path in stale))
 
     def test_an_icon_file_that_differs_from_the_rendering_is_stale(self):
-        slug = self.apps[0]["slug"]
-        self.record[slug]["files"]["device_sm.png"] = "0" * 64
+        self.record["custom"]["files"]["device_sm.png"] = "0" * 64
         self.assertEqual(
-            self.stale(self.record), [f"drivers/app-{slug}/www/icons/device_sm.png"]
+            self.stale(self.record), ["drivers/app-custom/www/icons/device_sm.png"]
         )
 
 

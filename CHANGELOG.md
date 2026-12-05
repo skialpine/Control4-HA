@@ -20,6 +20,35 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- HA Media Apps connects a Universal Minidriver you add to its room in Composer
+  when it is the room's only device with App inputs; its new **Added App**
+  property says what it connected, or why not.
+- On an Android TV, a Universal Minidriver opens by its Android TV package even
+  when Home Assistant doesn't list the app.
+
+### Fixed
+
+- A migration can add a project's first Media Player, or first driver of any
+  kind; if a driver can't be installed, it names the file to import and changes
+  nothing.
+- Migrating an older suite Apple TV or Android TV player that only opens apps
+  sets Room Player, and asks in the review when the room has several players.
+- The Media Player that replaces such a player keeps the name rooms showed.
+
+### Changed
+
+- Streaming apps are Control4's Universal Minidrivers: the suite no longer
+  carries its own twelve app drivers, and the Custom App remains for a service
+  without one. The Media Player's Device Setup offers the apps already in the
+  project.
+- A migration of several drivers adds all the new drivers before it moves the
+  first original; one that can't be added leaves its original as it was.
+- Migrating an older suite Apple TV or Android TV player replaces its mini-apps
+  with Control4's Universal Minidrivers already in the project, or asks you to
+  add one, or to choose a Custom App; the old mini-apps are removed with it.
+
 ## v2026120501 - 2026-12-05
 
 ### Added

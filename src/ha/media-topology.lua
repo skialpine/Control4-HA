@@ -1,5 +1,10 @@
 -- How a Media Player, its HA Media Apps switcher and its Media Apps connect,
 -- shared by the three drivers and Media Player's Apps setup.
+require("lib.utils")
+local catalog = require("ha.media-app-catalog")
+local legacy = require("ha.legacy-identity")
+local packages = require("ha.media-app-packages")
+
 local M = {}
 
 -- The proxy binding of each driver.
@@ -39,6 +44,166 @@ local function deviceRow(id)
   return id and (C4:GetDevices({ DeviceIds = tostring(id) }) or {})[id]
 end
 
+-- A device's driver file, such as um_netflix.c4z.
+function M.fileOf(device)
+  local row = deviceRow(device)
+  return row and row.driverFileName
+end
+
+-- Every device's row by its ID, from one call, for a pass over many devices.
+function M.devices()
+  local rows = {}
+  for id, row in pairs(C4:GetDevices() or {}) do
+    id = M.id(id)
+    if id then
+      rows[id] = row
+    end
+  end
+  return rows
+end
+
+-- The driver file behind a mini-app's proxy, such as um_netflix.c4z: the
+-- driver bound to the proxy, else the proxy's own. rows, from M.devices(),
+-- saves a call per device. Also returns that driver.
+function M.appFile(proxy, rows)
+  local protocol = M.id(C4:GetBoundProviderDevice(proxy, M.PROXY))
+  local id = protocol or proxy
+  local row
+  if rows then
+    row = rows[id]
+  else
+    row = deviceRow(id)
+  end
+  return row and row.driverFileName, protocol
+end
+
+-- Whether a proxy has the App output HA Media Apps connects: a mini-app.
+function M.hasAppOutput(proxy)
+  return GetDeviceBindings(proxy, nil, true, nil, "RF_MINI_APP")[M.APP_OUTPUT] ~= nil
+end
+
+-- Whether a device has an App input, as HA Media Apps and a TV with apps do,
+-- and a legacy suite player's Virtual Switcher, whose App inputs take only the
+-- legacy mini-apps' class.
+function M.hasAppInput(device)
+  return next(GetDeviceBindings(device, nil, false, nil, "RF_MINI_APP")) ~= nil
+    or next(GetDeviceBindings(device, nil, false, nil, "RF_HOMEASSISTANT_APP")) ~= nil
+end
+
+-- A switcher a mini-app's App output is connected to, or nil when the output
+-- is free. An app shared by players in several rooms feeds several.
+function M.appConsumer(proxy)
+  return M.id(next(C4:GetBoundConsumerDevices(proxy, M.APP_OUTPUT) or {}))
+end
+
+-- Whether a mini-app's App output is connected to a switcher's App input.
+function M.appOn(proxy, switcher)
+  for id in pairs(C4:GetBoundConsumerDevices(proxy, M.APP_OUTPUT) or {}) do
+    if M.id(id) == switcher then
+      return true
+    end
+  end
+  return false
+end
+
+-- An App input as Composer names it, such as App 3.
+function M.inputLabel(input)
+  return "App " .. (input - M.FIRST_INPUT + 1)
+end
+
+-- Control4 doesn't report proxy connections to the driver behind the proxy,
+-- so a connected driver is asked to refresh its status.
+function M.askStatus(proxy, command)
+  local driver = M.id(C4:GetBoundProviderDevice(proxy, M.PROXY))
+  if driver then
+    C4:SendToDevice(driver, command, {})
+  end
+end
+
+-- Connects a mini-app's App output to one of a switcher's App inputs, reads
+-- the connection back and asks the app to refresh its status. Returns whether
+-- it connected. lib.bindings is loaded here, not by every driver that reads
+-- the topology: a driver that loads it restores its bindings in OnDriverInit.
+function M.bindApp(proxy, switcher, input)
+  require("lib.bindings")
+  Bind(proxy, M.APP_OUTPUT, switcher, input, "RF_MINI_APP")
+  if M.id(C4:GetBoundProviderDevice(switcher, input)) ~= proxy then
+    return false
+  end
+  M.askStatus(proxy, "HA_MEDIA_APP_STATUS")
+  return true
+end
+
+local function variables(device)
+  local found = {}
+  for _, variable in pairs(device and C4:GetDeviceVariables(device) or {}) do
+    if type(variable) == "table" and variable.name then
+      found[variable.name] = variable.value
+    end
+  end
+  return found
+end
+
+local function text(value)
+  return type(value) == "string" and value ~= "" and #value <= 255 and value or nil
+end
+
+-- What a mini-app's proxy opens: { device, protocol, file, name, known,
+-- apple_tv, android_tv }, from the variables of the driver behind the proxy.
+-- known is the catalog app it opens, found by its file or name. A Control4
+-- Universal Minidriver has no Apple TV ID, and its UM_NV_SHIELD variable is
+-- its Android TV package; IDs it lacks come from known. An ID is "" when
+-- neither has one. rows is as for M.appFile.
+function M.miniApp(proxy, rows)
+  local file, protocol = M.appFile(proxy, rows)
+  local values = variables(proxy)
+  if not text(values.APP_NAME) and protocol then
+    values = variables(protocol)
+  end
+  local name = text(values.APP_NAME) or C4:GetDeviceDisplayName(proxy)
+  local known = catalog.forMiniApp(file, name)
+  local ids = known or {}
+  return {
+    device = proxy,
+    protocol = protocol,
+    file = file,
+    name = name,
+    known = known,
+    apple_tv = text(values.HA_APPLE_TV_ID) or ids.apple_tv or "",
+    android_tv = text(values.HA_ANDROID_TV_ID) or text(values.UM_NV_SHIELD) or ids.android_tv or "",
+  }
+end
+
+-- The mini-apps in the project, one per driver file, as M.miniApp reads them
+-- from the first device of that file, such as Control4's Universal
+-- Minidrivers. Leaves out the legacy suite's, which the migration replaces,
+-- and the Custom App, which Device Setup offers as its own entry. rows is as
+-- for M.appFile.
+function M.projectApps(rows)
+  rows = rows or M.devices()
+  local proxies = {}
+  for id in pairs(C4:GetDevicesByC4iName("media_player.c4i") or {}) do
+    proxies[#proxies + 1] = M.id(id)
+  end
+  table.sort(proxies)
+  local list, seen = {}, {}
+  for _, proxy in ipairs(proxies) do
+    local file = M.appFile(proxy, rows)
+    if
+      type(file) == "string"
+      and file:lower():match("%.c4z$")
+      and not seen[file:lower()]
+      and not legacy.owns(file)
+      and file ~= packages.custom
+      and M.hasAppOutput(proxy)
+    then
+      seen[file:lower()] = true
+      list[#list + 1] = M.miniApp(proxy, rows)
+    end
+  end
+  return list
+end
+
 -- HA Media Apps' proxy that a Media Player's video output passes through:
 -- this driver's player when no player proxy is given.
 function M.switcher(player)
@@ -65,19 +230,15 @@ function M.apps(switcher)
   return apps, free
 end
 
--- The Media Apps on a switcher, by driver file, and its free App inputs. An
--- App input is bound to an app's proxy; its file is the driver's behind it.
-function M.connected(switcher)
+-- The Media Apps on a switcher, by driver file (see M.appFile), and its free
+-- App inputs. rows is as for M.appFile.
+function M.connected(switcher, rows)
   local files = {}
   local apps, free = M.apps(switcher)
   for _, id in ipairs(apps) do
-    local row = deviceRow(id)
-    if not (row and tostring(row.driverFileName):match("%.c4z$")) then
-      local protocol = M.id(C4:GetBoundProviderDevice(id, M.PROXY))
-      row = protocol and deviceRow(protocol) or row
-    end
-    if row and row.driverFileName then
-      files[row.driverFileName] = id
+    local file = M.appFile(id, rows)
+    if file then
+      files[file] = id
     end
   end
   return files, free
@@ -97,14 +258,17 @@ function M.idleInRoom(file, room, isIdle)
   end
 end
 
--- An HA Media Apps in a room that no player feeds, by video or audio, and that
--- has no apps.
+-- An HA Media Apps that no player feeds, by video or audio, and that has no
+-- apps.
+local function isIdleSwitcher(proxy)
+  return not M.id(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN))
+    and not M.id(C4:GetBoundProviderDevice(proxy, M.AUDIO_IN))
+    and #(M.apps(proxy)) == 0
+end
+
+-- An idle HA Media Apps (see isIdleSwitcher) of one file in a room.
 function M.idleSwitcher(file, room)
-  return M.idleInRoom(file, room, function(proxy)
-    return not M.id(C4:GetBoundProviderDevice(proxy, M.VIDEO_IN))
-      and not M.id(C4:GetBoundProviderDevice(proxy, M.AUDIO_IN))
-      and #(M.apps(proxy)) == 0
-  end)
+  return M.idleInRoom(file, room, isIdleSwitcher)
 end
 
 return M
