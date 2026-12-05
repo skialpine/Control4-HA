@@ -6,7 +6,7 @@
   <creator>skialpine</creator>
   <control>lua_gen</control>
   <driver>DriverWorks</driver>
-  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors.</copyright>
+  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors. Licensed under the GNU AGPL-3.0.</copyright>
   <created>11/16/2026 12:00:00 PM</created>
   <modified />
   <small image_source="c4z">icons/composer-switch-16.gif</small>

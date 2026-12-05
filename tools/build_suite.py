@@ -137,13 +137,15 @@ def main():
         )
     run("make", "docs-html")
     # The Coordinator carries every package within Control4's size limit, so
-    # each ships lean: setup pages without comments or indentation, and guides
-    # as the HTML Composer shows, without their Markdown source.
+    # each ships lean: remove comments and indentation from generated HTML,
+    # and keep the guides Composer uses without their Markdown source.
     drivers = ROOT / "build/oss/drivers"
+    pages = sorted(drivers.glob("*/www/html/*.html"))
+    guides = sorted(drivers.glob("*/www/documentation/index.html"))
     run(
         str(ROOT / ".venv/bin/python3"),
         "tools/minify_pages.py",
-        *map(str, sorted(drivers.glob("*/www/html/*.html"))),
+        *map(str, pages + guides),
     )
     for source in sorted(drivers.glob("*/www/documentation/index.md")):
         source.unlink()
