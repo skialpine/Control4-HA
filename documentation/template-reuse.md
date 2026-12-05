@@ -45,34 +45,67 @@ empty maps and still compares the remaining checkpoint data exactly.
 The template's `lib.persist` runs one-time data migrations declared in a
 driver's `src/migrations.lua`: each entry maps a storage key to a function that
 converts the stored value to the new format on the first read after the driver
-starts. The suite does not use it yet. It upgrades its own stored formats in the
-code that reads them, such as the migration checkpoint's renamed settings field.
-Predecessor data from BP and legacy drivers lives in Properties, Variables and
-`PersistData`, outside this library, so it remains the job of the retained
-identity startup code.
+starts. The suite has none yet, because none of its stored formats has changed
+since the first beta: later releases only added keys. The one earlier
+conversion, for the migration checkpoint's renamed settings field, was removed
+before the first beta. Predecessor data from BP and legacy drivers lives in
+Properties, Variables and `PersistData`, outside this library, so it remains the
+job of the retained identity startup code.
 
-Use persist migrations for every future change to a suite storage format, and
-move the existing inline conversions to them, once the pinned template includes
-[template PR 258](https://github.com/finitelabs/control4-driver-template/pull/258).
-Each migration runs at every driver start, so it must accept data already in the
-new format; before that change, such a migration rewrites its key on every
-controller restart.
+Use a persist migration for every change to a suite storage format, instead of
+converting in the code that reads the key. The pinned template includes
+[template PR 258](https://github.com/finitelabs/control4-driver-template/pull/258),
+so a migration that finds the value already in the new format leaves it
+unwritten. Each migration runs at every driver start, so it must accept data
+already in the new format.
 
-### Template features not yet adopted
+### Template features the suite does not use
 
-A review of the pinned template found these features unused or only partly used
-where they fit the suite:
+A review of the pinned template (v0.10.7) records why the suite leaves these
+features out:
 
-- **Persist migrations**, described above.
-- **Dynamic conditionals** (`lib.conditionals`) for Programming conditions such
-  as availability or a sensor state, beyond the conditions the drivers declare.
-- **Redaction** (`lib.redact`) to allow trace logging of Home Assistant messages
-  with credentials masked.
-- **Setup page widgets**: the template combobox could replace the hand-written
-  entity search, and `Kit.call` the hand-written request and answer matching in
-  the migration page. Demo mode could run the pages outside Composer for tests.
-- **Dynamic events** (`lib.events` fire and delete) where gestures call the
-  Director event functions directly, except where legacy IDs must be kept.
+- **Persist migrations**, described above: none is needed yet.
+- **Dynamic conditionals** (`lib.conditionals`). Every state a condition would
+  test, such as a selected option, the last event type, a reading or
+  availability, is already a driver variable, and Composer Programming tests
+  variables directly. Declaring them again as conditionals would add persisted
+  IDs to keep for no new condition.
+- **Redaction** (`lib.redact`) of Home Assistant messages. Their content is
+  entity state, which is never logged, so trace logging names a message's type
+  and id only.
+- **The combobox** (`Kit.combobox`) for the device picker. Device Setup's picker
+  shows each device's area, description and Home Assistant control, matches an
+  exact entity ID, pages a long list and confirms with **Apply**. The combobox
+  picks on a click from one-line labels, so it would drop those details.
+- **`Kit.call`** for the migration pages. It takes the next push of the answer
+  command, while the migration pages match each answer to its own request ID and
+  token, so a late answer to a request that timed out, or a status push, is
+  never taken for the current one. They also retry a read once and give a
+  migration start longer to answer.
+- **Demo mode** for the pages. Each page would need a demo answer for every
+  driver reply, a second copy kept by hand. Pages are reviewed against a driver
+  on a controller instead.
+- **Dynamic events through `lib.events` for every gesture.** Event and Select
+  options and new gestures use `lib.events`. A gesture that keeps an original
+  Light's event ID declares and fires that ID itself. A retired tap gesture's
+  event is deleted from Composer while its stored record keeps the ID reserved,
+  so old Programming never meets a reused ID. A gesture fires its stored ID
+  directly rather than looking it up on each press.
+- **The variable browser** (`lib.ui.devices`, `variables.js`), **collapsing
+  groups**, **split buttons**, **picture grids** and **the color picker**. No
+  suite page inserts variable tokens, folds groups, offers a second action on a
+  button or picks a picture. Indicator colors come from the fixed set the device
+  supports, so they are a list rather than a free color.
+- **DriverCentral licensing and the Support Code** (`lib.drivercentral`,
+  `lib.support-code`). The suite builds only the open-source distribution.
+- **Shared update settings** (`lib.update-settings`). Only the Coordinator
+  offers update settings, so there is no other item to keep in step.
+
+The suite uses the rest: bindings, companions, events, logging, persist, values,
+utilities, the LRU cache (retired gesture sessions), HTTP and WebSocket, the
+GitHub updater and its driver file list, the light and thermostat libraries with
+their proxy capability reader, and the page kit with page parameters and the
+properties tab.
 
 Values write-behind and the clean-build check are in use. Device drivers write
 variable values to controller storage at most once a minute and flush them when
