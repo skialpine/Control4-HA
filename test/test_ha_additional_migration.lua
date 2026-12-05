@@ -525,6 +525,51 @@ T.eq("the legacy gateway is released only after the replacement is bound", f.cal
 })
 T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
 
+T.section("A blocked original says what to change")
+do
+  local function message(original)
+    f = fixture("sensor", { entity = original.entity, proxies = {} })
+    f.wizard.hub.catalog.exactLoadChoice = function() end
+    for key, value in pairs(original) do
+      f.original[key] = value
+    end
+    return f.wizard:additionalRecord({ revision = "r" }, f.original).message
+  end
+  T.contains(
+    "nothing selected asks for a device or removal",
+    message({ entity = false, claims = {} }),
+    "has no Home Assistant device selected"
+  )
+  T.contains(
+    "two selections that disagree name both settings",
+    message({ entity = false, claims = { "sensor.a", "sensor.b" }, selection_disagrees = true }),
+    "Entity ID and Entity ID Selected"
+  )
+  T.contains(
+    "a device of another kind asks for one of the right kind",
+    message({ entity = false, claims = { "switch.pump" } }),
+    "of the right kind"
+  )
+  T.contains(
+    "settings that could not be read say so, not that the device is wrong",
+    message({ entity = false }),
+    "could not read which Home Assistant device"
+  )
+  T.contains(
+    "a device Home Assistant does not offer is named by its label",
+    message({ entity = "sensor.gone", selectedName = "Gone Sensor" }),
+    'does not offer "Gone Sensor"'
+  )
+  local unnamed = message({ entity = "sensor.gone" })
+  T.contains("without a label it is the original's selected device", unnamed, "the original's selected device")
+  T.falsy("the entity ID stays out of the message", unnamed:find("sensor.gone", 1, true))
+  T.contains(
+    "a connection Quick Setup does not know is named as such",
+    message({ entity = "sensor.head_temp", interfaces = false }),
+    "does not recognize"
+  )
+end
+
 T.section("A legacy Binary Sensor, Lock and Climate migrate through the same staged cutover")
 for _, case in ipairs({
   { "binary_sensor", "binarysensor", "binary_sensor.door", {} },

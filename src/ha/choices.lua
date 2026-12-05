@@ -82,11 +82,13 @@ local function source(row)
   end
   return row.entity_id
 end
+-- allowHidden also admits an entity Home Assistant hides or files under
+-- diagnostic or configuration, which only a migration may reach.
 local function enabled(entry, allowHidden)
   return codec.isObject(entry)
     and entry.disabled_by == codec.null
     and (entry.hidden_by == codec.null or allowHidden and (entry.hidden_by == "user" or entry.hidden_by == "integration"))
-    and entry.entity_category == codec.null
+    and (entry.entity_category == codec.null or allowHidden and (entry.entity_category == "diagnostic" or entry.entity_category == "config"))
     and (entry[companionEligibility] == true or (type(entry.platform) == "string" and entry.platform ~= "control4"))
 end
 function M.matchesLightWrapper(entry, entity, registry)
@@ -176,10 +178,24 @@ local function standaloneEligibility(ctx, row, item, id, entry)
     and item.available == true
     and item.c4_exported ~= true
     and item.device_disabled ~= true
-    and contract.loadDomain(id)
+    and contract.endpointDomain(id)
   then
-    hiddenMigrationByRow[item] = { light = true, switch = not dims }
-    eligible = true
+    -- A hidden light or switch is also an installer fallback. Any other
+    -- entity Quick Setup does not offer, such as a diagnostic one, is only
+    -- found by the migration of an original that already uses it.
+    if contract.loadDomain(id) and entry.entity_category == codec.null then
+      hiddenMigrationByRow[item] = { light = true, switch = not dims }
+      eligible = true
+    else
+      local eligibility = {}
+      for _, family in ipairs(families.order) do
+        eligibility[family] = families.eligible(family, item.domain, item.attributes) or nil
+      end
+      if contract.loadDomain(id) then
+        eligibility.light, eligibility.switch = true, not dims
+      end
+      hiddenMigrationByRow[item], registryByRow[item] = eligibility, entry.id
+    end
   end
   if eligible and codec.isObject(entry) and entry.entity_id == id and registryId(entry.id) then
     registryByRow[item] = entry.id

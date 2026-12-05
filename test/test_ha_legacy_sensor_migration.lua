@@ -52,4 +52,62 @@ T.eq(
 )
 properties["Entity ID Selected"] = "sensor.head_temp"
 
+T.section("A driver whose device cannot be read is named as unread, not as a duplicate")
+local ownershipMessage = require("ha.upgrade-shared").ownershipMessage
+local unread = ownershipMessage({ name = "Outside Humidity", room = "Patio" }, true)
+T.truthy("it says the device could not be read", unread:find("could not read which Home Assistant device", 1, true))
+T.falsy("it does not ask to resolve a duplicate", unread:find("duplicate", 1, true))
+T.truthy("the original stays connected", unread:find("The original stays connected.", 1, true))
+T.truthy(
+  "a driver on the same device is still a duplicate",
+  ownershipMessage({ name = "Outside Humidity", room = "Patio", selected = "sensor.outside_humidity" }):find(
+    "Resolve any duplicate control",
+    1,
+    true
+  )
+)
+
+T.section("Every device an original may use is read from its settings")
+local claims = legacyProfile.claims
+T.eq(
+  "a Manual entry and a different Automatic selection both count",
+  claims({
+    ["Device Address Selection"] = "Manual",
+    ["Entity ID"] = "sensor.a",
+    ["Entity ID Selected"] = "[sensor.b] Bee",
+  }),
+  { "sensor.a", "sensor.b" }
+)
+T.eq(
+  "Automatic uses only its selection",
+  claims({ ["Device Address Selection"] = "Automatic", ["Entity ID"] = "sensor.a", ["Entity ID Selected"] = "sensor.b" }),
+  { "sensor.b" }
+)
+T.eq(
+  "one entity named twice counts once",
+  claims({ ["Device Address Selection"] = "Manual", ["Entity ID"] = "sensor.a", ["Entity ID Selected"] = "sensor.a" }),
+  { "sensor.a" }
+)
+T.eq(
+  "an original with nothing selected uses nothing",
+  claims({
+    ["Device Address Selection"] = "Automatic",
+    ["Entity ID"] = "",
+    ["Entity ID Selected"] = "[No Devices Selected]",
+  }),
+  {}
+)
+T.eq(
+  "a device outside the original's family still counts",
+  claims({ ["Device Address Selection"] = "Manual", ["Entity ID"] = "switch.pump" }),
+  { "switch.pump" }
+)
+T.eq(
+  "an empty Manual Entity ID, read back as a table, leaves the Automatic selection",
+  claims({ ["Device Address Selection"] = "Manual", ["Entity ID"] = {}, ["Entity ID Selected"] = "sensor.b" }),
+  { "sensor.b" }
+)
+T.eq("settings without a selection cannot be read", claims({ ["Device Address Selection"] = "Manual" }), nil)
+T.eq("unreadable settings cannot be read", claims(nil), nil)
+
 T.finish()

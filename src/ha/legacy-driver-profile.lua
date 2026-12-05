@@ -831,15 +831,9 @@ local function selectable(profile, value)
   return contract.loadDomain(value) ~= nil
 end
 
-function M.selection(properties, profile)
-  if type(properties) ~= "table" then
-    return
-  end
-  if profile and profile.selectionProperty then
-    -- Original BP drivers keep one saved Entity ID.
-    local value = properties[profile.selectionProperty]
-    return selectable(profile, value) and value or nil
-  end
+-- The original's selection settings: its mode, Manual Entity ID, and the
+-- Automatic selection as an entity ID with its label, if any.
+local function readSelection(properties)
   local mode = properties["Device Address Selection"]
   local manual, automatic = properties["Entity ID"], properties["Entity ID Selected"]
   if automatic == "[No Devices Selected]" then
@@ -853,6 +847,44 @@ function M.selection(properties, profile)
       name = #label <= 160 and not label:find("%c") and label or nil
     end
   end
+  return mode, manual, automatic, name
+end
+
+-- Up to two values as distinct entity IDs, in order.
+function M.distinctEntities(first, second)
+  local entities = {}
+  for _, value in ipairs({ first or false, second or false }) do
+    if contract.entity(value) and value ~= entities[1] then
+      entities[#entities + 1] = value
+    end
+  end
+  return entities
+end
+
+-- Every Home Assistant entity the original may use, whatever its family or
+-- connections, so another driver's migration waits only for one it may share:
+-- an empty list when its settings select none, nil when they cannot be read.
+-- A Manual Entity ID and a different Automatic selection both count, since
+-- either may be the one in use.
+function M.claims(properties)
+  if
+    type(properties) ~= "table"
+    or type(properties["Entity ID"]) ~= "string" and type(properties["Entity ID Selected"]) ~= "string"
+  then
+    return nil
+  end
+  local mode, manual, automatic = readSelection(properties)
+  if mode == "Automatic" then
+    return M.distinctEntities(automatic)
+  end
+  return M.distinctEntities(manual, automatic)
+end
+
+function M.selection(properties, profile)
+  if type(properties) ~= "table" then
+    return
+  end
+  local mode, manual, automatic, name = readSelection(properties)
   local value = mode == "Manual" and manual or mode == "Automatic" and automatic or nil
   if selectable(profile, value) then
     if mode == "Manual" and automatic ~= nil and automatic ~= "" and automatic ~= value then

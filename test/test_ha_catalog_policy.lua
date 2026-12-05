@@ -773,6 +773,7 @@ local exported = addLoad("switch.export", "user", true, "control4")
 local exportedWrapper = addLoad("light.export", "user", true, "switch_as_x")
 exportedWrapper.options = { switch_as_x = { entity_id = exported.id, invert = false } }
 addLoad("switch.diagnostic", "user", true).entity_category = "diagnostic"
+addLoad("binary_sensor.battery_charging", nil, true).entity_category = "diagnostic"
 local projectedLight = wire(helperPhysical)
 projectedLight.entity_id = "device:" .. device .. ":" .. wrapper.id
 projectedLight.domain = "light"
@@ -818,6 +819,17 @@ for _, companion in ipairs({ false, true }) do
     list.total,
     companion and 3 or 2
   )
+  T.eq("a diagnostic entity stays out of the installer list", catalog:read(revision, nil, "binary_sensor").total, 0)
+  T.eq(
+    "an original that uses a diagnostic entity still finds it to migrate",
+    (catalog:exactLoadChoice("binary_sensor.battery_charging", "binary_sensor") or {}).entity_id,
+    "binary_sensor.battery_charging"
+  )
+  T.truthy(
+    "and its registry entry, for the ownership check",
+    select(3, catalog:loadDetails("binary_sensor.battery_charging", true))
+  )
+  T.eq("but not for another family", catalog:exactLoadChoice("binary_sensor.battery_charging", "sensor"), nil)
   local plugChoice = catalog:choice(plugId, "light", revision)
   T.truthy("the standalone plug is selectable", plugChoice)
   T.eq(

@@ -162,8 +162,8 @@ function Commissioning:existingChoices(page, devices)
       local provider = device.legacy and device.legacy_provider or device.provider
       if not device.other_installation and (provider == coordinator or provider == 0 or device.same_installation) then
         byId[device.id] = device
-        if type(device.selected) == "string" and device.selected ~= "" then
-          endpoints[device.selected] = true
+        for _, claimed in ipairs(project.claims(device)) do
+          endpoints[claimed] = true
         end
       end
     end

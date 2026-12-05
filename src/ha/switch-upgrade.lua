@@ -2135,15 +2135,17 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
         -- The old bridge exposes its event, but its saved linked load is
         -- private to the driver and need not match current event metadata.
         -- A legacy Event driver's event is the whole of what it controls.
-        local event = peer.family ~= "event" and peer.selected:match("^event%.")
         local ownsLoad = peer.legacy_mode ~= "buttons" and peer.legacy_mode ~= "connected"
-        if buttons and peer.selected == buttons.gesture_entity_id then
-          return false, peer
-        elseif load and ownsLoad then
-          if event then
-            unresolvedLegacy = unresolvedLegacy or peer
-          elseif loadKeys[peer.selected] then
+        for _, claimed in ipairs(project.claims(peer)) do
+          local event = peer.family ~= "event" and claimed:match("^event%.")
+          if buttons and claimed == buttons.gesture_entity_id then
             return false, peer
+          elseif load and ownsLoad then
+            if event then
+              unresolvedLegacy = unresolvedLegacy or peer
+            elseif loadKeys[claimed] then
+              return false, peer
+            end
           end
         end
       else

@@ -374,6 +374,28 @@ function Upgrade:listAdditional(scan, rows, records)
   end
 end
 
+-- What to change when the original's selected device has no replacement.
+local function selectionIssue(source)
+  if source.selection_disagrees then
+    return "The original's Entity ID and Entity ID Selected name different devices."
+      .. " Re-enter the one it should use in its Properties in Composer, then refresh the list."
+  elseif not source.entity then
+    if not source.claims then
+      return "Quick Setup could not read which Home Assistant device the original uses."
+        .. " Check its Properties in Composer, then refresh the list."
+    elseif #source.claims == 0 then
+      return "The original has no Home Assistant device selected. Choose one in its Properties,"
+        .. " or remove the original in Composer if it is no longer used, then refresh the list."
+    end
+    return "The original's selected device is not one this kind of driver can show."
+      .. " Choose a device of the right kind in its Properties in Composer, then refresh the list."
+  end
+  local device = source.selectedName and ('"' .. source.selectedName .. '"') or "the original's selected device"
+  return "Home Assistant does not offer "
+    .. device
+    .. " right now. Check that it exists and is enabled in Home Assistant, then refresh the list."
+end
+
 -- One legacy driver's migration record: ready for review with its reviewed
 -- load, or blocked with what the installer needs to check.
 function Upgrade:additionalRecord(scan, source)
@@ -409,10 +431,17 @@ function Upgrade:additionalRecord(scan, source)
     record.message = "Wait for Home Assistant to connect, then refresh this list."
   elseif not scan.revision then
     record.message = "Check that the Home Assistant drivers are on the same version, then refresh this list."
-  elseif not source.interfaces or not source.room_id or not source.name or not gateway or gateway == 0 then
-    record.message = "Check the original driver and its Home Assistant connection in Composer."
+  elseif gateway == 0 then
+    record.message = "Connect the original to the Home Assistant Gateway in Composer, then refresh the list."
+  elseif not gateway then
+    record.message = "Check the original's connection to the Home Assistant Gateway in Composer, then refresh the list."
+  elseif not source.interfaces then
+    record.message = "The original has a connection Quick Setup does not recognize."
+      .. " Check its Connections in Composer, then refresh the list."
+  elseif not source.room_id or not source.name then
+    record.message = "Check the original driver's name and room in Composer, then refresh the list."
   elseif not load then
-    record.message = "Check the selected Home Assistant device and refresh the list."
+    record.message = selectionIssue(source)
   elseif not record.endpoint then
     record.message = endpointIssue == "device"
         and "Quick Setup could not verify the selected device in Home Assistant. Check the device and refresh the list."

@@ -682,6 +682,7 @@ function M.assess(requested, options)
   local ok, props = pcall(GetDeviceProperties, id)
   if profile then
     report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
+    report.claims = legacyProfile.claims(ok and props)
     for family, variant in pairs(profile.variants or {}) do
       if report.entity and belongsTo and belongsTo(report.entity, family) then
         report.family, profile = family, variant
