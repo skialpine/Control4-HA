@@ -390,8 +390,9 @@ local function selectionIssue(source)
     return "The original's selected device is not one this kind of driver can show."
       .. " Choose a device of the right kind in its Properties in Composer, then refresh the list."
   end
+  local device = source.selectedName and ('"' .. source.selectedName .. '"') or "the original's selected device"
   return "Home Assistant does not offer "
-    .. source.entity
+    .. device
     .. " right now. Check that it exists and is enabled in Home Assistant, then refresh the list."
 end
 

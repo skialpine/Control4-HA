@@ -556,10 +556,13 @@ do
     "could not read which Home Assistant device"
   )
   T.contains(
-    "a device Home Assistant does not offer is named",
-    message({ entity = "sensor.gone" }),
-    "does not offer sensor.gone"
+    "a device Home Assistant does not offer is named by its label",
+    message({ entity = "sensor.gone", selectedName = "Gone Sensor" }),
+    'does not offer "Gone Sensor"'
   )
+  local unnamed = message({ entity = "sensor.gone" })
+  T.contains("without a label it is the original's selected device", unnamed, "the original's selected device")
+  T.falsy("the entity ID stays out of the message", unnamed:find("sensor.gone", 1, true))
   T.contains(
     "a connection Quick Setup does not know is named as such",
     message({ entity = "sensor.head_temp", interfaces = false }),
