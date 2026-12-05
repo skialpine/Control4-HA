@@ -435,6 +435,38 @@ contract test now pins the new text. The thermostat conformance tests now check
 that the proxy offers only the device's own fan and humidity modes, and both
 Thermostat rigs pass.
 
+### v0.10.7
+
+The v0.10.2 to v0.10.7 diff under `example-driver/drivers/example_light` changes
+only license notices. The suite keeps its authorship notices and now names the
+AGPL-3.0 in its driver XML. The upstream package and preprocessor tests cover
+the license file and notice checks. Suite verification checks the final
+archives, including Fan aliases, and compares embedded copies with standalone
+packages.
+
+The extra license copies put the Coordinator over the installed updater's 4 MiB
+limit. The build now uses the existing HTML minifier on generated Composer
+guides as well as setup pages. The packaged Coordinator is 4,162,388 bytes with
+every embedded license present.
+
+Copier now selects the OSS distribution directly. The suite keeps its
+reproducible build and GitHub workflow, and drops the unused DriverCentral
+listing and shared artwork. The generated Media App XML comes from the same
+project generator as before.
+
+The binding library now preserves IDs and connections across a retire and
+restore cycle. Its tests include a matching Director shim. The suite has no
+caller of the retirement API. The generic updater selects the greatest eligible
+version and refuses downgrades, with the suite's per-file eligibility and
+bounded release-list and archive hooks retained. The release-order and suite
+release tests cover those paths. The Coordinator retains its own paginated,
+manifest-verified release selection.
+
+The suite keeps its existing WebSocket fork. The upstream keepalive fix
+addresses custom timing and socket reuse, while the sole suite caller uses
+default timings and constructs a fresh socket on reconnect. The template's other
+distribution and render fixtures are tested upstream.
+
 ### Applying the rule by driver
 
 Light uses `example_light` as its Light V2 reference. Keep native membership,

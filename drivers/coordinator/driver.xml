@@ -9,7 +9,7 @@
   <combo>true</combo>
   <controlmethod>ip</controlmethod>
   <proxy>HA WS</proxy>
-  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors.</copyright>
+  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors. Licensed under the GNU AGPL-3.0.</copyright>
   <created>11/16/2026 12:00:00 PM</created>
   <modified />
   <minimum_os_version>3.3.0</minimum_os_version>

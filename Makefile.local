@@ -1,6 +1,3 @@
-# This suite builds only the free distribution. Never compile a licensing client.
-override DISTRIBUTIONS := oss
-
 .PHONY: check-provenance check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
@@ -44,6 +41,7 @@ suite-build:
 suite-verify:
 	python3 tools/check_packages.py
 	python3 tools/package.py check-version oss "$(DRIVER_VERSION)"
+	python3 tools/package.py check-license oss
 	python3 tools/package.py check-size oss
 	$(VENV_PY) tools/manuals.py check-pdfs dist/oss/docs
 	python3 tools/release_manifest.py --verify --revision "$(DRIVER_VERSION)"

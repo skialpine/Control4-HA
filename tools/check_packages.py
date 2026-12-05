@@ -493,7 +493,10 @@ def check(directory=ROOT / "dist/oss/c4z"):
 
 
 def retire_interim_outputs(directory, archive):
-    """Keep previous side-by-side builds out of incremental package output."""
+    """Remove stale build outputs before packaging the current sources."""
+    # The suite build regenerates these aliases from the packaged Fan.
+    for name in FAN_VARIANTS:
+        (directory / name).unlink(missing_ok=True)
     for family in (
         "Coordinator",
         "Light",

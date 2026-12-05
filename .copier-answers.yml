@@ -1,8 +1,8 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.10.2
+_commit: v0.10.7
 _src_path: https://github.com/finitelabs/control4-driver-template.git
-cloud_diagnostics: false
-dc_pid: 0
+distributions:
+- oss
 embedded_drivers: coordinator:alarm,app-applemusic,app-appletv,app-custom,app-disneyplus,app-espn,app-hbomax,app-hulu,app-netflix,app-paramountplus,app-peacock,app-plex,app-primevideo,app-youtube,binary-sensor,blinds,climate,event,fan,garage,humidifier,light,lock,media-apps,media-player,select,sensor,switch
 extra_build_secrets: ''
 extra_required_checks: ''

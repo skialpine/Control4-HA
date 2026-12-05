@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "9ca799d82ace9331dfb096c7c93ff4f5cfdcf205",
+      "revision": "19783d2dfee4f1e392cb890657758a7d449e938b",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "d587c1c9558e261379dc65f658bab318b4fc62b183e4e7c1db4704ee7d3e13ee",
-          "changes": "Copier 9.19.1 render at v0.10.2 with suite companions and light, ui and thermostat modules"
+          "sha256": "996d9e99cb371f204a08c86d22a901b12fd1a0e3b7d6bf54589d5d8f713aac20",
+          "changes": "Copier 9.19.1 render at v0.10.7 with the OSS distribution, suite companions and light, ui and thermostat modules"
         },
         {
           "path": "LICENSE",
@@ -215,8 +215,8 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "179d514dee63fcc11188f4b516f65917e505be0c237ee48777afe09c352fa989",
-          "changes": "Copier-rendered configuration, suite release guidance, mandatory example-driver update process, Node setup tests and confirmed-only companion installation"
+          "sha256": "87f01805d88017a5c3e369712b10ebec0768bbf52d6add0ae4c5a019ed4ebec9",
+          "changes": "OSS template guidance with the suite build and release revision instructions retained"
         },
         {
           "path": ".gitignore",
@@ -227,14 +227,14 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "9735e2202458e65e5edff9d2c0196870704bf8855cb609f928b6ba849dd31fa2",
-          "changes": "Use the project release revision, read carried archive names from each driver.c4zproj, and carry HA Media Apps, the Media App drivers and the Event, Select and Humidifier drivers in the Coordinator. Propagate errors when stamping the driver revision. Read the embedded driver roster from the current Copier answers when packaging"
+          "sha256": "69c56b42b41711316954f4713447a493fdd572bfbcf26dd9a400dc8ce7514bd0",
+          "changes": "OSS-only Copier targets and license checks, keeping the suite revision and configured archive roster"
         },
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "18ad26bbe352fc97d6eaa57813fe698bbbca4d2d9adc6bc6421f13e48d0ccf96",
-          "changes": "Preserve suite version validation and revision lookup alongside the template filename and archive size checks. Validate revision format when stamping and checking package versions. Read and validate the configured embedded driver groups"
+          "sha256": "ecfe9d6922f6cf438a56af08c02371fc70d53ff171c12b289b3bdc406fd914fb",
+          "changes": "Adopt upstream license verification alongside suite revision validation and embedded archive roster helpers"
         },
         {
           "path": "tools/deps.py",
@@ -245,7 +245,7 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "ec0b083e77b49b127fe1759ce1f4ca0ec46266e707524ae7288a422c3443b164",
+          "sha256": "16044ea33d60956b2f94909f196b10ba565a8c07a06e3713b6cbf6c68fc4509d",
           "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries. Exercise valid and invalid project revisions when stamping and checking packages. Verify that the configured archive roster follows edits and rejects invalid paths"
         },
         {
@@ -257,7 +257,7 @@
         {
           "path": "tools/preprocess.py",
           "source_path": "template/tools/preprocess.py",
-          "sha256": "09ca2cf216eeaa790c4bf0d583aabc9ca57d1f98a0489cbcd5f6c98f7d35ef4e",
+          "sha256": "492a78c394bca8a7fc14e6e15a593694d2382ef133d8251a5c3354c49e93a6b0",
           "changes": "Unmodified copy"
         },
         {
@@ -305,7 +305,7 @@
         {
           "path": "tools/test_preprocess.py",
           "source_path": "template/tools/test_preprocess.py",
-          "sha256": "9e3966eb5266287f08baeb5d4b2ab9ef9ecef2c4f8d322577459d6dae951870b",
+          "sha256": "61a868bd9030fe1530aa49a7253ecabfab938cf6efdba9acae5b56e9c7ea7edf",
           "changes": "Unmodified copy"
         },
         {
@@ -395,19 +395,19 @@
         {
           "path": "test/test_github_updater_write.lua",
           "source_path": "template/test/test_github_updater_write.lua",
-          "sha256": "2f1d1fc153b1567c3f65af4c21e7ea5a716007142eabba4cc86b3b63a5aeb91e",
+          "sha256": "abe0a3e32bed89737e852b8c9683efd7fe24decd906f4838bdfda7aa5b6a6c9a",
           "changes": "Unmodified copy"
         },
         {
           "path": "test/test_github_updater_alias.lua",
           "source_path": "template/test/test_github_updater_alias.lua",
-          "sha256": "3c7bec2097195229a1985932348547edc7a89f61e0c6396f2d9f52dae5226abb",
+          "sha256": "0a78225b035c3bc106ae180530d31ad7a0b773dc7eb81f7e059c21bdbea50107",
           "changes": "Unmodified copy"
         },
         {
           "path": "test/test_github_updater_self_last.lua",
           "source_path": "template/test/test_github_updater_self_last.lua",
-          "sha256": "696eb0e052545abaf219f7699d19bfd547006b2b1c0b2b65178f4e6afde08d62",
+          "sha256": "7f9d405bf20abcc8a525a9d68be5528817106dd37602e65107fe4c8758d86ed6",
           "changes": "Unmodified copy"
         },
         {
@@ -425,7 +425,7 @@
         {
           "path": "test/test_github_updater_one_at_a_time.lua",
           "source_path": "template/test/test_github_updater_one_at_a_time.lua",
-          "sha256": "7489b8b7f0c1cab5d074c67acbd8346268e1c494770eca2876628313496095db",
+          "sha256": "ccbb295a82a3c7eb905df8f7828245d041730387a65baf98994e6398ccc9c37f",
           "changes": "Unmodified copy"
         },
         {
@@ -467,8 +467,8 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "29a64e3632fbd701c4f69379c039e1a4071f45d1c3aba8c7cf94bbec70fbaf59",
-          "changes": "Let C4:AddDevice add a file already in the driver store and connect the new driver to its proxy, and add C4:GetDeviceVariable for another device's variable and C4:FileList for the current folder, as a controller does"
+          "sha256": "40f00ea69e21348174dd2e30802758c1cad2b760afaf143c6e49799eb4c90097",
+          "changes": "Keep suite-specific fixtures and add peer binding records and one-provider attachment semantics"
         },
         {
           "path": "test/test_update_property.lua",
@@ -695,8 +695,8 @@
         {
           "path": "src/lib/github-updater.lua",
           "source_path": "template/src/lib/github-updater.lua",
-          "sha256": "79eb56860214bf6e50f43b53f99956a900d4ee54ff01ca9e0939be655be745d1",
-          "changes": "Preserve newer installed versions, bounded release listing and verified archive IO with shared template installation"
+          "sha256": "a1975b8e55fc52504c3b1276ada775f094a0cd891c231188d5b0ecb29703f370",
+          "changes": "Adopt upstream release ordering and downgrade prevention, retaining per-driver eligibility, bounded release listing and verified archive access"
         },
         {
           "path": "src/lib/drivercentral.lua",
@@ -707,8 +707,8 @@
         {
           "path": "src/lib/bindings.lua",
           "source_path": "template/src/lib/bindings.lua",
-          "sha256": "934a33225be21f83cfc2a16d5dbc126286a2b3839b4f514ec41f5db019cde60b",
-          "changes": "Unmodified copy"
+          "sha256": "9f54fe0e9051cbd74ef582d4fe6cde0194fea5593cf05dda3056391f33539646",
+          "changes": "Adopt upstream binding retirement and restoration, including stable IDs and saved attachments"
         },
         {
           "path": "src/lib/http.lua",
@@ -1011,72 +1011,6 @@
           "changes": "Identify release PRs by ten-digit project revision"
         },
         {
-          "path": "resources/drivercentral/README.md",
-          "source_path": "template/resources/drivercentral/README.md",
-          "sha256": "e9233f448ee2846ffc39fa1abf91668daae5ca0872d95de1b1ca98fa99faba0b",
-          "changes": "Use the rendered 1200 × 68 facts-strip filename in the upload instructions"
-        },
-        {
-          "path": "resources/drivercentral/description.md",
-          "source_path": "template/resources/drivercentral/description.md",
-          "sha256": "4f9b0d2e9b5e3d7a4ac8d7aba00e90f49ad19bde16b7eb60bfbf473fac95f5a7",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "resources/drivercentral/render.sh",
-          "source_path": "template/resources/drivercentral/render.sh",
-          "sha256": "22b15a5bcdc2ddc01ef9bd631e361d6bc28ef98ab27b784da14f6b730de6d52f",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "resources/drivercentral/banners/spotlight-4096x848.html",
-          "source_path": "template/resources/drivercentral/banners/spotlight-4096x848.html.jinja",
-          "sha256": "36977ba6b946d17d0d8f06a00c1e767816cb85e545ec81164cbfc550f54231d3",
-          "changes": "Copier-rendered configuration / suite adaptation"
-        },
-        {
-          "path": "resources/drivercentral/banners/launch-post-2400x1200.html",
-          "source_path": "template/resources/drivercentral/banners/launch-post-2400x1200.html.jinja",
-          "sha256": "67ab09e2784240f42e4adcf5a6733617a2d4bce4673fa1ee6dab6ba185583c61",
-          "changes": "Copier-rendered configuration / suite adaptation"
-        },
-        {
-          "path": "resources/drivercentral/photos/photos.txt",
-          "source_path": "template/resources/drivercentral/photos/photos.txt",
-          "sha256": "f9cc347580b5d49734d4b90f11917d366a1bdc3a33faf697e3bdcd7d1867b2a9",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "resources/drivercentral/photos/frame.html",
-          "source_path": "template/resources/drivercentral/photos/frame.html.jinja",
-          "sha256": "f64da58419f0e5be0923593f085fe66ed17d648cea4c200b0c47132afedd4c91",
-          "changes": "Copier-rendered configuration / suite adaptation"
-        },
-        {
-          "path": "resources/drivercentral/assets/scene.js",
-          "source_path": "template/resources/drivercentral/assets/scene.js",
-          "sha256": "44f03055839fc88377d1fe66f1f2e5302e7a2cc9ecb35444e73de1df92f7b0c0",
-          "changes": "Signal screenshot readiness after font and layout checks"
-        },
-        {
-          "path": "resources/drivercentral/assets/finite-labs-logo.png",
-          "source_path": "template/resources/drivercentral/assets/finite-labs-logo.png",
-          "sha256": "b2b2bd1c70c922ff0b5b98c56162462ada49210a28c6504e67e09a4f75b46f22",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "resources/documentation/images/check-drivers.png",
-          "source_path": "template/resources/documentation/images/check-drivers.png",
-          "sha256": "71ceb97a7fcb107b044d6b769ab496836eb69ff239f28b5f13fd2e5ea6004f9a",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "resources/documentation/images/finite-labs-logo.png",
-          "source_path": "template/resources/documentation/images/finite-labs-logo.png",
-          "sha256": "11e2c007a35f3b65567ffef968e2db5c0d3f96b326ca48f399262c3f022edd71",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/light_setup/setup-626.xml",
           "source_path": "template/test/light_setup/setup-626.xml",
           "sha256": "95b29b9c376090a9304edab1fd8e5686a9c5bf0980a5e7e99ce834f5d85df440",
@@ -1129,12 +1063,6 @@
           "source_path": "template/test/test_driver_restores.lua",
           "sha256": "f9041c694382c45d619ae4e96faf8b25fca250aa01a20600616fb8150160526f",
           "changes": "Require each startup callback to complete as well as call the expected restores"
-        },
-        {
-          "path": "resources/drivercentral/banners/facts-strip-1200x68.html",
-          "source_path": "template/resources/drivercentral/banners/facts-strip-1200x68.html",
-          "sha256": "6ef40e670f3c16b7ca55666f447f5f1090e3119522d86454416942659a1c1a5a",
-          "changes": "Vendored from the v0.9.132 Copier output"
         },
         {
           "path": "src/lib/thermostat.lua",
@@ -1261,6 +1189,18 @@
           "source_path": "template/test/test_thermostat_conformance.lua",
           "changes": "Template conformance entry point restored with actual HA driver rigs",
           "sha256": "4714f3b1c6210cccdb84b3539daba3eada61f069a2a14e9aa27dc809b4baf9a1"
+        },
+        {
+          "path": "test/test_bindings_retire.lua",
+          "source_path": "template/test/test_bindings_retire.lua",
+          "sha256": "f7c5f140df18cc3f14d07079964af4e51eb0023e2fe99e620f012a7b9dc3109f",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_github_updater_release_order.lua",
+          "source_path": "template/test/test_github_updater_release_order.lua",
+          "sha256": "f4336db5dfbe17930174b5205c575aff7be72cfcca329e879019ac1f8de90cf6",
+          "changes": "Unmodified copy"
         }
       ]
     },

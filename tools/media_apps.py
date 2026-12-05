@@ -38,7 +38,7 @@ ICON_SIZES = {
 LOGO_ICON = "device/experience_90.png"
 COPYRIGHT = (
     "Copyright 2026 skialpine. Template components copyright Finite Labs and"
-    " their respective authors."
+    " their respective authors. Licensed under the GNU AGPL-3.0."
 )
 
 
