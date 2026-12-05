@@ -1073,6 +1073,28 @@ do
   outcome = controller:approveTarget(plan.token, source, outcome.targetToConfirm.key, true).rows[1]
   T.eq("a legacy Event peer does not stand in for an unknown bridge load", outcome.state, "upgraded")
 
+  -- An older driver that may also use the same load, by its second setting, still owns it.
+  controller = buttonCutoverCase()
+  extraPeer = {
+    id = 90,
+    name = "Paddle",
+    room = "Kitchen",
+    legacy = true,
+    legacy_provider = coordinator,
+    family = "event",
+    selected = "event.other_gestures",
+    claims = { "event.other_gestures", entity },
+  }
+  plan = controller:review({ source })
+  outcome = controller:start(plan.token, true).rows[1]
+  outcome = controller:approveTarget(plan.token, source, outcome.targetToConfirm.key, true).rows[1]
+  T.eq(
+    "an older driver's second selection blocks the same load",
+    { outcome.state, oldLink },
+    { "attention", coordinator }
+  )
+  T.contains("the installer can find that driver", outcome.message, "Paddle in Kitchen")
+
   controller = buttonCutoverCase()
   extraPeer = { id = 90, provider = 77, selected = entity, registry = ("c"):rep(32) }
   plan = controller:review({ source })

@@ -380,7 +380,10 @@ local function selectionIssue(source)
     return "The original's Entity ID and Entity ID Selected name different devices."
       .. " Re-enter the one it should use in its Properties in Composer, then refresh the list."
   elseif not source.entity then
-    if source.claims and #source.claims == 0 then
+    if not source.claims then
+      return "Quick Setup could not read which Home Assistant device the original uses."
+        .. " Check its Properties in Composer, then refresh the list."
+    elseif #source.claims == 0 then
       return "The original has no Home Assistant device selected. Choose one in its Properties,"
         .. " or remove the original in Composer if it is no longer used, then refresh the list."
     end
@@ -432,7 +435,7 @@ function Upgrade:additionalRecord(scan, source)
   elseif not gateway then
     record.message = "Check the original's connection to the Home Assistant Gateway in Composer, then refresh the list."
   elseif not source.interfaces then
-    record.message = "The original has a connection or proxy Quick Setup does not recognize."
+    record.message = "The original has a connection Quick Setup does not recognize."
       .. " Check its Connections in Composer, then refresh the list."
   elseif not source.room_id or not source.name then
     record.message = "Check the original driver's name and room in Composer, then refresh the list."

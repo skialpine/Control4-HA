@@ -109,12 +109,7 @@ local function legacySelection(id)
     return nil
   end
   local mode = readable and prototype.mode(properties["Operation Mode"]) or nil
-  local claims = {}
-  for _, value in ipairs({ fromProperty or false, fromVariable or false }) do
-    if contract.entity(value) and value ~= claims[1] then
-      claims[#claims + 1] = value
-    end
-  end
+  local claims = legacyProfile.distinctEntities(fromProperty, fromVariable)
   return claims[1] or "", mode, claims
 end
 

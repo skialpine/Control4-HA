@@ -551,6 +551,11 @@ do
     "of the right kind"
   )
   T.contains(
+    "settings that could not be read say so, not that the device is wrong",
+    message({ entity = false }),
+    "could not read which Home Assistant device"
+  )
+  T.contains(
     "a device Home Assistant does not offer is named",
     message({ entity = "sensor.gone" }),
     "does not offer sensor.gone"

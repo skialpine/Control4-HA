@@ -102,6 +102,11 @@ T.eq(
   claims({ ["Device Address Selection"] = "Manual", ["Entity ID"] = "switch.pump" }),
   { "switch.pump" }
 )
+T.eq(
+  "an empty Manual Entity ID, read back as a table, leaves the Automatic selection",
+  claims({ ["Device Address Selection"] = "Manual", ["Entity ID"] = {}, ["Entity ID Selected"] = "sensor.b" }),
+  { "sensor.b" }
+)
 T.eq("settings without a selection cannot be read", claims({ ["Device Address Selection"] = "Manual" }), nil)
 T.eq("unreadable settings cannot be read", claims(nil), nil)
 
