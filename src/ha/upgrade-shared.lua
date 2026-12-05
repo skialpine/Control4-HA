@@ -186,13 +186,23 @@ local function sameOriginal(record, current)
     and current.entity == record.source.entity
 end
 
+-- A peer whose selection could not be read might use any device, so it blocks
+-- every migration until checked; its message says so rather than naming a
+-- duplicate.
 local function ownershipMessage(peer, originalConnected)
   local label = peer and peer.name and assess.deviceLabel(peer.name, peer.room)
-  local instruction = label and ("In Composer, check the Home Assistant device used by " .. label .. ".")
-    or "In Composer, check whether another Home Assistant driver uses this device."
-  return instruction
-    .. " Resolve any duplicate control before continuing."
-    .. (originalConnected and " The original stays connected." or "")
+  local instruction
+  if label and peer.selected == nil then
+    instruction = "Quick Setup could not read which Home Assistant device "
+      .. label
+      .. " uses. In Composer, check its connections and its selected device, then refresh the list."
+  else
+    instruction = (
+      label and ("In Composer, check the Home Assistant device used by " .. label .. ".")
+      or "In Composer, check whether another Home Assistant driver uses this device."
+    ) .. " Resolve any duplicate control before continuing."
+  end
+  return instruction .. (originalConnected and " The original stays connected." or "")
 end
 
 -- How to move one event's script to its equivalent on the replacement. An

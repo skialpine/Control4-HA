@@ -831,6 +831,38 @@ local function selectable(profile, value)
   return contract.loadDomain(value) ~= nil
 end
 
+-- Every Home Assistant entity the original may use, whatever its family or
+-- connections, so another driver's migration waits only for one it may share:
+-- an empty list when its settings select none, nil when they cannot be read.
+-- A Manual Entity ID and a different Automatic selection both count, since
+-- either may be the one in use.
+function M.claims(properties, profile)
+  if type(properties) ~= "table" then
+    return nil
+  end
+  local values
+  if profile and profile.selectionProperty then
+    values = { properties[profile.selectionProperty] }
+  else
+    local mode, manual = properties["Device Address Selection"], properties["Entity ID"]
+    local automatic = properties["Entity ID Selected"]
+    automatic = type(automatic) == "string" and automatic:match("^%[([a-z_]+%.[a-z0-9_]+)%]") or automatic
+    values = mode == "Automatic" and { automatic } or { manual, automatic }
+  end
+  if type(values[1]) ~= "string" and type(values[2]) ~= "string" then
+    return nil
+  end
+  local claims, seen = {}, {}
+  for index = 1, 2 do
+    local value = values[index]
+    if contract.entity(value) and not seen[value] then
+      seen[value] = true
+      claims[#claims + 1] = value
+    end
+  end
+  return claims
+end
+
 function M.selection(properties, profile)
   if type(properties) ~= "table" then
     return

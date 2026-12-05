@@ -96,25 +96,34 @@ local function identified(id, row, outputs)
   }
 end
 
+-- The entities an older light or switch may use: its Entity ID property and
+-- its ENTITY_ID variable. When they disagree both count, so only a migration
+-- that may share one waits. Nil when neither can be read.
 local function legacySelection(id)
   local ok, variable, invalid = pcall(stringVariable, id, "ENTITY_ID")
-  local fromVariable = ok and variable or nil
+  local fromVariable = ok and not invalid and variable or nil
   local readable, properties = pcall(GetDeviceProperties, id)
-  local fromProperty = readable and type(properties) == "table" and properties["Entity ID"] or nil
-  local mode = readable and type(properties) == "table" and prototype.mode(properties["Operation Mode"]) or nil
-  if invalid or (fromProperty and fromVariable and fromProperty ~= fromVariable) then
+  readable = readable and type(properties) == "table"
+  local fromProperty = readable and properties["Entity ID"] or nil
+  if type(fromProperty) ~= "string" and type(fromVariable) ~= "string" then
     return nil
   end
-  local entity = fromProperty or fromVariable
-  return (entity == "" or contract.entity(entity)) and entity or nil, mode
+  local mode = readable and prototype.mode(properties["Operation Mode"]) or nil
+  local claims = {}
+  for _, value in ipairs({ fromProperty or false, fromVariable or false }) do
+    if contract.entity(value) and value ~= claims[1] then
+      claims[#claims + 1] = value
+    end
+  end
+  return claims[1] or "", mode, claims
 end
 
 local function legacyDevice(id, row, origin)
   local binding = GetDeviceBindings(id, nil, false, nil, ids.legacyCoordinatorClass)[ids.lightCoordinatorBinding]
   local provider = binding and tonumber(C4:GetBoundProviderDevice(id, ids.lightCoordinatorBinding))
-  local selected, mode
+  local selected, mode, claims
   if binding then
-    selected, mode = legacySelection(id)
+    selected, mode, claims = legacySelection(id)
   end
   return {
     id = id,
@@ -124,6 +133,7 @@ local function legacyDevice(id, row, origin)
     room = row.roomName,
     name = row.deviceName,
     selected = selected,
+    claims = claims,
     legacy = true,
     legacy_mode = mode,
     legacy_provider = provider,
@@ -139,9 +149,13 @@ function M.device(id)
   return row and not assessment.source(id, row) and identified(id, row) or nil
 end
 
+-- What an original uses comes from its own settings, so a connection Quick
+-- Setup does not know makes only that original unmigratable. One with no
+-- Home Assistant connection uses nothing.
 local function additionalLegacyDevice(id, row)
   local report = assessment.assess(id, { skipPrograms = true, skipLighting = true })
-  local provider = report and report.interfaces and legacyProfile.gateway(report) or nil
+  local provider = report and legacyProfile.gateway(report) or nil
+  local claims = report and (provider == 0 and {} or report.claims) or nil
   return {
     id = id,
     name = row.deviceName,
@@ -149,7 +163,8 @@ local function additionalLegacyDevice(id, row)
     room_id = tonumber(row.roomId),
     file = row.driverFileName,
     family = report and report.family,
-    selected = provider == 0 and "" or provider and report.entity or nil,
+    selected = claims and (claims[1] or "") or nil,
+    claims = claims,
     legacy_provider = provider,
     legacy = true,
     provider = false,
@@ -190,6 +205,15 @@ function M.roomName(rooms, id)
       return room.name
     end
   end
+end
+
+-- Every entity an inventory row may use: an older driver can name more than
+-- one; a suite driver uses its selection.
+function M.claims(device)
+  if device.claims then
+    return device.claims
+  end
+  return type(device.selected) == "string" and device.selected ~= "" and { device.selected } or {}
 end
 
 function M.matches(device, item)
@@ -238,6 +262,14 @@ function M.unfinished(candidate, receipt, coordinator, selectedKeys)
     )
 end
 
+local function legacyMatch(device, item)
+  for _, claimed in ipairs(M.claims(device)) do
+    if item.keys[claimed] or claimed == item.legacy_gesture then
+      return true
+    end
+  end
+end
+
 function M.decide(item, devices, receipt, coordinator)
   local selected, named, unreadable, recorded = {}, {}, {}, nil
   local buttonMatches = {}
@@ -251,7 +283,7 @@ function M.decide(item, devices, receipt, coordinator)
         end
       elseif
         item.keys[device.selected]
-        or (device.legacy and device.selected == item.legacy_gesture)
+        or (device.legacy and legacyMatch(device, item))
         or (device.selected == item.gesture_match and (device.provider == coordinator or device.provider == 0))
       then
         selected[#selected + 1] = device

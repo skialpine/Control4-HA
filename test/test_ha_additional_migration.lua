@@ -525,6 +525,43 @@ T.eq("the legacy gateway is released only after the replacement is bound", f.cal
 })
 T.eq("the sensor reaches naming with its original released", { f.record.phase, f.link }, { "naming", 0 })
 
+T.section("A blocked original says what to change")
+do
+  local function message(original)
+    f = fixture("sensor", { entity = original.entity, proxies = {} })
+    f.wizard.hub.catalog.exactLoadChoice = function() end
+    for key, value in pairs(original) do
+      f.original[key] = value
+    end
+    return f.wizard:additionalRecord({ revision = "r" }, f.original).message
+  end
+  T.contains(
+    "nothing selected asks for a device or removal",
+    message({ entity = false, claims = {} }),
+    "has no Home Assistant device selected"
+  )
+  T.contains(
+    "two selections that disagree name both settings",
+    message({ entity = false, claims = { "sensor.a", "sensor.b" }, selection_disagrees = true }),
+    "Entity ID and Entity ID Selected"
+  )
+  T.contains(
+    "a device of another kind asks for one of the right kind",
+    message({ entity = false, claims = { "switch.pump" } }),
+    "of the right kind"
+  )
+  T.contains(
+    "a device Home Assistant does not offer is named",
+    message({ entity = "sensor.gone" }),
+    "does not offer sensor.gone"
+  )
+  T.contains(
+    "a connection Quick Setup does not know is named as such",
+    message({ entity = "sensor.head_temp", interfaces = false }),
+    "does not recognize"
+  )
+end
+
 T.section("A legacy Binary Sensor, Lock and Climate migrate through the same staged cutover")
 for _, case in ipairs({
   { "binary_sensor", "binarysensor", "binary_sensor.door", {} },

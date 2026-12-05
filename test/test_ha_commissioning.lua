@@ -655,7 +655,7 @@ do
   commissioning = start({ [20] = { deviceName = "Legacy switch", driverFileName = file, roomId = 11 } })
   assessment.assess = function(id, options)
     if id == 20 then
-      return { id = id, file = file, family = "switch", interfaces = true, entity = "switch.b" }
+      return { id = id, file = file, family = "switch", interfaces = true, entity = "switch.b", claims = { "switch.b" } }
     end
     return assess(id, options)
   end
@@ -664,9 +664,34 @@ do
   end
   preview = await(commissioning:preview(request(B))).value
   T.eq("a known legacy owner requires review", preview.items[1].reason, "legacy_switch_match")
+  local report = { id = 20, file = file, family = "switch", interfaces = false, claims = { "switch.b" } }
+  assessment.assess = function(id, options)
+    return id == 20 and report or assess(id, options)
+  end
+  preview = await(commissioning:preview(request(B))).value
+  T.eq(
+    "a connection Quick Setup does not know still names the device it uses",
+    preview.items[1].reason,
+    "legacy_switch_match"
+  )
+  report.claims = { "switch.other" }
+  preview = await(commissioning:preview(request(B))).value
+  T.eq("an original on another device leaves this one free", preview.items[1].decision, "add")
+  report.claims = {}
+  preview = await(commissioning:preview(request(B))).value
+  T.eq("a connected original with no device selected uses none", preview.items[1].decision, "add")
+  report.claims = nil
+  preview = await(commissioning:preview(request(B))).value
+  T.eq("only unreadable settings need review", preview.items[1].reason, "legacy_switch_unconfirmed")
+  assessment.assess = function(id, options)
+    if id == 20 then
+      return { id = id, file = file, family = "switch", interfaces = true, entity = "switch.b", claims = { "switch.b" } }
+    end
+    return assess(id, options)
+  end
   bound = nil
   preview = await(commissioning:preview(request(B))).value
-  T.eq("unknown gateway occupancy also needs review", preview.items[1].reason, "legacy_switch_unconfirmed")
+  T.eq("an unproven gateway link still needs review of its device", preview.items[1].reason, "legacy_switch_match")
   bound = 0
   preview = await(commissioning:preview(request(B))).value
   T.eq("a detached legacy instance leaves its saved target available", preview.items[1].decision, "add")
@@ -802,7 +827,7 @@ reviewLegacy("BP v106 reports one protocol match, even when connected to this Co
 legacy[20].entity = nil
 reviewLegacy("BP variable works when the property is unavailable")
 legacy[20].entity = "light.other"
-reviewLegacy("disagreeing property and variable require review", A, "legacy_light_unconfirmed")
+reviewLegacy("disagreeing property and variable each require review", A)
 
 local deviceId = string.rep("a", 32)
 local gesture = "event.fixture_gestures"

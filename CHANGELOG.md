@@ -38,6 +38,19 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - An older suite sensor that shows a temperature or humidity reading can now be
   migrated, and a temperature or humidity connection on it moves to the new
   sensor. Before, it stopped every other older suite driver from migrating.
+- One older suite driver no longer stops every other one from migrating. Quick
+  Setup reads the Home Assistant device each one uses from its settings, so one
+  with a connection it does not know, no device selected, or a Manual and an
+  Automatic selection that differ holds back only a migration of the same
+  device. If a driver's settings cannot be read at all, the migration names it
+  instead of asking you to resolve a duplicate control.
+- An older suite driver that uses a diagnostic, configuration or hidden entity
+  in Home Assistant, such as a battery sensor, can now be migrated. Quick Setup
+  still leaves those entities out of its list for adding new drivers.
+- An older suite driver that cannot migrate yet says what to change: choose a
+  device, re-enter one of two selections that differ, enable the device in Home
+  Assistant, connect it to the Home Assistant Gateway, or check a connection
+  Quick Setup does not recognize.
 
 ### Changed
 
