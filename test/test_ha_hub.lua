@@ -3353,6 +3353,33 @@ do
   f.close()
 end
 
+T.section("a device missing from a replacement group drops the previous group's state")
+do
+  local f = fixture()
+  local a = selectFiltered(f, 21, "switch", { "switch.one" })
+  selectFiltered(f, 22, "media_player", { "media_player.two" })
+  at(10, function()
+    clock.run(1)
+  end)
+  local old = lastRequest(f).id
+  f.ack(old)
+  f.packet(old, { a = { ["switch.one"] = compressed("off"), ["media_player.two"] = compressed("paused") } })
+  at(21, function()
+    a:release()
+  end)
+  at(10, function()
+    clock.run(1)
+  end)
+  local replacement = lastRequest(f)
+  local reads = #f.connection.reads
+  f.ack(replacement.id)
+  f.packet(replacement.id, { a = codec.object({}) })
+  local entry = f.hub.entities["media_player.two"]
+  T.falsy("the state the previous group kept is dropped", entry.state)
+  T.eq("and the device is read again", #f.connection.reads, reads + 1)
+  f.close()
+end
+
 T.section("filtered failures affect the right IDs and permissions stay distinct")
 do
   local f = fixture()
@@ -3375,6 +3402,8 @@ do
   local absent = f.hub.entities["switch.absent"]
   T.eq("an ID Home Assistant has not loaded stays in its group", absent.filtered.id, group)
   T.eq("and is read once, as an exact subscription's entity is", #f.connection.reads, 1)
+  f.connection.reads[1].promise:reject({ kind = "not_found" })
+  T.falsy("one that is not there has no state", absent.state)
   f.packet(group, { a = { ["switch.absent"] = compressed("on") } })
   T.eq("its state arrives once Home Assistant adds it", absent.state.state, "on")
   at(10, function()
@@ -3386,13 +3415,17 @@ do
   f.ack(replacement.id)
   f.packet(replacement.id, { a = { ["switch.absent"] = compressed("on"), ["switch.one"] = compressed("off") } })
   f.ack(lastRequest(f).id)
+  local sentBefore = #f.connection.sent
   at(10, function()
     local raw = '{"id":' .. replacement.id .. ',"type":"event","event":"' .. string.rep("x", 65536) .. '"}'
     T.truthy("oversize packet is scoped before decode", f.connection.discardMessage(raw))
   end)
   local oversize = {}
-  for index = #f.connection.sent - 1, #f.connection.sent do
-    oversize[#oversize + 1] = f.connection.sent[index].trigger.entity_id
+  for index = sentBefore + 1, #f.connection.sent do
+    local request = f.connection.sent[index]
+    if request.type == "subscribe_trigger" then
+      oversize[#oversize + 1] = request.trigger.entity_id
+    end
   end
   table.sort(oversize)
   T.eq("oversize falls back exactly", oversize, { "switch.absent", "switch.one" })

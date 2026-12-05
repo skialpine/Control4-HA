@@ -309,7 +309,9 @@ function Filtered:begin(group, event)
   -- An entity missing from the first state is one Home Assistant has not
   -- loaded yet, as while it starts: it stays in the group, whose events add
   -- it once it appears, and is read like an exact subscription's entity so
-  -- one that is gone reports it. Only a malformed state falls back.
+  -- one that is gone reports it. A state kept from a previous group is
+  -- dropped first, since that group's removal may never reach it. Only a
+  -- malformed state falls back.
   local failed, absent = {}, {}
   for entity, entry in pairs(group.entries) do
     local add = event.a[entity]
@@ -334,11 +336,14 @@ function Filtered:begin(group, event)
       failed[#failed + 1] = entry
     end
   end
-  self:complete(group, #failed == 0 and "ok" or "failed")
+  self:complete(group, #failed > 0 and "failed" or #absent > 0 and "unavailable" or "ok")
   for _, entry in ipairs(failed) do
     self:failEntry(group, entry, "invalid_state")
   end
   for _, entry in ipairs(absent) do
+    if entry.state then
+      self.hub:_publishState(entry, codec.null)
+    end
     self.hub:_readiness(entry)
     self.hub:_read(entry)
   end
