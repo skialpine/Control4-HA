@@ -132,7 +132,7 @@ so a project updated in place looks the same.
 
 | Older driver                                                                                                                                    | How it moves                                                                            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import the matching package from a release                             |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                        |
 | BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                         |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door          |
 | Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                        | Guided migration in Quick Setup. HA Media Apps takes over their apps and room selection |
@@ -380,7 +380,8 @@ installs every driver of the release, checks each file before replacing
 anything, keeps the previous files, and updates Home Assistant Connection last.
 Update by hand instead when the project has more than one Home Assistant
 Connection, or when a certificate file is kept in the driver's folder: import
-every changed driver from the same release, Home Assistant Connection last.
+Home Assistant Connection from the release first. It carries every driver of the
+release and updates each one in place when it loads.
 
 # <span style="color:#109EFF">Documentation</span>
 

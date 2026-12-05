@@ -101,17 +101,24 @@ a guided migration in **Quick Setup**:
 
 | Older driver                                                                                                                                       | How it moves                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel and Media Player | Update in place: import the matching package from this release                          |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel and Media Player | Update in place: import Home Assistant Connection from this release                     |
 | BP Switch                                                                                                                                          | Guided migration in Quick Setup, since it gains an app control the original lacked      |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event and Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door          |
 | Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                           | Guided migration in Quick Setup. HA Media Apps takes over their apps and room selection |
 | Older suite Alarm                                                                                                                                  | Guided migration in Quick Setup. Migrate its zone binary sensors first                  |
 | Older suite Apple TV and Android TV media players that are the room's player                                                                       | Guided migration in a later release; keep them in the project until then                |
 
+**Drivers that only a migration replaces.** A BP Switch and every older suite
+driver do not update in place, and importing this release's packages leaves them
+as they are. Each keeps working as it does today until you migrate it, so you
+can update the suite now and migrate them when you are ready. Only a migration
+gives them the suite's features and fixes.
+
 **Updating in place.** The existing driver keeps its room, connections,
 Programming and selected device. Chapters whose driver keeps more than that,
-such as saved codes or speeds, have an **Updating a BP** section. Update Home
-Assistant Connection last, then check each driver's **Device Setup** tab.
+such as saved codes or speeds, have an **Updating a BP** section. Import Home
+Assistant Connection first: it carries every driver of the release and updates
+each one in place when it loads. Then check each driver's **Device Setup** tab.
 
 **Guided migration.** Open **Quick Setup** on Home Assistant Connection.
 **Migrate older drivers** lists every driver to move. It creates the new driver

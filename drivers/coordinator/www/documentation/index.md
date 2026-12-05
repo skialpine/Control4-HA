@@ -56,7 +56,8 @@ Return to Quick Setup and refresh the list.
 
 Open **Quick Setup** on Home Assistant Connection. When the project has a BP
 Switch or drivers from the older Home Assistant driver suite, the section at the
-top lists them automatically. Save a project backup and review the listed
+top lists them automatically. They do not update in place, and they keep working
+as they are until you migrate them. Save a project backup and review the listed
 changes before starting. Migration keeps your devices, names and rooms. Test
 that each new driver controls its device and run any programming you changed.
 Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
