@@ -35,6 +35,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- After Home Assistant restarts, drivers go back to sharing Home Assistant
+  updates instead of each keeping its own, so the Coordinator carries the same
+  load as before the restart.
 - An older suite sensor that shows a temperature or humidity reading can now be
   migrated, and a temperature or humidity connection on it moves to the new
   sensor. Before, it stopped every other older suite driver from migrating.

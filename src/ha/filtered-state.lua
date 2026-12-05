@@ -306,10 +306,17 @@ function Filtered:begin(group, event)
   if not codec.isObject(event.a) or event.c ~= nil or event.r ~= nil then
     return self:failGroup(group, "invalid_state")
   end
-  local failed = {}
+  -- An entity missing from the first state is one Home Assistant has not
+  -- loaded yet, as while it starts: it stays in the group, whose events add
+  -- it once it appears, and is read like an exact subscription's entity so
+  -- one that is gone reports it. A state kept from a previous group is
+  -- dropped first, since that group's removal may never reach it. Only a
+  -- malformed state falls back.
+  local failed, absent = {}, {}
   for entity, entry in pairs(group.entries) do
-    local state = apply(entry, nil, event.a[entity])
-    if state then
+    local add = event.a[entity]
+    local state = add ~= nil and apply(entry, nil, add)
+    if state or add == nil then
       local prior = entry.filtered
       if prior then
         self:detach(prior, entry)
@@ -318,16 +325,27 @@ function Filtered:begin(group, event)
         return
       end
       entry.filtered, entry.filteredNext, entry.ready = group, nil, true
-      group.states[entity] = state
-      self.hub:_publishState(entry, state, true)
-      metrics:finish(group.first, "ok")
+      if state then
+        group.states[entity] = state
+        self.hub:_publishState(entry, state, true)
+        metrics:finish(group.first, "ok")
+      else
+        absent[#absent + 1] = entry
+      end
     else
       failed[#failed + 1] = entry
     end
   end
-  self:complete(group, #failed == 0 and "ok" or "failed")
+  self:complete(group, #failed > 0 and "failed" or #absent > 0 and "unavailable" or "ok")
   for _, entry in ipairs(failed) do
     self:failEntry(group, entry, "invalid_state")
+  end
+  for _, entry in ipairs(absent) do
+    if entry.state then
+      self.hub:_publishState(entry, codec.null)
+    end
+    self.hub:_readiness(entry)
+    self.hub:_read(entry)
   end
   if group.membershipChanged then
     for _, entry in pairs(group.entries) do
