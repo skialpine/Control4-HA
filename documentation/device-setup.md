@@ -92,8 +92,9 @@ device it will control. A Light used for an on/off load keeps its Light role.
    **Check removal**. A legacy player's mini-apps are listed with it, renamed as
    old drivers, and each is ready once its replacement is connected. If one is
    not, connect the app that replaces it to the named **App** input in Composer
-   Connections, then choose **Check removal**. The migration is finished when
-   the player and every mini-app are removed.
+   Connections, then choose **Check removal**. When every old driver is removed,
+   the migration is finished: choose **Done**. Quick Setup clears it and lists
+   any other drivers left to migrate.
 
 If a setting or connection needs review, leave the original in place. If the
 wizard reports that a migration must be recovered, use the saved project backup

@@ -36,6 +36,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - The migration page lists only the apps still to add in Composer, in any room,
   and once the migration has connected them, the apps to test by the names rooms
   show. Old mini-app names appear only in the list of drivers to remove.
+- Once **Check removal** finds every old driver removed, the migration is
+  finished and cleared. Choosing **Done** no longer leads back to its results.
 
 ### Removed
 

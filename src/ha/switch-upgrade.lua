@@ -1666,8 +1666,12 @@ function switchFlow.removalReview(_, record, source, original)
 end
 
 function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
-  if self.running or not self.batch then
+  if self.running then
     return { error = "Confirm that you tested the new drivers and reviewed their programming." }
+  end
+  if not self.batch then
+    -- No migration is saved, as once the last check found every old driver gone.
+    return { error = "This migration is finished. Choose Refresh status." }
   end
   local recovery = recoveryRequired(self.batch)
   if recovery then
@@ -1733,7 +1737,21 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
       end
     end
   end
-  return { rows = rows }
+  -- Once every driver is moved and every old driver is gone, the migration is
+  -- done: it is cleared, so the page no longer offers its results.
+  local done = #rows > 0
+  for _, row in ipairs(rows) do
+    done = done and row.state == "removed"
+  end
+  for _, record in ipairs(self.batch.records) do
+    done = done and record.phase == PHASE.upgraded and record.namesVerified == true
+  end
+  if done then
+    persist:delete(KEY)
+    self.batch = nil
+    pcall(log.trace, log, "Migration done: every old driver was removed")
+  end
+  return { rows = rows, done = done or nil }
 end
 
 function Upgrade:bindReplacement(device, room, input)

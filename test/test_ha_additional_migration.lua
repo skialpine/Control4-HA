@@ -778,12 +778,18 @@ do
   T.eq("one mini-app left is still named", states(reviewRemoval(f.wizard).rows)[4], { 3604, "ready", "Stremio" })
   T.eq("and keeps the migration open", f.wizard:availability().pending, true)
   devices[3604] = nil
-  T.eq("once every old driver is gone, all read as removed", states(reviewRemoval(f.wizard).rows), {
+  local last = reviewRemoval(f.wizard)
+  T.eq("once every old driver is gone, all read as removed", states(last.rows), {
     { 51, "removed", "Light (old driver 51)" },
     { 3600, "removed", "Netflix" },
     { 3602, "removed", "YouTube TV" },
     { 3604, "removed", "Stremio" },
   })
+  T.eq("and the migration is done and cleared", {
+    last.done,
+    f.wizard:state().saved,
+    require("lib.persist"):get("HA.SwitchUpgrade.v1", nil, true),
+  }, { true, false, nil })
 
   T.section("A mini-app's replacement that cannot be added keeps the original in place")
   addAnswer = function(need)
@@ -2803,20 +2809,28 @@ do
   SetTimer, installed.upgradeRevision = previousTimer, previousVersion
 end
 
+-- A migrated Light whose names are verified, ready for the removal check. Its
+-- old driver is gone once oldRemoved is set.
+local function removalFixture()
+  local scenario = fixture()
+  scenario.settings, scenario.selected, scenario.link = settings(62, 750), true, 0
+  scenario.replacement.provider = coordinator
+  local record = scenario.record
+  record.namesVerified, record.phase, record.retiredName = true, "upgraded", "Light (old driver 51)"
+  record.source = codec.storedObject(codec.encode(scenario.original))
+  scenario.original.name = record.retiredName
+  scenario.wizard.batch.records = { record }
+  function C4:GetDevices()
+    return scenario.oldRemoved and {} or { [51] = {} }
+  end
+  function C4:GetDeviceDisplayName(id)
+    return id == 52 and scenario.original.name or "Light"
+  end
+  return scenario
+end
+
 T.section("Removal uses current rather than previously verified reference state")
-f = fixture()
-f.settings, f.selected, f.link = settings(62, 750), true, 0
-f.replacement.provider = coordinator
-f.record.namesVerified, f.record.phase, f.record.retiredName = true, "upgraded", "Light (old driver 51)"
-f.record.source = codec.storedObject(codec.encode(f.original))
-f.original.name = f.record.retiredName
-f.wizard.batch.records = { f.record }
-function C4:GetDevices()
-  return f.oldRemoved and {} or { [51] = {} }
-end
-function C4:GetDeviceDisplayName(id)
-  return id == 52 and f.original.name or "Light"
-end
+f = removalFixture()
 T.eq(
   "old removal requires testing and reference review",
   reviewRemoval(f.wizard, false, false).error,
@@ -2850,6 +2864,7 @@ f.settings, f.oldRemoved = settings(62, 750), true
 T.eq("actual removal is reported only after readback", reviewRemoval(f.wizard).rows[1].state, "removed")
 
 T.section("Naming and removal carry the proven installation scope")
+f = removalFixture()
 do
   local inventory, gatewayOrigin = project.inventory, profile.gatewayOrigin
   local otherOrigin = "https://other.test:443"
@@ -2866,7 +2881,6 @@ do
   profile.gatewayOrigin = function()
     return otherOrigin
   end
-  f.oldRemoved = nil
   f.wizard.checkOwnership = nil
   f.wizard.hub.epoch = 7
   f.wizard.hub.catalog.endpointKeys = function(_, entities)

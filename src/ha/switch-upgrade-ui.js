@@ -1035,6 +1035,11 @@ var SwitchUpgradePage = (function () {
       var rows = data.rows || [];
       var removed = rows.length && rows.every(function (row) { return row.state === "removed"; });
       var ready = rows.some(function (row) { return row.state === "ready"; });
+      // The migration is done and cleared: nothing leads back to its results.
+      if (data.done) {
+        results = [];
+        resultToken = removalScope = undefined;
+      }
       phase = removed ? "cleanup-done" : "cleanup";
       el("backup-label").hidden = true;
       display(removed ? "Old drivers removed" : "Remove old Control4 drivers",
