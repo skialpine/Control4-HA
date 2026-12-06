@@ -107,10 +107,7 @@ end
 
 -- What replaces a planned mini-app, as the review shows it.
 function M.label(entry)
-  return "Control4's "
-    .. appTitle(entry)
-    .. " Universal Minidriver"
-    .. (entry.file and "" or ", once you add it to " .. entry.roomName .. " in Composer")
+  return "Control4's " .. appTitle(entry) .. " Universal Minidriver"
 end
 
 -- What the installer adds in Composer before the record can go on: one step
@@ -119,9 +116,9 @@ function M.composerSteps(plan)
   local steps = {}
   for _, entry in ipairs(plan) do
     if not entry.file then
-      steps[#steps + 1] = ("Add Control4's %s Universal Minidriver to %s in Composer, then choose Check Composer changes."):format(
-        appTitle(entry),
-        entry.roomName
+      -- Any room will do: the migration copies it into the mini-app's room.
+      steps[#steps + 1] = ("Add Control4's %s Universal Minidriver to any room in Composer, then choose Check Composer changes."):format(
+        appTitle(entry)
       )
     end
   end
@@ -281,15 +278,22 @@ function M.unconnected(source, switcher, retired)
 end
 
 -- What the migration set for each mini-app, as the result shows it: { input,
--- name, replacement } with the app on its App input of HA Media Apps, and
--- unconnected when there is none. retired is what M.retire recorded.
+-- name, app, replacement, test } with the app on its App input of HA Media
+-- Apps. test is that app's name, the app to test; unconnected replaces it
+-- when there is none, and replacement says why. app is the mini-app's app as
+-- the installer knows it. retired is what M.retire recorded.
 function M.connected(source, switcher, retired)
   local rows = topology.devices()
   local found = {}
   for _, entry in ipairs(M.originals(source, rows, retired)) do
     local on, where = replacementOn(entry, switcher, rows), inputName(entry, switcher)
-    local line =
-      { input = entry.input, name = entry.name, replacement = "Not connected to " .. where, unconnected = true }
+    local line = {
+      input = entry.input,
+      name = entry.name,
+      app = appTitle(entry) or entry.name,
+      replacement = "Not connected to " .. where,
+      unconnected = true,
+    }
     local other = not on and switcher and topology.id(C4:GetBoundProviderDevice(switcher, entry.app))
     if other and legacy.owns(topology.appFile(other, rows)) then
       line.replacement = ("%s is on %s, but it's the old mini-app, not its replacement"):format(
@@ -305,7 +309,7 @@ function M.connected(source, switcher, retired)
     elseif on then
       local name = C4:GetDeviceDisplayName(on) or topology.appFile(on, rows) or "An app"
       line.replacement = ("%s, connected to %s"):format(name, where)
-      line.unconnected = nil
+      line.unconnected, line.test = nil, name
     end
     found[#found + 1] = line
   end

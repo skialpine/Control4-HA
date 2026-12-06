@@ -353,10 +353,10 @@ function legacyFlow.viewDetails(row, record, preview, view)
       }
     end
     -- Until something is added, the review's only message is what to add in
-    -- Composer, so it is read from the project now rather than the saved one:
-    -- it stays current after a driver update or a refresh.
+    -- Composer, which the list shows from the project now: a saved one would
+    -- go stale after a driver update or a refresh.
     if not preview and not record.destination then
-      row.message = miniApps.composerSteps(plan)
+      row.message = nil
     end
   end
   row.lighting = {}
