@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120601 - 2026-12-06
+
 ### Fixed
 
 - **Check for driver updates** no longer stops partway when Director reloads a
