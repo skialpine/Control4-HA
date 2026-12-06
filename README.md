@@ -442,6 +442,32 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120601 - 2026-12-06
+
+### Fixed
+
+- **Check for driver updates** no longer stops partway when Director reloads a
+  driver without confirming it; it checks that the new version is running and
+  goes on.
+- When an old Chowmain mini-app is connected to an App input of HA Media Apps,
+  the migration's result now says so instead of reporting the input as
+  unconnected.
+- Migrating an older suite Apple TV player finds Control4's Apple TV Universal
+  Minidriver for its Apple TV+ mini-app, which Home Assistant lists as TV.
+- A migration waiting for Universal Minidrivers to be added in Composer now
+  continues after a driver update, instead of saying it could not be verified,
+  and its message always lists only the apps still missing.
+- The migration page lists only the apps still to add in Composer, in any room,
+  and once the migration has connected them, the apps to test by the names rooms
+  show. Old mini-app names appear only in the list of drivers to remove.
+- Once **Check removal** finds every old driver removed, the migration is
+  finished and cleared. Choosing **Done** no longer leads back to its results.
+
+### Removed
+
+- The HA Custom App driver. Every app is Control4's Universal Minidriver for it;
+  when the project has none for an app, add it in Composer.
+
 ## v2026120502 - 2026-12-05
 
 ### Added
