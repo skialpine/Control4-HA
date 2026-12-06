@@ -11,16 +11,6 @@
     },
     "source": "206eee4a537cd6abbb585cbf44affb645dea40b520eddf722a33c5a18d52d281"
   },
-  "custom": {
-    "files": {
-      "device/experience_300.png": "6635b71cb394d3605bda459f19da6864cb4dfd63ffeedb6647c82ebfbee3a09d",
-      "device/experience_70.png": "4eaa38f8fee95bd849e13f072f7f0ace03c3ff8682e33a38a9fb0dff6f4ea333",
-      "device/experience_90.png": "595549f55e9db9b8b642d069f5e5fa1dcb787b0b6cef694197160d3e6336c9bc",
-      "device_lg.png": "ce431236a6faf2018fd066e37f46a21386ab91e936c1dfba7a8dc51d8bfec944",
-      "device_sm.png": "1f3526adf88cd5d8ebc6c30042ff44ab1f3919e59a7086c13880de7c5f31ee43"
-    },
-    "source": "4e25aaf206b77a3723a01624516befaf96c52b29a548f0bd1e07df47d4329663"
-  },
   "disneyplus": {
     "files": {
       "device/experience_90.png": "c5105698e74da26fd35d93859d327136ad8411c78f7776c0c50f85f57af3ae2a"

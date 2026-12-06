@@ -542,7 +542,9 @@ do
     end
   end
   local legacyApps = { { 3600, "Netflix" }, { 3602, "YouTube TV" }, { 3604, "Stremio" } }
-  local function setUp(customApps)
+  -- stremio: whether the installer has added Stremio's Universal Minidriver,
+  -- to the Den, as the review asks.
+  local function setUp(stremio)
     local f = fixture("media_player", { file = appletv, proxies = proxies })
     ShimResetDynamicBindings()
     devices = { [51] = { deviceName = "Light", driverFileName = appletv, roomId = ROOM } }
@@ -556,13 +558,16 @@ do
     end
     addDevice(3700, "um_netflix.c4z", "Netflix", DEN, "Netflix")
     addDevice(3702, "um_youtube_TV.c4z", "YouTube TV", DEN, "YouTube TV")
-    for _, proxy in ipairs({ 3701, 3703 }) do
+    if stremio then
+      addDevice(3704, "um_Stremio.c4z", "Stremio", DEN, "Stremio")
+    end
+    for _, proxy in ipairs({ 3701, 3703, 3705 }) do
       declaredBindings[proxy] = { [3101] = { class = "RF_MINI_APP", provider = true } }
     end
     ShimSetDevices(devices)
     f.calls = {}
     f.wizard.batch.records, f.wizard.batch.token = { f.record }, "apps"
-    f.record.destination, f.record.phase, f.record.customApps = nil, "pending", customApps
+    f.record.destination, f.record.phase = nil, "pending"
     f.wizard.destination = function()
       f.calls[#f.calls + 1] = "replacement"
       f.record.destination = 61
@@ -583,7 +588,6 @@ do
     end
     nextDevice = nextDevice + 2
     addDevice(nextDevice, need.file, need.name, need.room)
-    properties[nextDevice] = need.file == "HA.App.Custom.c4z" and { ["App Name"] = "Custom App" } or {}
     if need.file ~= "HA.Media.Apps.c4z" then
       declaredBindings[nextDevice + 1] = { [3101] = { class = "RF_MINI_APP", provider = true } }
     end
@@ -593,7 +597,6 @@ do
     addStaged = project.addStaged,
     afterAdd = companions.afterAdd,
     proxies = C4.GetProxyDevicesById,
-    send = C4.SendToDevice,
     properties = GetDeviceProperties,
   }
   local current
@@ -614,13 +617,8 @@ do
   function GetDeviceProperties(id)
     return properties[id] or {}
   end
-  function C4:SendToDevice(device, command, params)
-    if command == "HA_MEDIA_APP_CONFIGURE" then
-      properties[device]["App Name"] = params.APP_NAME
-    end
-  end
-  local function run(customApps)
-    current = setUp(customApps)
+  local function run(stremio)
+    current = setUp(stremio)
     -- The fixture's own stand-ins serve the original's gateway; these serve
     -- the apps as Director does.
     C4.GetProxyDevicesById = proxyOf
@@ -648,21 +646,9 @@ do
       not entry.file or nil,
     })
   end
-  T.eq(
-    "a choice that includes an app the review didn't offer keeps nothing",
-    { f.wizard:chooseCustomApps("apps", { ["51"] = { 3203, 3299 } }), f.record.customApps },
-    { { error = "Choose Refresh status, then choose the apps again." }, nil }
-  )
-  T.eq(
-    "the installer chooses a Custom App for the app with none",
-    f.wizard:chooseCustomApps("apps", {
-      ["51"] = { 3203 },
-    }),
-    nil
-  )
-  T.eq("the choice is kept with the migration", f.record.customApps, { ["3203"] = true })
+  T.eq("the review offers no app driver of the suite's own", row.message:find("Custom", 1, true), nil)
 
-  row, f = run({ ["3203"] = true })
+  row, f = run(true)
   T.eq(
     "then the replacement, HA Media Apps and each mini-app's replacement are added before the original moves",
     f.calls,
@@ -671,7 +657,7 @@ do
       { "HA.Media.Apps.c4z", ROOM, "Light Apps" },
       { "um_netflix.c4z", ROOM, "Netflix" },
       { "um_youtube_TV.c4z", ROOM, "YouTube TV" },
-      { "HA.App.Custom.c4z", ROOM, "Stremio" },
+      { "um_Stremio.c4z", ROOM, "Stremio" },
       "original moves",
     }
   )
@@ -685,7 +671,7 @@ do
   T.eq("each replacement is on its mini-app's App input, named as the mini-app", onInputs, {
     { "um_netflix.c4z", "Netflix" },
     { "um_youtube_TV.c4z", "YouTube TV" },
-    { "HA.App.Custom.c4z", "Stremio" },
+    { "um_Stremio.c4z", "Stremio" },
   })
 
   f.record.phase = "review"
@@ -713,7 +699,7 @@ do
   T.eq("the result names the app on each App input", result, {
     "Netflix: Netflix, connected to App 1 on Light Apps",
     "YouTube TV: YouTube TV, connected to App 2 on Light Apps",
-    "Stremio: Stremio, HA Custom App named Stremio, connected to App 3 on Light Apps",
+    "Stremio: Stremio, connected to App 3 on Light Apps",
   })
   devices[52] = { deviceName = "Light", driverFileName = "media_player.c4i", roomId = ROOM }
   f.replacement.provider = coordinator
@@ -786,7 +772,7 @@ do
   T.truthy("the legacy mini-app is still there", devices[3602])
   addAnswer = nil
   project.addStaged, companions.afterAdd, C4.GetProxyDevicesById = saved.addStaged, saved.afterAdd, saved.proxies
-  C4.SendToDevice, GetDeviceProperties = saved.send, saved.properties
+  GetDeviceProperties = saved.properties
   for id in pairs(declaredBindings) do
     if id >= 3700 then
       declaredBindings[id] = nil

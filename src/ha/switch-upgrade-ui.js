@@ -7,9 +7,6 @@ var SwitchUpgradePage = (function () {
   // The Room Player chosen in review for each player whose apps move, by its
   // ID, and the pickers showing them.
   var roomPlayers = {}, roomPlayerPickers = {};
-  // The mini-apps the installer chose HA Custom App for, by the original's ID:
-  // their App inputs on its Virtual Switcher.
-  var customApps = {};
   var migrationStatusTimer, statusWait = 18000;
   var openingRecheckToken;
   var readinessChecks = 0, readinessTimer, connectedDuringScan = false;
@@ -46,7 +43,7 @@ var SwitchUpgradePage = (function () {
   }
 
   // Whether a row waits for a Universal Minidriver the installer adds in
-  // Composer, or for a choice of HA Custom App.
+  // Composer.
   function waitsForApp(row) {
     return (row.miniApps || []).some(function (app) { return app.missing; });
   }
@@ -330,9 +327,7 @@ var SwitchUpgradePage = (function () {
     item.appendChild(links);
   }
 
-  // Each legacy mini-app with what replaces it. One with no Universal
-  // Minidriver in the project offers HA Custom App instead, once the migration
-  // waits for it.
+  // Each legacy mini-app with what replaces it.
   function miniAppList(item, row) {
     item.appendChild(detailLine("Mini-apps"));
     var apps = document.createElement("ul");
@@ -340,22 +335,6 @@ var SwitchUpgradePage = (function () {
     row.miniApps.forEach(function (app) {
       var line = document.createElement("li");
       line.appendChild(document.createTextNode(app.name + " → " + app.replacement));
-      if (app.missing && row.state === "review") {
-        var label = document.createElement("label"), choice = document.createElement("input");
-        label.className = "upgrade-backup";
-        choice.type = "checkbox";
-        var chosen = customApps[row.id] || [];
-        choice.checked = chosen.indexOf(app.input) >= 0;
-        choice.onchange = function () {
-          var inputs = (customApps[row.id] || []).filter(function (input) { return input !== app.input; });
-          if (choice.checked) inputs.push(app.input);
-          if (inputs.length) customApps[row.id] = inputs;
-          else delete customApps[row.id];
-        };
-        label.appendChild(choice);
-        label.appendChild(document.createTextNode("Use HA Custom App instead, named " + app.app));
-        line.appendChild(label);
-      }
       apps.appendChild(line);
     });
     item.appendChild(apps);
@@ -904,7 +883,7 @@ var SwitchUpgradePage = (function () {
         + (s.confirmingTests ? " Then choose Confirm testing to record your checks before removal." : "")
         + (!s.noOtherDrivers ? " To see other drivers you can migrate, choose Review more drivers." : "");
     }],
-    ["apps", function () { return "Add each Universal Minidriver listed below in Composer, or choose HA Custom App, then choose Check Composer changes."; }],
+    ["apps", function () { return "Add each Universal Minidriver listed below in Composer, then choose Check Composer changes."; }],
     ["programming", function () { return "Complete the Composer changes below, then choose Check Composer changes. The original drivers stay connected while you work."; }],
     ["targetPending", function () { return "Check the load below, then choose Confirm load and transfer. If it looks wrong, choose Get manual setup steps. The original stays connected until then."; }],
     ["lighting", function () { return "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."; }],
@@ -1111,12 +1090,8 @@ var SwitchUpgradePage = (function () {
           return Number(checkbox.dataset.manualReview);
         });
         if (reviewed.length) params.reviewed = reviewed;
-        if (Object.keys(customApps).length) params.customApps = customApps;
       }
       request(next.dataset.command, params, function (data) {
-        // Kept until the Coordinator accepts them, so a refused or lost reply
-        // sends the same choices again.
-        if (params.customApps) customApps = {};
         renderStatus(data, true);
       });
     }

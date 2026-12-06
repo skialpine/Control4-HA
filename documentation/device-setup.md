@@ -76,9 +76,9 @@ device it will control. A Light used for an on/off load keeps its Light role.
    connects to the same-numbered **App** input of HA Media Apps. If the project
    has none for an app, Quick Setup shows **Add the missing apps** and names the
    app and the room: add Control4's Universal Minidriver for it to that room in
-   Composer, then choose **Check Composer changes**. If Control4 has none,
-   select **Use HA Custom App instead** beside the app first. The Custom App is
-   named after the app. Programming that uses a mini-app is listed with the
+   Composer, then choose **Check Composer changes**. On an Apple TV, Home
+   Assistant lists the Apple TV app as TV; its Universal Minidriver is
+   Control4's Apple TV. Programming that uses a mini-app is listed with the
    player's: move it to the app that replaces it. When the run ends, the result
    lists each **App** input with the app connected to it. If Control4 does not
    rename an added app, rename it as the message says, then choose **Retry
@@ -133,11 +133,11 @@ Log** does both. Logging turns off after three hours and returns **Log Level**
 to **Info**. Changing the output mode or restarting the driver while logging is
 on starts a new timer. The Coordinator has the same options in **Properties**.
 
-Each device driver except HA Media Apps and the Custom App has these
-**Actions**. **Print device diagnostics to Lua** shows its status, how many
-button events it has received and its last command result in the Lua tab.
-**Print timing summary to Lua** shows how long its commands and reports took,
-and **Reset timing samples** starts those measurements again.
+Each device driver except HA Media Apps has these **Actions**. **Print device
+diagnostics to Lua** shows its status, how many button events it has received
+and its last command result in the Lua tab. **Print timing summary to Lua**
+shows how long its commands and reports took, and **Reset timing samples**
+starts those measurements again.
 
 If Home Assistant's reply or state update is missing, the Light driver checks
 the selected device once. If the check fails, choose **Refresh Home Assistant

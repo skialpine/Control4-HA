@@ -1,5 +1,5 @@
 // Apps card on Media Player's Device Setup: choose the apps to connect, from
-// the mini-apps already in the project and the Custom App.
+// the mini-apps already in the project: Control4's Universal Minidrivers.
 function installMediaApps(requestId, busyChanged) {
   "use strict";
   var slot = document.getElementById("media-apps-slot");
@@ -37,12 +37,6 @@ function installMediaApps(requestId, busyChanged) {
     return rows.querySelectorAll("input:not(:disabled)");
   }
 
-  // What Select all ticks: the apps, but not the Custom App, which opens
-  // nothing until it is given an app name.
-  function selectable() {
-    return Array.prototype.filter.call(open(), function (box) { return box.value !== view.custom; });
-  }
-
   function allTicked(boxes) {
     return boxes.length > 0 && Array.prototype.every.call(boxes, function (box) { return box.checked; });
   }
@@ -52,8 +46,8 @@ function installMediaApps(requestId, busyChanged) {
     var room = view && view.room ? " to " + view.room : "";
     add.textContent = count ? "Add " + count + " app" + (count === 1 ? "" : "s") + room : "Add apps";
     add.disabled = !!pending || !view || view.busy || count === 0;
-    all.hidden = selectable().length === 0;
-    all.textContent = allTicked(selectable()) ? "Clear selection" : "Select all";
+    all.hidden = open().length === 0;
+    all.textContent = allTicked(open()) ? "Clear selection" : "Select all";
     all.disabled = !!pending;
     Array.prototype.forEach.call(rows.querySelectorAll("input"), function (box) {
       box.parentNode.classList.toggle("is-chosen", box.checked && !box.disabled);
@@ -65,7 +59,7 @@ function installMediaApps(requestId, busyChanged) {
     var mark = logo
       ? '<img class="app-logo" alt="" src="' + logo + '">'
       : '<span class="app-logo app-logo-text" aria-hidden="true">' + Kit.esc(app.name.charAt(0)) + "</span>";
-    var detail = app.added ? "Added" : app.key === view.custom ? "Set its name after adding" : "";
+    var detail = app.added ? "Added" : "";
     return '<label class="app-tile' + (state ? " is-" + state : "") + '"><input type="checkbox" class="setup-visually-hidden" value="' +
       Kit.esc(app.key) + '"' + (checked ? " checked" : "") + (state ? " disabled" : "") + ">" + mark +
       '<span class="app-name">' + Kit.esc(app.name) + "</span>" +
@@ -79,12 +73,11 @@ function installMediaApps(requestId, busyChanged) {
     var room = data.room || "this player's room";
     var apps = data.apps || [];
     var remaining = apps.filter(function (app) { return app.added !== true; }).length;
-    var onlyCustom = apps.every(function (app) { return app.key === data.custom; });
     var detail;
     if (!data.ready) detail = "Connect the media player to add apps.";
     else if (apps.length && !remaining) detail = "All apps are in " + room + ".";
     else if (data.busy) detail = "Apps are being added. This list updates when that finishes.";
-    else if (onlyCustom) detail = "The project has no Universal Minidriver for an app this player opens. You can add the Custom App to " + room + ".";
+    else if (!apps.length) detail = "The project has no Universal Minidriver for an app this player opens.";
     else detail = "These apps are in the project and open on this player. Choose the ones to add to " + room + ".";
     if (data.ready && remaining) detail += " Each app becomes a source in the room's Watch menu.";
     document.getElementById("media-apps-detail").textContent = detail;
@@ -117,8 +110,8 @@ function installMediaApps(requestId, busyChanged) {
     update();
   });
   all.addEventListener("click", function () {
-    var on = !allTicked(selectable());
-    Array.prototype.forEach.call(on ? selectable() : open(), function (box) { box.checked = on; });
+    var on = !allTicked(open());
+    Array.prototype.forEach.call(open(), function (box) { box.checked = on; });
     if (!pending) say("");
     update();
   });

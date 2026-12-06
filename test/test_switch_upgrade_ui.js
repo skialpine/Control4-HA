@@ -693,7 +693,7 @@ test("the result shows each programming step as Lua words it", () => {
   assert.ok(rows.includes("Step from Lua."));
 });
 
-test("a launcher's mini-apps show their replacements, and a missing one offers HA Custom App", () => {
+test("a launcher's mini-apps show their replacements, and a missing one waits for Composer", () => {
   const { context, sent, get, reply } = fixture();
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
@@ -715,25 +715,15 @@ test("a launcher's mini-apps show their replacements, and a missing one offers H
   const text = all.map((node) => node.textContent).filter(Boolean);
   assert.ok(text.includes("Netflix → Control4's Netflix Universal Minidriver"));
   assert.ok(text.includes("Stremio → Control4's Stremio Universal Minidriver, once you add it to Den in Composer"));
-  assert.ok(text.includes("Use HA Custom App instead, named Stremio"));
+  assert.ok(!text.some((line) => line.includes("Custom App")), "the suite offers no app driver of its own");
   assert.equal(get("migration-heading").textContent, "Add the missing apps");
   assert.equal(get("migration-summary").textContent,
-    "Add each Universal Minidriver listed below in Composer, or choose HA Custom App, then choose Check Composer changes.");
-  const choices = all.filter((node) => node.type === "checkbox");
-  assert.equal(choices.length, 1, "only the missing app offers a Custom App");
+    "Add each Universal Minidriver listed below in Composer, then choose Check Composer changes.");
+  assert.equal(all.filter((node) => node.type === "checkbox").length, 0, "there is nothing to choose instead");
   assert.equal(get("migration-next").textContent, "Check Composer changes");
-  choices[0].checked = true;
-  choices[0].onchange();
   get("migration-next").onclick();
   assert.equal(sent.at(-1).action, "resume");
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1).customApps)), { 51: [3203] });
-  reply({ error: "Choose Refresh status, then choose the apps again." });
-  get("migration-next").onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1).customApps)), { 51: [3203] },
-    "a refused reply keeps the choice to send again");
-  reply(waiting);
-  get("migration-next").onclick();
-  assert.equal(sent.at(-1).customApps, undefined, "an accepted choice is sent once");
+  assert.equal(sent.at(-1).customApps, undefined, "Check Composer changes sends no app choice");
 });
 
 test("the result shows the app the migration connected for each mini-app", () => {
@@ -745,7 +735,7 @@ test("the result shows the app the migration connected for each mini-app", () =>
     oldDriver: "Den Apple TV (old driver 51)",
     miniApps: [
       { input: 3201, name: "Netflix", replacement: "Netflix, connected to App 1 on Den Apps" },
-      { input: 3203, name: "Stremio", replacement: "Stremio, HA Custom App named Stremio, connected to App 3 on Den Apps" },
+      { input: 3203, name: "Stremio", replacement: "Stremio, connected to App 3 on Den Apps" },
     ],
   }] });
   function nodes(node) {
@@ -754,7 +744,7 @@ test("the result shows the app the migration connected for each mini-app", () =>
   const all = nodes(get("migration-switches"));
   const text = all.map((node) => node.textContent).filter(Boolean);
   assert.ok(text.includes("Netflix → Netflix, connected to App 1 on Den Apps"));
-  assert.ok(text.includes("Stremio → Stremio, HA Custom App named Stremio, connected to App 3 on Den Apps"));
+  assert.ok(text.includes("Stremio → Stremio, connected to App 3 on Den Apps"));
   assert.equal(all.filter((node) => node.type === "checkbox").length, 0, "nothing to choose once it is set");
 });
 

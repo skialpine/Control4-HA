@@ -311,6 +311,30 @@ other drivers, so the guided migration replaces it instead of moving it.
   - A batch whose mini-apps had no connected replacement stayed blocked, player
     included, naming the App input to connect.
 
+## 9. Remove the Custom App
+
+The suite carries no app driver of its own (2026-12-05): every app is Control4's
+Universal Minidriver, and an app the project lacks is added in Composer.
+
+- [x] 9.1 Delete `drivers/app-custom`, its icons and lock entry, and
+  `src/ha/media-app.lua`. `tools/media_apps.py` generates only the catalog and
+  the tiles; `media-app-packages.lua` lists only HA Media Apps; the embedded
+  drivers and provenance follow.
+- [x] 9.2 Device Setup offers only the project's mini-apps and says when it has
+  none; Select all ticks every app. Drop the Custom App's variables and status
+  request from the topology.
+- [x] 9.3 The migration has one path for an app with no UM in the project: add
+  it in Composer. Drop the Custom App choice from the review, the page and the
+  saved record. Name the UM by the catalog's name when the catalog knows it.
+- [x] 9.4 Give the catalog names an app has only on one platform, and match an
+  Apple TV launcher's "TV" mini-app to Control4's Apple TV UM, never a TV input
+  named TV on another player.
+- [x] 9.5 Tests, docs, parity rows, CHANGELOG and this change's proposal, design
+  and spec deltas.
+- [ ] 9.6 Lab: update the test controller's suite and migrate a legacy Apple TV
+  launcher with an Apple TV+ mini-app; the review names Control4's Apple TV
+  Universal Minidriver and offers no Custom App.
+
 ## Workflow follow-up
 
 - Archive `expand-ha-driver-families` before archiving this change, so the

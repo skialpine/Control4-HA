@@ -153,7 +153,7 @@ local devices = {
   [OTHER_ROOM] = { roomId = 4, driverFileName = "media_player.c4i" },
   [OTHER_ROOM + 1] = { roomId = 4, driverFileName = "apple_tv.c4z" },
   [PLEX] = { roomId = 3, driverFileName = "media_player.c4i" },
-  [PLEX_APP] = { roomId = 3, driverFileName = "HA.App.Custom.c4z" },
+  [PLEX_APP] = { roomId = 3, driverFileName = "um_plex.c4z" },
 }
 local protocolOf = { [OSD] = PLAYER, [NATIVE] = NATIVE + 1, [OTHER_ROOM] = OTHER_ROOM + 1, [PLEX] = PLEX_APP }
 function C4:GetDevicesByC4iName(name)
@@ -435,6 +435,7 @@ T.eq(
 -- project uses, and HA Media Apps fed by the replacement. Each section
 -- restores what it overrides.
 local miniApps = require("ha.migration-mini-apps")
+local catalog = require("ha.media-app-catalog")
 local project = require("ha.commissioning-project")
 local companions = require("lib.companions")
 local BEDROOM, DEN = 3, 4
@@ -494,7 +495,6 @@ local function addCopy(need)
   devices[nextDriver] = { roomId = need.room, deviceName = need.name, driverFileName = need.file }
   devices[nextDriver + 1] = { roomId = need.room, deviceName = need.name, driverFileName = "media_player.c4i" }
   protocolOf[nextDriver + 1], umProxies[nextDriver + 1] = nextDriver, true
-  appProperties[nextDriver] = { ["App Name"] = "Custom App" }
   return resolve({ id = nextDriver })
 end
 local saved = {
@@ -534,11 +534,8 @@ end
 function GetDeviceProperties(id)
   return appProperties[id] or saved.properties(id)
 end
-function C4:SendToDevice(device, command, params)
+function C4:SendToDevice(device, command)
   sent[#sent + 1] = { device, command }
-  if command == "HA_MEDIA_APP_CONFIGURE" then
-    appProperties[device]["App Name"] = params.APP_NAME
-  end
 end
 project.addStaged = addCopy
 companions.afterAdd = function()
@@ -600,25 +597,15 @@ do
         "Paramount Plus",
         "Paramount Plus",
         "um_CBS_All_Access.c4z",
-        "Control4's Paramount Plus Universal Minidriver",
+        "Control4's Paramount+ Universal Minidriver",
       },
     }
   )
   T.eq(
-    "an app with none in the project names what to add, and offers a Custom App instead",
+    "an app with none in the project names what to add in Composer, and nothing else",
     miniApps.composerSteps(miniApps.plan(launcher)),
     "Add Control4's Stremio Universal Minidriver to Bedroom in Composer, then choose Check Composer changes."
-      .. " If Control4 has none for an app, select Use HA Custom App instead beside it, then choose Check Composer changes."
   )
-  local customPlan = miniApps.plan(launcher, { ["3204"] = true })
-  T.eq("the installer may choose a Custom App for it", files(customPlan)[4], {
-    3204,
-    "Stremio",
-    "Stremio",
-    "HA.App.Custom.c4z",
-    "HA Custom App named Stremio",
-  })
-  T.eq("then nothing waits for Composer", miniApps.composerSteps(customPlan), nil)
   T.truthy("the legacy Virtual Switcher counts as a device with App inputs", topology.hasAppInput(SWITCHER))
 end
 
@@ -666,28 +653,6 @@ do
   )
 end
 
-T.section("The installer's Custom App choice adds one named after the app, once")
-do
-  local plan = miniApps.plan(launcher, { ["3204"] = true })
-  links[COMPANION .. ".3104"] = nil
-  requested = {}
-  T.eq("the Custom App is in place", attempt(plan), true)
-  T.eq("it is added in the room with the mini-app's name", requested, { { "HA.App.Custom.c4z", BEDROOM, "Stremio" } })
-  local custom = C4:GetBoundProviderDevice(COMPANION, 3104)
-  T.eq("it opens the mini-app's app", appProperties[protocolOf[custom]]["App Name"], "Stremio")
-  -- An earlier attempt added it and stopped before naming it.
-  links[COMPANION .. ".3104"] = nil
-  appProperties[protocolOf[custom]]["App Name"] = "Custom App"
-  requested = {}
-  T.eq("a retry names and connects that one instead of adding another", {
-    attempt(plan),
-    requested,
-    C4:GetBoundProviderDevice(COMPANION, 3104),
-    appProperties[protocolOf[custom]]["App Name"],
-  }, { true, {}, custom, "Stremio" })
-  links[COMPANION .. ".3104"] = { 731, 3101 }
-end
-
 T.section("A free copy the installer added takes the mini-app's name")
 do
   addUm(750, "um_netflix.c4z", "Netflix", BEDROOM)
@@ -728,7 +693,6 @@ do
       return reject(problem)
     end
   end
-  local readBack = companion.readBack
   local cases = {
     {
       "an App input another app already has",
@@ -765,25 +729,20 @@ do
       },
     },
     {
-      "a Custom App that cannot be added, with the common message",
-      entry({ file = "HA.App.Custom.c4z", custom = true }),
+      "a Universal Minidriver that does not load, named by its catalog name",
+      entry({
+        name = "Prime Video",
+        appName = "Amazon Prime Video",
+        known = catalog.find("Amazon Prime Video"),
+        file = "um_amazon.c4z",
+      }),
       function()
-        project.addStaged = refuse({ driverLoad = "HA.App.Custom.c4z" })
-      end,
-      { driverLoad = "HA.App.Custom.c4z" },
-    },
-    {
-      "a Custom App that does not take the app name",
-      entry({ file = "HA.App.Custom.c4z", custom = true }),
-      function()
-        C4.SendToDevice = function() end
-        companion.readBack = function(check, problem)
-          return check() and resolve() or reject(problem)
-        end
+        project.addStaged = refuse({ driverLoad = "um_amazon.c4z" })
       end,
       {
-        attention = "Hulu did not take the app name Hulu. Set App Name to Hulu in its Properties in Composer,"
-          .. " then choose Retry driver setup.",
+        attention = "Control4 could not add a copy of um_amazon.c4z to Bedroom, so nothing changed and the old driver"
+          .. " remains in place. Add Control4's Prime Video Universal Minidriver to Bedroom in Composer, then choose"
+          .. " Retry driver setup.",
       },
     },
     {
@@ -807,12 +766,12 @@ do
       },
     },
   }
-  local bind, rename, send = Bind, RenameDevice, C4.SendToDevice
+  local bind, rename = Bind, RenameDevice
   for _, case in ipairs(cases) do
     case[3]()
     T.eq(case[1], attempt({ case[2] }), case[4])
     links[COMPANION .. ".3108"] = nil
-    project.addStaged, Bind, RenameDevice, C4.SendToDevice, companion.readBack = addCopy, bind, rename, send, readBack
+    project.addStaged, Bind, RenameDevice = addCopy, bind, rename
   end
 end
 
@@ -872,18 +831,6 @@ do
     miniApps.connected(launcher, COMPANION)[1].replacement:find("but it doesn't open Netflix", 1, true)
   )
   links[COMPANION .. ".3101"] = first
-  local stremio = links[COMPANION .. ".3104"]
-  devices[900] = { roomId = BEDROOM, deviceName = "Stremio", driverFileName = "HA.App.Custom.c4z" }
-  devices[901] = { roomId = BEDROOM, deviceName = "Stremio", driverFileName = "media_player.c4i" }
-  protocolOf[901], appProperties[900], links[COMPANION .. ".3104"] = 900, { ["App Name"] = "Hulu" }, { 901, 3101 }
-  T.eq(
-    "a Custom App set to open another app is no replacement either",
-    states(miniApps.removalRows(launcher, COMPANION))[4][2],
-    "blocked"
-  )
-  appProperties[900]["App Name"] = "Stremio"
-  T.eq("set to open the mini-app's app, it is", states(miniApps.removalRows(launcher, COMPANION))[4][2], "ready")
-  devices[900], devices[901], links[COMPANION .. ".3104"] = nil, nil, stremio
   assessment.deviceProgramming = function(id)
     return { readable = true, attached = {}, incoming = id == 702 and { { device = 720, event = 1 } } or {} }
   end
@@ -951,6 +898,55 @@ do
   T.eq("and so does the result", miniApps.connected(launcher, COMPANION, retired)[1].name, "Netflix (old driver 700)")
   devices[700], devices[701] = driver, proxy
   assessment.deviceProgramming = saved.readProgramming
+end
+
+T.section("An Apple TV player's TV mini-app is replaced by Control4's Apple TV Universal Minidriver")
+do
+  -- An Apple TV lists the Apple TV app as TV, so the legacy Apple TV+ mini-app
+  -- opens the source TV. On an Android TV player, TV is another source.
+  devices[780] = { roomId = BEDROOM, roomName = "Bedroom", deviceName = "Apple TV+", driverFileName = legacyCustom }
+  devices[781] =
+    { roomId = BEDROOM, roomName = "Bedroom", deviceName = "Apple TV+", driverFileName = "media_player.c4i" }
+  protocolOf[781], appProperties[780] = 780, { ["Home Assistant Media Player App"] = "TV" }
+  local appleTv, androidTv = {}, {}
+  for key, value in pairs(launcher) do
+    appleTv[key], androidTv[key] = value, value
+  end
+  appleTv.edges = { { owner = SWITCHER, binding = 3209, device = 781, port = 3101, direction = "input" } }
+  androidTv.edges, androidTv.file = appleTv.edges, identity.file("media_player_androidtv")
+  local plan = miniApps.plan(appleTv)
+  T.eq(
+    "the review names Control4's Apple TV Universal Minidriver",
+    miniApps.label(plan[1]),
+    "Control4's Apple TV Universal Minidriver, once you add it to Bedroom in Composer"
+  )
+  T.eq(
+    "and the Composer step does too",
+    miniApps.composerSteps(plan),
+    "Add Control4's Apple TV Universal Minidriver to Bedroom in Composer, then choose Check Composer changes."
+  )
+  T.eq("on an Android TV player, TV is not the Apple TV app", {
+    miniApps.plan(androidTv)[1].known,
+    miniApps.label(miniApps.plan(androidTv)[1]),
+  }, { nil, "Control4's TV Universal Minidriver, once you add it to Bedroom in Composer" })
+  addUm(790, "um_Apple_TV.c4z", "Apple TV", BEDROOM)
+  plan = miniApps.plan(appleTv)
+  T.eq(
+    "once the installer adds it, the migration uses it",
+    { plan[1].file, miniApps.label(plan[1]) },
+    { "um_Apple_TV.c4z", "Control4's Apple TV Universal Minidriver" }
+  )
+  requested = {}
+  T.eq("it is connected without another add", { attempt(plan), requested }, { true, {} })
+  T.eq(
+    "and counts as the mini-app's replacement",
+    { miniApps.unconnected(appleTv, COMPANION), miniApps.connected(appleTv, COMPANION)[1].replacement },
+    { nil, "Apple TV+, connected to App 9 on Bedroom Apple TV Apps" }
+  )
+  links[COMPANION .. ".3109"] = nil
+  for _, id in ipairs({ 780, 781, 790, 791 }) do
+    devices[id] = nil
+  end
 end
 
 C4.GetDevices, C4.GetDeviceVariables, C4.GetDeviceDisplayName = saved.getDevices, saved.variables, saved.displayName

@@ -90,7 +90,7 @@ function M.install(current)
       elseif params.action == "start" then
         return wizard:start(params.token, params.backup, evidence, params.roomPlayers)
       elseif params.action == "resume" then
-        return wizard:resume(params.token, params.reviewed, params.customApps)
+        return wizard:resume(params.token, params.reviewed)
       elseif params.action == "finish_names" then
         return wizard:finishNames(params.token, params.manual, params.tested, evidence)
       elseif params.action == "move_relays" then

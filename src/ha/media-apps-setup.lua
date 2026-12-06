@@ -1,13 +1,12 @@
 -- Apps in Media Player's Device Setup. Offers the mini-apps already in the
--- project that the player can open, such as Control4's Universal Minidrivers,
--- and the suite's Custom App. Connects the chosen ones in the player's room:
+-- project that the player can open: Control4's Universal Minidrivers, which
+-- the installer adds in Composer. Connects the chosen ones in the player's room:
 -- HA Media Apps first when the player has none, then each app on a free App
 -- input, as a copy when the room has no free one of its own.
 require("drivers-common-public.global.timer")
 require("lib.bindings")
 require("lib.utils")
 local companions = require("lib.companions")
-local catalog = require("ha.media-app-catalog")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local packages = require("ha.media-app-packages")
@@ -38,9 +37,9 @@ local function opens(adapter, state, app)
 end
 
 -- What Device Setup offers: the project's mini-apps this player can open,
--- those Home Assistant lists first, then the Custom App. Each is { key, file,
--- name, slug, listed, custom }; key is what the page sends back, and slug the
--- catalog app whose tile it shows. rows is as for topology.appFile.
+-- those Home Assistant lists first. Each is { key, file, name, slug, listed };
+-- key is what the page sends back, and slug the catalog app whose tile it
+-- shows. rows is as for topology.appFile.
 function M.offer(adapter, state, rows)
   local list = {}
   for _, app in ipairs(M.projectApps(rows)) do
@@ -60,13 +59,10 @@ function M.offer(adapter, state, rows)
     end
     return a.name:lower() < b.name:lower()
   end)
-  local custom = catalog.custom
-  list[#list + 1] = { key = custom.slug, file = custom.file, name = custom.name, slug = custom.slug, custom = true }
   return list
 end
 
--- What the page shows: custom is the Custom App's key, which Select all
--- leaves out.
+-- What the page shows.
 function M.view(adapter)
   local state = adapter and adapter:confirmed()
   local rows = M.devices()
@@ -79,7 +75,6 @@ function M.view(adapter)
     ready = state ~= nil,
     busy = running,
     room = roomName(),
-    custom = catalog.custom.slug,
     apps = apps,
   }
 end
@@ -263,7 +258,7 @@ local PLAYER_CHANGED = "The media player was changed while its apps were being a
 
 -- An add keeps its state in one run table: adapter, entity (the player the add
 -- started for), switcher (HA Media Apps, once there is one), wanted (the
--- offered apps to connect), files (the suite drivers to install), connected
+-- offered apps to connect), files (HA Media Apps, when it must be installed), connected
 -- and added (the names of apps connected as they were, and of apps added to
 -- the room), failed (offered apps not connected), full (offered apps left out
 -- because every App input is in use) and done (the page's callback).
@@ -299,9 +294,6 @@ local function planAdd(adapter, keys)
     seen[key] = true
     if not present[app.file] then
       wanted[#wanted + 1] = app
-      if app.custom then
-        files[#files + 1] = app.file
-      end
     end
   end
   if #wanted == 0 then
@@ -352,35 +344,22 @@ local function summary(run)
   local said = #done > 0 and (table.concat(done, " and "):gsub("^%l", string.upper)) .. "." or nil
   if said then
     said = said .. (count > 1 and " They appear" or " It appears") .. " in its Watch menu."
-    -- The Custom App opens nothing until it has an app name.
-    if run.custom then
-      said = said .. " Set App Name in the Custom App's Properties in Composer."
-    end
   end
   if #run.failed + #run.full == 0 then
     return { message = said }
   end
   local problems = { said }
   if #run.failed > 0 then
-    local miniApps = {}
-    for _, app in ipairs(run.failed) do
-      if not app.custom then
-        miniApps[#miniApps + 1] = app.name
-      end
-    end
     -- A copy that arrives after its add timed out is still connected, so trying
     -- again here comes before adding a driver in Composer, which could leave two.
-    local text = string.format("Not added: %s. Select Add apps to try again.", namesOf(run.failed))
-    if #miniApps > 0 then
-      text = text
-        .. string.format(
-          " If it still fails, add the Universal Minidriver%s for %s to %s in Composer.",
-          #miniApps > 1 and "s" or "",
-          listOf(miniApps),
-          room
-        )
-    end
-    problems[#problems + 1] = text
+    problems[#problems + 1] = string.format(
+      "Not added: %s. Select Add apps to try again."
+        .. " If it still fails, add the Universal Minidriver%s for %s to %s in Composer.",
+      namesOf(run.failed),
+      #run.failed > 1 and "s" or "",
+      namesOf(run.failed),
+      room
+    )
   end
   if #run.full > 0 then
     problems[#problems + 1] = string.format(
@@ -414,7 +393,6 @@ end
 local function connectApp(run, app, proxy, into)
   if proxy and attach(proxy, run.switcher) then
     into[#into + 1] = app.name
-    run.custom = run.custom or app.custom
   else
     log:warn("Media apps: %s was not added and connected", app.file)
     run.failed[#run.failed + 1] = app
@@ -500,7 +478,7 @@ function M.add(adapter, keys, done)
     installSwitcher(run)
   end
   -- Universal Minidrivers are already on the controller; only HA Media Apps
-  -- and the Custom App come from the Coordinator.
+  -- comes from the Coordinator.
   if #run.files == 0 then
     return start()
   end
@@ -525,8 +503,7 @@ function M.install(register, current)
     M.add(owner.adapter, params.apps, done)
   end)
   -- The same as Add apps on the page, for a command sent through Director.
-  -- APPS lists the apps' driver files, or custom for the Custom App, such as
-  -- um_netflix.c4z,custom.
+  -- APPS lists the apps' driver files, such as um_netflix.c4z,um_hulu.c4z.
   EC.ADD_MEDIA_APPS = function(params)
     local owner, keys = current(), {}
     for key in tostring(params.APPS or ""):gmatch("[^,%s]+") do

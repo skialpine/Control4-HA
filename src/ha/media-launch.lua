@@ -305,9 +305,7 @@ end
 function M.choices(state)
   local list, seen = {}, {}
   for _, app in ipairs(catalog.apps) do
-    if not app.custom then
-      list[#list + 1], seen[catalog.key(app.name)] = app.name, true
-    end
+    list[#list + 1], seen[catalog.key(app.name)] = app.name, true
   end
   local extra = {}
   for source in pairs(state and state.sources or {}) do

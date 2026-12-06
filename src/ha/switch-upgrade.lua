@@ -590,7 +590,6 @@ function switchFlow.addDrivers() end
 function switchFlow.removalRows()
   return {}
 end
-function switchFlow.customAppChoice() end
 function switchFlow.retiredDrivers()
   return {}
 end
@@ -2966,47 +2965,11 @@ function Upgrade:recheckStagedRelease(revision, restoredRecord)
   return true, recovered
 end
 
--- Records the mini-apps the installer chose HA Custom App for, as { [the
--- original's ID] = { its App input, ... } }, on records waiting in review.
--- Returns an error reply, and keeps nothing, when any choice is not one the
--- page offered.
-function Upgrade:chooseCustomApps(token, chosen)
-  if chosen == nil then
-    return nil
-  end
-  local invalid = { error = "Choose Refresh status, then choose the apps again." }
-  if type(chosen) ~= "table" or token ~= self.batch.token then
-    return invalid
-  end
-  local choices = {}
-  for key, inputs in pairs(chosen) do
-    local found
-    for _, record in ipairs(self.batch.records) do
-      if tostring(record.source.id) == tostring(key) and record.phase == PHASE.review then
-        found = record
-      end
-    end
-    local choice = found and flowOf(found).customAppChoice(found, inputs)
-    if not choice then
-      return invalid
-    end
-    choices[found] = choice
-  end
-  for record, choice in pairs(choices) do
-    record.customApps = choice
-  end
-  self:save()
-end
-
-function Upgrade:resume(token, confirmed, customApps)
+function Upgrade:resume(token, confirmed)
   if self.running or not self.batch then
     return self:state()
   end
   self.batch = restorableBatch() or self.batch
-  local refused = self:chooseCustomApps(token, customApps)
-  if refused then
-    return refused
-  end
   if token ~= self.batch.token then
     for _, record in ipairs(self.batch.records) do
       if flowOf(record).savedStage then

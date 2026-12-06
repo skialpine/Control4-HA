@@ -3,7 +3,6 @@
 require("lib.utils")
 local catalog = require("ha.media-app-catalog")
 local legacy = require("ha.legacy-identity")
-local packages = require("ha.media-app-packages")
 
 local M = {}
 
@@ -120,18 +119,14 @@ function M.askStatus(proxy, command)
   end
 end
 
--- Connects a mini-app's App output to one of a switcher's App inputs, reads
--- the connection back and asks the app to refresh its status. Returns whether
--- it connected. lib.bindings is loaded here, not by every driver that reads
--- the topology: a driver that loads it restores its bindings in OnDriverInit.
+-- Connects a mini-app's App output to one of a switcher's App inputs and
+-- reads the connection back. Returns whether it connected. lib.bindings is
+-- loaded here, not by every driver that reads the topology: a driver that
+-- loads it restores its bindings in OnDriverInit.
 function M.bindApp(proxy, switcher, input)
   require("lib.bindings")
   Bind(proxy, M.APP_OUTPUT, switcher, input, "RF_MINI_APP")
-  if M.id(C4:GetBoundProviderDevice(switcher, input)) ~= proxy then
-    return false
-  end
-  M.askStatus(proxy, "HA_MEDIA_APP_STATUS")
-  return true
+  return M.id(C4:GetBoundProviderDevice(switcher, input)) == proxy
 end
 
 local function variables(device)
@@ -169,16 +164,15 @@ function M.miniApp(proxy, rows)
     file = file,
     name = name,
     known = known,
-    apple_tv = text(values.HA_APPLE_TV_ID) or ids.apple_tv or "",
-    android_tv = text(values.HA_ANDROID_TV_ID) or text(values.UM_NV_SHIELD) or ids.android_tv or "",
+    apple_tv = ids.apple_tv or "",
+    android_tv = text(values.UM_NV_SHIELD) or ids.android_tv or "",
   }
 end
 
 -- The mini-apps in the project, one per driver file, as M.miniApp reads them
 -- from the first device of that file, such as Control4's Universal
--- Minidrivers. Leaves out the legacy suite's, which the migration replaces,
--- and the Custom App, which Device Setup offers as its own entry. rows is as
--- for M.appFile.
+-- Minidrivers. Leaves out the legacy suite's, which the migration replaces.
+-- rows is as for M.appFile.
 function M.projectApps(rows)
   rows = rows or M.devices()
   local proxies = {}
@@ -194,7 +188,6 @@ function M.projectApps(rows)
       and file:lower():match("%.c4z$")
       and not seen[file:lower()]
       and not legacy.owns(file)
-      and file ~= packages.custom
       and M.hasAppOutput(proxy)
     then
       seen[file:lower()] = true

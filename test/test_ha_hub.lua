@@ -1068,18 +1068,20 @@ do
     a:select(codec.array({ "media_player.lab" }))
   end)
   f.ack(1)
-  local files = { "HA.Media.Apps.c4z", "HA.App.Custom.c4z" }
+  local files = { "HA.Media.Apps.c4z" }
   local result = operation(f, a, "install_apps", "media_player.lab", { files = files })
-  T.eq("the Coordinator installs exactly the requested packages", installs, {
-    { { name = "HA.Media.Apps.c4z" }, { name = "HA.App.Custom.c4z" } },
+  T.eq("the Coordinator installs exactly the requested package", installs, {
+    { { name = "HA.Media.Apps.c4z" } },
   })
-  answer:resolve({ "HA.Media.Apps.c4z", "HA.App.Custom.c4z" })
-  T.eq("the player hears they are installed", result.value, { status = "installed" })
-  local failed = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.App.Custom.c4z" } })
+  answer:resolve({ "HA.Media.Apps.c4z" })
+  T.eq("the player hears it is installed", result.value, { status = "installed" })
+  local failed = operation(f, a, "install_apps", "media_player.lab", { files = files })
   answer:reject("could not write the driver store")
   T.eq("a failed install is reported as failed", failed.failure, { kind = "request_failed" })
   local foreign = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.Coordinator.c4z" } })
   T.eq("another suite package is refused before the Coordinator", foreign.failure, { kind = "invalid_request" })
+  local removed = operation(f, a, "install_apps", "media_player.lab", { files = { "HA.App.Custom.c4z" } })
+  T.eq("so is an app driver the suite does not carry", removed.failure, { kind = "invalid_request" })
   local unselected = operation(f, a, "install_apps", "media_player.other", { files = files })
   T.eq("an entity the player did not select is refused", unselected.failure, { kind = "unbound" })
   T.eq("neither refusal reached the Coordinator", #installs, 2)

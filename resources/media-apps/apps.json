@@ -1,5 +1,5 @@
 {
-  "comment": "Each app the suite knows: its name, other names Home Assistant may list it under, its Control4 Universal Minidriver file, its Apple TV and Android TV app IDs and its Device Setup tile. Source for src/ha/media-app-catalog.lua, the tiles and the Custom App driver. Run tools/media_apps.py after editing.",
+  "comment": "Each app the suite knows: its name, other names Home Assistant may list it under, its Control4 Universal Minidriver file, its Apple TV and Android TV app IDs and its Device Setup tile. Source for src/ha/media-app-catalog.lua and the tiles. Run tools/media_apps.py after editing.",
   "apps": [
     {
       "slug": "netflix",
@@ -60,6 +60,7 @@
       "name": "Apple TV",
       "um": "um_Apple_TV.c4z",
       "aliases": ["Apple TV+"],
+      "platform_names": { "apple_tv": ["TV"] },
       "apple_tv": "com.apple.TVWatchList",
       "android_tv": "com.apple.atve.androidtv.appletv",
       "icon": { "svg": "appletv.svg", "fg": "#FFFFFF", "bg": ["#3A3A3C", "#000000"] }
@@ -108,13 +109,6 @@
       "apple_tv": "com.apple.TVMusic",
       "android_tv": "com.apple.android.music",
       "icon": { "svg": "applemusic.svg", "fg": "#FFFFFF", "bg": ["#FA586A", "#FB233B"] }
-    },
-    {
-      "slug": "custom",
-      "name": "Custom App",
-      "custom": true,
-      "aliases": [],
-      "icon": { "text": "APP", "fg": "#FFFFFF", "bg": ["#5A6472", "#262B33"] }
     }
   ]
 }

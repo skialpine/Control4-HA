@@ -25,7 +25,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | [Lock](#lock) | 30 | 7 | 18 | 5 | 0 |
 | [Alarm Panel](#alarm-panel) | 46 | 7 | 33 | 6 | 0 |
 | [Media Player](#media-player) | 140 | 30 | 98 | 12 | 0 |
-| [Media apps](#media-apps) | 14 | 1 | 13 | 0 | 0 |
+| [Media apps](#media-apps) | 14 | 0 | 14 | 0 | 0 |
 | [Humidifier](#humidifier) | 28 | 2 | 20 | 6 | 0 |
 | [Event](#event) | 20 | 1 | 14 | 5 | 0 |
 | [Select](#select) | 21 | 2 | 14 | 5 | 0 |
@@ -629,7 +629,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | Kind | Predecessor item | From | Status | Suite |
 | --- | --- | --- | --- | --- |
 | package | chowmain_homeassistant_media_player_miniapp_appletv+.c4z | Legacy | Equivalent | Replaced by Control4's Apple TV Universal Minidriver on the same App input of HA Media Apps |
-| package | chowmain_homeassistant_media_player_miniapp_custom.c4z | Legacy | Equivalent | Replaced by the Universal Minidriver for the app it opens, or HA Custom App when Control4 has none |
+| package | chowmain_homeassistant_media_player_miniapp_custom.c4z | Legacy | Equivalent | Replaced by Control4's Universal Minidriver for the app it opens, which the installer adds in Composer when the project has none |
 | package | chowmain_homeassistant_media_player_miniapp_disney+.c4z | Legacy | Equivalent | Replaced by Control4's Disney+ Universal Minidriver on the same App input of HA Media Apps |
 | package | chowmain_homeassistant_media_player_miniapp_netflix.c4z | Legacy | Equivalent | Replaced by Control4's Netflix Universal Minidriver on the same App input of HA Media Apps |
 | package | chowmain_homeassistant_media_player_miniapp_paramount+.c4z | Legacy | Equivalent | Replaced by Control4's Paramount+ Universal Minidriver on the same App input of HA Media Apps |
@@ -638,8 +638,8 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | package | chowmain_homeassistant_media_player_miniapp_stremio.c4z | Legacy | Equivalent | Replaced by Control4's Stremio Universal Minidriver on the same App input of HA Media Apps |
 | package | chowmain_homeassistant_media_player_miniapp_youtube.c4z | Legacy | Equivalent | Replaced by Control4's YouTube Universal Minidriver on the same App input of HA Media Apps |
 | package | chowmain_homeassistant_media_player_miniapp_youtube_tv.c4z | Legacy | Equivalent | Replaced by Control4's YouTube TV Universal Minidriver on the same App input of HA Media Apps |
-| connection | 3101 AppleTV+ (RF_HOMEASSISTANT_APP) | Legacy | Equivalent | 3101 App (RF_MINI_APP) |
-| connection | 5001 MEDIA_PLAYER (MEDIA_PLAYER) | Legacy | Same | 5001 MEDIA_PLAYER (MEDIA_PLAYER) |
+| connection | 3101 AppleTV+ (RF_HOMEASSISTANT_APP) | Legacy | Equivalent | The App output (RF_MINI_APP) of the Universal Minidriver that replaces it, on the same-numbered App input of HA Media Apps |
+| connection | 5001 MEDIA_PLAYER (MEDIA_PLAYER) | Legacy | Equivalent | The media player proxy of the Universal Minidriver that replaces it |
 | property | Home Assistant Media Player App | Legacy | Equivalent | Each app is its own driver |
 | property | Home Assistant Media Player Type | Legacy (9 of 10) | Equivalent | HA Media Apps opens the app the way the connected player needs |
 

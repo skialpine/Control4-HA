@@ -74,17 +74,17 @@ function card(hooks = {}) {
 const offer = [
   { key: "um_netflix.c4z", slug: "netflix", name: "Netflix", added: false },
   { key: "um_tunein.c4z", name: "TuneIn", added: false },
-  { key: "custom", slug: "custom", name: "Custom App", added: false },
+  { key: "um_hulu.c4z", slug: "hulu", name: "Hulu", added: false },
 ];
 
 test("The Apps card offers the project's apps by their driver files and says how to add more", () => {
   const { apps, element } = card();
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: offer });
+  apps.view({ request: "read", ready: true, room: "Den", apps: offer });
   const rows = element("media-apps-rows").innerHTML;
   assert.match(rows, /value="um_netflix\.c4z"/, "an app is chosen by its driver file");
   assert.match(rows, /<img class="app-logo" alt="" src="data:image\/png;base64,AA=="><span class="app-name">Netflix/);
   assert.match(rows, /app-logo-text" aria-hidden="true">T<\/span><span class="app-name">TuneIn/, "an app without a tile shows its initial");
-  assert.match(rows, /value="custom".*Set its name after adding/);
+  assert.doesNotMatch(rows, /Custom App/, "the suite offers no app driver of its own");
   assert.equal(
     element("media-apps-detail").textContent,
     "These apps are in the project and open on this player. Choose the ones to add to Den." +
@@ -107,11 +107,11 @@ test("The note waits until the media player is connected", () => {
 
 test("An app already in the room reads as ticked and can't be chosen again", () => {
   const { apps, element } = card();
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: [{ ...offer[0], added: true }, offer[2]] });
+  apps.view({ request: "read", ready: true, room: "Den", apps: [{ ...offer[0], added: true }, offer[2]] });
   const rows = element("media-apps-rows").innerHTML;
   assert.match(rows, /value="um_netflix\.c4z" checked disabled>/);
   assert.match(rows, /Netflix<\/span><span class="choice-detail">Added/);
-  assert.match(rows, /value="custom">.*Set its name after adding/);
+  assert.match(rows, /value="um_hulu\.c4z">.*Hulu<\/span><span class="app-check"/, "an app not yet added has no detail");
 });
 
 test("Opened while another add runs, the card reads the list again until it finishes", () => {
@@ -121,7 +121,7 @@ test("Opened while another add runs, the card reads the list again until it fini
     setTimeout: (fn, ms) => timers.push({ fn, ms }),
     sendCommand: (command) => sent.push(command),
   });
-  apps.view({ request: "read", ready: true, busy: true, room: "Den", custom: "custom", apps: offer });
+  apps.view({ request: "read", ready: true, busy: true, room: "Den", apps: offer });
   assert.equal(element("media-apps-detail").textContent, "Apps are being added. This list updates when that finishes. Each app becomes a source in the room's Watch menu.");
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, 3000);
@@ -130,45 +130,44 @@ test("Opened while another add runs, the card reads the list again until it fini
   assert.deepEqual(sent, ["HA_MEDIA_APPS_GET"]);
 });
 
-test("With only the Custom App offered, the card says no app's Universal Minidriver is in the project yet", () => {
+test("With nothing offered, the card says no app's Universal Minidriver is in the project yet", () => {
   const { apps, element } = card();
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: [offer[2]] });
+  apps.view({ request: "read", ready: true, room: "Den", apps: [] });
   assert.equal(
     element("media-apps-detail").textContent,
-    "The project has no Universal Minidriver for an app this player opens. You can add the Custom App to Den." +
-      " Each app becomes a source in the room's Watch menu.",
+    "The project has no Universal Minidriver for an app this player opens.",
   );
   assert.equal(element("media-apps-note").hidden, false, "the note says how to add one");
   assert.equal(element("media-apps-all").hidden, true, "Select all has nothing to tick");
 });
 
-test("Add apps sends exactly the ticked apps, and Select all leaves out the Custom App", () => {
+test("Add apps sends exactly the ticked apps, and Select all ticks every app", () => {
   const sent = [];
   const { apps, element, boxes, fire } = card({
     sendCommand: (command, params) => sent.push({ command, params: JSON.parse(JSON.stringify(params)) }),
   });
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: offer });
+  apps.view({ request: "read", ready: true, room: "Den", apps: offer });
   boxes()[1].checked = true;
   fire("media-apps-rows", "change");
   assert.equal(element("media-apps-add").textContent, "Add 1 app to Den");
   fire("media-apps-all", "click");
-  assert.deepEqual(boxes().map((box) => box.checked), [true, true, false], "Select all leaves out the Custom App");
+  assert.deepEqual(boxes().map((box) => box.checked), [true, true, true], "Select all ticks every app");
   assert.equal(element("media-apps-all").textContent, "Clear selection");
-  boxes()[2].checked = true;
-  fire("media-apps-rows", "change");
-  boxes()[0].checked = false;
+  fire("media-apps-all", "click");
+  assert.deepEqual(boxes().map((box) => box.checked), [false, false, false], "Clear selection unticks them");
+  boxes()[1].checked = boxes()[2].checked = true;
   fire("media-apps-rows", "change");
   fire("media-apps-add", "click");
   assert.deepEqual(sent.at(-1), {
     command: "HA_MEDIA_APPS_ADD",
-    params: { request: "read", apps: ["um_tunein.c4z", "custom"] },
+    params: { request: "read", apps: ["um_tunein.c4z", "um_hulu.c4z"] },
   });
 });
 
 test("A result that names what failed stays until the choice changes", () => {
   const { apps, element, boxes, fire } = card();
   const status = element("media-apps-status");
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: offer });
+  apps.view({ request: "read", ready: true, room: "Den", apps: offer });
   boxes()[0].checked = boxes()[1].checked = true;
   fire("media-apps-rows", "change");
   fire("media-apps-add", "click");
@@ -176,7 +175,7 @@ test("A result that names what failed stays until the choice changes", () => {
   assert.equal(status.textContent, "Adding apps…");
   const failed = "Added Netflix to Den. It appears in its Watch menu. Not added: TuneIn. Select Add apps to try again.";
   apps.result({ request: "read", error: failed });
-  apps.view({ request: "read", ready: true, room: "Den", custom: "custom", apps: [{ ...offer[0], added: true }, offer[1], offer[2]] });
+  apps.view({ request: "read", ready: true, room: "Den", apps: [{ ...offer[0], added: true }, offer[1], offer[2]] });
   assert.deepEqual([status.textContent, status.hidden], [failed, false], "the result outlasts the list's refresh");
   assert.equal(element("media-apps-add").textContent, "Add 1 app to Den", "TuneIn stays chosen to try again");
   boxes()[1].checked = false;

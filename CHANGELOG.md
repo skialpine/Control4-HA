@@ -28,6 +28,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - When an old Chowmain mini-app is connected to an App input of HA Media Apps,
   the migration's result now says so instead of reporting the input as
   unconnected.
+- Migrating an older suite Apple TV player finds Control4's Apple TV Universal
+  Minidriver for its Apple TV+ mini-app, which Home Assistant lists as TV.
+
+### Removed
+
+- The HA Custom App driver. Every app is Control4's Universal Minidriver for it;
+  when the project has none for an app, add it in Composer.
 
 ## v2026120502 - 2026-12-05
 
