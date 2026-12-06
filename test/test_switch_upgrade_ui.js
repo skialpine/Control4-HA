@@ -735,6 +735,26 @@ test("a launcher waiting for apps lists only the Universal Minidrivers still to 
   assert.equal(get("migration-next").textContent, "Continue migration");
 });
 
+test("an app missing for two players, or on two inputs, is asked for once", () => {
+  const { context, get, reply } = fixture();
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  const stremio = (input, name) => ({ input, name, app: "Stremio", missing: true,
+    replacement: "Control4's Stremio Universal Minidriver" });
+  reply({ saved: true, token: "apps", rows: [
+    { id: 51, state: "review", family: "media_player", name: "Den Apple TV", room: "Den", replacement: "Den Apple TV",
+      miniApps: [stremio(3201, "Stremio")] },
+    { id: 52, state: "review", family: "media_player", name: "Bar Apple TV", room: "Bar", replacement: "Bar Apple TV",
+      miniApps: [stremio(3201, "Stremio"), stremio(3202, "Stremio Kids")] },
+  ] });
+  function nodes(node) {
+    return [node, ...node.children.flatMap(nodes)];
+  }
+  const text = nodes(get("migration-switches")).map((node) => node.textContent).filter(Boolean);
+  assert.equal(text.filter((line) => line === "Control4's Stremio Universal Minidriver").length, 1);
+  assert.ok(text.includes("Waiting for the Universal Minidrivers listed above."));
+});
+
 test("the result lists the apps to test, by the names rooms show", () => {
   const { context, get, reply, progress } = fixture();
   context.SwitchUpgradePage.connect();
