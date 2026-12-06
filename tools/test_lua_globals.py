@@ -15,8 +15,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 KNOWN = set(
     # Lua runtime
-    "assert bit error getmetatable ipairs math next os pairs pcall print require select"
-    " setmetatable string table tonumber tostring type unpack"
+    "assert bit debug error getmetatable ipairs math next os pairs pcall print require select"
+    " setmetatable string table tonumber tostring type unpack xpcall"
     # DriverWorks
     " C4 C4SystemEvents Properties Variables"
     # Template handler tables and helpers (vendor/drivers-common-public, src/lib)

@@ -1,6 +1,7 @@
 -- Running release identity shared by update qualification and migration.
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
+local deviceData = require("ha.device-data")
 
 local M = {}
 local packages = {
@@ -55,11 +56,11 @@ function M.read()
         not device
         or device < 1
         or device ~= math.floor(device)
-        or C4:GetDeviceData(device, "model") ~= package.model
+        or deviceData.get(device, "model") ~= package.model
       then
         return nil
       end
-      local rev = tonumber(C4:GetDeviceData(device, "version"))
+      local rev = tonumber(deviceData.get(device, "version"))
       if not rev or rev < 1 or rev > 2147483647 or rev ~= math.floor(rev) then
         return nil
       end
