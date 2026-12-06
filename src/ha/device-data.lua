@@ -1,11 +1,10 @@
 -- A device's model, manufacturer and version, read from Director once within a
--- pass. C4:GetDeviceData has Director gather the device's whole driver data: on
--- a controller a call took about 5 ms, and 17 ms for a Media Player. Home
--- Assistant Connection's start read every suite driver's model and version
--- about 20 times and its own model before each message to a driver, about 560
--- calls in all, which held Director for 5.7 s. A pass is one call into the
--- driver, such as its start or one message from Home Assistant: none of these
--- values changes during it, since a driver update reloads devices later.
+-- pass. C4:GetDeviceData has Director gather the device's whole driver data,
+-- and Home Assistant Connection's start read the same values many times over
+-- (measured in documentation/performance-contract.md, "Coordinator start and
+-- device identity reads"). A pass is one call into the driver, such as its
+-- start or one message from Home Assistant: none of these values changes
+-- during it, since a driver update reloads devices later.
 local M = {}
 
 local KEYS = { model = true, manufacturer = true, version = true }
