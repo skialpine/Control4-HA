@@ -40,14 +40,16 @@ T.eq("HBO Max by name", catalog.find("HBO Max").slug, "hbomax")
 T.eq("HBO Max by its former name", catalog.find("Max").slug, "hbomax")
 T.eq("Apple TV by its former name", catalog.find("Apple TV+").slug, "appletv")
 T.eq("a player's TV input is not the Apple TV app", catalog.find("TV"), nil)
+T.eq("on an Apple TV, TV is the Apple TV app", catalog.find("TV", "apple_tv").slug, "appletv")
+T.eq("on an Android TV, TV is still not", catalog.find("TV", "android_tv"), nil)
 T.eq("names ignore case and spacing", catalog.find("prime  video").slug, "primevideo")
 T.eq("Disney+ keeps the plus", catalog.find("disney+").slug, "disneyplus")
 T.eq("an unknown name finds nothing", catalog.find("Settings"), nil)
-T.eq("the custom app never matches a name", catalog.find("Custom App"), nil)
+T.eq("the suite has no app of its own to match", catalog.find("Custom App"), nil)
 
 T.section("The app catalog finds the app a Universal Minidriver opens")
 for _, app in ipairs(catalog.apps) do
-  T.truthy(app.name .. " has a Universal Minidriver file or is the Custom App", app.custom or app.um)
+  T.truthy(app.name .. " has a Universal Minidriver file", app.um)
 end
 T.eq("by its file", catalog.forMiniApp("um_CBS_All_Access.c4z", "Anything").slug, "paramountplus")
 T.eq("the file ignores case", catalog.forMiniApp("UM_HBO_MAX.C4Z", "").slug, "hbomax")
@@ -57,7 +59,6 @@ T.eq("the Universal Minidriver names resolve", {
   catalog.forMiniApp(nil, "Disney Plus").slug,
 }, { "primevideo", "disneyplus" })
 T.eq("an app the catalog doesn't know", catalog.forMiniApp("um_tunein.c4z", "TuneIn"), nil)
-T.eq("the Custom App is the suite's own driver", catalog.custom.file, "HA.App.Custom.c4z")
 
 T.section("A Universal Minidriver's app IDs come from the catalog by its file")
 do
@@ -81,17 +82,15 @@ do
   ShimResetDevices()
 end
 
-T.section("Only HA Media Apps and the Custom App can be installed for a player")
-T.eq("a valid list", packages.files({ "HA.Media.Apps.c4z", "HA.App.Custom.c4z" }), {
-  "HA.Media.Apps.c4z",
-  "HA.App.Custom.c4z",
-})
+T.section("Only HA Media Apps can be installed for a player")
+T.eq("a valid list", packages.files({ "HA.Media.Apps.c4z" }), { "HA.Media.Apps.c4z" })
 T.eq("another suite package is refused", packages.files({ "HA.Coordinator.c4z" }), nil)
 T.eq("a retired app driver is refused", packages.files({ "HA.App.HBOMax.c4z" }), nil)
-T.eq("a repeated file is refused", packages.files({ "HA.App.Custom.c4z", "HA.App.Custom.c4z" }), nil)
-T.eq("a keyed table is refused", packages.files({ file = "HA.App.Custom.c4z" }), nil)
+T.eq("the suite carries no Custom App", packages.files({ "HA.App.Custom.c4z" }), nil)
+T.eq("a repeated file is refused", packages.files({ "HA.Media.Apps.c4z", "HA.Media.Apps.c4z" }), nil)
+T.eq("a keyed table is refused", packages.files({ file = "HA.Media.Apps.c4z" }), nil)
 T.eq("an empty list is refused", packages.files({}), nil)
-T.eq("every package has an installer label", #packages.packages, 2)
+T.eq("every package has an installer label", #packages.packages, 1)
 
 T.section("The allowlist accepts app launching and remote keys only in their exact form")
 T.truthy(
@@ -172,9 +171,7 @@ T.eq("an app's former name opens the listed app", ExecuteCommand("LAUNCH_APP", {
 T.eq("the listed name is sent", last()[3], { source = "HBO Max" })
 local offered = {}
 for _, app in ipairs(catalog.apps) do
-  if not app.custom then
-    offered[#offered + 1] = app.name
-  end
+  offered[#offered + 1] = app.name
 end
 offered[#offered + 1] = "Settings"
 T.eq(
@@ -192,11 +189,11 @@ T.eq("play_media with the Apple TV ID", last(), {
   { media_content_type = "app", media_content_id = "com.plexapp.plex" },
 })
 T.eq(
-  "a custom app's ID fills in",
+  "an app ID sent with the request fills in",
   ExecuteCommand("LAUNCH_APP", { APP_NAME = "Fixture", APPLE_TV_ID = "fixture.app" }),
   true
 )
-T.eq("the custom ID is sent", last()[3].media_content_id, "fixture.app")
+T.eq("that ID is sent", last()[3].media_content_id, "fixture.app")
 T.eq("an app with no name or ID is refused", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Unknown" }), false)
 T.eq(
   "a mini-app with only an Android TV package is refused on an Apple TV",
@@ -490,7 +487,7 @@ Properties["Delay For Auto Off"] = "Disabled"
 rooms.delayChanged()
 ShimFireTimers()
 T.eq("turning auto off to Disabled cancels a room-off already waiting", roomCommands, {})
--- Two Custom Apps on one HA Media Apps, each watched in its own room.
+-- Two copies of one app on one HA Media Apps, each watched in its own room.
 local topology = require("ha.media-topology")
 local savedSwitcher, savedProvider = topology.switcher, C4.GetBoundProviderDevice
 topology.switcher = function()
@@ -514,142 +511,6 @@ roomCommands = {}
 topology.switcher, C4.GetBoundProviderDevice = savedSwitcher, savedProvider
 C4.GetDeviceVariable, C4.SendToDevice, C4.GetProxyDevicesById = savedVariable, savedSend, savedProxies
 Properties["Auto Power Rooms"] = ""
-
--- Media App ------------------------------------------------------------------
-T.section("The Custom App publishes its name and app IDs")
-local mediaApp = require("ha.media-app")
-Properties["App Name"], Properties["Apple TV App ID"], Properties["Android TV App ID"] =
-  "Fixture TV", "fixture.apple", ""
-T.eq("the custom app from its properties", mediaApp.identity(), {
-  APP_NAME = "Fixture TV",
-  HA_APPLE_TV_ID = "fixture.apple",
-  HA_ANDROID_TV_ID = "",
-})
-Properties["App Name"] = ""
-T.eq("an empty custom name keeps the default", mediaApp.identity().APP_NAME, "Custom App")
-do
-  local configInfo = C4.GetDriverConfigInfo
-  function C4:GetDriverConfigInfo(name)
-    return name == "version" and "20261128" or configInfo(self, name)
-  end
-  mediaApp.install()
-  T.eq("a Media App reports no running revision before it starts", UIR.HA_SUITE_RUNNING_VERSION(), nil)
-  OnDriverLateInit()
-  T.eq(
-    "a Media App reports its running revision for the suite update",
-    UIR.HA_SUITE_RUNNING_VERSION(),
-    "<version>20261128</version>"
-  )
-  C4.GetDriverConfigInfo = configInfo
-end
-do
-  local proxies, consumers = C4.GetProxyDevicesById, C4.GetBoundConsumerDevices
-  function C4:GetProxyDevicesById()
-    return "950"
-  end
-  function C4:GetBoundConsumerDevices(device, binding)
-    return device == 950 and binding == 3101 and { [960] = "Bedroom Apps" } or {}
-  end
-  local displayName = C4.GetDeviceDisplayName
-  function C4:GetDeviceDisplayName(id)
-    return id == 960 and "Bedroom Apps" or displayName(self, id)
-  end
-  local shown, updateProperty = nil, C4.UpdateProperty
-  function C4:UpdateProperty(name, value)
-    if name == "Connected Players" then
-      shown = value
-    end
-  end
-  Properties["Connected Players"] = "Not connected"
-  ExecuteCommand("HA_MEDIA_APP_STATUS", {})
-  C4.UpdateProperty = updateProperty
-  T.eq("a status request shows the players the App output was connected to", shown, "Bedroom Apps")
-  C4.GetProxyDevicesById, C4.GetBoundConsumerDevices, C4.GetDeviceDisplayName = proxies, consumers, displayName
-end
-
-T.section("Renaming the Custom App renames it in the room, unless Composer renamed it")
-do
-  local CUSTOM, CUSTOM_PROXY = 970, 971
-  ShimSetDevices({
-    [CUSTOM] = {
-      deviceName = "Custom App",
-      driverFileName = "HA.App.Custom.c4z",
-      roomId = 1,
-      proxies = { [CUSTOM_PROXY] = true },
-    },
-    [CUSTOM_PROXY] = { deviceName = "Custom App", driverFileName = "proxy.c4i", roomId = 1 },
-  })
-  local id = C4.GetDeviceID
-  function C4:GetDeviceID()
-    return CUSTOM
-  end
-  persist:set("HA.MediaApp.Name", nil)
-  mediaApp.install()
-  Properties["App Name"] = "Kids TV"
-  OnPropertyChanged("App Name")
-  T.eq("the room shows the new App Name", C4:GetDeviceDisplayName(CUSTOM_PROXY), "Kids TV")
-  C4:RenameDevice(CUSTOM_PROXY, "Playroom")
-  Properties["App Name"] = "Cartoons"
-  OnPropertyChanged("App Name")
-  T.eq("a name chosen in Composer is kept", C4:GetDeviceDisplayName(CUSTOM_PROXY), "Playroom")
-  Properties["App Name"] = ""
-  C4.GetDeviceID = id
-  ShimResetDevices()
-end
-
-T.section("A Media App shared by players in two rooms controls only the room's player")
-do
-  local APP_PROXY, KITCHEN_SWITCHER, DEN_SWITCHER = 950, 960, 961
-  local saved = {
-    proxies = C4.GetProxyDevicesById,
-    consumers = C4.GetBoundConsumerDevices,
-    devices = C4.GetDevices,
-    send = C4.SendToDevice,
-  }
-  local forwarded = {}
-  function C4:GetProxyDevicesById()
-    return tostring(APP_PROXY)
-  end
-  local DEN_TV, RACK = 970, 20
-  local savedProvider = C4.GetBoundProviderDevice
-  local rackFed = {}
-  function C4:GetBoundConsumerDevices(device, binding)
-    if device == APP_PROXY and binding == 3101 then
-      return { [KITCHEN_SWITCHER] = "Kitchen", [DEN_SWITCHER] = "Den" }
-    end
-    return binding == 2110 and rackFed[device] or {}
-  end
-  function C4:GetBoundProviderDevice(device, binding)
-    return device == 14 and binding == 1 and DEN_TV or 0
-  end
-  function C4:GetDevices(filter)
-    local id = tonumber(filter and filter.DeviceIds)
-    local rooms = { [KITCHEN_SWITCHER] = 12, [DEN_SWITCHER] = 13 }
-    return rooms[id] and { [id] = { roomId = rooms[id] } } or {}
-  end
-  function C4:SendToDevice(device, command)
-    forwarded[#forwarded + 1] = { device, command }
-  end
-  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "13" })
-  T.eq("Pause from the den reaches only the den's player", forwarded, { { DEN_SWITCHER, "PASSTHROUGH" } })
-  forwarded = {}
-  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "99" })
-  T.eq("a command from a room with no player of its own reaches both, as before", #forwarded, 2)
-  -- Both switchers sit in the rack; the den's output feeds the TV in room 14.
-  function C4:GetDevices(filter)
-    local id = tonumber(filter and filter.DeviceIds)
-    return id and { [id] = { roomId = RACK } } or {}
-  end
-  rackFed[DEN_SWITCHER] = { [DEN_TV] = "Den TV" }
-  forwarded = {}
-  ReceivedFromProxy(5001, "PAUSE", { ROOMID = "14" })
-  T.eq("Pause from a rack-fed room reaches only the player feeding its display", forwarded, {
-    { DEN_SWITCHER, "PASSTHROUGH" },
-  })
-  C4.GetBoundProviderDevice = savedProvider
-  C4.GetProxyDevicesById, C4.GetBoundConsumerDevices = saved.proxies, saved.consumers
-  C4.GetDevices, C4.SendToDevice = saved.devices, saved.send
-end
 
 -- HA Media Apps ----------------------------------------------------------------
 T.section("HA Media Apps opens the app a room routes to and passes its controls on")
@@ -681,7 +542,7 @@ local providers = {
   [TUNEIN] = { [5001] = TUNEIN_PROTOCOL },
 }
 local deviceVariables = {
-  [HBO] = { { name = "APP_NAME", value = "HBO Max" }, { name = "HA_APPLE_TV_ID", value = "com.wbd.stream" } },
+  [HBO] = { { name = "APP_NAME", value = "HBO Max" } },
   [UNIVERSAL_PROTOCOL] = {
     { name = "APP_NAME", value = "Disney+" },
     { name = "UM_ROKU", value = "291097" },
@@ -1022,16 +883,14 @@ local offered = {}
 for _, app in ipairs(offer.apps) do
   offered[#offered + 1] = { app.key, app.name, app.slug }
 end
-T.eq("Device Setup offers the project's mini-apps the player opens, listed ones first, then the Custom App", offered, {
+T.eq("Device Setup offers the project's mini-apps the player opens, listed ones first", offered, {
   { "um_hbo_max.c4z", "Max", "hbomax" },
   { "um_netflix.c4z", "Netflix", "netflix" },
   { "um_hulu.c4z", "Hulu", "hulu" },
   { "um_Peacock.c4z", "Peacock", "peacock" },
   { "um_plex.c4z", "Plex", "plex" },
   { "um_youtube.c4z", "YouTube", "youtube" },
-  { "custom", "Custom App", "custom" },
 })
-T.eq("the page is told which entry is the Custom App", offer.custom, "custom")
 do
   -- An Android TV: its remote reports the foreground app. Home Assistant
   -- lists no sources, so each app opens by its Android TV package.
@@ -1062,19 +921,6 @@ local replies = addApps(player, { "um_hbo_max.c4z", "um_netflix.c4z" })
 T.eq("the Coordinator is asked only for HA Media Apps", installs, {
   { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z" } },
 })
--- The drivers asked to refresh their Connected Players while run runs.
-local function appStatusRequests(run)
-  local asked, send = {}, C4.SendToDevice
-  function C4:SendToDevice(device, command, params)
-    if command == "HA_MEDIA_APP_STATUS" then
-      asked[#asked + 1] = device
-    end
-    return send(self, device, command, params)
-  end
-  run()
-  C4.SendToDevice = send
-  return asked
-end
 -- The driver behind an app's proxy.
 local function appDriver(file)
   local proxy = setupApps.connected(setupApps.switcher())[file]
@@ -1086,13 +932,11 @@ local function answerRounds(rounds)
     ShimFireTimers()
   end
 end
-local statusAsked, appStatusAsked = {}, {}
+local statusAsked = {}
 local shimSend = C4.SendToDevice
 function C4:SendToDevice(device, command, params)
   if command == "HA_MEDIA_APPS_STATUS" then
     statusAsked[#statusAsked + 1] = device
-  elseif command == "HA_MEDIA_APP_STATUS" then
-    appStatusAsked[#appStatusAsked + 1] = device
   end
   return shimSend(self, device, command, params)
 end
@@ -1118,13 +962,6 @@ T.eq("the copies are in the player's room, named by their app", copies, {
   { "Netflix", C4:RoomGetId() },
 })
 T.eq("the TV keeps its own Netflix", C4:GetBoundProviderDevice(LG_TV, 3101), projectApp(1) + 1)
-local connectedApps = {}
-for _, proxy in pairs(files) do
-  connectedApps[#connectedApps + 1] = C4:GetBoundProviderDevice(proxy, 5001)
-end
-table.sort(connectedApps)
-table.sort(appStatusAsked)
-T.eq("each connected app is asked to refresh its Connected Players", appStatusAsked, connectedApps)
 T.eq("the result names both apps", replies[#replies], {
   message = "Added Max and Netflix to the room. They appear in its Watch menu.",
 })
@@ -1190,10 +1027,10 @@ T.eq("the result names the app that was not added and what to do", replies[#repl
   error = "Added Netflix to the room. It appears in its Watch menu. Not added: YouTube. Select Add apps to try again."
     .. " If it still fails, add the Universal Minidriver for YouTube to the room in Composer.",
 })
-replies = addApps(player, { "um_hulu.c4z", "um_Peacock.c4z", "custom" })
+replies = addApps(player, { "um_hulu.c4z", "um_Peacock.c4z" })
 answerRounds(6)
-T.eq("the Composer step names only the apps that need a Universal Minidriver", replies[#replies], {
-  error = "Not added: Hulu, Peacock and Custom App. Select Add apps to try again."
+T.eq("the Composer step names each app that was not added", replies[#replies], {
+  error = "Not added: Hulu and Peacock. Select Add apps to try again."
     .. " If it still fails, add the Universal Minidrivers for Hulu and Peacock to the room in Composer.",
 })
 replies = addApps(player, { "um_youtube.c4z" })
@@ -1209,12 +1046,11 @@ T.eq("the add that never answered is reported", replies[#replies], {
   error = "Not added: YouTube. Select Add apps to try again. If it still fails, add the Universal Minidriver for YouTube to the room in Composer.",
 })
 ShimSetDriverFiles(driverFiles)
-local lateAsked = appStatusRequests(ShimAnswerAdds)
+ShimAnswerAdds()
 T.truthy(
   "a YouTube that arrives late still takes a free App input",
   setupApps.connected(setupApps.switcher())["um_youtube.c4z"]
 )
-T.eq("the late YouTube is asked to refresh its Connected Players", lateAsked, { appDriver("um_youtube.c4z") })
 -- HA Media Apps refuses the new app's connection once.
 local bindBeforeRefusal = C4.Bind
 function C4:Bind(provider, providerBinding, consumer, consumerBinding, class)
@@ -1229,11 +1065,8 @@ C4.Bind = bindBeforeRefusal
 T.eq("an app that could not be connected is reported", replies[#replies], {
   error = "Not added: Plex. Select Add apps to try again. If it still fails, add the Universal Minidriver for Plex to the room in Composer.",
 })
-local reusedAsked = appStatusRequests(function()
-  replies = addApps(player, { "um_plex.c4z" })
-  answerRounds(3)
-end)
-T.eq("the reused Plex is asked to refresh its Connected Players", reusedAsked, { appDriver("um_plex.c4z") })
+replies = addApps(player, { "um_plex.c4z" })
+answerRounds(3)
 -- The Plex copies in this room (room 1); the project's other one is elsewhere.
 local plexes = 0
 for id in pairs(C4:GetDevicesByC4iName("um_plex.c4z") or {}) do
@@ -1267,10 +1100,9 @@ end
 
 T.section("Choosing another player while apps are added stops the add")
 do
-  local before = {}
-  for id in pairs(C4:GetDevicesByC4iName("HA.App.Custom.c4z") or {}) do
-    before[id] = true
-  end
+  -- A player with no HA Media Apps yet, which the Coordinator installs first.
+  ShimResetDynamicBindings()
+  setProject(playerDevices())
   local switching
   switching = {
     entity = player.entity,
@@ -1284,21 +1116,20 @@ do
       end,
     },
   }
-  replies = addApps(switching, { "custom" })
+  replies = addApps(switching, { "um_hulu.c4z" })
   answerRounds(3)
   T.eq("the add stops and says why", replies[#replies], {
     error = "The media player was changed while its apps were being added. Add the apps again.",
   })
-  local added = 0
-  for id in pairs(C4:GetDevicesByC4iName("HA.App.Custom.c4z") or {}) do
-    added = added + (before[id] and 0 or 1)
-  end
-  T.eq("no app is added for the player that was left", added, 0)
-  T.eq("a later add starts, so the stopped add left nothing running", addApps(player, { "custom" })[1], {
+  T.eq("nothing is added for the player that was left", {
+    ShimPendingAdds(),
+    next(C4:GetDevicesByC4iName("HA.Media.Apps.c4z") or {}),
+  }, { 0, nil })
+  T.eq("a later add starts, so the stopped add left nothing running", addApps(player, { "um_hulu.c4z" })[1], {
     message = "Adding apps…",
     pending = true,
   })
-  answerRounds(3)
+  answerRounds(4)
 end
 
 T.section("A player chosen while Director adds an app leaves that app unbound")
@@ -1461,7 +1292,7 @@ for id in pairs(C4:GetBoundConsumerDevices(ME_PROXY, 2001) or {}) do
 end
 T.eq("and the player's video feeds only the display", videoFeeds, { TV })
 
-T.section("Apps setup connects a free mini-app in the room, copies one the room's TV uses, and adds the Custom App")
+T.section("Apps setup connects a free mini-app in the room and copies one the room's TV uses")
 do
   ShimResetDynamicBindings()
   ShimSetDevices(playerDevices())
@@ -1469,7 +1300,7 @@ do
   for _, app in ipairs(setupApps.view(player).apps) do
     empty[#empty + 1] = app.key
   end
-  T.eq("a project with no mini-apps offers only the Custom App", empty, { "custom" })
+  T.eq("a project with no mini-apps offers nothing", empty, {})
   local HULU, NETFLIX, ROOM_TV = 760, 762, 650
   local devices = playerDevices({
     [TV] = { deviceName = "Fixture TV", driverFileName = "tv.c4i", roomId = 1 },
@@ -1483,19 +1314,17 @@ do
   C4:Bind(NETFLIX + 1, 3101, ROOM_TV, 3101, "RF_MINI_APP")
   C4:Bind(ME_PROXY, 2001, TV, 3000, "HDMI")
   installs = {}
-  replies = addApps(player, { "um_hulu.c4z", "um_netflix.c4z", "custom" })
-  T.eq("the Coordinator is asked for HA Media Apps and the Custom App only", installs, {
-    { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z", "HA.App.Custom.c4z" } },
+  replies = addApps(player, { "um_hulu.c4z", "um_netflix.c4z" })
+  T.eq("the Coordinator is asked for HA Media Apps only", installs, {
+    { "install_apps", "media_player.fixture", { "HA.Media.Apps.c4z" } },
   })
   answerRounds(4)
   local connected = setupApps.connected(setupApps.switcher())
   T.eq("the room's free Hulu is connected as it is", connected["um_hulu.c4z"], HULU + 1)
   T.truthy("Netflix is a new copy", connected["um_netflix.c4z"] and connected["um_netflix.c4z"] ~= NETFLIX + 1)
   T.eq("the room's TV keeps its own Netflix", C4:GetBoundProviderDevice(ROOM_TV, 3101), NETFLIX + 1)
-  T.truthy("the Custom App is added and connected", connected["HA.App.Custom.c4z"])
   T.eq("the result says what was added and what was connected", replies[#replies], {
-    message = "Added Netflix and Custom App to the room and connected Hulu, already in it. They appear in its Watch menu."
-      .. " Set App Name in the Custom App's Properties in Composer.",
+    message = "Added Netflix to the room and connected Hulu, already in it. They appear in its Watch menu.",
   })
   local tunein = {
     entity = player.entity,
@@ -1658,7 +1487,7 @@ do
   end
   T.eq("it is connected once", inputs, 1)
 
-  addDriver(804, "Custom App", ROOM, "HA.App.Custom.c4z")
+  addDriver(804, "Netflix", ROOM, "um_netflix.c4z")
   addOutput(805)
   itemAdded(804, ROOM, 6, ROOM)
   itemAdded(805, 804, 7, ROOM)

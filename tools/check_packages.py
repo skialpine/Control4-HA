@@ -214,10 +214,10 @@ assert(#forbidden == 0, table.concat(forbidden, ', '))
 
 
 def check_generated():
-    """The Media App drivers and catalog match resources/media-apps.
+    """The Media App catalog and tiles match resources/media-apps.
 
-    They are generated; a hand edit or a stale generation would ship drivers
-    that disagree with their source.
+    They are generated; a hand edit or a stale generation would ship a catalog
+    that disagrees with its source.
     """
     apps = load_media_apps()
     stale = [

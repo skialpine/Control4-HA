@@ -339,17 +339,16 @@ function legacyFlow.viewDetails(row, record, preview, view)
     row.miniApps = miniApps.connected(s, appsOf(record), record.retiredApps)
   elseif launcher(s) and (preview or record.phase == PHASE.review) then
     -- Each mini-app with what replaces it; one with no Universal Minidriver in
-    -- the project waits for the installer to add one or choose a Custom App.
+    -- the project waits for the installer to add one in Composer.
     view.projectApps = view.projectApps or topology.projectApps()
     row.miniApps = {}
-    for _, entry in ipairs(miniApps.plan(s, record.customApps, view.projectApps)) do
+    for _, entry in ipairs(miniApps.plan(s, view.projectApps)) do
       row.miniApps[#row.miniApps + 1] = {
         input = entry.input,
         name = entry.name,
         app = entry.appName,
         replacement = miniApps.label(entry),
         missing = not entry.file or nil,
-        custom = entry.custom,
       }
     end
   end
@@ -1493,13 +1492,13 @@ end
 
 -- Before anything is added for a player whose apps move to HA Media Apps,
 -- the project must have a Universal Minidriver for each legacy mini-app's
--- app, or the installer must have chosen a Custom App for it; until then the
--- review names what to add. Returns the plan addDrivers adds.
+-- app; until then the review names what to add in Composer. Returns the plan
+-- addDrivers adds.
 function legacyFlow.checkDrivers(_, record)
   if not launcher(record.source) then
     return nil
   end
-  local plan = miniApps.plan(record.source, record.customApps)
+  local plan = miniApps.plan(record.source)
   local steps = miniApps.composerSteps(plan)
   if steps then
     error({ review = steps }, 0)
@@ -1749,31 +1748,6 @@ function legacyFlow.retiredDrivers(record)
     retired[#retired + 1] = entry.driver
   end
   return retired
-end
-
--- The installer's choice of HA Custom App for the mini-apps on inputs (the
--- Virtual Switcher's App inputs), merged into those already chosen, as
--- record.customApps keeps them; nil unless each is one of its mini-apps.
--- Changes nothing, so a caller can check every record before keeping any.
-function legacyFlow.customAppChoice(record, inputs)
-  if type(inputs) ~= "table" or #inputs == 0 then
-    return nil
-  end
-  local offered = {}
-  for _, entry in ipairs(launcher(record.source) and miniApps.originals(record.source) or {}) do
-    offered[entry.input] = true
-  end
-  local chosen = codec.object({})
-  for key in pairs(record.customApps or {}) do
-    chosen[key] = true
-  end
-  for _, input in ipairs(inputs) do
-    if not offered[tonumber(input)] then
-      return nil
-    end
-    chosen[tostring(input)] = true
-  end
-  return chosen
 end
 
 function legacyFlow.apply(self, record, device)

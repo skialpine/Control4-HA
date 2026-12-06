@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Media Apps for the apps a player has
-The suite SHALL carry one Custom App, whose name and app IDs the installer sets, and SHALL use Control4's Universal Minidrivers for every other service. Media Player's Device Setup SHALL offer each mini-app already in the project that the player can open, plus the Custom App, with a note that more apps are added in Composer, and SHALL connect only the ones the installer chooses.
+The suite SHALL carry no app driver of its own and SHALL use Control4's Universal Minidrivers for every service. Media Player's Device Setup SHALL offer each mini-app already in the project that the player can open, with a note that more apps are added in Composer, and SHALL connect only the ones the installer chooses.
 
 #### Scenario: The installer sees the apps the project has
 - **WHEN** the project has Netflix, Hulu, Paramount+ and Max Universal Minidrivers connected to a TV in another room
-- **THEN** Device Setup offers those four apps and a Custom App, with a note to add other apps' Universal Minidrivers in Composer
+- **THEN** Device Setup offers those four apps, with a note to add other apps' Universal Minidrivers in Composer
 
 #### Scenario: A chosen app's mini-app is already in the room
 - **WHEN** the installer chooses Netflix and the room has a Netflix Universal Minidriver whose output is connected to nothing
@@ -29,12 +29,13 @@ The suite SHALL carry one Custom App, whose name and app IDs the installer sets,
 - **WHEN** Director doesn't add the copy of a chosen mini-app
 - **THEN** the result names the app, says it could not be added, and asks the installer to add its Universal Minidriver to the room in Composer
 
-#### Scenario: The installer adds a Custom App
-- **WHEN** the installer chooses the Custom App
-- **THEN** Device Setup adds the suite's Custom App to the room and connects it, as for any other app
+#### Scenario: The project has no mini-app the player can open
+- **WHEN** the project has no Universal Minidriver that the player can open
+- **THEN** Device Setup offers no app and says the project has no Universal Minidriver for an app this player opens, with the note to add one in Composer
+- **AND** it offers no app driver of the suite's own
 
 ### Requirement: Opening a Media App
-Selecting a Media App SHALL open its app on the player through Home Assistant, waking the player first when it is off or in standby: as a source when the player lists the app, otherwise by its app ID for the player's platform. A mini-app's Android TV ID SHALL be its own Android TV package when it has one; its Apple TV ID SHALL come from the suite's app catalog by the app's name or another name for it. A Passthrough Mode SHALL choose between keeping the app as the room's Watch source, with its controls passed to the player, and selecting the player once the app opens.
+Selecting a Media App SHALL open its app on the player through Home Assistant, waking the player first when it is off or in standby: as a source when the player lists the app, otherwise by its app ID for the player's platform. A mini-app's Android TV ID SHALL be its own Android TV package when it has one; its Apple TV ID SHALL come from the suite's app catalog by the app's name or another name for it. A name an app has only on one platform, such as TV for the Apple TV app on an Apple TV, SHALL match that app only on that platform. A Passthrough Mode SHALL choose between keeping the app as the room's Watch source, with its controls passed to the player, and selecting the player once the app opens.
 
 #### Scenario: A homeowner picks an app while the player sleeps
 - **WHEN** a room selects a Media App whose player is in standby
@@ -51,6 +52,10 @@ Selecting a Media App SHALL open its app on the player through Home Assistant, w
 #### Scenario: A mini-app on an Android TV
 - **WHEN** a room selects a Universal Minidriver that carries an Android TV package on an Android TV player
 - **THEN** Media Player opens it by that package, even when Home Assistant doesn't list the app
+
+#### Scenario: A TV input named TV
+- **WHEN** a player that is not an Apple TV lists a source named TV
+- **THEN** Media Player treats it as that player's own source, not as the Apple TV app
 
 #### Scenario: An app the player cannot open
 - **WHEN** the player neither lists the app nor has an app ID for its platform from the app or the catalog

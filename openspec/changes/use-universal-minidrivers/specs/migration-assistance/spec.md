@@ -80,12 +80,21 @@ migration SHALL begin only after an installer request.
 - **WHEN** no Universal Minidriver in the project matches a legacy mini-app's
   app
 - **THEN** the review names the app and the room and asks the installer to add
-  Control4's Universal Minidriver for it to the room in Composer, or to choose a
-  Custom App for it when Control4 has none
-- **AND** the migration connects the copy the installer adds, or the Custom App
-  named after the app, and never picks the Custom App on its own
+  Control4's Universal Minidriver for it to the room in Composer
+- **AND** the migration connects the copy the installer adds
+- **AND** the review offers no app driver of the suite's own instead
 - **AND** until a replacement is connected, neither the mini-app nor the legacy
   player is listed for removal
+
+#### Scenario: An Apple TV player's Apple TV+ mini-app
+
+- **WHEN** a legacy Apple TV player's Apple TV+ mini-app opens the Home
+  Assistant source TV
+- **THEN** the review names Control4's Apple TV Universal Minidriver as its
+  replacement, and the migration uses `um_Apple_TV.c4z` once it is in the
+  project
+- **AND** on a legacy Android TV player, a mini-app that opens a source named TV
+  is not matched to the Apple TV app
 
 #### Scenario: Legacy Programming uses runtime-created events
 

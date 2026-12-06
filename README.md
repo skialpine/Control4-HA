@@ -96,23 +96,23 @@ If these drivers help you, you can support the project:
 
 <div style="font-size: small">
 
-| Home Assistant device                  | Home Assistant domain    | Control4 driver                        | In Control4                                                      |
-| -------------------------------------- | ------------------------ | -------------------------------------- | ---------------------------------------------------------------- |
-| Light                                  | `light`                  | Home Assistant Light                   | A light with on/off, level and, where reported, color and white  |
-| Switch, outlet or on/off equipment     | `switch`, on/off `light` | Home Assistant Switch                  | An on/off button and relay, with Turn On, Turn Off and Toggle    |
-| Door, window, motion or other sensor   | `binary_sensor`          | HA Binary Sensor                       | A contact or motion sensor, with optional notifications          |
-| Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor                      | A reading with its unit, and variables for Programming           |
-| Thermostat                             | `climate`                | HA Thermostat                          | A thermostat with modes, setpoints, presets, schedules and holds |
-| Humidifier or dehumidifier             | `humidifier`             | HA Humidifier                          | A humidity control with its modes and target                     |
-| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds)                 | A fan with on/off and its speeds                                 |
-| Blind, shade or cover                  | `cover`                  | HA Blinds                              | A blind with open, close, level and, where reported, tilt        |
-| Garage door                            | `cover` (garage)         | HA Garage Door                         | Relay and contact connections for a garage door controller       |
-| Lock                                   | `lock`                   | HA Lock                                | A lock with lock, unlock and jam reporting                       |
-| Alarm panel                            | `alarm_control_panel`    | HA Alarm Panel                         | A security panel and partition, with its arm modes and codes     |
-| Media player                           | `media_player`           | HA Media Player                        | A media source with transport controls, volume and Now Playing   |
-| Streaming apps on a media player       | `media_player`           | HA Media Apps, and HA App - Custom App | Control4's Universal Minidrivers for Netflix, YouTube and others |
-| Event, such as a button or doorbell    | `event`                  | HA Event                               | Programming events for each press or ring                        |
-| Choice list, such as a mode            | `select`                 | HA Select                              | The current option, and a command to choose another              |
+| Home Assistant device                  | Home Assistant domain    | Control4 driver        | In Control4                                                      |
+| -------------------------------------- | ------------------------ | ---------------------- | ---------------------------------------------------------------- |
+| Light                                  | `light`                  | Home Assistant Light   | A light with on/off, level and, where reported, color and white  |
+| Switch, outlet or on/off equipment     | `switch`, on/off `light` | Home Assistant Switch  | An on/off button and relay, with Turn On, Turn Off and Toggle    |
+| Door, window, motion or other sensor   | `binary_sensor`          | HA Binary Sensor       | A contact or motion sensor, with optional notifications          |
+| Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor      | A reading with its unit, and variables for Programming           |
+| Thermostat                             | `climate`                | HA Thermostat          | A thermostat with modes, setpoints, presets, schedules and holds |
+| Humidifier or dehumidifier             | `humidifier`             | HA Humidifier          | A humidity control with its modes and target                     |
+| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds) | A fan with on/off and its speeds                                 |
+| Blind, shade or cover                  | `cover`                  | HA Blinds              | A blind with open, close, level and, where reported, tilt        |
+| Garage door                            | `cover` (garage)         | HA Garage Door         | Relay and contact connections for a garage door controller       |
+| Lock                                   | `lock`                   | HA Lock                | A lock with lock, unlock and jam reporting                       |
+| Alarm panel                            | `alarm_control_panel`    | HA Alarm Panel         | A security panel and partition, with its arm modes and codes     |
+| Media player                           | `media_player`           | HA Media Player        | A media source with transport controls, volume and Now Playing   |
+| Streaming apps on a media player       | `media_player`           | HA Media Apps          | Control4's Universal Minidrivers for Netflix, YouTube and others |
+| Event, such as a button or doorbell    | `event`                  | HA Event               | Programming events for each press or ring                        |
+| Choice list, such as a mode            | `select`                 | HA Select              | The current option, and a command to choose another              |
 
 </div>
 

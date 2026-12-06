@@ -3,7 +3,7 @@
 Connects Media Apps to one Home Assistant Media Player. Each Media App puts one
 service, such as Netflix or HBO Max, in the room. Selecting it opens that app on
 the player, waking the player first. Media Apps are Control4's Universal
-Minidrivers, plus the suite's **Custom App** for a service that has none.
+Minidrivers; the suite carries no app driver of its own.
 
 Add apps from **Device Setup** on the Media Player: under **Apps**, choose the
 apps and select **Add apps**. The first time, this driver is added to the

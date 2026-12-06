@@ -1,21 +1,14 @@
--- The packages a Media Player's Apps setup may ask the Coordinator to install:
--- HA Media Apps and the Custom App. Every other app is Control4's Universal
--- Minidriver for it, which the project already has.
+-- The package a Media Player's Apps setup may ask the Coordinator to install:
+-- HA Media Apps. The suite carries no app driver; every app is Control4's
+-- Universal Minidriver for it, which the installer adds in Composer.
 require("lib.utils")
-local catalog = require("ha.media-app-catalog")
 
-local M = { switcher = "HA.Media.Apps.c4z", custom = catalog.custom.file }
-local allowed = { [M.switcher] = true, [M.custom] = true }
-M.all = { M.switcher, M.custom }
+local M = { switcher = "HA.Media.Apps.c4z" }
+local allowed = { [M.switcher] = true }
+M.all = { M.switcher }
 -- Each package's installer label, model and proxies, for suite updates.
 M.packages = {
   { family = "Media apps", file = M.switcher, model = "HA Media Apps", proxies = { ["5001"] = "avswitch" } },
-  {
-    family = catalog.custom.name,
-    file = M.custom,
-    model = catalog.custom.model,
-    proxies = { ["5001"] = "media_player" },
-  },
 }
 
 -- A checked copy of a requested file list, or nil when any entry is not one

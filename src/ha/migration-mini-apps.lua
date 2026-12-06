@@ -1,18 +1,17 @@
 -- The legacy mini-apps on the Virtual Switcher of a legacy player that only
 -- launches apps. A legacy mini-app works only while the legacy suite's other
--- drivers are in the project, so the migration replaces each one: with
+-- drivers are in the project, so the migration replaces each one with
 -- Control4's Universal Minidriver for its app, a copy of one the project
--- already uses, or with HA Custom App named after the app when the installer
--- chooses it. Never a Custom App on its own: whether Control4 has a Universal
--- Minidriver for an app only the installer can tell. The replacement takes the
+-- already uses. The suite carries no app driver: when the project has none for
+-- an app, the installer adds it in Composer. The replacement takes the
 -- mini-app's name and room, and its App output goes to the same-numbered App
 -- input on HA Media Apps. The legacy mini-app stays as it is until the
 -- installer removes it with the player.
 require("lib.utils")
 local assess = require("ha.migration-assessment")
 local catalog = require("ha.media-app-catalog")
-local companion = require("ha.migration-companion")
 local legacy = require("ha.legacy-identity")
+local legacyProfile = require("ha.legacy-driver-profile")
 local project = require("ha.commissioning-project")
 local shared = require("ha.upgrade-shared")
 local topology = require("ha.media-topology")
@@ -37,20 +36,18 @@ local function haSource(entry, rows)
   return text(propertiesOf(entry.driver)[SOURCE_PROPERTY]) or topology.miniApp(entry.proxy, rows).name
 end
 
--- A Custom App's App Name, or nil while it is empty.
-local function customAppName(proxy)
-  return text(propertiesOf(topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY)))["App Name"])
-end
-
 -- Each mini-app on the original's Virtual Switcher, by App input: { input
 -- (the switcher's), app (HA Media Apps'), proxy, driver, name, appName (the app
--- it opens), room, roomName }.
+-- it opens, as Home Assistant names it), known (its catalog app, found by that
+-- name on the original's platform, or nil), room, roomName }.
 -- rows is every device's row (topology.devices()). retired is what M.retire
 -- recorded, so a mini-app the installer has since removed keeps its driver ID
 -- and old driver's name.
 function M.originals(source, rows, retired)
   rows = rows or topology.devices()
   retired = retired or {}
+  local profile = legacyProfile.forSource(source)
+  local platform = profile and profile.platform
   local found = {}
   for _, edge in ipairs(source.edges or {}) do
     local role = edge.direction == "input" and assess.destination(edge.binding, source, edge.owner)
@@ -69,6 +66,7 @@ function M.originals(source, rows, retired)
       }
       local entry = found[#found]
       entry.appName = (next(row) and haSource(entry, rows)) or gone.app
+      entry.known = catalog.find(entry.appName, platform)
     end
   end
   table.sort(found, function(a, b)
@@ -77,28 +75,30 @@ function M.originals(source, rows, retired)
   return found
 end
 
--- Whether app (a mini-app as topology.miniApp reads it) opens appName.
-local function opens(appName, app)
-  return catalog.same(appName, app.name) or catalog.same(appName, app.known)
+-- Whether app (a mini-app as topology.miniApp reads it) opens the app of
+-- entry (one of M.originals).
+local function opens(entry, app)
+  return catalog.same(entry.appName, app.name) or catalog.same(entry.known or entry.appName, app.known)
 end
 
--- The originals, each with file, its replacement's: the Custom App when
--- customApps (switcher inputs, as strings, to true) chose it, else the Universal
--- Minidriver for the same app among apps (topology.projectApps, read here when
--- not given). file is nil while the project has none.
-function M.plan(source, customApps, apps)
+-- The app's name as the installer finds it in Composer: the catalog's, else
+-- Home Assistant's.
+local function appTitle(entry)
+  return entry.known and entry.known.name or entry.appName
+end
+
+-- The originals, each with file, its replacement's: the Universal Minidriver
+-- for the same app among apps (topology.projectApps, read here when not
+-- given). file is nil while the project has none.
+function M.plan(source, apps)
   local rows = topology.devices()
   local plan = M.originals(source, rows)
   apps = apps or topology.projectApps(rows)
   for _, entry in ipairs(plan) do
-    if type(customApps) == "table" and customApps[tostring(entry.input)] then
-      entry.file, entry.custom = catalog.custom.file, true
-    else
-      for _, app in ipairs(apps) do
-        if opens(entry.appName, app) then
-          entry.file = app.file
-          break
-        end
+    for _, app in ipairs(apps) do
+      if opens(entry, app) then
+        entry.file = app.file
+        break
       end
     end
   end
@@ -107,11 +107,8 @@ end
 
 -- What replaces a planned mini-app, as the review shows it.
 function M.label(entry)
-  if entry.custom then
-    return "HA Custom App named " .. entry.appName
-  end
   return "Control4's "
-    .. entry.appName
+    .. appTitle(entry)
     .. " Universal Minidriver"
     .. (entry.file and "" or ", once you add it to " .. entry.roomName .. " in Composer")
 end
@@ -123,17 +120,12 @@ function M.composerSteps(plan)
   for _, entry in ipairs(plan) do
     if not entry.file then
       steps[#steps + 1] = ("Add Control4's %s Universal Minidriver to %s in Composer, then choose Check Composer changes."):format(
-        entry.appName,
+        appTitle(entry),
         entry.roomName
       )
     end
   end
-  if #steps == 0 then
-    return nil
-  end
-  steps[#steps + 1] = "If Control4 has none for an app, select Use HA Custom App instead beside it,"
-    .. " then choose Check Composer changes."
-  return table.concat(steps, " ")
+  return #steps > 0 and table.concat(steps, " ") or nil
 end
 
 -- A mini-app's App input on HA Media Apps, as Composer names it.
@@ -154,32 +146,21 @@ local function onInput(entry, switcher)
 end
 
 -- The app on a mini-app's App input of HA Media Apps when it opens the
--- mini-app's app (a Custom App by its App Name), or nil. The installer can
--- connect another app there after the migration; it replaces nothing.
+-- mini-app's app, or nil. The installer can connect another app there after
+-- the migration; it replaces nothing.
 local function replacementOn(entry, switcher, rows)
   local on = onInput(entry, switcher)
   if not on or not entry.appName then
     return nil
-  elseif topology.appFile(on, rows) == catalog.custom.file then
-    return catalog.same(entry.appName, customAppName(on)) and on or nil
   end
-  return opens(entry.appName, topology.miniApp(on, rows)) and on or nil
+  return opens(entry, topology.miniApp(on, rows)) and on or nil
 end
 
 -- A copy of the replacement's file in the mini-app's room whose App output is
--- free. A Custom App only when it opens this app already, or when it is named
--- after the mini-app with its App Name still unset, as one an earlier attempt
--- added and stopped before naming.
+-- free.
 local function idleCopy(entry)
   return topology.idleInRoom(entry.file, entry.room, function(proxy)
-    if topology.appConsumer(proxy) then
-      return false
-    elseif not entry.custom then
-      return true
-    end
-    local appName = customAppName(proxy)
-    return appName == entry.appName
-      or (C4:GetDeviceDisplayName(proxy) == entry.name and (appName == nil or appName == catalog.custom.name))
+    return not topology.appConsumer(proxy)
   end)
 end
 
@@ -199,13 +180,13 @@ local function addProblem(entry, problem)
         .. " in place. Choose Retry driver setup."
       ):format(entry.name, entry.roomName),
     }
-  elseif not entry.custom and (problem.driverLoad or problem.missingDrivers) then
+  elseif problem.driverLoad or problem.missingDrivers then
     return {
       attention = (
         "Control4 could not add a copy of %s to %s, so nothing changed and the old driver remains in place."
         .. " Add Control4's %s Universal Minidriver to %s in Composer"
         .. RETRY
-      ):format(entry.file, entry.roomName, entry.appName, entry.roomName),
+      ):format(entry.file, entry.roomName, appTitle(entry), entry.roomName),
     }
   end
   return problem
@@ -219,30 +200,6 @@ local function addCopy(entry)
     end)
     :next(nil, function(problem)
       error(addProblem(entry, problem), 0)
-    end)
-end
-
--- A Custom App for the mini-app opens its app.
-local function nameCustom(entry, proxy)
-  if not entry.custom or customAppName(proxy) == entry.appName then
-    return resolve(proxy)
-  end
-  C4:SendToDevice(
-    topology.id(C4:GetBoundProviderDevice(proxy, topology.PROXY)),
-    "HA_MEDIA_APP_CONFIGURE",
-    { APP_NAME = entry.appName }
-  )
-  local problem = ("%s did not take the app name %s. Set App Name to %s in its Properties in Composer" .. RETRY):format(
-    entry.name,
-    entry.appName,
-    entry.appName
-  )
-  return companion
-    .readBack(function()
-      return customAppName(proxy) == entry.appName
-    end, { attention = problem })
-    :next(function()
-      return proxy
     end)
 end
 
@@ -285,9 +242,6 @@ local function replace(entry, switcher)
     copy = idle and resolve(idle) or addCopy(entry)
   end
   return copy
-    :next(function(proxy)
-      return nameCustom(entry, proxy)
-    end)
     :next(function(proxy)
       return takeName(entry, proxy)
     end)
@@ -346,13 +300,11 @@ function M.connected(source, switcher, retired)
       line.replacement = ("%s is on %s, but it doesn't open %s"):format(
         C4:GetDeviceDisplayName(other) or "Another app",
         where,
-        entry.appName or entry.name
+        appTitle(entry) or entry.name
       )
     elseif on then
       local name = C4:GetDeviceDisplayName(on) or topology.appFile(on, rows) or "An app"
-      local custom = topology.appFile(on, rows) == catalog.custom.file and customAppName(on)
-      line.replacement = custom and ("%s, HA Custom App named %s, connected to %s"):format(name, custom, where)
-        or ("%s, connected to %s"):format(name, where)
+      line.replacement = ("%s, connected to %s"):format(name, where)
       line.unconnected = nil
     end
     found[#found + 1] = line

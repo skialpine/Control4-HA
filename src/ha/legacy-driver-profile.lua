@@ -578,10 +578,15 @@ local switcherRoles = {
 for app = 1, 25 do
   switcherRoles[3200 + app] = { class = "RF_HOMEASSISTANT_APP", provider = false, miniApp = app }
 end
-for kind, platform in pairs({ appletv = { "AppleTV", "Apple TV" }, androidtv = { "AndroidTV", "Android TV" } }) do
+for kind, platform in pairs({
+  appletv = { "AppleTV", "Apple TV", "apple_tv" },
+  androidtv = { "AndroidTV", "Android TV", "android_tv" },
+}) do
   profiles[identity.file("media_player_" .. kind)] = {
     family = "media_player",
     model = "Home Assistant Media Player - " .. platform[1],
+    -- The platform its mini-apps open apps on, as the app catalog names it.
+    platform = platform[3],
     manufacturer = identity.vendor,
     version = "20261008",
     proxies = { "media_player.c4i", "media_service.c4i", "avswitch.c4i" },

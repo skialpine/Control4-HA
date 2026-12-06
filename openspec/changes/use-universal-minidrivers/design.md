@@ -36,7 +36,7 @@ See proposal.md for why. The current state that shapes the approach:
 - One path per app per room, with every app chosen in Device Setup either
   connected or named with the installer's next step.
 - Apple TV launches keep working for UMs through the catalog.
-- The release carries one app driver (Custom App) instead of thirteen.
+- The release carries no app driver of its own, instead of thirteen.
 
 **Non-Goals:**
 
@@ -57,7 +57,6 @@ file, named by the app's `APP_NAME`. It leaves out:
 
 - the legacy suite's mini-app files, which the guided migration replaces;
   offering copies would add devices that need migrating;
-- the suite's own Custom App, which is always offered as its own entry;
 - a UM this player can't open: on an Apple TV, one with no catalog Apple TV ID
   that Home Assistant doesn't list; on an Android TV, one with neither an
   Android TV package nor a catalog ID nor a Home Assistant source.
@@ -98,8 +97,8 @@ For each app, in order:
 A copy whose add fails, because Director reports 0 or doesn't answer in time, is
 named in the result as not added, with the steps "Select Add apps to try again.
 If it still fails, add the Universal Minidriver for <app> to <room> in
-Composer". The Custom App keeps today's path: the Coordinator carries and
-installs it.
+Composer". The Coordinator installs only HA Media Apps, the first time a room
+gets one; every app's file is already on the controller.
 
 Alternative: share one UM across rooms by connecting it to every room's HA Media
 Apps. That works when the rooms don't share switchers. It makes ambiguous paths
@@ -121,19 +120,18 @@ test controller, adding a UM reports, in order:
    its variables: `APP_NAME` on the driver comes after the output exists.
 
 So when a `media_player.c4i` proxy is added to HA Media Apps' room, HA Media
-Apps keeps its ID. If the proxy already has its App output, as the Custom App
-does, HA Media Apps connects it at once; otherwise the driver's `APP_NAME`
-variable connects it. A mini-app needs `APP_NAME` to open anyway. HA Media Apps
-connects it to its first free App input only when no other device in the room
-has an App input, of either class: `RF_MINI_APP`, or the legacy suite's
-`RF_HOMEASSISTANT_APP`, which a legacy Virtual Switcher's App inputs take. Until
-the installer removes a legacy player after its migration, its Virtual Switcher
-holds HA Media Apps back, and the **Added App** status says to remove the old
-driver in Composer. Otherwise, or when no input is free, it leaves the device
-unconnected, sets its **Added App** status to say which device and why, and logs
-it. It never disconnects anything. It connects only proxies added while it runs,
-so a mini-app already in the project, and the installer's choices about it, stay
-as they are.
+Apps keeps its ID. If the proxy already has its App output, HA Media Apps
+connects it at once; otherwise the driver's `APP_NAME` variable connects it. A
+mini-app needs `APP_NAME` to open anyway. HA Media Apps connects it to its first
+free App input only when no other device in the room has an App input, of either
+class: `RF_MINI_APP`, or the legacy suite's `RF_HOMEASSISTANT_APP`, which a
+legacy Virtual Switcher's App inputs take. Until the installer removes a legacy
+player after its migration, its Virtual Switcher holds HA Media Apps back, and
+the **Added App** status says to remove the old driver in Composer. Otherwise,
+or when no input is free, it leaves the device unconnected, sets its **Added
+App** status to say which device and why, and logs it. It never disconnects
+anything. It connects only proxies added while it runs, so a mini-app already in
+the project, and the installer's choices about it, stay as they are.
 
 Device Setup may add a copy into the same room. Whichever driver connects the
 copy first wins; the other finds it already on HA Media Apps and counts it
@@ -149,13 +147,33 @@ start. That would take back a mini-app the installer had deliberately
 disconnected. Reacting only to the add event keeps the installer's later
 choices.
 
-### Removing the twelve drivers
+### Removing the suite's app drivers
 
-`tools/media_apps.py` generates only the Custom App driver, the catalog and the
-Device Setup tiles. The twelve `drivers/app-*` folders, their icon sets and
-their manuals are deleted. `media-app-packages.lua` lists HA Media Apps and the
-Custom App. Release install, installed-suite detection, package identity checks
-and the migration's exclusion list follow from that list, with no other code.
+`tools/media_apps.py` generates only the catalog and the Device Setup tiles. The
+twelve `drivers/app-*` folders, `drivers/app-custom`, their icon sets and their
+manuals are deleted, and so is the Custom App's module `src/ha/media-app.lua`.
+`media-app-packages.lua` lists only HA Media Apps. Release install,
+installed-suite detection, package identity checks and the migration's exclusion
+list follow from that list, with no other code.
+
+The Custom App first stayed for a service with no UM. It is removed too
+(2026-12-05): Control4 publishes a UM for every legacy mini-app checked, and an
+installer adds any UM in Composer, so a suite app driver only gave the project a
+second kind of app to keep. Its `HA_APPLE_TV_ID` and `HA_ANDROID_TV_ID`
+variables and its status request go with it; a UM's IDs come from the catalog
+and its `UM_NV_SHIELD` variable.
+
+### Platform names
+
+On an Apple TV, Home Assistant lists the Apple TV app as "TV" (and Apple Music
+as "Music"). On a TV or another player, "TV" is a TV input, so a plain alias
+would make Launch App and Device Setup treat that input as the Apple TV app.
+`apps.json` gives such a name under `platform_names`, and
+`catalog.find(name, platform)` matches it only on that platform. Device Setup
+and Launch App don't need it: on an Apple TV the catalog's app ID opens the app.
+The migration does: a legacy Apple TV launcher's Apple TV+ mini-app names the
+source "TV", and its profile's platform lets the migration match it to
+`um_Apple_TV.c4z`.
 
 ### Migration fixes found in qualification
 
@@ -193,13 +211,12 @@ driver to replace:
 - With no matching UM in the project, a driver can't add one. The review names
   each such app with the room: "Add Control4's Netflix Universal Minidriver to
   Den in Composer, then choose Check Composer changes." The migration then uses
-  that copy. A driver can't tell whether Control4 has a UM for a name the
-  catalog doesn't know, so the same item lets the installer choose a Custom App
-  for that app instead, with App Name set to the app's name. The migration never
-  picks the Custom App on its own (the owner's choice: the UM is the standard).
-  While the legacy Virtual Switcher is in the room, HA Media Apps is not the
-  room's only App switcher, so it doesn't take the added UM onto another input
-  first.
+  that copy. When the catalog knows the app, the item uses the catalog's name,
+  which is how Control4 names the UM ("Paramount+" for a "Paramount Plus"
+  source, "Apple TV" for an Apple TV launcher's "TV"). The suite has no app
+  driver to offer instead. While the legacy Virtual Switcher is in the room, HA
+  Media Apps is not the room's only App switcher, so it doesn't take the added
+  UM onto another input first.
 - Programming and other references to a mini-app go through the same reference
   review as any original.
 - The legacy mini-apps join **Show old drivers to remove** with the player. The
@@ -208,8 +225,9 @@ driver to replace:
 
 Alternative: keep the legacy mini-apps on HA Media Apps (the first plan). It
 leaves apps that stop working after the legacy suite is removed. Alternative: a
-Custom App for every app with no UM file on the controller. That works with no
-Composer step but leaves Custom Apps where the project should have UMs.
+suite Custom App for an app with no UM in the project. That saves a Composer
+step but leaves a suite driver where the project should have Control4's UM, and
+the suite no longer carries one.
 
 ## Risks / Trade-offs
 
