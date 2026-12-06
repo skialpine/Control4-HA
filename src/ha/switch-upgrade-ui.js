@@ -327,17 +327,34 @@ var SwitchUpgradePage = (function () {
     item.appendChild(links);
   }
 
-  // Each legacy mini-app with what replaces it.
+  // The room's apps: once the migration connected them, the apps to test;
+  // before that, only the Universal Minidrivers still to add in Composer. The
+  // old mini-apps' names appear only where the page lists what to delete.
   function miniAppList(item, row) {
-    item.appendChild(detailLine("Mini-apps"));
-    var apps = document.createElement("ul");
-    apps.className = "upgrade-worklist";
-    row.miniApps.forEach(function (app) {
+    var apps = row.miniApps, lines, heading;
+    if (apps.some(function (app) { return app.test || app.unconnected; })) {
+      var problems = apps.some(function (app) { return app.unconnected; });
+      heading = problems ? "Apps" : "Apps to test";
+      lines = apps.map(function (app) { return app.unconnected ? app.app + ": " + app.replacement : app.test; });
+    } else {
+      var missing = apps.filter(function (app) { return app.missing; });
+      if (!missing.length) {
+        item.appendChild(detailLine((apps.length === 1 ? "Its app has" : "All " + apps.length + " of its apps have")
+          + " a Control4 Universal Minidriver, which Quick Setup connects to HA Media Apps in " + row.room + "."));
+        return;
+      }
+      heading = "Add in Composer, in any room";
+      lines = missing.map(function (app) { return app.replacement; });
+    }
+    item.appendChild(detailLine(heading));
+    var list = document.createElement("ul");
+    list.className = "upgrade-worklist";
+    lines.forEach(function (text) {
       var line = document.createElement("li");
-      line.appendChild(document.createTextNode(app.name + " → " + app.replacement));
-      apps.appendChild(line);
+      line.appendChild(document.createTextNode(text));
+      list.appendChild(line);
     });
-    item.appendChild(apps);
+    item.appendChild(list);
   }
 
   function manualNaming(item, row) {

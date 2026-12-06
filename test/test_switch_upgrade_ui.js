@@ -693,18 +693,17 @@ test("the result shows each programming step as Lua words it", () => {
   assert.ok(rows.includes("Step from Lua."));
 });
 
-test("a launcher's mini-apps show their replacements, and a missing one waits for Composer", () => {
+test("a launcher waiting for apps lists only the Universal Minidrivers still to add", () => {
   const { context, sent, get, reply } = fixture();
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
   const miniApps = [
     { input: 3201, name: "Netflix", app: "Netflix", replacement: "Control4's Netflix Universal Minidriver" },
     { input: 3203, name: "Stremio", app: "Stremio", missing: true,
-      replacement: "Control4's Stremio Universal Minidriver, once you add it to Den in Composer" },
+      replacement: "Control4's Stremio Universal Minidriver" },
   ];
   const waiting = { saved: true, token: "apps", rows: [{
     id: 51, state: "review", family: "media_player", name: "Den Apple TV", room: "Den", replacement: "Den Apple TV",
-    message: "Add Control4's Stremio Universal Minidriver to Den in Composer, then choose Check Composer changes.",
     miniApps,
   }] };
   reply(waiting);
@@ -713,8 +712,10 @@ test("a launcher's mini-apps show their replacements, and a missing one waits fo
   }
   const all = nodes(get("migration-switches"));
   const text = all.map((node) => node.textContent).filter(Boolean);
-  assert.ok(text.includes("Netflix → Control4's Netflix Universal Minidriver"));
-  assert.ok(text.includes("Stremio → Control4's Stremio Universal Minidriver, once you add it to Den in Composer"));
+  assert.ok(text.includes("Add in Composer, in any room"));
+  assert.ok(text.includes("Control4's Stremio Universal Minidriver"));
+  assert.ok(!text.some((line) => line.includes("Netflix")), "an app the project already has is not listed");
+  assert.ok(!text.some((line) => line.includes("→")), "no old-to-new mapping");
   assert.ok(!text.some((line) => line.includes("Custom App")), "the suite offers no app driver of its own");
   assert.equal(get("migration-heading").textContent, "Add the missing apps");
   assert.equal(get("migration-summary").textContent,
@@ -724,28 +725,49 @@ test("a launcher's mini-apps show their replacements, and a missing one waits fo
   get("migration-next").onclick();
   assert.equal(sent.at(-1).action, "resume");
   assert.equal(sent.at(-1).customApps, undefined, "Check Composer changes sends no app choice");
+
+  miniApps[1] = { input: 3203, name: "Stremio", app: "Stremio", replacement: "Control4's Stremio Universal Minidriver" };
+  reply(waiting);
+  const ready = nodes(get("migration-switches")).map((node) => node.textContent).filter(Boolean);
+  assert.ok(ready.includes(
+    "All 2 of its apps have a Control4 Universal Minidriver, which Quick Setup connects to HA Media Apps in Den."));
+  assert.ok(!ready.includes("Add in Composer, in any room"));
+  assert.equal(get("migration-next").textContent, "Continue migration");
 });
 
-test("the result shows the app the migration connected for each mini-app", () => {
-  const { context, get, reply } = fixture();
+test("the result lists the apps to test, by the names rooms show", () => {
+  const { context, get, reply, progress } = fixture();
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
-  reply({ saved: true, token: "apps", rows: [{
+  const result = { saved: true, token: "apps", rows: [{
     id: 51, state: "upgraded", family: "media_player", name: "Den Apple TV", room: "Den",
     oldDriver: "Den Apple TV (old driver 51)",
     miniApps: [
-      { input: 3201, name: "Netflix", replacement: "Netflix, connected to App 1 on Den Apps" },
-      { input: 3203, name: "Stremio", replacement: "Stremio, connected to App 3 on Den Apps" },
+      { input: 3201, name: "Netflix (old driver 71)", app: "Netflix", test: "Netflix",
+        replacement: "Netflix, connected to App 1 on Den Apps" },
+      { input: 3203, name: "Stremio (old driver 73)", app: "Stremio", test: "Stremio",
+        replacement: "Stremio, connected to App 3 on Den Apps" },
     ],
-  }] });
+  }] };
+  reply(result);
   function nodes(node) {
     return [node, ...node.children.flatMap(nodes)];
   }
   const all = nodes(get("migration-switches"));
   const text = all.map((node) => node.textContent).filter(Boolean);
-  assert.ok(text.includes("Netflix → Netflix, connected to App 1 on Den Apps"));
-  assert.ok(text.includes("Stremio → Stremio, connected to App 3 on Den Apps"));
+  assert.ok(text.includes("Apps to test"));
+  assert.ok(text.includes("Netflix"));
+  assert.ok(text.includes("Stremio"));
+  assert.ok(!text.some((line) => line.includes("old driver") && line !== "Den Apple TV (old driver 51)"),
+    "old mini-app names are left to the removal list");
   assert.equal(all.filter((node) => node.type === "checkbox").length, 0, "nothing to choose once it is set");
+
+  result.rows[0].miniApps[1] = { input: 3203, name: "Stremio (old driver 73)", app: "Stremio", unconnected: true,
+    replacement: "Not connected to App 3 on Den Apps" };
+  progress(result);
+  const problem = nodes(get("migration-switches")).map((node) => node.textContent).filter(Boolean);
+  assert.ok(problem.includes("Apps"));
+  assert.ok(problem.includes("Stremio: Not connected to App 3 on Den Apps"));
 });
 
 test("Check removal lists a mini-app left after its player is deleted, with its own state", () => {

@@ -33,6 +33,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - A migration waiting for Universal Minidrivers to be added in Composer now
   continues after a driver update, instead of saying it could not be verified,
   and its message always lists only the apps still missing.
+- The migration page lists only the apps still to add in Composer, in any room,
+  and once the migration has connected them, the apps to test by the names rooms
+  show. Old mini-app names appear only in the list of drivers to remove.
 
 ### Removed
 

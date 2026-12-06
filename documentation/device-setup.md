@@ -74,15 +74,15 @@ device it will control. A Light used for an on/off load keeps its Light role.
    Each one's replacement is Control4's Universal Minidriver for the same app,
    from those already in the project. It takes the mini-app's name and room and
    connects to the same-numbered **App** input of HA Media Apps. If the project
-   has none for an app, Quick Setup shows **Add the missing apps** and names the
-   app and the room: add Control4's Universal Minidriver for it to that room in
-   Composer, then choose **Check Composer changes**. On an Apple TV, Home
-   Assistant lists the Apple TV app as TV; its Universal Minidriver is
-   Control4's Apple TV. Programming that uses a mini-app is listed with the
-   player's: move it to the app that replaces it. When the run ends, the result
-   lists each **App** input with the app connected to it. If Control4 does not
-   rename an added app, rename it as the message says, then choose **Retry
-   driver setup**.
+   has none for an app, Quick Setup shows **Add the missing apps** and lists
+   only those apps: add Control4's Universal Minidriver for each to any room in
+   Composer, then choose **Check Composer changes**. Quick Setup copies it into
+   each room that needs it. On an Apple TV, Home Assistant lists the Apple TV
+   app as TV; its Universal Minidriver is Control4's Apple TV. Programming that
+   uses a mini-app is listed with the player's: move it to the app that replaces
+   it. When the run ends, the result lists the apps to test, by the names rooms
+   show. If Control4 does not rename an added app, rename it as the message
+   says, then choose **Retry driver setup**.
 1. When Quick Setup shows **Test the new drivers**, double-click each
    replacement in **System Design** to test its controls. The replacement uses
    the original name and room. Run the scenes and programming listed under the
