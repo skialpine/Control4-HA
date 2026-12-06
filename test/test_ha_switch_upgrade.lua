@@ -490,16 +490,23 @@ relayOwner, relayPort = 99, 5
 T.eq("a redirected relay blocks removal", reviewRemoval(upgrade, true, true).rows[1].state, "blocked")
 relayOwner, relayPort = replacement, 2
 retired = true
+-- A replacement check that still fails no longer decides anything.
+programs = true
+local removal = reviewRemoval(upgrade, true, true)
 T.eq(
   "cleanup checks removal after the installer deletes the old driver",
-  reviewRemoval(upgrade, true, true).rows[1].message,
-  "Removed from Control4."
+  { removal.rows[1].state, removal.rows[1].message },
+  { "removed", "Removed from Control4." }
 )
-programs = true
+T.eq("with every old driver gone, the migration is done and cleared", {
+  removal.done,
+  upgrade:state().saved,
+  persist:get("HA.SwitchUpgrade.v1", nil, true),
+}, { true, false, nil })
 T.eq(
-  "a deleted old driver reads as removed even while a replacement check still fails",
-  reviewRemoval(upgrade, true, true).rows[1].state,
-  "removed"
+  "checking again says the migration is finished",
+  reviewRemoval(upgrade, true, true).error,
+  "This migration is finished. Choose Refresh status."
 )
 programs = false
 T.eq("the entry clears when the retired driver is gone", wizard():availability(), { count = 0, pending = false })

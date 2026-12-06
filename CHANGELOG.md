@@ -33,6 +33,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - A migration waiting for Universal Minidrivers to be added in Composer now
   continues after a driver update, instead of saying it could not be verified,
   and its message always lists only the apps still missing.
+- Once **Check removal** finds every old driver removed, the migration is
+  finished and cleared. Choosing **Done** no longer leads back to its results.
 
 ### Removed
 

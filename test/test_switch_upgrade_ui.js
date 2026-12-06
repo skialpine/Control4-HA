@@ -771,3 +771,28 @@ test("Check removal lists a mini-app left after its player is deleted, with its 
   assert.match(shown, /Netflix[\s\S]*Ready to remove in Composer\./);
   assert.match(shown, /Den Apple TV \(old driver 51\)[\s\S]*Removed from Control4\./);
 });
+
+test("once every old driver is removed, Done leaves the migration and nothing leads back to it", () => {
+  const { context, sent, get, reply } = fixture();
+  const back = get("migration-back"), next = get("migration-next");
+  context.SwitchUpgradePage.connect();
+  reply({ pending: true });
+  reply({ saved: true, canReviewRemoval: true, removalScope: "batch|51:61", rows: [
+    { id: 51, state: "upgraded", name: "Den Apple TV", room: "Den", oldDriver: "Den Apple TV (old driver 51)",
+      tested: true, referencesReviewed: true },
+  ] });
+  get("migration-cleanup").onclick();
+  reply({ done: true, rows: [
+    { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "removed", message: "Removed from Control4." },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Old drivers removed");
+  assert.equal(back.hidden, true);
+  assert.equal(next.textContent, "Done");
+  next.onclick();
+  assert.equal(sent.at(-1).action, "availability");
+  reply({ count: 1, pending: false });
+  assert.equal(sent.at(-1).action, "scan");
+  reply({ rows: [{ id: 90, name: "Porch", room: "Porch", state: "blocked", message: "Home Assistant does not offer it." }] });
+  assert.equal(get("migration-heading").textContent, "Migrate older drivers");
+  assert.equal(back.hidden, true, "the finished migration's results are gone");
+});
