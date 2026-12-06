@@ -754,6 +754,36 @@ minimum, 53.74 ms median, and 61.50 ms nearest-rank p95 and maximum. The driver
 used Info, logging off and latency diagnostics off. This measures the Director
 request and reply through the LAN; Composer rendering is outside this interval.
 
+## Coordinator start and device identity reads
+
+`startup.ready` times the Coordinator's whole `OnDriverLateInit` when Latency
+Diagnostics is on. Director's `C4:GetDeviceData` gathers a device's whole driver
+data on each call: in one controller log a call took about 5 ms for a Light and
+17 ms for a Media Player. On a project with 30 suite drivers, that log showed
+about 860 calls during one 5.65 s start, which Director's own warning timed. The
+start read every suite driver's model and version about 20 times, and the
+Coordinator's own model before each message to a driver. `ha.device-data` now
+keeps a model, manufacturer or version for one pass: the start, one message from
+Home Assistant, or one migration request.
+
+On a lab controller, a Coordinator with one Light and one Switch connected to a
+lab Home Assistant was restarted three times on each of two builds of
+2026-12-06. The builds were the same apart from the reads being shared. Logging
+was Off at level 3, Latency Diagnostics was on, and the clock was
+`C4:GetTickCount`. There were no excluded samples, and each report held one
+start.
+
+| Build                 | Starts | Min (ms) | Median (ms) | Max (ms) |
+| --------------------- | -----: | -------: | ----------: | -------: |
+| Reads not shared      |      3 |     6202 |        6346 |     6665 |
+| Reads shared per pass |      3 |     3862 |        3887 |     3921 |
+
+Over the same starts, `binding.validation` averaged 15.9 to 17.3 ms over 361 to
+448 checks without sharing, and 10.1 to 10.8 ms over 384 to 440 checks with it.
+The remaining start time is mostly those checks: each one reads the consumer's
+and the Coordinator's bindings from Director. These intervals are local
+processing within the driver, not Home Assistant or physical response.
+
 ## Filtered selected state recovery
 
 The Coordinator measures recovery through the existing opt-in latency

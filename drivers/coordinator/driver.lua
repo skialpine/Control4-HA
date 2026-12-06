@@ -790,9 +790,15 @@ local function lateInit()
   end
 end
 
--- Starting reads every suite driver's identity many times; one pass reads each once.
+-- Starting reads every suite driver's identity many times; one pass reads each
+-- once. startup.ready times the whole start, for the opt-in timing report.
 function OnDriverLateInit()
-  return deviceData.pass(lateInit)
+  local span = metrics:start("startup.ready")
+  local ok, err = pcall(deviceData.pass, lateInit)
+  metrics:finish(span, ok and "ok" or "failed")
+  if not ok then
+    error(err, 0)
+  end
 end
 
 function OnDriverDestroyed()
