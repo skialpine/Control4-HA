@@ -3,6 +3,7 @@
 local ids = require("ha.identities")
 local contract = require("ha.contract")
 local legacy = require("ha.legacy-driver-profile")
+local deviceData = require("ha.device-data")
 local M = {}
 local originals = {}
 local function original(family, model, versions, files)
@@ -42,13 +43,13 @@ function M.inspect(id, file)
   if not profile or legacy.contains(file) then
     return nil
   end
-  local model = C4:GetDeviceData(id, "model")
-  local version = C4:GetDeviceData(id, "version")
+  local model = deviceData.get(id, "model")
+  local version = deviceData.get(id, "version")
   if
     type(model) ~= "string"
     or model:match("^%s*(.-)%s*$") ~= profile.model
     or not profile.versions[tostring(version)]
-    or C4:GetDeviceData(id, "manufacturer") ~= profile.manufacturer
+    or deviceData.get(id, "manufacturer") ~= profile.manufacturer
   then
     return nil
   end

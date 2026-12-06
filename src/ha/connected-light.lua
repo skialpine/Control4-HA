@@ -5,6 +5,7 @@ local contract = require("ha.contract")
 local ids = require("ha.identities")
 local foundation = require("ha.foundation")
 local metrics = require("ha.performance").shared
+local deviceData = require("ha.device-data")
 require("lib.utils")
 
 local Target = {}
@@ -109,7 +110,7 @@ local function backedBySuite(device)
   local item = found[device] or found[tostring(device)]
   local protocol = item and type(item.protocol) == "table" and next(item.protocol)
   local root = tonumber(protocol) or device
-  local model = C4:GetDeviceData(root, "model")
+  local model = deviceData.get(root, "model")
   return model == ids.packages.interimLight.model
     or (
       model == ids.packages.light.model

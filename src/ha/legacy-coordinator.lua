@@ -4,6 +4,7 @@ local contract = require("ha.contract")
 local services = require("ha.legacy-services")
 local stateProjection = require("ha.legacy-state")
 local ids = require("ha.identities")
+local deviceData = require("ha.device-data")
 
 local Legacy = {}
 Legacy.__index = Legacy
@@ -46,9 +47,9 @@ local function family(device)
   if not row then
     return
   end
-  local model = C4:GetDeviceData(device, "model")
-  local manufacturer = C4:GetDeviceData(device, "manufacturer")
-  local version = C4:GetDeviceData(device, "version")
+  local model = deviceData.get(device, "model")
+  local manufacturer = deviceData.get(device, "manufacturer")
+  local version = deviceData.get(device, "version")
   local prototype = ids.legacyPrototypes[row.driverFileName]
   if prototype and model == prototype.model and manufacturer == "BP" and tostring(version) == prototype.version then
     return model, true
@@ -63,7 +64,7 @@ local function verifiedSuite(owner, peer, outputs)
   end
   local rows = C4:GetDevices({ DeviceIds = tostring(device) }) or {}
   local row = rows[device] or rows[tostring(device)]
-  local model = C4:GetDeviceData(device, "model")
+  local model = deviceData.get(device, "model")
   for family, package in pairs(ids.packages) do
     if family ~= "coordinator" and row and row.driverFileName == package.file and model == package.model then
       return SendUIRequest(device, "HA_LEGACY_WIRE", {}) == "<legacy_wire>ignore-v1</legacy_wire>"

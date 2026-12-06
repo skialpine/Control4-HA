@@ -11,6 +11,7 @@ local deferred = require("deferred")
 require("lib.utils")
 local log = require("lib.logging")
 local companions = require("lib.companions")
+local deviceData = require("ha.device-data")
 
 local M = {}
 local light, interimLight, switch = ids.packages.light, ids.packages.interimLight, ids.packages.switch
@@ -92,7 +93,7 @@ end
 local function identified(id, row, outputs)
   local family = packages[row.driverFileName]
   local package = ids.packages[family]
-  if not package or C4:GetDeviceData(id, "model") ~= package.model then
+  if not package or deviceData.get(id, "model") ~= package.model then
     return nil
   end
   local input, provider = contract.consumerBinding(id, outputs)

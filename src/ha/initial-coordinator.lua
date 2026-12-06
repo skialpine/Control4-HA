@@ -3,6 +3,7 @@ local contract = require("ha.contract")
 local ids = require("ha.identities")
 local persist = require("lib.persist")
 local log = require("lib.logging")
+local deviceData = require("ha.device-data")
 require("lib.bindings")
 
 local M = {}
@@ -41,7 +42,7 @@ function M.connect(device)
       if
         contract.integer(candidate)
         and candidate ~= device
-        and C4:GetDeviceData(candidate, "model") == package.model
+        and deviceData.get(candidate, "model") == package.model
         and GetDeviceBindings(candidate, nil, true, nil, ids.coordinatorClass)[ids.coordinatorBinding]
       then
         if coordinator and coordinator ~= candidate then

@@ -4,6 +4,7 @@ local WebSocket = require("drivers-common-public.module.websocket")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local deferred = require("deferred")
+local deviceData = require("ha.device-data")
 local http = require("lib.http")
 local log = require("lib.logging")
 local metrics = require("ha.performance").shared
@@ -259,7 +260,8 @@ function Connection:_open()
       deadline("HA authentication timed out. Check the address and proxy WebSocket support.")
     end
   end)
-  ws:SetProcessMessageFunction(function(_, raw)
+  -- Each message is one pass: what it sets off reads each driver's identity once.
+  ws:SetProcessMessageFunction(deviceData.wrap(function(_, raw)
     if not active() then
       return
     end
@@ -305,7 +307,7 @@ function Connection:_open()
     else
       self:_fail("Unexpected HA authentication response", true)
     end
-  end)
+  end))
   local function offline()
     if active() then
       self:_fail("The Home Assistant connection was lost.", true)

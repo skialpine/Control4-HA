@@ -4,6 +4,7 @@ local Connection = require("ha.connection")
 local PortDiscovery = require("ha.port-discovery")
 local Hub = require("ha.hub")
 local Legacy = require("ha.legacy-coordinator")
+local deviceData = require("ha.device-data")
 local log = require("lib.logging")
 local persist = require("lib.persist")
 local codec = require("ha.codec")
@@ -697,7 +698,7 @@ function OnDriverInit()
   foundation.init("coordinator", address)
 end
 
-function OnDriverLateInit()
+local function lateInit()
   if foundation.lateInit() then
     cancelPortSearch()
     if legacy then
@@ -787,6 +788,11 @@ function OnDriverLateInit()
     apply()
     startReleaseCheck()
   end
+end
+
+-- Starting reads every suite driver's identity many times; one pass reads each once.
+function OnDriverLateInit()
+  return deviceData.pass(lateInit)
 end
 
 function OnDriverDestroyed()
