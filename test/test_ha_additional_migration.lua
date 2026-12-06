@@ -648,6 +648,32 @@ do
   end
   T.eq("the review offers no app driver of the suite's own", row.message:find("Custom", 1, true), nil)
 
+  -- A saved review that added nothing, as an earlier build left it: the row
+  -- reads what to add from the project, not the saved message.
+  f.record.message = "an earlier build's message"
+  T.eq("the row says what the project still needs", f.wizard:state().rows[1].message, miniApps.composerSteps(plan))
+  addDevice(3704, "um_Stremio.c4z", "Stremio", DEN, "Stremio")
+  ShimSetDevices(devices)
+  T.eq("once every app has one, the row asks for nothing", f.wizard:state().rows[1].message, nil)
+  -- The suite is updated before Check Composer changes. Nothing was added,
+  -- so there is no stage to verify: the run checks the project again.
+  local savedRevision = installed.upgradeRevision
+  installed.upgradeRevision = function(...)
+    local found = savedRevision(...)
+    return found and found + 1
+  end
+  local resumed = f.wizard:resume(f.wizard.batch.token)
+  installed.upgradeRevision = savedRevision
+  T.eq("after a driver update, Check Composer changes is not refused", resumed.error, nil)
+  T.eq("and adds the replacement, HA Media Apps and every app before the original moves", f.calls, {
+    "replacement",
+    { "HA.Media.Apps.c4z", ROOM, "Light Apps" },
+    { "um_netflix.c4z", ROOM, "Netflix" },
+    { "um_youtube_TV.c4z", ROOM, "YouTube TV" },
+    { "um_Stremio.c4z", ROOM, "Stremio" },
+    "original moves",
+  })
+
   row, f = run(true)
   T.eq(
     "then the replacement, HA Media Apps and each mini-app's replacement are added before the original moves",

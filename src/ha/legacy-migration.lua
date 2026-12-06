@@ -341,8 +341,9 @@ function legacyFlow.viewDetails(row, record, preview, view)
     -- Each mini-app with what replaces it; one with no Universal Minidriver in
     -- the project waits for the installer to add one in Composer.
     view.projectApps = view.projectApps or topology.projectApps()
+    local plan = miniApps.plan(s, view.projectApps)
     row.miniApps = {}
-    for _, entry in ipairs(miniApps.plan(s, view.projectApps)) do
+    for _, entry in ipairs(plan) do
       row.miniApps[#row.miniApps + 1] = {
         input = entry.input,
         name = entry.name,
@@ -350,6 +351,12 @@ function legacyFlow.viewDetails(row, record, preview, view)
         replacement = miniApps.label(entry),
         missing = not entry.file or nil,
       }
+    end
+    -- Until something is added, the review's only message is what to add in
+    -- Composer, so it is read from the project now rather than the saved one:
+    -- it stays current after a driver update or a refresh.
+    if not preview and not record.destination then
+      row.message = miniApps.composerSteps(plan)
     end
   end
   row.lighting = {}
@@ -1638,6 +1645,12 @@ end
 function Upgrade:legacyStageIssue(record, revision)
   -- A deleted replacement leaves no stage to verify; the retry adds a new one.
   if self:forgetDeletedReplacement(record) then
+    return nil
+  end
+  -- Nothing was added for this driver yet, such as a player whose review
+  -- waits for Universal Minidrivers: there is no stage to verify, and the run
+  -- checks the project again from the start.
+  if not record.destination then
     return nil
   end
   local source, device, batch = record.source, record.destination, self.batch

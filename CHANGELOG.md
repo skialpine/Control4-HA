@@ -30,6 +30,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   unconnected.
 - Migrating an older suite Apple TV player finds Control4's Apple TV Universal
   Minidriver for its Apple TV+ mini-app, which Home Assistant lists as TV.
+- A migration waiting for Universal Minidrivers to be added in Composer now
+  continues after a driver update, instead of saying it could not be verified,
+  and its message always lists only the apps still missing.
 
 ### Removed
 
