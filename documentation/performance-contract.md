@@ -784,6 +784,23 @@ The remaining start time is mostly those checks: each one reads the consumer's
 and the Coordinator's bindings from Director. These intervals are local
 processing within the driver, not Home Assistant or physical response.
 
+Quick Setup's migration requests run as one pass each. The same lab controller
+held one older suite driver to list and a saved migration of two media players.
+Every suite driver ran the same build. Each request was sent five times on each
+build, with the same logging, clock and diagnostics settings.
+
+| Request                   | Build                 | Requests | Min (ms) | Median (ms) | Max (ms) |
+| ------------------------- | --------------------- | -------: | -------: | ----------: | -------: |
+| Scan (`migration.assess`) | Reads not shared      |        5 |      434 |         436 |      625 |
+| Scan (`migration.assess`) | Reads shared per pass |        5 |      415 |         428 |      610 |
+| Availability with status  | Reads not shared      |        5 |       20 |          21 |       22 |
+| Availability with status  | Reads shared per pass |        5 |       20 |          21 |       21 |
+
+On this small project the two builds are within run-to-run variation, so these
+samples show no gain for migration requests. A controller log from a project
+with 30 suite drivers showed migration checks of up to 5.4 s. Measuring that
+project on the shared-read build is still outstanding.
+
 ## Filtered selected state recovery
 
 The Coordinator measures recovery through the existing opt-in latency

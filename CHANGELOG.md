@@ -22,9 +22,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
-- Home Assistant Connection starts, handles Home Assistant's messages and runs
-  Quick Setup's migration checks without holding the controller for seconds: it
-  reads each driver's model and version once per step instead of many times.
+- Home Assistant Connection starts faster, holding the controller for less time:
+  it reads each driver's model and version once while starting instead of many
+  times.
 
 ## v2026120601 - 2026-12-06
 
