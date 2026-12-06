@@ -327,17 +327,43 @@ var SwitchUpgradePage = (function () {
     item.appendChild(links);
   }
 
-  // Each legacy mini-app with what replaces it.
-  function miniAppList(item, row) {
-    item.appendChild(detailLine("Mini-apps"));
-    var apps = document.createElement("ul");
-    apps.className = "upgrade-worklist";
-    row.miniApps.forEach(function (app) {
+  // The room's apps: once the migration connected them, the apps to test;
+  // before that, only the Universal Minidrivers still to add in Composer, each
+  // once on the page: the migration copies one into every room that needs it.
+  // The old mini-apps' names appear only where the page lists what to delete.
+  function miniAppList(item, row, view) {
+    var apps = row.miniApps, lines, heading;
+    if (apps.some(function (app) { return app.test || app.unconnected; })) {
+      var problems = apps.some(function (app) { return app.unconnected; });
+      heading = problems ? "Apps" : "Apps to test";
+      lines = apps.map(function (app) { return app.unconnected ? app.app + ": " + app.replacement : app.test; });
+    } else {
+      var missing = apps.filter(function (app) { return app.missing; });
+      if (!missing.length) {
+        item.appendChild(detailLine((apps.length === 1 ? "Its app has" : "All " + apps.length + " of its apps have")
+          + " a Control4 Universal Minidriver, which Quick Setup connects to HA Media Apps in " + row.room + "."));
+        return;
+      }
+      lines = missing.map(function (app) { return app.replacement; }).filter(function (label) {
+        var first = !view.askedApps.has(label);
+        view.askedApps.add(label);
+        return first;
+      });
+      if (!lines.length) {
+        item.appendChild(detailLine("Waiting for the Universal Minidrivers listed above."));
+        return;
+      }
+      heading = "Add in Composer, in any room";
+    }
+    item.appendChild(detailLine(heading));
+    var list = document.createElement("ul");
+    list.className = "upgrade-worklist";
+    lines.forEach(function (text) {
       var line = document.createElement("li");
-      line.appendChild(document.createTextNode(app.name + " → " + app.replacement));
-      apps.appendChild(line);
+      line.appendChild(document.createTextNode(text));
+      list.appendChild(line);
     });
-    item.appendChild(apps);
+    item.appendChild(list);
   }
 
   function manualNaming(item, row) {
@@ -634,7 +660,7 @@ var SwitchUpgradePage = (function () {
     if (phase === "review" || row.state === "manual" || connectionReview || row.family && row.state === "review") {
       showConnections(item, row);
     }
-    if (row.miniApps && row.miniApps.length) miniAppList(item, row);
+    if (row.miniApps && row.miniApps.length) miniAppList(item, row, view);
     if (!view.running && row.state === "manual") manualSteps(item, row);
     if (!view.running && row.state === "target" && row.targetToConfirm) confirmLoad(item, row);
     if ((row.state === "review" || row.state === "manual" || phase === "review") && row.details && row.details.length) {
@@ -674,6 +700,8 @@ var SwitchUpgradePage = (function () {
       mixed: phase === "result" && rows.some(function (row) { return row.state === "review"; }),
       open: new Set(Array.from(list.querySelectorAll("details[open]")).map(function (item) { return item.dataset.id; })),
       focusId: focusRow && focusRow.dataset.row,
+      // Universal Minidrivers already asked for: one copy serves every room.
+      askedApps: new Set(),
     };
     list.textContent = "";
     if (view.mixed) {

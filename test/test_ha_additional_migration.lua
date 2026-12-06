@@ -636,7 +636,7 @@ do
     plan[3].file or false,
   }, { "um_netflix.c4z", "um_youtube_TV.c4z", false })
   T.eq("with none for one app, nothing is added", { row.state, f.calls }, { "review", {} })
-  T.eq("the review says what to add, as the plan has it", row.message, miniApps.composerSteps(plan))
+  T.eq("the review's list says what to add, so the row has no message of its own", row.message, nil)
   local listed = {}
   for index, entry in ipairs(plan) do
     listed[index] = { row.miniApps[index].name, row.miniApps[index].replacement, row.miniApps[index].missing }
@@ -646,15 +646,27 @@ do
       not entry.file or nil,
     })
   end
-  T.eq("the review offers no app driver of the suite's own", row.message:find("Custom", 1, true), nil)
+  T.eq("the review offers no app driver of the suite's own", miniApps.composerSteps(plan):find("Custom", 1, true), nil)
 
   -- A saved review that added nothing, as an earlier build left it: the row
   -- reads what to add from the project, not the saved message.
   f.record.message = "an earlier build's message"
-  T.eq("the row says what the project still needs", f.wizard:state().rows[1].message, miniApps.composerSteps(plan))
+  local function missing()
+    local names = {}
+    for _, app in ipairs(f.wizard:state().rows[1].miniApps) do
+      if app.missing then
+        names[#names + 1] = app.name
+      end
+    end
+    return names
+  end
+  T.eq("the row lists what the project still needs, without the saved message", {
+    f.wizard:state().rows[1].message,
+    missing(),
+  }, { nil, { "Stremio" } })
   addDevice(3704, "um_Stremio.c4z", "Stremio", DEN, "Stremio")
   ShimSetDevices(devices)
-  T.eq("once every app has one, the row asks for nothing", f.wizard:state().rows[1].message, nil)
+  T.eq("once every app has one, the row asks for nothing", missing(), {})
   -- The suite is updated before Check Composer changes. Nothing was added,
   -- so there is no stage to verify: the run checks the project again.
   local savedRevision = installed.upgradeRevision

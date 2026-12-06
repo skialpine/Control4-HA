@@ -589,7 +589,7 @@ do
         "Stremio",
         "Stremio",
         false,
-        "Control4's Stremio Universal Minidriver, once you add it to Bedroom in Composer",
+        "Control4's Stremio Universal Minidriver",
       },
       { 3205, "Kids Netflix", "Netflix", "um_netflix.c4z", "Control4's Netflix Universal Minidriver" },
       {
@@ -604,7 +604,7 @@ do
   T.eq(
     "an app with none in the project names what to add in Composer, and nothing else",
     miniApps.composerSteps(miniApps.plan(launcher)),
-    "Add Control4's Stremio Universal Minidriver to Bedroom in Composer, then choose Check Composer changes."
+    "Add Control4's Stremio Universal Minidriver to any room in Composer, then choose Check Composer changes."
   )
   T.truthy("the legacy Virtual Switcher counts as a device with App inputs", topology.hasAppInput(SWITCHER))
 end
@@ -858,12 +858,21 @@ do
     "Netflix, connected to App 1 on Bedroom Apple TV Apps",
     "Stremio, connected to App 4 on Bedroom Apple TV Apps",
   })
+  T.eq("the apps to test are the replacements, by the names rooms show", { lines[1].test, lines[4].test }, {
+    "Netflix",
+    "Stremio",
+  })
   local stremio = links[COMPANION .. ".3104"]
   links[COMPANION .. ".3104"] = nil
   T.eq(
     "an App input left empty says so",
     { miniApps.connected(launcher, COMPANION)[4].replacement, miniApps.connected(launcher, COMPANION)[4].unconnected },
     { "Not connected to App 4 on Bedroom Apple TV Apps", true }
+  )
+  T.eq(
+    "it names its app as the installer knows it, and there is nothing to test",
+    { miniApps.connected(launcher, COMPANION)[4].app, miniApps.connected(launcher, COMPANION)[4].test },
+    { "Stremio", nil }
   )
   links[COMPANION .. ".3104"] = stremio
 end
@@ -918,17 +927,17 @@ do
   T.eq(
     "the review names Control4's Apple TV Universal Minidriver",
     miniApps.label(plan[1]),
-    "Control4's Apple TV Universal Minidriver, once you add it to Bedroom in Composer"
+    "Control4's Apple TV Universal Minidriver"
   )
   T.eq(
     "and the Composer step does too",
     miniApps.composerSteps(plan),
-    "Add Control4's Apple TV Universal Minidriver to Bedroom in Composer, then choose Check Composer changes."
+    "Add Control4's Apple TV Universal Minidriver to any room in Composer, then choose Check Composer changes."
   )
   T.eq("on an Android TV player, TV is not the Apple TV app", {
     miniApps.plan(androidTv)[1].known,
     miniApps.label(miniApps.plan(androidTv)[1]),
-  }, { nil, "Control4's TV Universal Minidriver, once you add it to Bedroom in Composer" })
+  }, { nil, "Control4's TV Universal Minidriver" })
   addUm(790, "um_Apple_TV.c4z", "Apple TV", BEDROOM)
   plan = miniApps.plan(appleTv)
   T.eq(
