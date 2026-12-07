@@ -27,12 +27,11 @@ end
 --- @param marker string A capability only the wanted proxy declares.
 --- @return fun(key: string): string
 function ProxyCapabilities.reader(marker)
-  -- Older Director versions lack the API 2 capability query. The packager embeds
-  -- the same declarations from this driver's XML for those versions.
-  if type(C4.GetCapabilityById) ~= "function" then
-    local declared = require("lib.packaged-proxy-capabilities")
+  -- Some supported Directors (OS 3.4.3 among them) have no GetCapabilityById. GetCapability reads the same
+  -- capabilities from the driver's own driver.xml, which declares one block for all its proxies.
+  if C4.GetCapabilityById == nil then
     return function(key)
-      return declared[key] or ""
+      return tostring(C4:GetCapability(key) or "")
     end
   end
   local ids = proxyIds()

@@ -417,11 +417,10 @@ now bundles the runtime capability reader and no longer generates capability
 blocks during the build.
 [Finite Labs PR 278](https://github.com/finitelabs/control4-driver-template/pull/278)
 
-On supported Director versions that lack `GetCapabilityById`, the reader uses
-the same declarations embedded from the package's XML at build time. Built
-Light, Thermostat and Humidifier packages start with the capability query
-disabled in the release checks. The XML remains the single source for static
-capabilities.
+Some supported Director versions, OS 3.4.3 among them, lack `GetCapabilityById`.
+There the reader asks `GetCapability`, which returns the same values from the
+driver's own XML. Built Light, Thermostat and Humidifier packages start without
+`GetCapabilityById` in the release checks. This change is pending upstream.
 
 Thermostat and Humidifier now declare their static capabilities in `driver.xml`
 and use one API 2 library instance per driver. This is the template's own

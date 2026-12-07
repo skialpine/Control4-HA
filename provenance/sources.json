@@ -287,8 +287,8 @@
         {
           "path": "tools/gen-squishy.lua",
           "source_path": "template/tools/gen-squishy.lua",
-          "sha256": "70486b89a46e9b6156e12dc1f17c1c5ed55bf674c18d149598ac6cc54080f0a1",
-          "changes": "Bundles the driver.xml proxy capabilities for Director versions without GetCapabilityById, pending upstream"
+          "sha256": "06e4302f3a511d392a4b6798231c7dcde44bcb7735c4a140ae09a58496609734",
+          "changes": "Unmodified copy"
         },
         {
           "path": "tools/globals.lua",
@@ -1187,8 +1187,8 @@
         {
           "path": "src/lib/proxy-capabilities.lua",
           "source_path": "template/src/lib/proxy-capabilities.lua",
-          "sha256": "e378f5f6d6e0b365eec7a828a7f64025d762de1ff61a0cf777f3687cec7fc4ae",
-          "changes": "Falls back to the bundled driver.xml capabilities on Director versions without GetCapabilityById, pending upstream"
+          "sha256": "a44fa145fb3625418362ffa90ab51204a4df0236916641f2725ce0313d2bd8ab",
+          "changes": "Reads GetCapability on Director versions without GetCapabilityById, pending upstream"
         },
         {
           "path": "test/test_thermostat_conformance.lua",
