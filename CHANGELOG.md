@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120705 - 2026-12-07
+
 ### Changed
 
 - The drivers update through the driver template's GitHub updater, as Finite
