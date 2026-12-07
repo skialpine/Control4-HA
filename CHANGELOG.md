@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120701 - 2026-12-07
+
 ### Changed
 
 - Light and Switch **Device Setup** no longer offer **Review an older driver**:
