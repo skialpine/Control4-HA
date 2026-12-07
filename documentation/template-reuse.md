@@ -361,25 +361,19 @@ the package check and copy in the simulator.
 
 ### Member cleanup after a missed leave
 
-The shared `lib.light.groups` checks saved group IDs against Director's device
-registry when routing commands or sending new feedback. It skips missing groups
-and clears their saved membership after two lookups at least one second apart. A
-lookup that cannot see the member itself keeps saved memberships and any prior
-observation that a group was missing. It leaves previously unobserved
-memberships eligible for routing. The connected Light regression covers built-in
-Load Groups and Light Group, including an incomplete lookup after a group goes
-missing, a group that reappears and an overlapping group that remains active.
+Withdrawn on 2026-12-07. The suite had changed its copy of `lib.light.groups` to
+check saved group IDs against Director's device registry and clear a group
+deleted without `LEAVE_GROUP`. The copy is now the template's as delivered. A
+member keeps the saved membership until the group sends `LEAVE_GROUP`, as in the
+template.
 
 ### Native brightness and color rate readback
 
-The controller returned a 750 ms default brightness rate and a separate 0 ms
-color rate for the lab dimmer. The template's setup reader applied both fields
-as shared-rate edits, so the color field overwrote the brightness default. The
-suite now restores both reported fields independently and uses the available
-rate for both defaults when the reply has only one. The existing command
-handlers still apply explicit shared-rate edits. The adapter regression
-exercises a brightness ramp with no supplied rate and checks the resulting
-0.75-second Home Assistant transition.
+Withdrawn on 2026-12-07. The controller returned a 750 ms default brightness
+rate and a separate 0 ms color rate for the lab dimmer. The template's setup
+reader applies both fields as shared-rate edits, so the color field overwrites
+the brightness default. The suite had changed its copy of `lib.light.settings`
+to keep the two apart. The copy now reads the setup as the template does.
 
 ### v0.9.127 (selective)
 
@@ -542,11 +536,11 @@ Print** and **Debug Mode** settings. The one-time diagnostics actions can be run
 from **Actions**.
 
 The Light example uses the library's refresh hook and reports a matching
-snapshot as final. The Home Assistant adapter uses the same hook, with the local
-`feedback.refresh = "deadline"` extension because normal HA reports are pushed.
-The ledger waits until the expected transition has landed before requesting a
-read. The adapter uses the Coordinator's existing exact-load read and correlates
-the result to the current command.
+snapshot as final. The Home Assistant adapter uses the same hook with the
+template's `feedback.refresh = true`, since a read is one exact-load request.
+The ledger asks for a read when feedback is missing at a change's deadline or
+contradicts a command in flight. The adapter uses the Coordinator's existing
+exact-load read and correlates the result to the current command.
 
 ## Additional Home Assistant families
 

@@ -42,7 +42,6 @@ local PROFILE_BOOLEANS = {
   known = true,
   fades = true,
   defaultOn = true,
-  hideProxyProperties = true,
   scenes = true,
   onModes = true,
   flash = true,
@@ -600,10 +599,10 @@ local function feedback(errors, f)
     end
   end
   if f.refresh ~= nil then
-    if type(f.refresh) == "boolean" or f.refresh == "deadline" then
+    if type(f.refresh) == "boolean" then
       out.refresh = f.refresh
     else
-      errors[#errors + 1] = 'feedback.refresh must be true, false or "deadline"; ignored'
+      errors[#errors + 1] = "feedback.refresh must be true or false; ignored"
     end
   end
   return out
@@ -765,7 +764,7 @@ function Caps.expected(profile)
     row("has_extras", bool(profile.extras)),
     row("disable_flash", bool(not profile.flash)),
     row("cold_start", "False"),
-    row("hide_proxy_properties", bool(profile.hideProxyProperties)),
+    row("hide_proxy_properties", "False"),
     row("hide_proxy_events", "False"),
     row("multi_click", "False"),
     row("supports_broadcast_scenes", "False"),

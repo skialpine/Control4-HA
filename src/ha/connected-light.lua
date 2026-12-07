@@ -20,6 +20,8 @@ local TRACE_LABEL = "Linked light trace"
 local POWER_COMMANDS = { ON = "ON", DYNAMIC_ON = "ON", OFF = "OFF", DYNAMIC_OFF = "OFF", TOGGLE = "TOGGLE" }
 local LEVEL_COMMANDS = { SET_LEVEL = true, RAMP_TO_LEVEL = true, SET_BRIGHTNESS_TARGET = true }
 local STOP_COMMANDS = { SET_BRIGHTNESS_STOP = "brightnessStop", SET_COLOR_STOP = "colorStop" }
+-- The proxy's fixed device brightness presets: Default On and Off.
+local DEFAULT_ON_PRESET_ID, OFF_PRESET_ID = 1, 2
 -- Why a command was not sent to the linked light: the trace's words, and the
 -- result Last Command Result explains (ha.setup-page).
 local NOT_SENT = {
@@ -520,7 +522,7 @@ local function route(state, command, params, onPreset)
       tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ID), tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ORIGIN)
     local nativePreset = command == "SET_BRIGHTNESS_TARGET"
       and (origin == nil or origin == Settings.PRESET_ORIGIN_DEVICE)
-    if nativePreset and level == 0 and preset == Settings.OFF_PRESET_ID then
+    if nativePreset and level == 0 and preset == OFF_PRESET_ID then
       -- Director can translate Navigator Off into a preset with the source's ramp rate.
       -- The linked light owns its Off transition, just as it owns the On preset.
       return "connected.off", "OFF"
@@ -533,7 +535,7 @@ local function route(state, command, params, onPreset)
     if
       nativePreset
       and level > 0
-      and (preset == (onPreset or Settings.DEFAULT_ON_PRESET_ID) or preset == Settings.PREVIOUS_ON_PRESET_ID)
+      and (preset == (onPreset or DEFAULT_ON_PRESET_ID) or preset == Settings.PREVIOUS_ON_PRESET_ID)
     then
       return "connected.on", "ON", nil, preset
     end

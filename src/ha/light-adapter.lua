@@ -10,14 +10,15 @@ local codec = require("ha.codec")
 local contract = require("ha.contract")
 local ids = require("ha.identities")
 local commandSender = require("ha.load-command")
-local metrics = require("ha.performance").shared
 local Connected = require("ha.connected-light")
 local ColorLinks = require("ha.light-color-links")
 local Buttons = require("lib.light.buttons")
 local Picks = require("lib.light.picks")
 local Effects = require("ha.light-effects")
 local OnColor = require("lib.light.oncolor")
+local Settings = require("lib.light.settings")
 local persist = require("lib.persist")
+local log = require("lib.logging")
 
 local Adapter = {}
 Adapter.__index = Adapter
@@ -25,7 +26,11 @@ Adapter.stageMigrationSettings = compatibility.stageMigration
 Adapter.verifyMigrationSettings = compatibility.sameStoredMigration
 
 local STEPS, TRANSITION = 255, 32
-local BP_SCENE_RETIREMENTS = "HA.Light.BPSceneRetirements"
+-- Set once the predecessor's saved scenes have been pushed to the library.
+local LEGACY_SCENES_REPLAYED = "HA.Light.LegacyScenesReplayed"
+-- BP Light keeps each scene under ALS:<scene id>, with no index. Director
+-- numbers Advanced Lighting scenes from 0, so the replay reads this many IDs.
+local BP_SCENE_IDS = 1024
 local buttonRoles = { [Buttons.TOP] = "top", [Buttons.BOTTOM] = "bottom", [Buttons.TOGGLE] = "toggle" }
 local appLinkRoles = { Top = "top", Bottom = "bottom", Toggle = "toggle" }
 local linkActions = { DO_PUSH = "press", DO_CLICK = "click", DO_RELEASE = "release" }
@@ -66,7 +71,7 @@ local function deviceFacts(entity, attrs, overrides)
       kind = "own",
       own = { onMs = 0, offMs = 0, changeMs = 0 },
     },
-    feedback = { shows = "position", refresh = "deadline" },
+    feedback = { shows = "position", refresh = true },
     levelSteps = STEPS,
   },
     color and (overrides.format or (rgb and "RGB" or "XY")) or nil,
@@ -149,10 +154,12 @@ function Adapter.new()
     color = true,
     cct = true,
   })
-  -- The library's own proxy handler: a link's color command takes the same
-  -- path as the Control4 app's.
+  -- The library's own proxy handler: a link's color command, the original
+  -- device-level programming commands and the predecessor's saved scenes take
+  -- the same path as the Control4 app's.
+  self.proxyCommand = RFP[ids.proxy]
   self.colorLinks = ColorLinks.new(self.light, function(command, params)
-    RFP[ids.proxy](ids.proxy, command, params)
+    self.proxyCommand(ids.proxy, command, params)
   end)
   self.colorHandlers = {}
   for _, id in pairs(ids.lightColorLinks) do
@@ -172,16 +179,65 @@ function Adapter:start()
   end
   -- The original device-level programming commands use the same dispatch as
   -- Navigator, including target selection, scene cancellation and On presets.
-  local handlers = self.light.ownedHandlers
-  local proxyCommand = handlers.rfp[ids.proxy]
   for savedName, command in pairs({ Turn_On = "ON", Turn_Off = "OFF", Toggle = "TOGGLE" }) do
-    local function run()
-      proxyCommand(ids.proxy, command, {})
+    EC[savedName] = function()
+      self.proxyCommand(ids.proxy, command, {})
     end
-    handlers.ec[savedName] = run
-    EC[savedName] = run
   end
   self.light:start()
+  self:_replayLegacyScenes()
+end
+
+local function bpSceneLevel(key)
+  -- BP 106 stored the parsed ELEMENTS node and used its first level or brightness.
+  local nodes = Select(C4:PersistGetValue("ALS:" .. key, false), "ChildNodes")
+  if type(nodes) ~= "table" then
+    return nil
+  end
+  for _, node in ipairs(nodes) do
+    local name = Select(node, "Name")
+    if name == "level" or name == "brightness" then
+      local level = tonumber(node.Value)
+      return inRange(level, 0, 100) and level or nil
+    end
+  end
+end
+
+-- Push the predecessor's saved scenes (prototype PersistData.LightScenes and
+-- BP ALS:<id> rows) through the library's PUSH_SCENE once, so Director's
+-- saved scenes play without another push. The original rows stay for rollback.
+function Adapter:_replayLegacyScenes()
+  if persist:get(LEGACY_SCENES_REPLAYED) then
+    return
+  end
+  local pushed = 0
+  local function push(key, xml, flash, ignore)
+    self.proxyCommand(ids.proxy, "PUSH_SCENE", {
+      SCENE_ID = key,
+      ELEMENTS = xml,
+      FLASH = tostring(flash == true),
+      IGNORE_RAMP = tostring(ignore == true),
+    })
+    pushed = pushed + 1
+  end
+  local prototype = type(PersistData) == "table" and PersistData.LightScenes
+  prototype = type(prototype) == "table" and prototype or {}
+  for key, scene in pairs(prototype) do
+    if type(scene) == "table" and type(scene.xml) == "string" then
+      push(tostring(key), scene.xml, scene.flash, scene.ignore)
+    end
+  end
+  for id = 0, BP_SCENE_IDS - 1 do
+    local key = tostring(id)
+    local level = prototype[key] == nil and bpSceneLevel(key)
+    if level then
+      push(key, "<element><level>" .. tostring(level) .. "</level></element>")
+    end
+  end
+  if pushed > 0 then
+    log:info("Light: pushed %d scene(s) saved by the previous driver", pushed)
+  end
+  persist:set(LEGACY_SCENES_REPLAYED, true)
 end
 
 function Adapter:_clearEffects()
@@ -343,7 +399,6 @@ function Adapter:destroy()
   end
   self.connected:destroy()
   self.consumer, self.entity, self.onResult, self.reported = nil, nil, nil, nil
-  self.light:destroy()
 end
 
 function Adapter:message(kind, data, reportKind)
@@ -535,62 +590,6 @@ function Adapter:releaseGesture(buttonId)
   end
 end
 
-local function bpSceneLevel(key)
-  -- BP 106 stored the parsed ELEMENTS node and used its first level or brightness.
-  local nodes = Select(C4:PersistGetValue("ALS:" .. key, false), "ChildNodes")
-  if type(nodes) ~= "table" then
-    return nil
-  end
-  for _, node in ipairs(nodes) do
-    local name = Select(node, "Name")
-    if name == "level" or name == "brightness" then
-      local level = tonumber(node.Value)
-      return inRange(level, 0, 100) and level or nil
-    end
-  end
-end
-
-local function bpSceneRetirements()
-  local retired = persist:get(BP_SCENE_RETIREMENTS, {})
-  return type(retired) == "table" and retired or {}
-end
-
-function Adapter:legacyScene(key)
-  local scenes = type(PersistData) == "table" and PersistData.LightScenes
-  if type(scenes) == "table" and scenes[key] ~= nil then
-    return scenes[key]
-  end
-  local retired = bpSceneRetirements()
-  if retired.all or retired[key] then
-    return nil
-  end
-  local level = bpSceneLevel(key)
-  if level ~= nil then
-    return { xml = "<element><level>" .. tostring(level) .. "</level></element>" }
-  end
-end
-
-function Adapter:forgetLegacyScene(key)
-  local scenes = type(PersistData) == "table" and PersistData.LightScenes
-  if type(scenes) == "table" then
-    if key then
-      scenes[key] = nil
-    else
-      PersistData.LightScenes = nil
-    end
-  end
-  -- Retire only on scene removal. Keep the original rows available for rollback.
-  if not key then
-    persist:set(BP_SCENE_RETIREMENTS, { all = true })
-  elseif bpSceneLevel(key) ~= nil then
-    local retired = bpSceneRetirements()
-    if not retired.all and not retired[key] then
-      retired[key] = true
-      persist:set(BP_SCENE_RETIREMENTS, retired)
-    end
-  end
-end
-
 local function sceneColorParams(intent)
   return {
     LIGHT_COLOR_TARGET_X = intent.color.x,
@@ -747,7 +746,8 @@ function Adapter:delegate(binding, command, params)
   self.light.scenes:reset()
   if command == "SET_BRIGHTNESS_TARGET" then
     self.connectedPicks:reset()
-    local sent, preset, why = self.connected:command(command, params, self.light.settings:brightnessPresetId())
+    local onPreset = tointeger(persist:get(Settings.P_BRIGHTNESS_ON_MODE_PRESET))
+    local sent, preset, why = self.connected:command(command, params, onPreset)
     self:_connectedResult(sent, why)
     if sent and preset then
       self.connectedPicks:noted({ kind = "on", presetId = preset }, { on = false })
@@ -782,41 +782,6 @@ function Adapter:delegate(binding, command, params)
   return true
 end
 
-local proxyOperations = {
-  TOGGLE = "light.toggle",
-  SET_PRESET_LEVEL = "light.preset",
-  SET_BRIGHTNESS_ON_MODE = "light.preset",
-  UPDATE_BRIGHTNESS_ON_MODE = "light.preset",
-  UPDATE_BRIGHTNESS_PRESET = "light.preset",
-  UPDATE_COLOR_ON_MODE = "light.preset",
-  UPDATE_COLOR_PRESET = "light.preset",
-  JOIN_GROUP = "light.group",
-  LEAVE_GROUP = "light.group",
-  GROUP_SET_LEVEL = "light.group",
-  GROUP_START_RAMP = "light.group",
-  GROUP_STOP_RAMP = "light.group",
-  LIGHT_GROUP_JOIN = "light.group",
-  LIGHT_GROUP_LEAVE = "light.group",
-  LIGHT_GROUP_COMMAND = "light.group",
-}
-
-local function observe(metric)
-  local span = metric and metrics:start(metric)
-  if span then
-    return function()
-      metrics:finish(span, "ok")
-    end
-  end
-end
-
-function Adapter:observeProxy(command)
-  return observe(LightHandlers.isSceneCommand(command) and "light.scene" or proxyOperations[command])
-end
-
-function Adapter:observeSceneStep()
-  return observe("light.scene_step")
-end
-
 local function colorParameters(device, format, color, parameters)
   if type(color) ~= "table" or not xy(color.x, color.y) then
     return nil
@@ -848,6 +813,14 @@ local function colorParameters(device, format, color, parameters)
   end
 end
 
+-- Whether the proxy supplied an On level: a brightness On mode, or a Default
+-- On Brightness where the proxy offers one.
+function Adapter:_hasOnLevel()
+  local settings = self.light.settings
+  local saved = tointeger(persist:get(Settings.P_PRESET_LEVEL))
+  return settings:onModeLevel() ~= nil or (settings.profile.defaultOn == true and saved ~= nil and saved > 0)
+end
+
 function Adapter:send(command)
   local consumer, entity, device = self.consumer, self.entity, self.device
   if self.destroyed or not consumer or not entity or not device or (not command.on and not command.setsLevel) then
@@ -857,12 +830,7 @@ function Adapter:send(command)
   local action = command.on and "turn_on" or "turn_off"
   local operation = command.on and "light.on" or "light.off"
   -- Use the library's On level when the proxy supplied a mode or Default On Brightness.
-  if
-    command.on
-    and command.setsLevel
-    and device.dims
-    and (command.intent ~= "on" or self.light.settings:hasConfiguredOnLevel())
-  then
+  if command.on and command.setsLevel and device.dims and (command.intent ~= "on" or self:_hasOnLevel()) then
     if not inRange(command.level, 0, 1) then
       return
     end

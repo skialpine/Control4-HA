@@ -171,11 +171,6 @@ do
   table.sort(Handlers.COMMANDS)
 end
 
---- Whether a native command belongs to Advanced Lighting Scenes.
-function Handlers.isSceneCommand(command)
-  return FAMILY[command] == "scenes"
-end
-
 --- A C4 level param, rounded and held to 0-100.
 --- @param value string|number|nil
 --- @return integer
@@ -349,17 +344,8 @@ local function onProxy(light, strCommand, tParams)
       return
     end
   end
-  if IGNORED[strCommand] then
-    return
-  elseif SETTINGS[strCommand] then
-    light:setting(strCommand, tParams)
-    return
-  elseif ASKS[strCommand] then
-    light:ask(strCommand, tParams, light.profile.proxy)
-    return
-  end
   if
-    not SCENE_OPS[strCommand]
+    not (SCENE_OPS[strCommand] or SETTINGS[strCommand] or ASKS[strCommand] or IGNORED[strCommand])
     and light.adapter.delegate
     and light.adapter:delegate(light.profile.proxy, strCommand, tParams)
   then
@@ -369,8 +355,14 @@ local function onProxy(light, strCommand, tParams)
     log:debug("%s dropped: no state from the device yet", strCommand)
     return
   end
-  if SCENE_OPS[strCommand] then
+  if IGNORED[strCommand] then
+    return
+  elseif SCENE_OPS[strCommand] then
     light:scene(SCENE_OPS[strCommand], tParams)
+  elseif SETTINGS[strCommand] then
+    light:setting(strCommand, tParams)
+  elseif ASKS[strCommand] then
+    light:ask(strCommand, tParams, light.profile.proxy)
   elseif strCommand == "BUTTON_ACTION" then
     local button = tointeger(Select(tParams, "BUTTON_ID"))
     local action = tointeger(Select(tParams, "ACTION"))
@@ -405,29 +397,17 @@ local function onProxy(light, strCommand, tParams)
   end
 end
 
--- Optional passive host instrumentation around a native entry point.
-local function observed(light, command, dispatch, ...)
-  local adapter = light.adapter
-  local finish = adapter.observeProxy and adapter:observeProxy(command)
-  dispatch(light, ...)
-  if finish then
-    finish()
-  end
-end
-
---- Own the light's proxy binding and Button Links.
+--- Own the light's proxy binding and its links. A light that driver.xml leaves no proxy surface for takes nothing
+--- on them.
 --- @param light Light
 function Handlers.register(light)
   local given = light.given
-  light.ownedHandlers = { rfp = {}, ec = {} }
   RFP[given.proxy] = function(idBinding, strCommand, tParams, _args)
-    if light.destroyed or not light:_load() then
-      return
-    end
     log:trace("RFP[%s] %s %s", idBinding, strCommand, tParams)
-    observed(light, strCommand, onProxy, strCommand, tParams or {})
+    if light:_load() then
+      onProxy(light, strCommand, tParams or {})
+    end
   end
-  light.ownedHandlers.rfp[given.proxy] = RFP[given.proxy]
   local links = given.links
   if not links then
     return
@@ -435,9 +415,6 @@ function Handlers.register(light)
   for _, button in ipairs(Buttons.ALL) do
     local id = Buttons.link(links, button)
     RFP[id] = function(idBinding, strCommand, tParams, _args)
-      if light.destroyed then
-        return
-      end
       if buttonEcho(light, strCommand) then
         return
       end
@@ -469,24 +446,7 @@ function Handlers.register(light)
       end
       light:button(button, action, false)
     end
-    light.ownedHandlers.rfp[id] = RFP[id]
   end
-end
-
---- Remove only handlers this light still owns, preserving a replacement's registrations.
-function Handlers.unregister(light)
-  local owned = light.ownedHandlers or { rfp = {}, ec = {} }
-  for id, fn in pairs(owned.rfp) do
-    if RFP[id] == fn then
-      RFP[id] = nil
-    end
-  end
-  for command, fn in pairs(owned.ec) do
-    if EC[command] == fn then
-      EC[command] = nil
-    end
-  end
-  light.ownedHandlers = nil
 end
 
 --- Own the group driver commands of a light with load groups.
@@ -494,12 +454,8 @@ end
 function Handlers.groupDriver(light)
   for command in pairs(GROUP_DRIVER) do
     EC[command] = function(tParams)
-      if light.destroyed then
-        return
-      end
-      observed(light, command, onProxy, command, tParams or {})
+      onProxy(light, command, tParams or {})
     end
-    light.ownedHandlers.ec[command] = EC[command]
   end
 end
 

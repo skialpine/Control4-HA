@@ -17,12 +17,15 @@ local P_SCENES = "scenes"
 -- The proxy's color mode for a color temperature.
 local COLOR_MODE_CCT = 1
 
+-- How often a software scene walk sends its next level.
+local WALK_STEP_MS = 250
+
 --- One step of a scene, as stored.
 --- @class LightSceneStep
 --- @field delay integer Ms to wait before the step.
 --- @field brightnessRate integer
 --- @field colorRate integer
---- @field level number|nil C4 level 0-100.
+--- @field level integer|nil C4 level 0-100.
 --- @field levelEnabled boolean
 --- @field colorEnabled boolean
 --- @field colorX number|nil
@@ -44,23 +47,23 @@ local COLOR_MODE_CCT = 1
 --- @class LightSceneRun
 --- @field id integer
 --- @field idx integer The step taken or waited for, 0 before the first.
---- @field scene LightScene|nil The saved activation. An interactive software ramp has no scene steps.
---- @field walk LightSceneWalk|nil
 --- @field due LightSceneDue
+--- @field waited boolean This pass of a flash scene waited on a delay or a rate.
+--- @field walk LightSceneWalk|nil The level the library walks for a load without a fade of its own.
 
 --- @class LightSceneWalk
 --- @field from number
 --- @field to number
 --- @field elapsed integer
 --- @field duration integer
---- @field wait integer Remaining dwell after a timed scene step.
+--- @field wait integer|nil The rest of a scene step after its walk; nil for a Ramp Scene, whose walk ends the run.
 
 --- @class LightScenes
 --- @field light Light
 --- @field profile LightCaps
 --- @field run LightSceneRun|nil
 --- @field generation integer Bumped by every stop, so a timer from an earlier run takes nothing.
---- @field ramping integer|nil The ID of the interactive scene ramp Stop Scene Ramp can stop.
+--- @field ramping boolean A Ramp Scene Up or Down sent from here still runs, which Stop Scene Ramp stops.
 local Scenes = {}
 Scenes.__index = Scenes
 
@@ -68,7 +71,7 @@ Scenes.__index = Scenes
 --- @param profile LightCaps
 --- @return LightScenes
 function Scenes.new(light, profile)
-  return setmetatable({ light = light, profile = profile, run = nil, generation = 0, ramping = nil }, Scenes)
+  return setmetatable({ light = light, profile = profile, run = nil, generation = 0, ramping = false }, Scenes)
 end
 
 --- @return table<string, LightScene>
@@ -90,82 +93,52 @@ end
 --- @param tParams table<string, string>|nil
 --- @return integer|nil
 local function sceneId(tParams)
-  local id = tofinite(Select(tParams, "SCENE_ID"))
-  -- Director assigns ID 0 to the first Advanced Lighting Scene.
-  if id and id >= 0 and id <= 2147483647 and id == math.floor(id) then
-    return id
-  end
+  return tointeger(Select(tParams, "SCENE_ID"))
 end
 
-local MAX_SCENES = 128
-local MAX_ELEMENTS = 128
-local MAX_XML_BYTES = 32768
-local MAX_RATE_MS = 86400000
-local MIN_FLASH_MS = 250
-local WALK_STEP_MS = 250
-
-local function bounded(value, max, whole)
-  local n = tofinite(value)
-  if n and n >= 0 and n <= max and (not whole or n == math.floor(n)) then
-    return n
-  end
-end
-
---- Read the flat leaf fields used by Light V2. The outer ELEMENTS tag is
---- optional. A malformed replacement must leave the previous scene intact.
-local function parseElements(xml)
-  if type(xml) ~= "string" or #xml > MAX_XML_BYTES then
-    return nil
-  end
-  local wrapper, content = xml:match("^%s*<(%a+)%s*>(.-)</%1%s*>%s*$")
-  if wrapper and wrapper:lower() == "elements" then
-    xml = content
-  end
-  local steps, valid = {}, true
-  local rest = xml:gsub("<element%s*>(.-)</element%s*>", function(body)
-    if not valid or #steps >= MAX_ELEMENTS then
-      valid = false
-      return ""
-    end
-    local fields = {}
-    local tail = body:gsub("<([%w_]+)%s*>([^<>]*)</%1%s*>", function(key, value)
-      if fields[key] ~= nil then
-        valid = false
-      end
-      fields[key] = value:match("^%s*(.-)%s*$")
-      return ""
-    end)
-    local rawLevel = fields.brightness or fields.level
-    local levelEnabled = toboolean(fields.brightnessEnabled)
-      or (fields.brightnessEnabled == nil and fields.colorEnabled == nil and rawLevel ~= nil)
-    local step = {
-      delay = bounded(fields.delay or 0, MAX_RATE_MS, true),
-      brightnessRate = bounded(fields.brightnessRate or fields.rate or 0, MAX_RATE_MS, true),
-      colorRate = bounded(fields.colorRate or fields.brightnessRate or fields.rate or 0, MAX_RATE_MS, true),
-      level = bounded(rawLevel, 100),
-      levelEnabled = levelEnabled,
-      colorEnabled = toboolean(fields.colorEnabled),
-      colorX = bounded(fields.colorX, 1),
-      colorY = bounded(fields.colorY, 1),
-      colorMode = bounded(fields.colorMode or 0, 1, true),
-    }
-    local x, y = step.colorX, step.colorY
-    if
-      tail:find("%S")
-      or not step.delay
-      or not step.brightnessRate
-      or not step.colorRate
-      or (step.levelEnabled and step.level == nil)
-      or (step.colorEnabled and (not x or not y or x + y <= 0 or x + y > 1 or not step.colorMode))
-    then
-      valid = false
-    end
-    steps[#steps + 1] = step
-    return ""
-  end)
-  if valid and not rest:find("%S") then
+--- A scene's <element> XML as steps. A step that sets nothing and waits nothing is dropped.
+--- @param elementsXml string|nil
+--- @return LightSceneStep[]
+local function parseElements(elementsXml)
+  local steps = {}
+  if IsEmpty(elementsXml) then
     return steps
   end
+  local parsed = ParseXml("<root>" .. elementsXml .. "</root>")
+  local list = Select(parsed, "root", "element") or {}
+  if not IsList(list) then
+    list = { list }
+  end
+  for _, el in ipairs(list) do
+    if type(el) == "table" then
+      local rawLevelEnabled = Select(el, "brightnessEnabled")
+      local rawColorEnabled = Select(el, "colorEnabled")
+      --- @type LightSceneStep
+      local step = {
+        delay = tointeger(Select(el, "delay")) or 0,
+        brightnessRate = tointeger(Select(el, "brightnessRate") or Select(el, "rate")) or 0,
+        colorRate = tointeger(Select(el, "colorRate")) or 0,
+        level = tointeger(Select(el, "brightness") or Select(el, "level")),
+        levelEnabled = toboolean(rawLevelEnabled),
+        colorEnabled = toboolean(rawColorEnabled),
+        colorX = tonumber(Select(el, "colorX")),
+        colorY = tonumber(Select(el, "colorY")),
+        colorMode = tointeger(Select(el, "colorMode")),
+      }
+      -- An older schema puts <level> at the element root with no wrapper. Only promote when the wrapper is
+      -- truly absent: toboolean reads nil and "false" alike.
+      if rawLevelEnabled == nil and rawColorEnabled == nil and step.level ~= nil then
+        step.levelEnabled = true
+      end
+      if step.colorRate == 0 and step.brightnessRate > 0 then
+        step.colorRate = step.brightnessRate
+      end
+      if step.levelEnabled or step.colorEnabled or step.delay > 0 then
+        steps[#steps + 1] = step
+      end
+    end
+  end
+  return steps
 end
 
 --- How long a step takes: the longer of its two rates.
@@ -211,48 +184,27 @@ function Scenes:_arm(ms)
   end, false)
 end
 
---- Look up a saved scene, with a read-only fallback for earlier driver formats.
-function Scenes:_saved(id)
-  local key = tostring(id)
-  local scene = stored()[key]
-  if type(scene) == "table" and type(scene.elements) == "table" then
-    return scene
-  end
-  local legacy = self.light.adapter.legacyScene
-  local old = legacy and legacy(self.light.adapter, key)
-  if type(old) == "table" and type(old.xml) == "string" then
-    local steps = parseElements(old.xml)
-    if steps then
-      return { elements = steps, flash = old.flash == true, ignoreRamp = old.ignore == true }
-    end
-  end
+--- The scene the run plays, or nil once it has gone.
+--- @private
+--- @return LightScene|nil
+function Scenes:_scene()
+  return self.run and stored()[tostring(self.run.id)] or nil
 end
 
-local function validFlash(scene)
-  local cycle = 0
-  for _, step in ipairs(scene.elements) do
-    cycle = cycle + (step.delay or 0) + stepMs(step)
-    if cycle >= MIN_FLASH_MS then
-      return true
-    end
-  end
-  return false
-end
-
---- Move to the next step. A validated flash scene repeats with a minimum dwell on each step.
+--- Move to the next step: wait out its delay, or take it now. A flash scene starts over, unless a whole
+--- pass took no time, which would loop at once forever.
 --- @private
 --- @return LightIntent|nil
 function Scenes:_advance()
-  local run = self.run
-  local scene = run and run.scene
+  local run, scene = self.run, self:_scene()
   if not scene then
     self:stopSteps()
     return nil
   end
   local idx = run.idx + 1
   if idx > #scene.elements then
-    if scene.flash and self.profile.flash then
-      idx = 1
+    if scene.flash and self.profile.flash and run.waited then
+      idx, run.waited = 1, false
     else
       self:stopSteps()
       return nil
@@ -261,25 +213,37 @@ function Scenes:_advance()
   run.idx = idx
   local delay = math.max(0, scene.elements[idx].delay or 0)
   if delay > 0 then
-    run.due = "apply"
+    run.waited, run.due = true, "apply"
     self:_arm(delay)
     return nil
   end
   return self:_apply()
 end
 
---- Use the shared fade curve for a scene on a load without a native fade.
---- All increments use the scene timer so overrides and target changes retire them.
-function Scenes:_walk(from, to, duration, dwell)
-  if duration <= 0 then
-    return false
-  end
-  self.run.due = "walk"
-  self.run.walk = { from = from, to = to, elapsed = 0, duration = duration, wait = math.max(1, dwell - duration) }
-  self:_arm(math.min(WALK_STEP_MS, duration))
-  return true
+--- The adapter's confirmed level 0-100 where the load has no fade of its own, so the library walks the level.
+--- @param self LightScenes
+--- @param interactive boolean A Ramp Scene Up or Down rather than a scene step.
+--- @return number|nil
+local function softwareLevel(self, interactive)
+  local adapter = self.light.adapter
+  return adapter.softwareSceneLevel and adapter:softwareSceneLevel(interactive) or nil
 end
 
+--- Walk the level from `from` to `to` over `duration` ms on the scene timer, so a stop or an override ends it.
+--- @private
+--- @param from number
+--- @param to number
+--- @param duration integer
+--- @param wait integer|nil
+function Scenes:_walk(from, to, duration, wait)
+  self.run.due = "walk"
+  self.run.walk = { from = from, to = to, elapsed = 0, duration = duration, wait = wait }
+  self:_arm(math.min(WALK_STEP_MS, duration))
+end
+
+--- The walk's next level.
+--- @private
+--- @return LightIntent
 function Scenes:_walkLevel()
   local run = self.run
   local walk = run.walk
@@ -287,7 +251,7 @@ function Scenes:_walkLevel()
   local level = Fade.between(walk.from, walk.to, walk.elapsed / walk.duration)
   if walk.elapsed < walk.duration then
     self:_arm(math.min(WALK_STEP_MS, walk.duration - walk.elapsed))
-  elseif run.scene then
+  elseif walk.wait then
     run.walk, run.due = nil, "advance"
     self:_arm(walk.wait)
   else
@@ -296,43 +260,39 @@ function Scenes:_walkLevel()
   return { kind = "level", level = level, rateMs = 0, source = "scene" }
 end
 
-local function softwareLevel(self, interactive)
-  local read = self.light.adapter.softwareSceneLevel
-  return read and read(self.light.adapter, interactive) or nil
-end
-
 --- Take the run's step, and time the move to the next from the step's own rate.
 --- @private
 --- @return LightIntent|nil
 function Scenes:_apply()
-  local run = self.run
-  local scene = run and run.scene
+  local run, scene = self.run, self:_scene()
   if not scene or not scene.elements[run.idx] then
     self:stopSteps()
     return nil
   end
   local step = scene.elements[run.idx]
   local ms = stepMs(step)
-  local dwell = scene.flash and self.profile.flash and math.max(MIN_FLASH_MS, ms) or ms
+  if ms > 0 then
+    run.waited = true
+  end
+  -- A step's own command replaces a scene ramp still running.
+  self.ramping = false
   local intent = stepIntent(step)
-  self.ramping = nil
-  if intent and intent.level ~= nil and step.brightnessRate > 0 then
-    local level = softwareLevel(self, false)
-    if level ~= nil and self:_walk(level, intent.level, step.brightnessRate, dwell) then
-      if intent.color then
-        return {
-          kind = "color",
-          color = intent.color,
-          rateMs = step.colorRate,
-          sceneColorRate = step.colorRate,
-          source = "scene",
-        }
-      end
-      return nil
+  local from = intent and intent.level ~= nil and step.brightnessRate > 0 and softwareLevel(self, false)
+  if from then
+    self:_walk(from, intent.level, step.brightnessRate, math.max(1, ms - step.brightnessRate))
+    if intent.color then
+      return {
+        kind = "color",
+        color = intent.color,
+        rateMs = step.colorRate,
+        sceneColorRate = step.colorRate,
+        source = "scene",
+      }
     end
+    return nil
   end
   run.due = "advance"
-  self:_arm(dwell)
+  self:_arm(ms)
   return intent
 end
 
@@ -351,7 +311,7 @@ function Scenes:foreign(aspects)
   for _, aspect in ipairs(aspects) do
     if aspect == "level" or aspect == "on" then
       self:stopSteps()
-      self.ramping = nil
+      self.ramping = false
       return
     end
   end
@@ -360,7 +320,7 @@ end
 --- The run is replaced: the light was lost or reset.
 function Scenes:reset()
   self:stopSteps()
-  self.ramping = nil
+  self.ramping = false
 end
 
 --- The run's timer fired for scene `id`.
@@ -383,77 +343,54 @@ end
 --- PUSH_SCENE: store a scene's steps.
 --- @param tParams table<string, string>
 --- @param _now LightNow
---- @return LightIntent|nil
+--- @return nil
 function Scenes:push(tParams, _now)
   local id = sceneId(tParams)
   if id == nil then
     return nil
   end
-  local elements = parseElements(Select(tParams, "ELEMENTS"))
-  if not elements then
-    return nil
+  if self.run and self.run.id == id then
+    self:stopSteps()
   end
-  local scene = {
-    elements = elements,
+  local scenes = stored()
+  scenes[tostring(id)] = {
+    elements = parseElements(Select(tParams, "ELEMENTS")),
     flash = toboolean(Select(tParams, "FLASH")),
     ignoreRamp = toboolean(Select(tParams, "IGNORE_RAMP")),
     fromGroup = toboolean(Select(tParams, "FROM_GROUP")),
     state = 0,
   }
-  if scene.flash and not validFlash(scene) then
-    return nil
-  end
-  local scenes = stored()
-  local count = 0
-  for _ in pairs(scenes) do
-    count = count + 1
-  end
-  local key = tostring(id)
-  if scenes[key] == nil and count >= MAX_SCENES then
-    return nil
-  end
-  local stop = self:stopRamp(tParams)
-  scenes[key] = scene
   store(scenes)
-  log:debug("Stored scene %s with %d step(s)", id, #elements)
-  return stop
+  log:debug("Stored scene %s with %d step(s)", id, #scenes[tostring(id)].elements)
+  return nil
 end
 
 --- REMOVE_SCENE.
 --- @param tParams table<string, string>
 --- @param _now LightNow
---- @return LightIntent|nil
+--- @return nil
 function Scenes:remove(tParams, _now)
   local id = sceneId(tParams)
   if id == nil then
     return nil
   end
-  local stop = self:stopRamp(tParams)
+  if self.run and self.run.id == id then
+    self:stopSteps()
+  end
   local scenes = stored()
   scenes[tostring(id)] = nil
   store(scenes)
-  local forget = self.light.adapter.forgetLegacyScene
-  if forget then
-    forget(self.light.adapter, tostring(id))
-  end
-  return stop
+  return nil
 end
 
 --- CLEAR_ALL_SCENES.
 --- @param _tParams table<string, string>
 --- @param _now LightNow
---- @return LightIntent|nil
+--- @return nil
 function Scenes:clear(_tParams, _now)
-  local ramp = self.ramping
-  self:reset()
+  self:stopSteps()
   store({})
-  local forget = self.light.adapter.forgetLegacyScene
-  if forget then
-    forget(self.light.adapter)
-  end
-  if ramp then
-    return { kind = "stop", source = "scene" }
-  end
+  return nil
 end
 
 --- ACTIVATE_SCENE: run a scene from its first step, ending any other.
@@ -465,12 +402,10 @@ function Scenes:activate(tParams, _now)
   if id == nil then
     return nil
   end
-  local scene = self:_saved(id)
+  self:stopSteps()
+  local scene = stored()[tostring(id)]
   if not scene then
     log:warn("ACTIVATE_SCENE: unknown scene id %s", id)
-    return nil
-  end
-  if #scene.elements == 0 or (scene.flash and not validFlash(scene)) then
     return nil
   end
   local validate = self.light.adapter.validateScene
@@ -482,22 +417,17 @@ function Scenes:activate(tParams, _now)
       end
     end
   end
-  local ramp = self.ramping
-  self:reset()
-  self.run = { id = id, scene = scene, idx = 0, due = "advance" }
-  local intent = self:_advance()
-  if not intent and ramp then
-    return { kind = "stop", source = "scene" }
-  end
-  return intent
+  self.run = { id = id, idx = 0, due = "advance", waited = false }
+  return self:_advance()
 end
 
---- DEACTIVATE_SCENE stops any pending steps and interactive ramp for the named scene.
---- @param tParams table<string, string>
+--- DEACTIVATE_SCENE marks a scene off in the agent's own bookkeeping: the light only stops its steps.
+--- @param _tParams table<string, string>
 --- @param _now LightNow
---- @return LightIntent|nil
-function Scenes:deactivate(tParams, _now)
-  return self:stopRamp(tParams, _now)
+--- @return nil
+function Scenes:deactivate(_tParams, _now)
+  self:stopSteps()
+  return nil
 end
 
 --- RAMP_SCENE_UP or RAMP_SCENE_DOWN, unless the scene ignores ramps: the steps stop, and the light ramps to
@@ -508,36 +438,30 @@ end
 --- @return LightIntent|nil
 function Scenes:_ramp(tParams, up)
   local id = sceneId(tParams)
-  local scene = id and self:_saved(id)
-  if not scene or scene.ignoreRamp or not (self.light.device and self.light.device.dims) then
-    return nil
-  end
-  local rawRate = Select(tParams, "RATE")
-  local rate = bounded(rawRate or 5000, MAX_RATE_MS, true)
-  if rate == nil then
+  local scene = id and stored()[tostring(id)]
+  if scene and scene.ignoreRamp then
     return nil
   end
   self:stopSteps()
+  local rateMs = math.max(0, tointeger(Select(tParams, "RATE")) or 0)
   local target = up and 100 or 0
-  local level = softwareLevel(self, true)
-  if level ~= nil and rate > 0 and target ~= level then
-    local wasRamping = self.ramping
-    self.ramping = nil
-    self.run = { id = id, idx = 0 }
-    self:_walk(level, target, math.max(1, math.ceil(rate * math.abs(target - level) / 100)), 0)
-    if wasRamping then
-      return { kind = "stop", source = "scene" }
-    end
-    return nil
+  local from = id and rateMs > 0 and softwareLevel(self, true)
+  if from and from ~= target then
+    -- Walk the ramp in place of the load's fade, ending a library ramp still running.
+    local was = self.ramping
+    self.ramping = false
+    self.run = { id = id, idx = 0, due = "walk", waited = false }
+    self:_walk(from, target, math.max(1, math.ceil(rateMs * math.abs(target - from) / 100)), nil)
+    return was and { kind = "stop", source = "scene" } or nil
   end
-  local last = scene.elements[#scene.elements]
+  local last = scene and scene.elements[#scene.elements]
   local step = last and stepIntent(last)
-  self.ramping = id
+  self.ramping = true
   return {
     kind = "level",
     level = target,
     color = step and step.color or nil,
-    rateMs = rate,
+    rateMs = rateMs,
     source = "scene",
     ramp = true,
   }
@@ -559,20 +483,17 @@ function Scenes:rampDown(tParams, _now)
   return self:_ramp(tParams, false)
 end
 
---- Both native stop spellings stop the named scene and any interactive ramp it owns.
---- A step's own fade runs to its end.
---- @param tParams table<string, string>
+--- STOP_SCENE_RAMP, and its published name STOP_RAMP_SCENE: every scene's steps stop, and a Ramp Scene Up or Down
+--- still running stops where it has got to, level and color. A step's own fade runs to its end.
+--- @param _tParams table<string, string>
 --- @param _now LightNow
 --- @return LightIntent|nil
-function Scenes:stopRamp(tParams, _now)
-  local id = sceneId(tParams)
-  if self.run and self.run.id == id then
-    self:stopSteps()
-  end
-  if not id or self.ramping ~= id then
+function Scenes:stopRamp(_tParams, _now)
+  self:stopSteps()
+  if not self.ramping then
     return nil
   end
-  self.ramping = nil
+  self.ramping = false
   return { kind = "stop", source = "scene" }
 end
 

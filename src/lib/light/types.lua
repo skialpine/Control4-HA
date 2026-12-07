@@ -4,8 +4,6 @@
 --- (LightProfile), writes an adapter for its transport
 --- (LightAdapter), declares the facts of each device it connects to (LightDevice) and hands the light
 --- every device state (LightReport). The library owns everything the proxy and the links are told.
---- On permanent teardown the driver calls light:destroy(), then retires its adapter transport; that light
---- cannot be started again, take callbacks, send, publish or refresh. reset() remains a recoverable refresh.
 ---
 --- Everything above "The library's own shapes" is the contract. A change of meaning there bumps Types.API,
 --- and every light driver's adapter follows it; an added optional fact keeps it. tests/light/test_contract.lua
@@ -98,8 +96,8 @@ Types.API = 2
 --- @field shows LightMidChange|nil What a report sent while a change runs shows. Default "target": where the change
 ---   ends. "position": where the light has got to.
 --- @field waitMs integer|nil How long after a change lands a report may still predate it. Default 1000.
---- @field refresh boolean|"deadline"|nil Default false. True allows the library to ask for state during a
----   command. "deadline" asks only when feedback is still missing after the expected change has landed.
+--- @field refresh boolean|nil Default false. refresh() is cheap enough for the library to call while a command
+---   is out (false only where a refresh re-enumerates the device).
 
 --- The facts of one connection, given to light:declare before its first report and again on any change.
 --- A device offers no more than the proxy surface (LightCaps): a capability beyond it is dropped and an error
@@ -213,17 +211,14 @@ Types.API = 2
 --- @field isButtonEcho? fun(self: LightAdapter, command: string): boolean Ignore a button action the adapter is publishing.
 --- @field delegateGroup? fun(self: LightAdapter, intent: LightIntent, groupId: integer|nil): boolean
 ---   A bound target owns the decoded group command, including its native brightness range.
---- @field legacyScene? fun(self: LightAdapter, key: string): {xml: string, flash: boolean, ignore: boolean}|nil
---- @field forgetLegacyScene? fun(self: LightAdapter, key: string|nil) A nil key retires every legacy scene.
 --- @field softwareSceneLevel? fun(self: LightAdapter, interactive: boolean): number|nil Confirmed level for a software fade.
 --- @field validateScene? fun(self: LightAdapter, intent: LightIntent): boolean
 --- @field delegateScene? fun(self: LightAdapter, intent: LightIntent): boolean A linked target owns this intent.
---- @field observeSceneStep? fun(self: LightAdapter): (fun()|nil) Optional passive timing for the step callback.
 --- @field send fun(self: LightAdapter, cmd: LightCommand): LightRest|nil Put one command on the wire. It must not
 ---   raise: one it cannot deliver is logged and dropped. The library calls it once per command, in order (a
 ---   preOn and its change back to back), and only after the connection's first report.
 --- @field refresh fun(self: LightAdapter) Ask for the whole state, which comes back through light:report. Called
----   once by start and by reset, and otherwise only when enabled by feedback.refresh, at most once per window.
+---   once by start and by reset, and otherwise only when feedback.refresh is true, at most once per window.
 --- @field show fun(self: LightAdapter, shown: LightShown) Called at each connection's first report and whenever a
 ---   field changes. Empty without a device page.
 
