@@ -851,7 +851,7 @@ function Setup:connectedView(state)
       "Choose a connected light", "Choose a destination under “Light controlled by the app” below."
   else
     state.status, state.detail =
-      "Choose a connected light", "Connect one light or lighting group to the App Control Link."
+      "Choose a connected light", "Connect a light or lighting group to the Top, Bottom or Toggle Control Link."
   end
 end
 

@@ -1,12 +1,11 @@
 # Connected Control4 lighting
 
-Connect the Light driver's **App Control Link** to a Control4 light or lighting
-group. In Automatic mode the app uses that light. If there is no App Control
-Link connection, Automatic uses a single shared paddle target. When the paddles
-control different lights, connect a dedicated **App Control Link** or use
-**Light controlled by the app** in Device Setup to choose a light or group by
-name. The dedicated connection takes precedence. Device Setup shows the name of
-the connected target and whether its state is available.
+Connect the Light driver's **Top**, **Bottom** or **Toggle Control Link** to a
+Control4 light or lighting group. When every connected paddle controls the same
+light, the app uses it automatically. When the paddles control different lights,
+use **Light controlled by the app** in Device Setup to choose which one the app
+controls. Device Setup shows the name of the connected target and whether its
+state is available.
 
 The **Top**, **Bottom** and **Toggle Control Links** are independent. For
 example, a Kitchen Light can be the app target while the top paddle operates

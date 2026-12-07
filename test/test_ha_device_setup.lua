@@ -960,15 +960,6 @@ do
   )
   setProperty("App Control Link", "Bottom")
   T.eq("the prototype's explicit Bottom choice selects only that button's target", view().target, "Hall Light")
-  bindTarget(ids.targetLinks.app, 32, ids.lightLinks.toggle)
-  T.eq("explicit App Control Link wins", view().target, "Kitchen Light")
-  T.eq(
-    "Advanced omits the selector while a dedicated app link controls the target",
-    advanced()["App Control Link"],
-    nil
-  )
-  bindTarget(ids.targetLinks.app, nil, ids.lightLinks.toggle)
-  T.eq("removing the dedicated link restores the explicit Bottom choice", view().target, "Hall Light")
   bindTarget(ids.targetLinks.top, 31, ids.lightLinks.top)
   T.eq(
     "deduplication keeps the saved role as the representative of its device",

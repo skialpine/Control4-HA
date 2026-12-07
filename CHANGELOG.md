@@ -20,6 +20,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Removed
+
+- Light: the **App Control Link** connection. The app follows the Top, Bottom or
+  Toggle Control Link, as before when no App Control Link was connected; choose
+  one under **Light controlled by the app** when the paddles control different
+  lights.
+
 ## v2026120705 - 2026-12-07
 
 ### Changed

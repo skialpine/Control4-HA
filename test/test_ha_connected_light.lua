@@ -12,7 +12,8 @@ local clock = F.virtualClock()
 local proxy = FakeProxy.install(clock, { links = ids.lightLinks })
 local me = C4:GetDeviceID()
 local light, group, branch, replacement = 21, 31, 41, 51
-local appBinding = ids.targetLinks.app
+-- The app follows the Toggle Control Link; Top and Bottom operate other lights.
+local appBinding = ids.targetLinks.toggle
 local names = { [light] = "Bedroom", [group] = "Evening Lights", [branch] = "Hall", [replacement] = "Kitchen" }
 local function capabilities(dims, ramps, stops, color)
   return (
@@ -130,6 +131,7 @@ adapter:start()
 Properties =
   { ["Button behavior"] = "Automatic", ["Manual entity ID"] = "", ["Driver Status"] = "", ["Next step"] = "" }
 Properties["Log Mode"], Properties["Log Level"] = "Off", "4 - Debug"
+Properties["App Control Link"] = "Toggle"
 require("ha.foundation").init("light")
 persist:delete("HA.DeviceSelection")
 persist:set("max_on_level", 50)
@@ -141,7 +143,7 @@ T.section("Linked app is independent of Home Assistant and mirrors a confirmed n
 providers[appBinding], providers[ids.targetLinks.top], providers[ids.targetLinks.bottom] = light, branch, group - 1
 setup:start()
 T.eq("no HA selection required for local app", setup:view().status, "Device connected")
-T.eq("explicit target wins over independent paddle targets", setup:view().target, "Bedroom")
+T.eq("the chosen paddle's target wins over the others", setup:view().target, "Bedroom")
 T.eq("initial state is from native target", proxy.level, 0)
 T.eq("target ramp advertised", proxy.caps.ramp_level, true)
 T.eq("unsupported stop hidden", proxy.caps.supports_brightness_stop, false)
@@ -446,9 +448,10 @@ end
 T.eq("native sync resends unchanged confirmed state", confirmed, true)
 
 T.section("Unbound or conflicting app targets do not follow a random paddle")
+Properties["App Control Link"] = "Automatic"
 providers[appBinding] = nil
 setup:bindingsChanged(appBinding)
-T.eq("distinct paddle bindings need an explicit app link", setup:view().status, "Choose a connected light")
+T.eq("distinct paddle bindings need an app choice", setup:view().status, "Choose a connected light")
 T.eq("unresolved app routing hides the settings note", setup:view().linked_settings_help, nil)
 local prior = #requests
 proxy:send("ON")
@@ -462,6 +465,7 @@ T.eq("binary linked light receives power only", last(), { id = branch, command =
 local priorReads = reads
 clock.run(20000)
 T.eq("healthy native connection does not poll", reads, priorReads)
+Properties["App Control Link"] = "Toggle"
 providers[appBinding], vars[replacement][1000] = replacement, nil
 setup:bindingsChanged(appBinding)
 T.eq("missing proxy variables retain the named link for setup", setup:view().target, "Kitchen")

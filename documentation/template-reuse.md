@@ -15,7 +15,7 @@ code.
 | Coordinator `GetFile`, transfer handling and ad hoc request callbacks                 | `lib.http`, `deferred`, `lib.redact`                                                                | Authentication, origin restrictions and HA result correlation              |
 | Coordinator `module/websocket.lua` and socket framing                                 | Template-vendored `drivers-common-public.module.websocket`                                          | HA authentication/subscription protocol, membership ownership and recovery |
 | Hand-written property updates and advanced visibility in `module/property_screen.lua` | `lib.utils.UpdateProperty`, `lib.ui.tab-properties`, `lib.ui.page`, combobox/color/pickgrid widgets | Family/capability visibility policy and one shared catalog                 |
-| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Explicit App Control Link resolution and watched target transport adapter  |
+| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Paddle-link target resolution and watched target transport adapter         |
 | Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss  |
 | Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `lib.companions`                                                                                    | Explicit selected-device preview, room/name decisions and rerun records    |
 | Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | None: used as delivered, wired as in Finite Labs' ESPHome driver           |
@@ -286,7 +286,7 @@ changes arrive through the template libraries and tests.
 - PR #245 keeps the live brightness preset removal fix and adds cleanup when
   startup setup names a preset that is absent. It also checks the preset origin
   before resolving a stored device color. The suite uses that same lookup for
-  App Control Links. Tests cover Default On after restart and ID reuse,
+  connected lights. Tests cover Default On after restart and ID reuse,
   coordinate-only and preset color routing, and Color Agent ID collisions in
   direct and linked modes.
 - PR #243 declares the restore phase for bindings, events and values and tests

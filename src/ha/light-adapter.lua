@@ -496,9 +496,6 @@ end
 
 function Adapter:appLinkChoices()
   local links = self.connected.links
-  if links.app then
-    return
-  end
   local selected = Properties["App Control Link"]
   local selectedRole = appLinkRoles[selected]
   local selectedLink = links[selectedRole]

@@ -13,7 +13,7 @@ Target.__index = Target
 local CLASS = "BUTTON_LINK"
 local POWER, LEVEL, COLOR, CAPS = 1000, 1001, 1200, 6661
 local VARIABLES = { POWER, LEVEL, COLOR, CAPS }
-local ROLES = { "app", "top", "toggle", "bottom" }
+local ROLES = { "top", "toggle", "bottom" }
 local RETRY_TIMER = "HA.Connected.Target"
 local RELEASE_RETRIES = 3
 local TRACE_LABEL = "Linked light trace"
@@ -319,7 +319,7 @@ function Target:refresh(resolveLinks)
   end
   if resolveLinks then
     local ownIds, target, ambiguous = self.ownIds or ownProxySet(), nil, false
-    local chosen = self.links.app or self.links[self.preferredAppRole]
+    local chosen = self.links[self.preferredAppRole]
     if chosen then
       target, ambiguous = resolve(chosen, ownIds)
     elseif not self.preferredAppRole then
@@ -651,12 +651,12 @@ end
 -- Feedback uses the selected paddle, which may control a different light than the app.
 function Target:feedbackLink(role)
   local link = self.links[role]
-  return self.enabled and role ~= "app" and link and currentPeer(link, self.ownIds) and link or nil
+  return self.enabled and link and currentPeer(link, self.ownIds) and link or nil
 end
 
 function Target:button(role, action, buttonId)
   local link = self.links[role]
-  if not self.enabled or not link or role == "app" then
+  if not self.enabled or not link then
     return false
   end
   local held = self.held[role]
