@@ -115,6 +115,42 @@ T.eq(
 )
 T.eq("the media player proxy's outputs stay with the original", assessment.destination(2001, player, OSD), nil)
 
+T.section("Each room connection carries the class Director reports it bound with")
+-- On a controller a peer's boundclasses is a list of class names.
+local restoreSwitcher = fixtures.deviceBindings(function(id)
+  if id == SWITCHER then
+    return {
+      [7000] = {
+        class = { "VIDEO_SELECTION", "AUDIO_SELECTION", "AUDIO_VOLUME" },
+        provider = true,
+        isbound = true,
+        boundconsumers = {
+          { deviceid = 3, bindingid = 1, boundclasses = { "VIDEO_SELECTION" } },
+          { deviceid = 3, bindingid = 2, boundclasses = { "AUDIO_SELECTION" } },
+        },
+      },
+    }
+  end
+end)
+local wired = assessment.assess(PLAYER, { skipPrograms = true })
+restoreSwitcher()
+local roomClasses = {}
+for _, edge in ipairs(wired and wired.edges or {}) do
+  if edge.owner == SWITCHER and edge.binding == 7000 then
+    roomClasses[edge.port] = edge.class
+  end
+end
+T.eq(
+  "the video and audio selections keep their classes",
+  roomClasses,
+  { [1] = "VIDEO_SELECTION", [2] = "AUDIO_SELECTION" }
+)
+T.eq(
+  "so a player on the room's Video End-Point is the room's own player",
+  require("ha.migration-companion").ownsRoom(wired),
+  true
+)
+
 T.section("The Android TV player migrates the same way")
 local android = legacyProfile.identify(
   identity.file("media_player_androidtv"),
