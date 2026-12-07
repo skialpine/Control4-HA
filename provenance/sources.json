@@ -1073,20 +1073,20 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "34a6ffd35715c823795f4d8b27a1cac89013eeeab4e819db3294892b23ec3dad",
-          "changes": "Confirmed-only and whole reports, adapter policy hooks for setpoints and timed holds, XML current-temperature limits, API 2 dispatch, and owned instance teardown. Connect the schedule timer to device capability and pass validated HA setpoints and humidity commands through adapter hooks"
+          "sha256": "ba30f1cf42ca5b907b73aff92f1e79f5ea5d4cf2c4d54013a4ca67939e84b331",
+          "changes": "Humidity-only proxy, the device's own humidity modes and step, native scale and resolution; pending upstream"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
           "source_path": "template/src/lib/thermostat/caps.lua",
-          "sha256": "174322ecc8b3a507da11d46046787b71cf9b8bf491dcc1ebb6e8e5074b4d4547",
-          "changes": "Read humidity-only API 2 profiles and current-temperature limits from XML, support the optional humidity dial, and retain per-device capabilities, humidity step, and supported resolutions"
+          "sha256": "bc7b0551429eac08aaa4f1b7aa9f1d69aef413450db2e7b429ea0c1432014f6b",
+          "changes": "Humidity-only profile, humidity modes and step, native resolutions; pending upstream"
         },
         {
           "path": "src/lib/thermostat/display.lua",
           "source_path": "template/src/lib/thermostat/display.lua",
-          "sha256": "7510cd043f207eca9f0c42073de08353e4c559836428a8178658cf65d89424c6",
-          "changes": "Preserve current scale while the proxy starts; discard stale scale updates and clean up its listener"
+          "sha256": "5a4b87a932faf374bbf69d33dea587f9d8b456e38376bacb7b2dcc68878d940d",
+          "changes": "Display scale follows the project until the proxy reports one; pending upstream"
         },
         {
           "path": "src/lib/thermostat/entries.lua",
@@ -1097,8 +1097,8 @@
         {
           "path": "src/lib/thermostat/events.lua",
           "source_path": "template/src/lib/thermostat/events.lua",
-          "sha256": "c0bca4971e1683f5eda6a7ca8e3c84c6538ec85f5a6b123e769dc65be23dab42",
-          "changes": "Honor the adapter’s timed-hold policy before scheduling or replaying an event. Pause automatic preset boundaries when scheduling is disabled and replay only pending requests still waiting for readiness"
+          "sha256": "337580da2eaa6abe90bb95d85bcd39c781d5a9de284299f8c42600c60502cf37",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/extras.lua",
@@ -1109,8 +1109,8 @@
         {
           "path": "src/lib/thermostat/handlers.lua",
           "source_path": "template/src/lib/thermostat/handlers.lua",
-          "sha256": "58d1bb4a4a2ce91b7fba0daef89668dc3ccfd20d4ea6e3e3214650bc6ba1615f",
-          "changes": "Register and retire only owned handlers and preserve actionable return values and legacy command aliases. Preserve temperatures already validated and normalized by the adapter"
+          "sha256": "04ac13178b1907c4d965b034bea9b0898113501cb964977979d5272e7ca49f3b",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/holds.lua",
@@ -1127,14 +1127,14 @@
         {
           "path": "src/lib/thermostat/presets.lua",
           "source_path": "template/src/lib/thermostat/presets.lua",
-          "sha256": "623ca717e3928f3b4c6dc20e4ec7b6167d2d84c84a0dce3e614150d774bc9826",
-          "changes": "Read legacy stored presets and support scoped validation when replacing the list"
+          "sha256": "1fda026595c56c87dcf4767f02ab4099971fa2936fabd2d5bfb45b9a2b623f68",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/proxy.lua",
           "source_path": "template/src/lib/thermostat/proxy.lua",
-          "sha256": "50eef354e385a523ceb926b204ab3339164be05158655641257b44e192663789",
-          "changes": "Keep humidity-only temperature controls disabled, optionally mirror humidity in the opening dial, and retain native confirmation, preference, and dynamic withdrawal. Clear stale fan choices when the adapter withdraws them"
+          "sha256": "56dd3009e0db0962cce3e2ae518d1da1c817eb4ea7a6f7d5ffd687478d9ce209",
+          "changes": "Humidity-only proxy and native scale reporting; pending upstream"
         },
         {
           "path": "src/lib/thermostat/scale.lua",
@@ -1145,14 +1145,14 @@
         {
           "path": "src/lib/thermostat/sensors.lua",
           "source_path": "template/src/lib/thermostat/sensors.lua",
-          "sha256": "73d8a64aeec8a58d75aba1dfff06413cc517a095ea910d9941f367d0baeac5b8",
-          "changes": "Restore a saved choice from predecessor data and retain readings for a bound sensor with change-only reports"
+          "sha256": "c402e4326a055fc2fe61c864eb9e030213eb4505698177f79bf7f2915e3dc069",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "00eb155f3e77b355e38a44d9d6dafd801f26dd88f740a71546628942e507a9cf",
-          "changes": "Document optional suite compatibility capabilities and report fields. Document the prepared temperature and humidity command contracts"
+          "sha256": "867e5bd7a53bc62b59e094a3197f14437392b65dde4ae3ad9fd5d365c435c72e",
+          "changes": "Annotations for the changes kept in the Thermostat library"
         },
         {
           "path": "test/test_persist_migration_noop.lua",
@@ -1163,8 +1163,8 @@
         {
           "path": "test/thermostat_conformance.lua",
           "source_path": "template/test/thermostat_conformance.lua",
-          "sha256": "ff4ab20c9943a6d58689f98181be2494ca6ac2a212535d2e592cea310aab6ce6",
-          "changes": "Compare displayed temperatures across wire scales and qualify humidity-only proxy behavior"
+          "sha256": "2791e8c6fef24408ff3b11f315332b8134030bed74018f41d243fcce1a262e8d",
+          "changes": "Cases for the humidity-only proxy and native scale changes; pending upstream"
         },
         {
           "path": "test/thermostat_drivers.lua",
