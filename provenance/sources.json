@@ -1294,7 +1294,7 @@
           "path": "vendor/xml/LICENSE",
           "source_path": "https://github.com/manoelcampos/xml2lua/blob/b0d2b0b156b4e66078da2dc4b31d978daa69b3ef/LICENSE",
           "sha256": "c736d3ae9ee32254e28718b2be802b0c768f2c2cbe658d792d8d926406d9e004",
-          "changes": "Unmodified upstream MIT license text"
+          "changes": "Unmodified copy"
         }
       ]
     },
