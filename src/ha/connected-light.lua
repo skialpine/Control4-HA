@@ -409,7 +409,6 @@ function Target:state()
     ramp = ramps,
     brightnessStop = dims and boolean(caps.supports_brightness_stop) == true,
     colorStop = reportedColor ~= nil and boolean(caps.supports_color_stop) == true,
-    colorRateBehavior = number(caps.color_rate_behavior, 0, 2) or 0,
     colorRateMax = number(caps.color_rate_max, 0, 999999) or 0,
     colorRateMin = number(caps.color_rate_min, 0, 999999) or 0,
   }
@@ -487,10 +486,6 @@ local function colorIntent(state, params)
   end
   data.LIGHT_COLOR_TARGET_MODE = mode
   return data
-end
-
-function Target:canSetColor(params)
-  return self.current and colorIntent(self.current, params) ~= nil
 end
 
 function Target.handlesCommand(command)

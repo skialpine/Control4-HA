@@ -193,7 +193,7 @@ proxy:send(
 )
 T.eq("explicit color is delegated", last().command, "SET_COLOR_TARGET")
 T.eq("explicit color does not publish optimistic feedback", proxy.color.x, 0.32)
-proxy:send("PUSH_SCENE", { SCENE_ID = "1" })
+proxy:send("PUSH_SCENE", { SCENE_ID = "1", ELEMENTS = "<element><level>40</level></element>" })
 proxy:send("ACTIVATE_SCENE", { SCENE_ID = "1" })
 T.eq("local scene path never commands the connected target", #requests, 5)
 proxy:link(ids.lightColorLinks.hueOn, "DO_CLICK")
@@ -491,6 +491,38 @@ T.eq(
   last(),
   { id = group, command = "ON", parameters = {} }
 )
+providers[appBinding] = replacement
+setup:bindingsChanged(appBinding)
+T.section("A connected light recovers a failed startup read and forwards color presets")
+providers[appBinding] = light
+brightnessReadFailures = 1
+setup:bindingsChanged(appBinding)
+observe(light, 1001, "57")
+T.eq("the real brightness report recovers after the startup read fails", proxy.level, 57)
+proxy:send("UPDATE_COLOR_PRESET", { ID = 4, COMMAND = "ADDED", COLOR_X = 0.42, COLOR_Y = 0.38, COLOR_MODE = 0 })
+prior = #requests
+proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_PRESET_ID = 4, LIGHT_COLOR_TARGET_COLOR_RATE = 250 })
+T.eq("stored color preset delegates once", #requests, prior + 1)
+T.eq("stored color preset forwards its color and rate", {
+  last().parameters.LIGHT_COLOR_TARGET_X,
+  last().parameters.LIGHT_COLOR_TARGET_Y,
+  last().parameters.LIGHT_COLOR_TARGET_RATE,
+}, { 0.42, 0.38, 250 })
+prior = #requests
+local agentTarget = {
+  LIGHT_COLOR_TARGET_PRESET_ID = 4,
+  LIGHT_COLOR_TARGET_PRESET_ORIGIN = 2,
+  LIGHT_COLOR_TARGET_COLOR_RATE = 250,
+}
+proxy:send("SET_COLOR_TARGET", agentTarget)
+T.eq("an unresolved Color Agent preset sends no command to the linked light", #requests, prior)
+agentTarget.LIGHT_COLOR_TARGET_X, agentTarget.LIGHT_COLOR_TARGET_Y = 0.29, 0.31
+proxy:send("SET_COLOR_TARGET", agentTarget)
+T.eq("the linked light receives the Color Agent's explicit coordinates", {
+  last().parameters.LIGHT_COLOR_TARGET_X,
+  last().parameters.LIGHT_COLOR_TARGET_Y,
+  last().parameters.LIGHT_COLOR_TARGET_RATE,
+}, { 0.29, 0.31, 250 })
 providers[appBinding] = replacement
 setup:bindingsChanged(appBinding)
 T.section("The library owns native keypad settings in connected mode")

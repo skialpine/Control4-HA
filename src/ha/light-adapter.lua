@@ -66,8 +66,7 @@ local function deviceFacts(entity, attrs, overrides)
     color = color,
     cct = cct and (compatibility.range(overrides.range) or compatibility.nativeRange(attrs)) or nil,
     colorWhileOff = "hold",
-    -- A light without transitions fades in steps the library walks, four a second, as the
-    -- connected-light scene walk does.
+    -- A light without transitions fades in steps the library walks, four a second.
     fade = transition and { kind = "device", retimes = true }
       or dims and { kind = "walk", stepMs = 250 }
       or { kind = "own", own = { onMs = 0, offMs = 0, changeMs = 0 } },
@@ -643,10 +642,6 @@ function Adapter:_takeFirst(binding, command, params)
     return true
   end
   if not self.connected.enabled then
-    if binding == ids.proxy and (command == "SET_COLOR_TARGET" or command == "SET_COLOR_STOP") then
-      -- A manual color override stops a suite scene's later steps.
-      self.light.scenes:reset()
-    end
     return false
   end
   if binding ~= ids.proxy then
@@ -659,7 +654,6 @@ function Adapter:_takeFirst(binding, command, params)
     return false
   end
   if command == "SYNCHRONIZE" then
-    self.light.proxy:resay({ "level", "color" })
     self:refresh()
     self.light:ask("GET_CONNECTED_STATE", {}, binding)
     return true
@@ -744,11 +738,14 @@ local function colorParameters(device, format, color, parameters)
   end
 end
 
--- Whether the proxy supplied an On level: a brightness On mode, or a Default
--- On Brightness where the proxy offers one.
+-- Send the library's command to Home Assistant.
 function Adapter:send(command)
   local consumer, entity, device = self.consumer, self.entity, self.device
   if self.destroyed or not consumer or not entity or not device or (not command.on and not command.setsLevel) then
+    if self.connected.enabled and not self.destroyed then
+      -- Connected mode takes its own commands first; what reaches here is a scene or load group's.
+      log:warn("Light: not sent in connected mode; add the connected light to the scene or load group instead")
+    end
     return
   end
   local parameters = codec.object({})

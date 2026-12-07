@@ -906,6 +906,15 @@ do
 end
 
 T.section("Delayed scene steps retire on source failure, override, selection change and destruction")
+local function startScene(f)
+  f.proxy:send("PUSH_SCENE", {
+    SCENE_ID = 7,
+    FROM_GROUP = "True",
+    ELEMENTS = "<element><brightnessEnabled>True</brightnessEnabled><brightness>35</brightness><brightnessRate>0</brightnessRate></element>"
+      .. "<element><delay>2000</delay><brightnessEnabled>True</brightnessEnabled><brightness>70</brightness><brightnessRate>0</brightnessRate></element>",
+  })
+  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = 7 })
+end
 for _, case in ipairs({
   {
     name = "source failure",
@@ -917,14 +926,6 @@ for _, case in ipairs({
     name = "explicit override",
     retire = function(f)
       f.proxy:send("SET_LEVEL", { LEVEL = 35 })
-    end,
-  },
-  {
-    name = "explicit color override",
-    colorMode = "xy",
-    retire = function(f)
-      f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = 0.40, LIGHT_COLOR_TARGET_Y = 0.35 })
-      T.eq("the user's color reaches the lamp", f.rpc().service_data.xy_color, { 0.40, 0.35 })
     end,
   },
   {
@@ -940,14 +941,8 @@ for _, case in ipairs({
     end,
   },
 }) do
-  local f = dimmer(true, case.colorMode)
-  f.proxy:send("PUSH_SCENE", {
-    SCENE_ID = 7,
-    FROM_GROUP = "True",
-    ELEMENTS = "<element><brightnessEnabled>True</brightnessEnabled><brightness>35</brightness><brightnessRate>0</brightnessRate></element>"
-      .. "<element><delay>2000</delay><brightnessEnabled>True</brightnessEnabled><brightness>70</brightness><brightnessRate>0</brightnessRate></element>",
-  })
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = 7 })
+  local f = dimmer(true)
+  startScene(f)
   T.eq("scene starts with its first target before " .. case.name, f.rpc().service_data.brightness, 89)
   case.retire(f)
   local sent = #f.calls
@@ -956,6 +951,14 @@ for _, case in ipairs({
   T.eq("timers did not raise after " .. case.name, f.clock.errors, {})
   f.done()
 end
+-- The library ends a scene's steps at a level or power change, not a color.
+local colored = dimmer(true, "xy")
+startScene(colored)
+colored.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = 0.40, LIGHT_COLOR_TARGET_Y = 0.35 })
+T.eq("the user's color reaches the lamp", colored.rpc().service_data.xy_color, { 0.40, 0.35 })
+colored.clock.run(10000)
+T.eq("the scene's later level step still runs", colored.rpc().service_data.brightness, 179)
+colored.done()
 
 T.section("Original BP scenes are pushed once from their stored ALS record")
 do
