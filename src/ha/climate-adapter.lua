@@ -322,7 +322,14 @@ local function presetTemperature(state, mode, command)
   end
 end
 
-local core = { presetTemperature = presetTemperature }
+local core = {
+  presetTemperature = presetTemperature,
+  -- A preset's humidity setpoint or mode, sent as a native humidity command is.
+  humidity = function(adapter, state, command, onResult)
+    local control, send = humidity(adapter, state)
+    return humidityControl.send(control, command, send, onResult)
+  end,
+}
 -- A remote sensor's reading stands until the sensor reports it unavailable or
 -- is unbound: the longest a timer can wait.
 local REMOTE_TIMEOUT_S = 2147483

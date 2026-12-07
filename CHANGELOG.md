@@ -20,11 +20,21 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Thermostat: a preset can set a humidity target or humidity mode when the
+  thermostat controls humidity, its own or a linked humidifier's.
+
 ### Changed
+
+- Thermostat: with Hold Modes Enabled and Scheduling Enabled both False, the
+  hold list offers Off as well as Permanent. Off means no hold; the next manual
+  change sets Permanent again.
 
 - Light: On with no On mode set in Control4 turns the light on at its Default On
   Brightness (100% unless changed), rather than leaving Home Assistant to
   restore its last brightness.
+
 - Light: a dimmer whose Home Assistant light has no transitions fades over the
   Control4 rate in steps, up to four a second, rather than changing at once.
 

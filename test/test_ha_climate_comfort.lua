@@ -180,6 +180,9 @@ T.eq(
 )
 ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" })
 T.eq("An unoffered hold is refused", lastNote("HOLD_MODE_CHANGED"), { MODE = "Permanent" })
+ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "Off" })
+T.eq("Off, which the thermostat always offers, is accepted", lastNote("HOLD_MODE_CHANGED"), { MODE = "Off" })
+T.eq("Off without a clear-hold button presses nothing", #rig.requests, 0)
 owner:destroy()
 
 owner, report = thermostat({ ["Hold Modes Enabled"] = "True", ["Clear Hold Entity ID"] = "button.hall_clear" })
@@ -304,6 +307,7 @@ T.truthy(
 T.truthy("Navigator can choose Sleep", ReceivedFromProxy(5001, "EXTRAS_CHANGE_COMFORT", { value = "Sleep" }))
 T.eq("Sleep selects its option", lastRequest().service_data, { option = "Sleep" })
 T.truthy("Navigator can choose a preset", ReceivedFromProxy(5001, "SELECT_HA_PRESET_MODE", { value = "eco" }))
+T.eq("The preset goes to Home Assistant", lastRequest().service_data, { preset_mode = "eco" })
 local beforeUnknown = #rig.requests
 T.falsy(
   "A name that is neither mapped nor a preset is refused",
@@ -777,6 +781,17 @@ do
     })
   )
   T.eq("as its target", lastRequest().target.entity_id, "humidifier.hall")
+  T.contains("Presets can carry a humidity target", lastNote("PRESET_FIELDS_CHANGED").XML, 'id="humidify_setpoint"')
+  ReceivedFromProxy(5001, "SET_PRESETS", {
+    XML = '<presets><preset name="Dry Air" preset_fields="&lt;fields&gt;'
+      .. '&lt;field id=&quot;humidify_setpoint&quot; value=&quot;42&quot;/&gt;&lt;/fields&gt;"/></presets>',
+  })
+  ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Dry Air" })
+  T.eq("A preset's humidity target goes to the humidifier", {
+    lastRequest().service,
+    lastRequest().service_data,
+    lastRequest().target.entity_id,
+  }, { "set_humidity", { humidity = 42 }, "humidifier.hall" })
   local count = #rig.requests
   ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" })
   T.eq("An unsupported humidity mode sends nothing", #rig.requests, count)

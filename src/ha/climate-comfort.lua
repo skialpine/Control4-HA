@@ -285,7 +285,8 @@ function M.holdModes()
   if enabled("Hold Modes Enabled") or enabled("Scheduling Enabled") then
     return { "Off", "Permanent", "2 Hours", "4 Hours" }
   end
-  return { "Permanent" }
+  -- The thermostat library always offers Off; without scheduling it means no hold.
+  return { "Off", "Permanent" }
 end
 
 local function allowedHold(mode)
@@ -448,7 +449,10 @@ function M.applyPreset(adapter, core, command, onResult)
         end
       end)
   end
-  return run(1)
+  -- The humidity part goes on its own: it may belong to a linked humidifier.
+  local humid = (sets.humidify or sets.dehumidify or sets.humidityMode)
+    and core.humidity(adapter, state, command, onResult)
+  return run(1) or humid and true or false
 end
 
 -- Navigator extras ----------------------------------------------------------------
@@ -515,11 +519,7 @@ function M.install(adapter, refresh)
     end)
   end
   -- Resume a timed hold across reloads; one that expired while stopped clears.
-  applyHold(
-    adapter,
-    allowedHold(hold.mode) and hold or { mode = M.holdModes()[1] == "Off" and "Off" or "Permanent" },
-    false
-  )
+  applyHold(adapter, allowedHold(hold.mode) and hold or { mode = "Off" }, false)
 end
 
 function M.helperChanged(adapter, role)
