@@ -20,6 +20,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Home Assistant Connection shows a Home Assistant icon in Composer instead of
+  the default driver icon.
+
 ### Fixed
 
 - Home Assistant Connection starts faster, holding the controller for less time:
