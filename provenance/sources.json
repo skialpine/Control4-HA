@@ -191,8 +191,8 @@
         {
           "path": ".env.default",
           "source_path": "template/.env.default.jinja",
-          "sha256": "8a6450c2f8eab22dbbc1e97ebe409bad65e4a016f975e29e1beb2f47945a92ed",
-          "changes": "OSS-only project needs no build secrets; preserve Copier skip-if-exists policy"
+          "sha256": "ce6182e6df5bf2772f900ea5c4d9b71b7b87b8a923845429b1674d77b68c8777",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".copier-answers.yml",
@@ -209,8 +209,8 @@
         {
           "path": "requirements.txt",
           "source_path": "template/requirements.txt",
-          "sha256": "093bf754c136ce79c4465f5efcafbd5e9ee3cb3aba0d4d65faf486790a33a98c",
-          "changes": "Constrain template build dependencies with requirements-build.lock"
+          "sha256": "e0f2486126697725522953367c5569477e0ab64cdb1177f92743e8b77ca06cef",
+          "changes": "Unmodified copy"
         },
         {
           "path": "CONTRIBUTING.md",
@@ -221,8 +221,8 @@
         {
           "path": ".gitignore",
           "source_path": "template/.gitignore",
-          "sha256": "6bf168c35b0dd3d975b72f73ca66415e8d742fde8382b4e7aad64ba429a641e6",
-          "changes": "Keep local caches, household lab evidence and logs outside publication while preserving CI fixtures and synthetic benchmark, scope, reset and scale verification tools."
+          "sha256": "38a670be575681dc131adf721346939b30d5a18ada8477ac40f9fe9a115fff10",
+          "changes": "Unmodified copy"
         },
         {
           "path": "Makefile",
@@ -287,8 +287,8 @@
         {
           "path": "tools/gen-squishy.lua",
           "source_path": "template/tools/gen-squishy.lua",
-          "sha256": "fffc805209be4b44753a8fe9454dd27a529a794a89ee2f729b6ef458595bc8a8",
-          "changes": "Trims whitespace to keep embedded packages within size limits and bundles XML capabilities for older Director versions"
+          "sha256": "70486b89a46e9b6156e12dc1f17c1c5ed55bf674c18d149598ac6cc54080f0a1",
+          "changes": "Bundles the driver.xml proxy capabilities for Director versions without GetCapabilityById, pending upstream"
         },
         {
           "path": "tools/globals.lua",
@@ -299,8 +299,8 @@
         {
           "path": "tools/github-markdown.css",
           "source_path": "template/tools/github-markdown.css",
-          "sha256": "807024779e16070fb91e0e6b53a04ed6802ee7cc971cae4aa5c6f21af466486a",
-          "changes": "Trim a final blank line"
+          "sha256": "de2d14b5290b8cf2af74c95e92560d9c00642ae72de0b856cece3e4eddb2d885",
+          "changes": "Unmodified copy"
         },
         {
           "path": "tools/test_preprocess.py",
@@ -1188,7 +1188,7 @@
           "path": "src/lib/proxy-capabilities.lua",
           "source_path": "template/src/lib/proxy-capabilities.lua",
           "sha256": "e378f5f6d6e0b365eec7a828a7f64025d762de1ff61a0cf777f3687cec7fc4ae",
-          "changes": "Vendored from v0.10.0 with embedded XML capability fallback for Director versions without GetCapabilityById"
+          "changes": "Falls back to the bundled driver.xml capabilities on Director versions without GetCapabilityById, pending upstream"
         },
         {
           "path": "test/test_thermostat_conformance.lua",

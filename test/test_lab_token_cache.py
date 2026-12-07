@@ -96,8 +96,9 @@ class TokenCache(unittest.TestCase):
                 client.api_token(self.inventory)
         self.assertEqual(outside.read_text(), "must stay unchanged")
 
-    def test_repository_ignores_cache_directory(self):
-        self.assertIn("/.cache", (client.ROOT / ".gitignore").read_text().splitlines())
+    def test_cache_directory_ignores_itself(self):
+        client._cache_token("test-only", "token")
+        self.assertEqual((self.cache.parent.parent / ".gitignore").read_text(), "*\n")
 
 
 class ReadSecret(unittest.TestCase):

@@ -1,5 +1,3 @@
--c requirements-build.lock
-
 # Build-time Python dependencies. `make init` installs these into .venv and
 # re-runs whenever this file changes (see the $(VENV_STAMP) rule in Makefile).
 #
