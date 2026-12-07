@@ -486,7 +486,7 @@
           "path": "test/light_contract_cases.lua",
           "source_path": "template/test/light_contract_cases.lua",
           "sha256": "ff766c9a592254e37bcc8d5459bdcf6e84347b91382f4e62f1535acdcade74fa",
-          "changes": "Add intent expectations to seven existing golden commands; preserve numeric and timing expectations"
+          "changes": "Intent expectations for the LightCommand intent change; pending owner decision"
         },
         {
           "path": "test/test_deferred.lua",
@@ -545,8 +545,8 @@
         {
           "path": "test/light_conformance.lua",
           "source_path": "template/test/light_conformance.lua",
-          "sha256": "a8d530311be3554f666958c34a7fd90ecf1433c69a64c13ec28a33f9b2543568",
-          "changes": "Suite adapter rig coverage and the upstream v0.9.112 keypad color expectations; register live groups in membership conformance cases"
+          "sha256": "e30b1491359a248373a4828a4079d363b427feab00ef603c1724a2f9e96b906f",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_conditionals_sort_order.lua",
@@ -635,7 +635,7 @@
         {
           "path": "test/light_drivers.lua",
           "source_path": "template/test/light_drivers.lua",
-          "sha256": "9a9d1b9924219f1597b7d4add4001055cb6814e60fcc4cb60a5c403966c4547c",
+          "sha256": "676ff0e8493fa6ec853da24c28922ccb07748abd436b7e86e4a2151c1682943e",
           "changes": "Unmodified copy"
         },
         {
@@ -743,8 +743,8 @@
         {
           "path": "src/lib/light.lua",
           "source_path": "template/src/lib/light.lua",
-          "sha256": "01253fec60de61cb55be45d885b6c042296c43a1ebe061f23ae80db5f15819fd",
-          "changes": "Preserve explicit power intent, feedback and teardown with API 2 lazy initialization"
+          "sha256": "c849ec122b0165285fa551c4d18c951bda82974f122db90eb8b82697429ef1a5",
+          "changes": "Connected-light hooks (delegateScene, delegateGroup, group ids, native group level); pending owner decision and upstream"
         },
         {
           "path": "src/lib/redact.lua",
@@ -905,8 +905,8 @@
         {
           "path": "src/lib/light/settings.lua",
           "source_path": "template/src/lib/light/settings.lua",
-          "sha256": "dc9b84de34bda45f33467a49a6c57f180d7dcfb72b5b3e4d7f7c08e661b1a744",
-          "changes": "Expose delegated On preset identity, keep Default On synchronized with its native preset, and preserve separate native brightness and color rate readback. Include upstream preset removal, startup cleanup and color-origin resolution."
+          "sha256": "d7ca72a1a9af1bf2c0dce4f64bc7c91201336860472d4c18598c01951e782ab1",
+          "changes": "Default On Brightness kept in sync with preset 1, and an uncached On preset clears the old On level; pending upstream"
         },
         {
           "path": "src/lib/light/group.lua",
@@ -917,8 +917,8 @@
         {
           "path": "src/lib/light/scenes.lua",
           "source_path": "template/src/lib/light/scenes.lua",
-          "sha256": "2f68b8bdbd2af5095c0dc5f9f78b47ed6003d0e2c22be91d8f6ddc1e31c9de6f",
-          "changes": "Bound scene IDs, XML and flash timing, support legacy read-through, preserve separate rates for linked loads and apply interruptible software fades"
+          "sha256": "254bdfaa68d24e5d86048df3211018990b117685811edcdcd01e179b1b0322e7",
+          "changes": "Software scene fade walk and connected-light scene hooks and rates; pending owner decision and upstream"
         },
         {
           "path": "src/lib/light/picks.lua",
@@ -935,20 +935,20 @@
         {
           "path": "src/lib/light/buttons.lua",
           "source_path": "template/src/lib/light/buttons.lua",
-          "sha256": "abda6a5e66cbbdead400d73df30c5a7dfdeed94fb5635414107a3f8631f03d3a",
-          "changes": "Retire pending holds on overrides and calculate delegated group ramp distance from the native target percentage"
+          "sha256": "7766fe759536f28ec724b4fbe803686205371fd8a5e9d7bcebddca636c873289",
+          "changes": "Connected-light native group hold level; pending owner decision and upstream"
         },
         {
           "path": "src/lib/light/proxy.lua",
           "source_path": "template/src/lib/light/proxy.lua",
           "sha256": "463db51a20ef95134902123d577f4eefea30a9c70f63b717dd8d3fb6ddd308fa",
-          "changes": "Retain optional keypad notifications, report native target percentages and support feedback synchronization"
+          "changes": "Connected-light native range sync and forced resay; pending owner decision and upstream"
         },
         {
           "path": "src/lib/light/motion.lua",
           "source_path": "template/src/lib/light/motion.lua",
           "sha256": "be36e6f92019eaec397d7b9f618e1a91a6fa5f286fa96fee2e27a8f2dfb4f77c",
-          "changes": "Carry resolved logical power intent without inferring it from a numeric level"
+          "changes": "LightCommand intent; pending owner decision"
         },
         {
           "path": "src/lib/light/color.lua",
@@ -959,8 +959,8 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "9bdffbcc1a9873e7d2eba4d20df365f55a8f3cee93ddb11c95e0e7b052d7bf45",
-          "changes": "API 2 with the suite’s existing adapter hooks and command intent"
+          "sha256": "e1c57c71b13e972dee70ef441cfe43f93f476906eb3a8a6df933a725eebbe653",
+          "changes": "Annotations for the changes kept in the Light library"
         },
         {
           "path": "src/lib/light/range.lua",
@@ -971,8 +971,8 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "f9b0e25f3c1ccce7740c4fabd3cb9dcc7cb3adb6642bc669dd19038ddeb41ec9",
-          "changes": "Limit delegated target capabilities, support static Composer proxy properties and validate deadline-only feedback reads"
+          "sha256": "c28b38c13c93da18a84a2256dc406f0f0b3711d6616ee544e2fac2c9e4b55a85",
+          "changes": "Per-device extras flag, and connected-light target controls; pending upstream and owner decision"
         },
         {
           "path": "src/lib/light/oncolor.lua",
@@ -983,20 +983,20 @@
         {
           "path": "src/lib/light/handlers.lua",
           "source_path": "template/src/lib/light/handlers.lua",
-          "sha256": "f6d6779d0555a059273e6aeeb29a4dee4b1dd2217bac2b4aa61637df8f2f7873",
-          "changes": "Preserve passive instrumentation and owned handler retirement for proxy, links and load groups"
+          "sha256": "ff7642a76b68a294158158d65bbe5a6d48141c5253ca47f72d546b88981123fd",
+          "changes": "Connected-light hooks (delegate, delegateGroup, isButtonEcho, group id, exported targetColor); pending owner decision and upstream"
         },
         {
           "path": "src/lib/light/groups.lua",
           "source_path": "template/src/lib/light/groups.lua",
-          "sha256": "1ee7d22d573d243c22becfb466a52be961df08670d7449ccd2c903d1417b2991",
-          "changes": "Reconcile persistent memberships with Director after a missed group leave and preserve pending removal evidence through incomplete lookups"
+          "sha256": "8ba45a27d9180ae2d4bf328194b33713ff7f4c28e0c7287cc0875f1181cf7f0c",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/ledger.lua",
           "source_path": "template/src/lib/light/ledger.lua",
-          "sha256": "11ce339aadc59310d6a6c45a978992f073a74ada94d2bcec6c42f9249b8b40f9",
-          "changes": "Support deadline-only exact state refreshes and skip brightness confirmation for power-only devices"
+          "sha256": "91c0a198cd331160d42317299d6e1da82ad59a0f6fcf5af3c29a74e3f27d0004",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/release.yml",
@@ -1055,8 +1055,8 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "ae67aa2817bfd429d73254c3db528104528c862d3c1e8db68182e2173b85f48b",
-          "changes": "Pin the v0.10.2 Light API documentation and its optional deadline-only suite feedback extension"
+          "sha256": "b75a66ab937b14790299582bcc3d8a7455f57e57403315608da56333bb2d6db5",
+          "changes": "Pins the contract text of the kept Light types changes"
         },
         {
           "path": "test/driver_restores_probe.lua",
