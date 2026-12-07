@@ -360,7 +360,7 @@
           "path": "test/test_drivercentral.lua",
           "source_path": "template/test/test_drivercentral.lua",
           "sha256": "07cdccfe4b732454dde8fe6e6cc8ff1bd6e294d75822b1689e7c6044942c49b5",
-          "changes": "Skip the commercial-client integration test in an OSS checkout without the vendored client"
+          "changes": "Skips when the commercial client is absent, which an OSS-only render lacks; pending upstream"
         },
         {
           "path": "test/test_values_labels.lua",
@@ -473,8 +473,8 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "1581ec9f16535112f21989ba5102f160f81870bc714ef19fa8140743034075c5",
-          "changes": "Keep suite-specific fixtures and add peer binding records and one-provider attachment semantics, GetDevices location filters, and system event registration"
+          "sha256": "5547d2f68d18cbfd98de2a7951574032c3a002dfca6f261d244959590c43d1ce",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_update_property.lua",
@@ -521,8 +521,8 @@
         {
           "path": "test/c4_fixtures.lua",
           "source_path": "template/test/c4_fixtures.lua",
-          "sha256": "c20f4b4ebffd979d30c5e47503e095e76d4dc92bb71fc4af43dd276c8d43738b",
-          "changes": "Simulate stored JSON as a Lua table after reload and allow specific Director replies in the TCP fixture."
+          "sha256": "68e87a37c22574e738c7f2a871b09111cd877a34ceae262f66a01153d277c895",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_bindings_unnamed.lua",
@@ -773,8 +773,8 @@
         {
           "path": "src/lib/companions.lua",
           "source_path": "template/src/lib/companions.lua",
-          "sha256": "ff7ae0de6fd4b4290192057caf9d91a19228df6aee8021845062faa4c7bc60bd",
-          "changes": "Add exact selected-device add and bind helpers for a shared provider. Preserve late receipts, room placement and Navigator refresh. Retain upstream automatic install for the generic setup path"
+          "sha256": "1e1869f7abcf6e0494bf7f53855af846a08acb9f433dda30193662081cf6bc2f",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/logging.lua",
