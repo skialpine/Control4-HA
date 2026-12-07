@@ -41,8 +41,8 @@ variables. Switch migrates because its suite driver needs a proxy the original
 never had. Binary Sensor and Generic Sensor were the first in-place candidates
 using their original package and model, input 999, sensor outputs and saved
 Programming variables. Simulated startup and reload verify the retained variable
-IDs, settings and selected target. Native project update and saved Programming
-readback remain qualification steps. The remaining candidates need individual
+IDs, settings and selected target. Their native project update and saved
+Programming readback are recorded in the lab table below. The remaining candidates need individual
 retained-identity review or a verified replacement path. Thermostat now uses a
 retained identity like the sensors.
 
@@ -54,6 +54,8 @@ name.
 
 | Original                                            | Result after the update                                                                                                                                                                                                                                                                           |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Binary Sensor 102 | Same three devices, rooms and Device Link (2026-12-06). One kept its Contact Sensor output wired to a stock door contact; turning the Home Assistant sensor on and off opened and closed the door contact. Entity ID and ENTITY_ID (variable 1001) kept, all connected. |
+| Generic Sensor 110 | Same two devices, rooms and Device Link (2026-12-06). One kept its Temperature Value output wired to a thermostat, its saved Sensor Type (Temperature) and Unit Fallback (Celsius), and SENSOR_STATE, SENSOR_STATE_INT, SENSOR_STATE_FLOAT, SENSOR_LAST_UPDATED and ENTITY_ID at variable IDs 1001 to 1005 with their types. A Programming line testing SENSOR_STATE_FLOAT, added while the device ran BP 110, still tested the same variable after the update. BP's Poll Timer has no counterpart: the suite driver follows Home Assistant live. |
 | Fan 102 and the 3-, 4-, 5- and 6-speed 103 packages | Same devices, Device Link, proxy and ENTITY_ID variable, all connected. Saved Programming on the fan proxy remained. Speed 1 on the 3-speed fan set 33%. On a fan Home Assistant reports as a percentage scale, speed 1 on the 4-speed fan set 25% and read back as speed 1, as in the BP driver. |
 | Blinds 102                                          | Same device, Device Link, proxy and saved cover. A native position target moved the cover from 30% to 50% and reported it.                                                                                                                                                                        |
 | Lock 102                                            | Same device and saved lock. Unlock and lock were confirmed by Home Assistant.                                                                                                                                                                                                                     |
