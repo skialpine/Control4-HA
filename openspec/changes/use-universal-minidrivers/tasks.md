@@ -37,8 +37,8 @@
     11, max 11); the whole view took a median of 43 ms, most of it the player
     confirming its own connection. Logging was Off at level 3 and the clock
     `C4:GetTickCount`. Details are in `documentation/performance-contract.md`.
-    The read doesn't depend on controller hardware, so it is measured on the lab
-    test project rather than an installed one (decided 2026-12-06).
+    It was measured on the lab test project, as the maintainer decided
+    (2026-12-06); an installed controller's timing may differ.
 
 - [x] 1.2 On a Control4 test controller, connect one UM to HA Media Apps in one
   room and to a second switcher in another room. Select it in each room and
