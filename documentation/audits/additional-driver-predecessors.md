@@ -27,9 +27,11 @@ surfaces supply their own Programming operations.
 
 The published Alarm Panel archive is one revision behind the harness. The
 published Fan archives cover the default and three- through six-speed products.
-The pinned Fan 104 source and nine-speed variant do not have matching published
-archive evidence. Test those with a provided archive before qualifying any
-in-place update.
+The pinned Fan 104 source and nine-speed variant, and Alarm Panel 102, do not
+have matching published archive evidence. By the maintainer's decision
+(2026-12-06), their in-place updates rest on the package checks and the
+controller runs of the archived Fan 102 and 103 and Alarm Panel 101 packages. A
+provided archive for either would be rehearsed like the others.
 
 Every BP family whose suite driver keeps the original proxy updates in place:
 Binary Sensor, Generic Sensor, Thermostat, Fan (one package per original file
@@ -58,8 +60,9 @@ name.
 | Alarm Panel 101                                     | Same device, both proxies and saved panel, connected. Partition room selection is not yet exercised.                                                                                                                                                                                              |
 | Media Player 102                                    | Same device and saved player. MEDIA_TITLE, MEDIA_ARTIST, MEDIA_ALBUM, MEDIA_APP_NAME and ENTITY_ID kept variable IDs 1001 to 1005 and now report the playing media. Audio and video routing is not yet exercised.                                                                                 |
 
-The nine-speed Fan 104 has no published archive to install, so its update is
-covered only by the package checks.
+The nine-speed Fan 104 and Alarm Panel 102 have no published archive to install,
+so their updates are covered by the package checks and their siblings' runs
+above, by the maintainer's decision.
 
 ### Thermostat in-place update
 
