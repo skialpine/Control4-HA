@@ -25,6 +25,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Light: On with no On mode set in Control4 turns the light on at its Default On
   Brightness (100% unless changed), rather than leaving Home Assistant to
   restore its last brightness.
+- Light: a dimmer whose Home Assistant light has no transitions fades over the
+  Control4 rate in steps, up to four a second, rather than changing at once.
 
 ### Removed
 

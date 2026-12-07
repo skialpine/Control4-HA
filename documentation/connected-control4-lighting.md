@@ -27,10 +27,10 @@ Existing scenes saved on a Light before its update keep working.
 
 ## Choose the app and button behavior
 
-Select **Automatic** for a wall dimmer that controls its own load. When the App
-Control Link is connected, Automatic directs app commands to that Control4 light
-or group. In **Buttons only**, the app does not control a load. Use this mode
-for a keypad whose taps are programmed independently.
+Select **Automatic** for a wall dimmer that controls its own load. When a Top,
+Bottom or Toggle Control Link is connected, Automatic directs app commands to
+that Control4 light or group. In **Buttons only**, the app does not control a
+load. Use this mode for a keypad whose taps are programmed independently.
 
 For a five-button wall control, use **Top - 2 taps** to run a scene and **Extra
 4 - 1 tap** for a separate action. For example, connect Bottom Control Link to

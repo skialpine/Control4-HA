@@ -632,12 +632,15 @@ do
   T.eq("an unresolved Color Agent preset sends no HA command", #f.calls, 0)
   params.LIGHT_COLOR_TARGET_X, params.LIGHT_COLOR_TARGET_Y = 0.29, 0.31
   f.proxy:send("SET_COLOR_TARGET", params)
+  -- A light without transitions walks the change; its last step is the target.
+  f.clock.run(5000)
   T.eq(
     "Color Agent coordinates take precedence over the stored device color",
     f.rpc().service_data.xy_color,
     { 0.29, 0.31 }
   )
   f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_PRESET_ID = 10, LIGHT_COLOR_TARGET_PRESET_ORIGIN = 1 })
+  f.clock.run(5000)
   T.eq("a device preset still resolves its stored color", f.rpc().service_data.xy_color, { 0.42, 0.38 })
   f.done()
 end
@@ -890,14 +893,15 @@ do
   f = dimmer(false)
   f.proxy:link(top, "DO_PUSH")
   f.clock.run(1000)
-  T.eq(
-    "hold on an unrated device receives an immediate level target",
-    f.rpc().service_data,
-    codec.object({ brightness = 255 })
+  local walked = f.rpc().service_data
+  T.check(
+    "a hold on a device without transitions walks the level in steps",
+    #f.calls > 1 and walked.transition == nil and walked.brightness < 255
   )
   f.proxy:link(top, "DO_RELEASE")
+  sent = #f.calls
   f.clock.run(8000)
-  T.eq("a backend without transition receives no synthetic stop", #f.calls, 1)
+  T.eq("release ends the walk", #f.calls, sent)
   f.done()
 end
 

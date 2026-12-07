@@ -67,11 +67,13 @@ local function deviceFacts(entity, attrs, overrides)
     color = color,
     cct = cct and (compatibility.range(overrides.range) or compatibility.nativeRange(attrs)) or nil,
     colorWhileOff = "hold",
-    fade = transition and { kind = "device", retimes = true } or {
-      kind = "own",
-      own = { onMs = 0, offMs = 0, changeMs = 0 },
-    },
-    feedback = { shows = "position", refresh = true },
+    -- A light without transitions fades in steps the library walks, four a second, as the
+    -- connected-light scene walk does.
+    fade = transition and { kind = "device", retimes = true }
+      or dims and { kind = "walk", stepMs = 250 }
+      or { kind = "own", own = { onMs = 0, offMs = 0, changeMs = 0 } },
+    -- A light without transitions is at each step at once, so it reports the step it was sent.
+    feedback = { shows = (transition or not dims) and "position" or "target", refresh = true },
     levelSteps = STEPS,
   },
     color and (overrides.format or (rgb and "RGB" or "XY")) or nil,
@@ -614,8 +616,6 @@ function Adapter:softwareSceneLevel(interactive)
     then
       return state.report.on and state.report.level * 100 or 0
     end
-  elseif self.device and self.device.dims and self.reported and not self.transition then
-    return self.reported.on and self.reported.level * 100 or 0
   end
 end
 
