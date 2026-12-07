@@ -11,13 +11,8 @@
 </head>
 <body>
 <!-- #embed ../../../../src/ha/setup.html -->
-<template id="migration-template">
-<!-- #embed ../../../../src/ha/migration.html -->
-</template>
 <script>
 <!-- #embed ../../../../src/lib/ui/page.js -->
-<!-- #embed ../../../../src/ha/migration.js -->
-document.getElementById("migration-slot").appendChild(document.getElementById("migration-template").content.cloneNode(true));
 <!-- #embed ../../../../src/ha/setup.js -->
 </script>
 </body>

@@ -141,7 +141,6 @@ T.section("Linked app is independent of Home Assistant and mirrors a confirmed n
 providers[appBinding], providers[ids.targetLinks.top], providers[ids.targetLinks.bottom] = light, branch, group - 1
 setup:start()
 T.eq("no HA selection required for local app", setup:view().status, "Device connected")
-T.eq("a linked-only Light does not need an older driver review", setup:view().migration_available, false)
 T.eq("explicit target wins over independent paddle targets", setup:view().target, "Bedroom")
 T.eq("initial state is from native target", proxy.level, 0)
 T.eq("target ramp advertised", proxy.caps.ramp_level, true)

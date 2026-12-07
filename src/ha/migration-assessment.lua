@@ -823,26 +823,6 @@ function M.connectionPeer(id)
   return label
 end
 
-function M.legacyCoordinator(source)
-  if not source or not source.interfaces then
-    return nil
-  end
-  local provider = numeric(C4:GetBoundProviderDevice(source.id, ids.lightCoordinatorBinding))
-  if provider then
-    for _, edge in ipairs(source.edges) do
-      if
-        edge.owner == source.id
-        and edge.binding == ids.lightCoordinatorBinding
-        and edge.direction == "input"
-        and edge.device == provider
-        and edge.port == ids.coordinatorBinding
-      then
-        return provider
-      end
-    end
-  end
-end
-
 function M.switchMigrationModeIssue(source)
   if source.mode == "direct" or (source.version == "106" and source.mode == nil) then
     return nil

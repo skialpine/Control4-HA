@@ -32,11 +32,10 @@ The Coordinator SHALL offer **Migrate switch drivers** in Quick Setup for both p
 - **THEN** Quick Setup shows a retry for the migration check
 - **AND** a successful retry shows the work or hides the section when there is none
 
-#### Scenario: An installer opens a replacement's Device Setup
-- **WHEN** a Light or Switch has yet to be configured
-- **THEN** Device Setup offers **Review an older driver**
-- **AND** for a configured driver, the entry is hidden except when a Switch has an unfinished or unreadable saved migration
-- **AND** an installer who closes a completed review returns to Device Setup with focus on **Change device** when that action is available
+#### Scenario: An installer opens a Light or Switch's Device Setup
+- **WHEN** an installer opens Device Setup on a Light or Switch, configured or not
+- **THEN** Device Setup offers no migration, and the Coordinator's Quick Setup is the only way to migrate an original Switch
+- **AND** a replacement Switch answers Quick Setup's status and settings requests from its own configuration
 
 #### Scenario: Migrate several older switch drivers
 - **WHEN** the installer opens Migrate switch drivers and confirms a backed-up selection

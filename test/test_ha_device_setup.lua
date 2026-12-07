@@ -807,7 +807,6 @@ do
   T.eq("boot selects no endpoint", #selected[#selected], 0)
   T.eq("boot makes no HA request", #c.sent, 0)
   T.eq("boot status", view().status, "Not configured")
-  T.eq("unconfigured Light can review older drivers", view().migration_available, true)
   T.eq("fresh native setup shows an unselected device without a target row", {
     Properties["Selected Device"],
     attribs["Selected Device"],
@@ -1137,7 +1136,6 @@ do
   local c = fixture("switch")
   local dimmer = "light.fixture"
   T.eq("Switch is initially unconfigured", view().status, "Not configured")
-  T.eq("unconfigured Switch can review older drivers", view().migration_available, true)
   browse("browse-switch")
   c:reply("get_devices", result({ remote }, false))
   local page = assert(last("HA_SETUP_PAGE", "browse-switch"))
@@ -2336,7 +2334,6 @@ do
   T.eq("normal subscription is the only HA request", #c.sent, 1)
   c:snapshot(entity, "off", { friendly_name = "Original light", supported_color_modes = { "onoff" } })
   T.eq("existing device is shown after feedback", view().title, "Original light")
-  T.eq("a configured Light hides the migration panel", view().migration_available, false)
   T.eq(
     "native next step points to the device picker",
     Properties["Next step"],
@@ -2774,29 +2771,12 @@ do
   T.eq("a positive late registry reply cannot revive a cleared selection", selected[#selected], {})
 end
 
-T.section("migration remains idle until the user starts a review")
+T.section("Device Setup offers no migration: Quick Setup on the Coordinator migrates a switch")
 do
   for _, familyName in ipairs({ "light", "switch" }) do
     fixture(familyName)
-    local oldRead = C4.GetDevices
-    local reads = 0
-    function C4:GetDevices(filter)
-      if type(filter.C4iNames) == "string" and filter.C4iNames:find("HA.Switch.c4z,HA.Light.c4z", 1, true) then
-        reads = reads + 1
-        return {}
-      end
-      return oldRead(self, filter)
-    end
-    view("migration-idle")
-    T.eq("normal device setup does not start migration inventory", reads, 0)
-    request("HA_MIGRATION", { request = "explicit-review", action = "open" })
-    T.eq(
-      "explicit read-only review uses real template handler",
-      last("HA_MIGRATION_RESULT", "explicit-review").phase,
-      "choose"
-    )
-    T.eq("one read after explicit review", reads, 1)
-    C4.GetDevices = oldRead
+    local state = view("no-migration-" .. familyName)
+    T.eq(familyName .. " Device Setup has no migration review", { state.migration_available, UIR.HA_MIGRATION }, {})
   end
 end
 

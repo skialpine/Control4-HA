@@ -17,7 +17,6 @@ local gestureContract = require("ha.gesture-contract")
 local indicators = require("ha.indicators")
 local indicatorPrograms = require("ha.indicator-programs")
 local catalogNames = require("ha.catalog-names")
-local migration = require("ha.switch-migration")
 local foundation = require("ha.foundation")
 local log = require("lib.logging")
 local Setup = {}
@@ -986,7 +985,6 @@ end
 
 function Setup:view()
   local state = self:deviceView()
-  state.migration_available = migration.reviewAvailable(self.family, self.config ~= nil or self.linked == true)
   state.button_behavior_summary = self:buttonBehaviorSummary()
   local adapter = self.adapter
   local target = self:mode() == LOCAL and adapter and adapter.targetState and adapter:targetState()

@@ -272,12 +272,9 @@ local function reply(promiseValue)
   return promise
 end
 
-local function status(device, source, reservationOnly)
-  local ok, statusReply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", {
-    SOURCE = tostring(source.id),
-    ENTITY = source.entity,
-    RESERVATION_ONLY = reservationOnly and "true" or nil,
-  })
+-- What a Switch's own selection means for the original's Home Assistant device.
+local function status(device, source)
+  local ok, statusReply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", { ENTITY = source.entity })
   return ok and type(statusReply) == "string" and statusReply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
 end
 

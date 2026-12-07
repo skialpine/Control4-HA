@@ -25,7 +25,7 @@ function setupPage() {
         scrollIntoView() {},
         querySelectorAll() { return []; },
         focus() { document.activeElement = this; },
-    }), "src/ha/setup.html", "src/ha/migration.html"),
+    }), "src/ha/setup.html"),
   };
   let options;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/ha/setup.js"), "utf8"), {

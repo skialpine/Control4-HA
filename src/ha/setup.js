@@ -16,10 +16,6 @@
   var pending;
   var feedbackError = false;
   var previousIndicators;
-  var migrationResult = typeof installSwitchMigration === "function" ? installSwitchMigration(requestId, function () {
-    readState(true);
-    focusRecovery();
-  }) : function () {};
 
   var mediaApps = typeof installMediaApps === "function" ? installMediaApps(requestId, function () { renderState(); }) : null;
   // A Media Player keeps its device while its apps are being added.
@@ -115,11 +111,6 @@
     if (summaryChanged) message("button-behavior-summary", state.button_behavior_summary);
     message("linked-settings-help", state.linked_settings_help);
     updateButtonControls();
-    var migration = el("switch-migration");
-    if (migration) {
-      migration.hidden = !state.migration_available;
-      if (migration.hidden && migration.contains(focused)) focusRecovery();
-    }
     el("timing-report").disabled = el("timing-reset").disabled = !state.status || !!pending;
     if (browse) {
       if (state.can_browse) renderChoices();
@@ -628,7 +619,6 @@
       HA_MEDIA_APPS_RESULT: function (data) {
         if (mediaApps) mediaApps.result(data);
       },
-      HA_MIGRATION_RESULT: migrationResult,
       HA_SETUP_RESULT: function (data) {
         if (!pending || data.request !== pending.request) return;
         clearTimeout(pending.timer);
