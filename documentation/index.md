@@ -201,8 +201,8 @@ What the connection is doing, or what to check when it can't connect, such as
 
 ##### HA Host
 
-The host name or IPv4 address of Home Assistant. Home Assistant must answer at
-that address: the driver does not follow redirects.
+The host name or IPv4 address of Home Assistant. Use the address Home Assistant
+answers at itself, not one that redirects to it.
 
 ##### HA Protocol \[ **_HTTP_** | HTTPS \]
 

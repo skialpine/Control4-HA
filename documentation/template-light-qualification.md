@@ -1,5 +1,10 @@
 # Pinned Light library correction qualification
 
+Withdrawn on 2026-12-07. The Light library copies are back to template v0.10.8
+as delivered, apart from the per-device Extras flag recorded in
+`provenance/sources.json`. The command intent and `Light:destroy()` corrections
+below are gone, and the record is kept only as history.
+
 Base: Finite Labs template v0.9.111, `5efdae849b32d8739d23e4750c0b6e4d60f754c9`.
 
 Local correction: direct commands carry additive `intent = on/off/level`,

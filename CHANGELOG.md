@@ -27,6 +27,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Every driver offers Log Level **6 - Ultra**, as the template does. With Print,
+  Ultra prints whole Home Assistant requests and messages, the access token
+  included. Lower levels never include them.
+
 - Thermostat: with Hold Modes Enabled and Scheduling Enabled both False, the
   hold list offers Off as well as Permanent. Off means no hold; the next manual
   change sets Permanent again.

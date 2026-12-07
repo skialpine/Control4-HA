@@ -157,8 +157,10 @@ and the files Copier renders. Copier-rendered files change only through the
 Copier answers. Take every template update as delivered: replace each copy with
 the new version, and never carry a local change forward onto it. A provenance
 entry records a copy; it never approves a change to one. Every copy's `changes`
-reads `Unmodified copy`, apart from Copier's rendering of the project's answers.
-Restore any changed copy you find.
+reads `Unmodified copy`, apart from Copier's rendering of the project's answers
+and a change the owner approved as pending upstream. Such a change names its
+upstream pull request in its `changes` text, and the copy is taken as delivered
+once that request merges or closes. Restore any other changed copy you find.
 
 Use template-provided functionality as delivered. Never replace, wrap, extend or
 "upgrade" a capability the template already provides (updates, settings,

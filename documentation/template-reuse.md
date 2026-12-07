@@ -17,16 +17,17 @@ code.
 | Hand-written property updates and advanced visibility in `module/property_screen.lua` | `lib.utils.UpdateProperty`, `lib.ui.tab-properties`, `lib.ui.page`, combobox/color/pickgrid widgets | Family/capability visibility policy and one shared catalog                 |
 | `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Paddle-link target resolution and watched target transport adapter         |
 | Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss  |
-| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `lib.companions`                                                                                    | Explicit selected-device preview, room/name decisions and rerun records    |
+| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `ha.selected-companions` on the template's binding helpers                                          | Explicit selected-device preview, room/name decisions and rerun records    |
 | Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | None: used as delivered, wired as in Finite Labs' ESPHome driver           |
 | Prototype Python build scripts and Base loader/submodule                              | Copier Makefile, preprocessor, dependency discovery, driverpackager and package tools               | Small suite-specific integrity/inventory/release checks                    |
 | Prototype `module/json.lua`                                                           | Template `JSON.lua` with its supported strict null/array options                                    | Boundary schema checks; never lose null/object/array distinctions          |
 
 `lib.http` and WebSocket helpers supply transport mechanics, not ownership of HA
-selections or authorization to broaden queries. `lib.companions` deploys and
-binds but does not establish programming-transfer support. The updater is used
-as delivered and needs no suite tests of its own. A generic cache cannot replace
-revision checks for the shared HA catalog.
+selections or authorization to broaden queries. `ha.selected-companions` deploys
+and binds through the template's binding helpers but does not establish
+programming-transfer support. The updater is used as delivered and needs no
+suite tests of its own. A generic cache cannot replace revision checks for the
+shared HA catalog.
 
 The Coordinator saves migration state through `lib.persist`. Its cache can
 return a pending write, and `flush` dispatches pending values without confirming
@@ -221,9 +222,10 @@ The pinned `example_light` and Light Group profiles both enable `defaultOn` and
 Composer screen showed a Default On Brightness spinner where Light Group showed
 Preset and Previous Level choices. Revision 2026-11-18 adds the template's
 `defaultOn` profile option. The package verifier requires the native On mode and
-default-on capabilities. The adapter test confirms that an ordinary HA On with
-remembered brightness and an unset Control4 mode still leaves brightness to Home
-Assistant. Explicit On presets have their own test.
+default-on capabilities. Since 2026-12-07 an ordinary On with no Control4 On
+mode set takes the template's Default On Brightness, 100% unless changed, rather
+than leaving brightness to Home Assistant. Explicit On presets have their own
+test.
 
 The controller reported both brightness mode flags enabled and supplied a
 Previous On preset for a fresh test copy of the same driver. Its existing
@@ -237,15 +239,14 @@ a controller reboot, and Composer showed both controls on the existing Light.
 Both published driver sources use the template's same brightness notification
 path. They also use the same two inputs for preset edits. A single
 `SET_PRESET_LEVEL` packet updated the Default On fallback and left the active
-preset level stale until the proxy's follow-up `UPDATE_BRIGHTNESS_PRESET`. Keep
-those values in sync in the shared settings library. The regression exercises
-both edit commands, ordinary On and the preservation of a different On mode. The
-controller's complete native command sequence already includes the follow-up.
+preset level stale until the proxy's follow-up `UPDATE_BRIGHTNESS_PRESET`. The
+controller's complete native command sequence includes the follow-up, so since
+2026-12-07 the suite takes the template's settings as delivered.
 
 An upgraded Light can expose Default On Brightness without a named On mode. The
 template already chooses its saved fallback level in that case. The HA adapter
 now passes that level through when the proxy supplied it. An On with no usable
-proxy value still leaves the remembered level to Home Assistant.
+proxy value takes the template's Default On Brightness.
 
 The stock `example_light` on OS 3.4.3 reported a target of 65535 while fading to
 its 55% Default On preset. The upstream fix in `0f02a91` sends the numeric

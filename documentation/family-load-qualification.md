@@ -61,10 +61,10 @@ contains the operation distributions and separate local runtime spans.
 ## Template motion, presets and scenes
 
 Native HA loads use the template engine's brightness/color presets, brightness
-and color On modes, groups, scene steps and button hold gate. A plain On leaves
-HA in charge of its remembered level. A configured Control4 brightness On mode
-carries its selected level in the HA request. Color kept for the next On and
-setting persistence are owned by the template.
+and color On modes, groups, scene steps and button hold gate. A plain On with no
+Control4 On mode set uses Default On Brightness. A configured Control4
+brightness On mode carries its selected level in the HA request. Color kept for
+the next On and setting persistence are owned by the template.
 
 For example, choose a 55% brightness On mode on the lab dimmer, then turn it on
 from Control4. The native request sends brightness 140 of 255. A scene targeting

@@ -83,7 +83,6 @@ end
 T.section("HTTP failures and retired lifetimes stay distinct")
 for _, case in ipairs({
   { failure = { timedOut = true }, kind = "timeout" },
-  { failure = { refused = true }, kind = "redirect_refused" },
   { failure = { code = 404, body = "private-response" }, kind = "not_found" },
   { failure = { code = 403, body = "private-response" }, kind = "permission_denied" },
 }) do

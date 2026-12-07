@@ -422,7 +422,6 @@ function Connection:_privateRead(path, body, maxBytes, operation)
   end, function(failure)
     local kind = (self.destroyed or self.generation ~= generation) and "retired"
       or failure.timedOut and "timeout"
-      or failure.refused and "redirect_refused"
       or failure.code == 404 and "not_found"
       or (failure.code == 401 or failure.code == 403) and "permission_denied"
       or "read_failed"
