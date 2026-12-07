@@ -501,7 +501,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
 
 def retire_interim_outputs(directory, archive):
     """Remove stale build outputs before packaging the current sources."""
-    # The suite build regenerates these aliases from the packaged Fan.
+    # Variants come from the Fan's variants.json; drop old copies before packaging.
     for name in FAN_VARIANTS:
         (directory / name).unlink(missing_ok=True)
     for family in (
