@@ -206,6 +206,11 @@ refusal(
   command("Stop"),
   "This door can't stop partway. Use Open or Close instead."
 )
+refusal(
+  "A door's position out of range names the door",
+  command("Set Position", { Percent = "140" }),
+  "Give the door a position from 0 to 100."
+)
 door:destroy()
 
 T.section("Legacy cover mode and native axis settings")

@@ -643,7 +643,7 @@ function Setup:propertyChanged(original)
   end)
 end
 
-function Setup:bindingsChanged(id)
+function Setup:bindingsChanged(id, bound)
   if id == ids.coordinatorBinding or id == ids.lightCoordinatorBinding then
     initialCoordinator.remember(self.consumer.device, id)
     if self.assigningCoordinator then
@@ -659,6 +659,12 @@ function Setup:bindingsChanged(id)
   self.working = nil
   if id ~= ids.coordinatorBinding and id ~= ids.lightCoordinatorBinding then
     self:readLinks()
+  elseif bound == false then
+    -- Director runs this before its own bindings change, so selecting again
+    -- would still find the old Coordinator: let it go and say so instead.
+    self.consumer:release("binding")
+    self:render()
+    return
   end
   self:activate()
 end

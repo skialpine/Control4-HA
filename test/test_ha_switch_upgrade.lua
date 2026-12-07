@@ -873,19 +873,18 @@ for _, case in ipairs({
     reply = "<refused>The new driver’s Button behavior was changed to Load only, so Quick Setup left it.</refused>",
     message = "Quick Setup could not set Button behavior on the new driver."
       .. " The new driver’s Button behavior was changed to Load only, so Quick Setup left it."
-      .. " In the new driver’s Properties, set Button behavior to Control device and report presses."
+      .. ""
       .. " The original stays connected.",
   },
   {
     led = "Always On",
     message = "Quick Setup could not set Button behavior or LED Behavior on the new driver. The new driver did not answer."
-      .. " In the new driver’s Properties, set Button behavior to Control device and report presses."
-      .. " Set LED Behavior to Always On. The original stays connected.",
+      .. " The original stays connected.",
   },
   {
     led = "Use Device Setting",
     message = "Quick Setup could not set Button behavior on the new driver. The new driver did not answer."
-      .. " In the new driver’s Properties, set Button behavior to Control device and report presses."
+      .. ""
       .. " The original stays connected.",
   },
 }) do
@@ -904,7 +903,7 @@ for _, case in ipairs({
   local staged = controller:start(controller:review({ source }).token, true).rows[1]
   assess.assess = report
   T.eq(
-    "the original stays connected and the row names the settings to set",
+    "the original stays connected and the row says what could not be set",
     { staged.state, staged.copiedSettings, oldLink, staged.message },
     { "manual", nil, coordinator, case.message }
   )

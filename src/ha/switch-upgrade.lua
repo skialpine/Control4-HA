@@ -2393,10 +2393,7 @@ local function manualSetupMessage(record, refusal)
     text[#text + 1] = led and "Quick Setup could not set Button behavior or LED Behavior on the new driver."
       or "Quick Setup could not set Button behavior on the new driver."
     text[#text + 1] = refusal
-    text[#text + 1] = "In the new driver’s Properties, set Button behavior to " .. record.buttonBehavior .. "."
-    if led then
-      text[#text + 1] = "Set LED Behavior to " .. led .. "."
-    end
+    -- The steps below the message say what to set.
   end
   if not record.mappedConnections then
     text[#text + 1] = "Check the connections marked below."

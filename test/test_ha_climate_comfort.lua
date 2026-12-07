@@ -207,6 +207,9 @@ T.eq("Expiry presses the selected clear-hold button", {
   lastRequest().target.entity_id,
 }, { "button", "press", "button.hall_clear" })
 T.eq("Expiry returns the hold to Off", lastNote("HOLD_MODE_CHANGED"), { MODE = "Off" })
+rig.results = {}
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("The automatic press reports nothing to Last Command Result", rig.results, {})
 local presses = #rig.requests
 T.truthy("A manual setpoint is sent", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
 T.eq(

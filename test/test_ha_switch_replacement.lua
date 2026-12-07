@@ -227,7 +227,7 @@ T.section("a replacement's status comes from its own selection")
 do
   fixture("106")
   local function status(entity)
-    return UIR.HA_SWITCH_UPGRADE_STATUS({ SOURCE = "51", ENTITY = entity })
+    return UIR.HA_SWITCH_UPGRADE_STATUS({ ENTITY = entity })
   end
   T.eq("a blank Switch can take the original's device", status("switch.hall"), "<upgrade>blank</upgrade>")
   T.eq("an invalid device is unknown", status("not an entity"), "<upgrade>unknown</upgrade>")

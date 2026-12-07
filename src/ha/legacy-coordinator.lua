@@ -202,6 +202,9 @@ function Legacy:bindingChanged()
   else
     self.hub:watchLegacy({})
   end
+  -- Director calls this before its own bindings change, so the peers just read
+  -- may be the old ones: the next delivery reads them again.
+  self.topology = nil
 end
 
 function Legacy:service(binding, params)

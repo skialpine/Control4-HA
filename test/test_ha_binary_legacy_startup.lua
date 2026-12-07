@@ -92,9 +92,9 @@ OnDriverInit()
 OnDriverLateInit()
 local Setup = require("ha.setup")
 local rebound, bindingsChanged = {}, Setup.bindingsChanged
-function Setup:bindingsChanged(id)
+function Setup:bindingsChanged(id, bound)
   rebound[#rebound + 1] = id
-  return bindingsChanged(self, id)
+  return bindingsChanged(self, id, bound)
 end
 local ok, err = pcall(function()
   OnBindingChanged(1, "CONTACT_SENSOR", true, 30, 1)

@@ -1940,7 +1940,7 @@ do
   T.eq(
     "unsupported device type is rejected",
     tab("HA_ADD_BROWSE", { setup = "other" }).error,
-    "Choose a device, a room and a name, then review your selection again."
+    "Choose a device, a room and a name, then review the devices again."
   )
   T.eq(
     "an add during a driver update says when to try again",

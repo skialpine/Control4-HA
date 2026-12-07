@@ -587,19 +587,22 @@ end
 
 EC.suppressDebug["Call Service"] = true
 EC.suppressDebug.Call_Service = true
--- The Call Service failure Last action shows, which the next success clears.
-local serviceProblem
+-- The Call Service failure Last action shows and the call that made it: a later
+-- call's success clears it, an older call's success finishing late does not.
+local serviceProblem, serviceCalls = nil, 0
 EC.Call_Service = function(params)
   if ready and hub then
     local current = hub
+    serviceCalls = serviceCalls + 1
+    local call = serviceCalls
     local function report(ok, problem)
       if not ready or current ~= hub then
         return
       elseif not ok then
-        serviceProblem = problem
+        serviceProblem = { text = problem, call = call }
         UpdateProperty("Last action", problem)
         SetPropertyVisible("Last action", true)
-      elseif serviceProblem and Properties["Last action"] == serviceProblem then
+      elseif serviceProblem and serviceProblem.call < call and Properties["Last action"] == serviceProblem.text then
         -- Only the failure goes: another action's result stays.
         serviceProblem = nil
         UpdateProperty("Last action", "")

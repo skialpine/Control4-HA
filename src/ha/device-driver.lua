@@ -490,10 +490,10 @@ local function installHandlers(driver)
   end
 end
 
-local function bindingChanged(driver, id)
+local function bindingChanged(driver, id, bound)
   local setup = driver.setup
   if setup then
-    setup:bindingsChanged(id)
+    setup:bindingsChanged(id, bound)
     if
       driver.visible
       and driver.family == "light"
@@ -506,8 +506,8 @@ local function bindingChanged(driver, id)
 end
 
 local function installBindings(driver)
-  local function onBinding(id)
-    bindingChanged(driver, id)
+  local function onBinding(id, _, bound)
+    bindingChanged(driver, id, bound)
   end
   local function entityChanged()
     if driver.setup then

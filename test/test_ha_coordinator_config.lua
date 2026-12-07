@@ -463,6 +463,17 @@ T.contains("timeout asks user to verify outcome", Properties["Last action"], "Ch
 ExecuteCommand("Call Service", { Service = "script.evening" })
 serviceResult(sent[#sent], true)
 T.eq("a later success clears the failure", { Properties["Last action"], visibility["Last action"] }, { "", 1 })
+ExecuteCommand("Call Service", { Service = "script.morning" })
+local older = sent[#sent]
+ExecuteCommand("Call Service", { Service = "script.evening" })
+serviceResult(sent[#sent], false)
+local newerFailure = Properties["Last action"]
+serviceResult(older, true)
+T.eq(
+  "an older call finishing after a newer one failed leaves that failure showing",
+  { Properties["Last action"], visibility["Last action"] },
+  { newerFailure, 0 }
+)
 
 T.section("the Actions tab lists Home Assistant's services and runs one to try it")
 do

@@ -544,7 +544,13 @@ do
   legacy:bindingChanged()
   entry = legacy.hub.entities["light.hall"]
   burst()
-  T.eq("a binding change reads the peers once, for itself and the next burst", { builds, wireChecks }, onePlan)
+  -- Director calls bindingChanged before its own bindings change, so the peers it
+  -- reads then are not kept: the burst's first delivery reads them once more.
+  T.eq(
+    "a binding change reads the peers for itself and once more for the next burst",
+    { builds, wireChecks },
+    { onePlan[1] * 2, onePlan[2] * 2 }
+  )
   devices[22].debug = "On"
   burst()
   T.eq("Debug Mode on an original still mutes the next push", #replies, 21)

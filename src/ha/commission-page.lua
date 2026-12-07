@@ -16,13 +16,13 @@ end
 -- Reasons shared with Device Setup, such as a changed device list, use its
 -- wording.
 local reasons = {
-  preview_required = "Review your selection again before adding devices.",
+  preview_required = "Review the devices again before adding them.",
   preview_changed = "The project or its devices changed. Review the devices again.",
   review_required = "Review the matching devices before adding anything.",
-  room_changed = "The selected room changed. Choose a room and review your selection again.",
-  duplicate_selection = "The same device was selected twice. Keep one entry and review your selection again.",
+  room_changed = "The selected room changed. Choose a room and review the devices again.",
+  duplicate_selection = "The same device was selected twice. Keep one entry and review the devices again.",
   duplicate_name = "Two selected devices have the same Control4 name and room. Change one name or room and review again.",
-  invalid_request = "Choose a device, a room and a name, then review your selection again.",
+  invalid_request = "Choose a device, a room and a name, then review the devices again.",
   name_required = "Enter a Control4 name for the selected device and review again.",
   multiple_receipts = "More than one earlier attempt matches this device. In Composer, check which driver was added before trying again.",
   retired = "The connection restarted. Review the devices again.",

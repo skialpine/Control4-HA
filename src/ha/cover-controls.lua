@@ -107,8 +107,6 @@ function M.offersProperty(adapter, name, allowTilt)
       and (state.tilt ~= nil or M.has(state, slats.open) or M.has(state, slats.close) or M.has(state, slats.set))
 end
 
-local OUT_OF_RANGE = "Give the cover a position from 0 to 100."
-
 -- Why the cover can't take an action it does not report, by action. %s is the
 -- driver's noun for it, cover or door.
 local unsupported = {
@@ -124,23 +122,39 @@ local function noun(adapter)
   return adapter.definition.noun or "cover"
 end
 
--- Why Programming can't set this position: the cover can't, or the
--- installer's Position control keeps it to open and close.
-local function positionRefusal(adapter, state, axis, percent)
+local function outOfRange(adapter)
+  return adapter:refuse("Give the " .. noun(adapter) .. " a position from 0 to 100.")
+end
+
+-- Why a position can't be set: the cover can't, or the installer's Position
+-- control keeps it to open and close. The native editor's slider suggests 0
+-- and 100; Programming suggests Open and Close.
+local function positionRefusal(adapter, state, axis, percent, native)
   local goal = (axis == slats and "tilt to " or "go to ") .. percent .. "%"
+  local instead = native and "Use 0 to close it or 100 to open it"
+    or axis == slats and "Use Open Tilt or Close Tilt"
+    or "Use Open or Close"
   if M.has(state, axis.set) then
     return adapter:refuse(
       "Position control is set to Open and close, so the "
         .. noun(adapter)
         .. " can't "
         .. goal
-        .. ". Use Open or Close, or set Position control to Positional."
+        .. ". "
+        .. instead
+        .. ", or set Position control to Positional."
     )
-  elseif axis == slats then
-    return adapter:refuse("This " .. noun(adapter) .. " can't " .. goal .. ". Use Open Tilt or Close Tilt instead.")
+  elseif axis == slats and not native then
+    return adapter:refuse("This " .. noun(adapter) .. " can't " .. goal .. ". " .. instead .. " instead.")
   end
   return adapter:refuse(
-    "This " .. noun(adapter) .. " only opens and closes, so it can't " .. goal .. ". Use Open or Close instead."
+    "This "
+      .. noun(adapter)
+      .. " only opens and closes, so it can't "
+      .. goal
+      .. ". "
+      .. instead
+      .. (native and "." or " instead.")
   )
 end
 
@@ -153,7 +167,7 @@ function M.command(adapter, action, value)
   local positionAxis = (action == lift.set and lift) or (action == slats.set and slats) or nil
   local percent = positionAxis and M.percent(value)
   if positionAxis and not percent then
-    return adapter:refuse(OUT_OF_RANGE)
+    return outOfRange(adapter)
   end
   local state = adapter:confirmed()
   if not state then
@@ -248,20 +262,11 @@ function M.installNative(adapter, allowTilt)
       elseif target == 0 or target == 100 then
         return M.command(adapter, target == 0 and axis.close or axis.open)
       elseif not target then
-        return adapter:refuse(OUT_OF_RANGE)
+        return outOfRange(adapter)
       elseif not state then
         return adapter:unready()
-      elseif M.has(state, axis.set) then
-        -- The cover can take a position; the installer's setting keeps it to open and close.
-        return adapter:refuse(
-          "Position control is set to Open and close, so the cover can't go to "
-            .. target
-            .. "%. Use 0 to close it or 100 to open it, or set Position control to Positional."
-        )
       end
-      return adapter:refuse(
-        "This cover only opens and closes, so it can't go to " .. target .. "%. Use 0 to close it or 100 to open it."
-      )
+      return positionRefusal(adapter, state, axis, target, true)
     elseif command == "LEVEL_TOGGLE" or command == "TOGGLE" then
       if axis == lift then
         return M.command(adapter, "toggle")

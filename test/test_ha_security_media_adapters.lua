@@ -885,13 +885,27 @@ T.eq(
   ReceivedFromProxy(5001, "DEVICE_DESELECTED"),
   false
 )
+do
+  local before = values:getValue("Last Command Result").value
+  T.eq("nor does the room's Off", ReceivedFromProxy(5001, "OFF"), false)
+  T.eq(
+    "and neither reports a failure",
+    { values:getValue("Last Command Result").value, #rig.requests },
+    { before, #commands + 3 }
+  )
+end
+-- Set volume (4) without volume step: Home Assistant still steps the volume.
+rig.send("state", "on", { supported_features = 16384 + 4 })
+T.eq("a player that only sets its volume still takes Volume Up", ReceivedFromProxy(5001, "PULSE_VOL_UP"), true)
+T.eq("as a volume_up request", rig.requests[#rig.requests].rpc.service, "volume_up")
+table.remove(rig.requests)
 -- Mute (8) and shuffle (32768), with neither reported.
 rig.send("state", "on", { supported_features = 16384 + 8 + 32768 })
 T.eq("a mute toggle without a reported mute is refused", ReceivedFromProxy(5001, "MUTE_TOGGLE"), false)
 T.eq(
-  "and says to use Mute On or Mute Off",
+  "and says Mute has nothing to toggle yet",
   values:getValue("Last Command Result").value,
-  "Home Assistant has not reported whether this player is muted, so Mute cannot toggle it. Use Mute On or Mute Off."
+  "This player has not reported whether it is muted yet, so Mute cannot toggle it. Try again in a moment."
 )
 T.eq("a shuffle toggle without a reported shuffle is refused", ReceivedFromProxy(5001, "ToggleShuffle"), false)
 T.eq(

@@ -403,6 +403,8 @@ local function releaseList(preview, page, combined)
         combined[#combined + 1] = row
         found = found or offered(row, preview) ~= nil
       end
+      -- GitHub lists the newest release first, and releases are tagged from
+      -- main, so the first page offering this channel a release has its newest.
       if found or not hasNextPage(response.headers) then
         return combined
       end

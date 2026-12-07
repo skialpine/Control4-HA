@@ -579,6 +579,22 @@ local function bindTarget(id, device, providerBinding)
   OBC[id](id)
 end
 
+T.section("An unbind Director reports is shown at once, though its bindings still look bound")
+do
+  local c = fixture("light")
+  setProperty("Manual entity ID", "light.unbound")
+  c:completeRead("light.unbound", "off")
+  c:snapshot("light.unbound", "off", { friendly_name = "Hall lamp" })
+  T.eq("the light starts connected", view().status, "Device connected")
+  local input = ids.coordinatorInput("light")
+  OBC[input](input, ids.coordinatorClass, false)
+  T.eq(
+    "it lets the Coordinator go and says so without waiting for a message",
+    { view().status, Properties["Driver Status"] },
+    { "Coordinator connection needed", "Coordinator connection needed" }
+  )
+end
+
 T.section("Device Setup and troubleshooting agree when a direct Light cannot confirm its state")
 for _, accepted in ipairs({ false, true }) do
   local c = fixture("light")

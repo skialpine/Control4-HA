@@ -492,6 +492,16 @@ local function install(owner)
       end
     end)
   end
+
+  -- Leaving the player or turning the room off stops it, or turns it off when it
+  -- cannot stop; a player that can do neither is asked nothing, without a notice.
+  local function stopPlayer(state)
+    if state and not (has(state, "media_stop") or has(state, "turn_off")) then
+      return false
+    end
+    return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+  end
+
   mediaQueue = mediaQueues.install(owner, function()
     queue(owner:confirmed())
   end)
@@ -530,12 +540,9 @@ local function install(owner)
       elseif owner:helper("remote") then
         done = launch.action(owner, choice)
       end
-      return done or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
-    elseif command == "DEVICE_DESELECTED" and state and not (has(state, "media_stop") or has(state, "turn_off")) then
-      -- Leaving a player that can neither stop nor turn off asks nothing of it.
-      return false
+      return done or stopPlayer(state)
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
-      return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+      return stopPlayer(state)
     elseif command == "ON" then
       rooms.commanded()
       return launch.wake(owner)
@@ -558,7 +565,7 @@ local function install(owner)
       return owner:unready()
     elseif (command == "MUTE" or command == "MUTE_TOGGLE") and state.muted == nil and has(state, "volume_mute") then
       return refuse(
-        "Home Assistant has not reported whether this player is muted, so Mute cannot toggle it. Use Mute On or Mute Off."
+        "This player has not reported whether it is muted yet, so Mute cannot toggle it. Try again in a moment."
       )
     elseif command == "MUTE" or command == "MUTE_TOGGLE" then
       return send(state, "volume_mute", { is_volume_muted = not state.muted })

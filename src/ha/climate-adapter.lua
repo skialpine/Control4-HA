@@ -257,8 +257,8 @@ local function humidity(adapter, state)
     return humidityControl.fromHumidifier(linked),
       function(action, parameters, onResult)
         -- Report the humidifier's outcome as the thermostat's own commands do.
-        return adapter:helperCommand("humidifier", action, parameters, function(result)
-          if adapter.onResult then
+        return adapter:helperCommand("humidifier", action, parameters, function(result, latest)
+          if latest and adapter.onResult then
             adapter.onResult(result)
           end
           if onResult then

@@ -51,6 +51,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Room volume up and down work on a Media Player whose Home Assistant player
+  only reports a volume level, as Home Assistant steps its volume.
 - **Check for driver updates** no longer fails with "Couldn't reach GitHub" once
   the release list grows past what one response can hold: it reads the list a
   few releases at a time, and a Production installation still finds the newest

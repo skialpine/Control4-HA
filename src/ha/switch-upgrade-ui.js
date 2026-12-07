@@ -206,7 +206,8 @@ var SwitchUpgradePage = (function () {
         "In Connections, disconnect " + driverLabel(row.oldDriver || row.name, row.room)
         + " from Home Assistant. Save " + device + " in the new driver’s Device Setup."
         + (row.copiedSettings ? "" : " Set Button behavior to " + row.buttonBehavior + "."
-          + (row.ledBehavior ? " Set LED Behavior to " + row.ledBehavior + "." : ""))
+          // The new driver starts at Use Device Setting, so that one needs no step.
+          + (row.ledBehavior && row.ledBehavior !== "Use Device Setting" ? " Set LED Behavior to " + row.ledBehavior + "." : ""))
         + ((row.connections || []).some(function (link) { return !link.transfer; })
           ? " Check the remaining connections shown above in Composer." : "")
     ];

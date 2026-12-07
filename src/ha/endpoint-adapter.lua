@@ -254,19 +254,25 @@ function Adapter:helper(role)
 end
 
 -- Without onResult, Home Assistant's answer reaches Last Command Result as a
--- command's does, unless a newer command has been sent since.
+-- command's does, unless a newer command has been sent since; onResult hears
+-- the result and whether it is still the latest. A background press the user
+-- didn't ask for passes false: it reports nothing and leaves the latest command
+-- as it was.
 function Adapter:helperCommand(role, action, parameters, onResult)
   local state, entity = self:helper(role)
   if self.destroyed or not state then
     return false
   end
   local generation = self.helperGeneration
-  self.commandSequence = (self.commandSequence or 0) + 1
-  local sequence = self.commandSequence
+  local sequence
+  if onResult ~= false then
+    self.commandSequence = (self.commandSequence or 0) + 1
+    sequence = self.commandSequence
+  end
   return loadCommand.send(self.consumer, entity, action, parameters, function(result)
     if onResult then
-      onResult(result)
-    elseif self.onResult and self.commandSequence == sequence then
+      onResult(result, self.commandSequence == sequence)
+    elseif onResult == nil and self.onResult and self.commandSequence == sequence then
       self.onResult(result)
     end
   end, function()

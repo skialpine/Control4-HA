@@ -304,7 +304,7 @@ local function pressClear(adapter)
   if not enabled("Hold Modes Enabled") then
     return
   end
-  if not adapter:helperCommand("clearHold", "press", {}) then
+  if not adapter:helperCommand("clearHold", "press", {}, false) then
     -- Retry once the configured button reports again.
     adapter.pendingClear = select(2, adapter:helper("clearHold")) ~= nil
   else
