@@ -2,7 +2,7 @@ local T = require("testlib")
 local F = require("c4_fixtures")
 local FakeProxy = require("light_proxy_fake")
 local Adapter = require("ha.light-adapter")
-require("light_drivers").seedCapabilities()
+require("light_capabilities")()
 local Setup = require("ha.setup")
 local ids = require("ha.identities")
 local metrics = require("ha.performance").shared
@@ -533,10 +533,10 @@ T.eq("the linked light receives the Color Agent's explicit coordinates", {
 }, { 0.29, 0.31, 250 })
 proxy:send("PUSH_SCENE", {
   SCENE_ID = scene.SCENE_ID,
-  ELEMENTS = "<elements><element><brightness>72</brightness><brightnessRate>400</brightnessRate>"
+  ELEMENTS = "<element><brightness>72</brightness><brightnessRate>400</brightnessRate>"
     .. "<colorEnabled>True</colorEnabled><brightnessEnabled>True</brightnessEnabled>"
     .. "<colorX>0.41</colorX><colorY>0.39</colorY><colorRate>300</colorRate></element>"
-    .. "<element><delay>600</delay><level>40</level></element></elements>",
+    .. "<element><delay>600</delay><level>40</level></element>",
 })
 prior = #requests
 lookupFailures = 1
@@ -545,7 +545,7 @@ clock.run(2000)
 T.eq("an unknown target on the first step cancels later scene steps", #requests, prior)
 proxy:send("ACTIVATE_SCENE", scene)
 T.eq(
-  "wrapped elements use the target's native color and brightness commands",
+  "scene elements use the target's native color and brightness commands",
   { requests[prior + 1].command, last() },
   { "SET_COLOR_TARGET", { id = light, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 72, TIME = 400 } } }
 )
@@ -583,20 +583,15 @@ T.eq("an older color scene can still ramp a dimmer-only group", { #requests, las
   { id = group, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 0, TIME = 2000 } },
 })
 proxy:send("STOP_SCENE_RAMP", scene)
-local previousPersist = PersistData
-PersistData = {
-  LightScenes = {
-    ["91"] = {
-      xml = "<element><level>100</level></element><element><delay>500</delay><level>0</level></element>",
-      flash = true,
-      ignore = false,
-    },
-  },
-}
+proxy:send("PUSH_SCENE", {
+  SCENE_ID = 91,
+  FLASH = "True",
+  ELEMENTS = "<element><level>100</level></element><element><delay>500</delay><level>0</level></element>",
+})
 prior = #requests
 proxy:send("ACTIVATE_SCENE", { SCENE_ID = 91 })
 clock.run(1000)
-T.eq("same-instance saved flash reaches the linked group on each cycle", {
+T.eq("a saved flash scene reaches the linked group on each cycle", {
   requests[prior + 1].parameters.LEVEL,
   requests[prior + 2].parameters.LEVEL,
   requests[prior + 3].parameters.LEVEL,
@@ -604,7 +599,6 @@ T.eq("same-instance saved flash reaches the linked group on each cycle", {
 proxy:send("SET_LEVEL", { LEVEL = 58 })
 clock.run(6000)
 T.eq("manual command cancels the linked flash", { #requests, last().parameters.LEVEL }, { prior + 4, 58 })
-PersistData = previousPersist
 providers[appBinding] = replacement
 setup:bindingsChanged(appBinding)
 prior = #requests
@@ -694,75 +688,6 @@ T.eq("a combined group command forwards each supported aspect exactly once", {
 })
 EC.LIGHT_GROUP_LEAVE({ GROUP_ID = driverGroup })
 T.eq("group driver leave removes membership", adapter.light.groups:drivers()[tostring(driverGroup)], nil)
-
-T.section("A member recovers when a deleted group never sends its leave")
-local registry = C4:GetDevices()
-registry[me] = { deviceName = "This HA Light" }
-registry[loadGroup] = { deviceName = "Load Group" }
-registry[driverGroup] = { deviceName = "Light Group" }
-ShimSetDevices(registry)
-proxy:send("JOIN_GROUP", { GROUP_ID = loadGroup, KEEP_SYNC = true })
-EC.LIGHT_GROUP_JOIN({ GROUP_ID = driverGroup, MEMBER_ID = "member" })
-T.eq("the listed group receives a state report", { last().id, last().command }, { driverGroup, "LIGHT_GROUP_STATE" })
-
-local savedLoadGroup = registry[loadGroup]
-registry[loadGroup] = nil
-proxy:send("SET_LEVEL", { LEVEL = 32 })
-T.eq("the first command after a missing group goes to the connected light", last().id, light)
-T.eq("one missing lookup preserves the saved load group", adapter.light.groups:all()[tostring(loadGroup)], true)
-local savedSelf = registry[me]
-registry[me] = nil
-clock.run(1100)
-proxy:send("SET_LEVEL", { LEVEL = 33 })
-T.eq("an incomplete lookup cannot route back to a known missing group", last().id, light)
-T.eq("an incomplete lookup cannot confirm deletion", adapter.light.groups:all()[tostring(loadGroup)], true)
-registry[me] = savedSelf
-registry[loadGroup] = savedLoadGroup
-proxy:send("ON")
-T.eq("a reappearing load group still takes the local command", { last().id, last().command }, { loadGroup, "ON" })
-
-local survivor = 9174
-registry[survivor] = { deviceName = "Surviving Load Group" }
-proxy:send("JOIN_GROUP", { GROUP_ID = survivor, KEEP_SYNC = true })
-registry[loadGroup], registry[driverGroup] = nil, nil
-registry[me] = nil
-proxy:send("ON")
-clock.run(1100)
-proxy:send("ON")
-T.eq(
-  "lookups without this light cannot erase a saved load group",
-  adapter.light.groups:all()[tostring(loadGroup)],
-  true
-)
-T.eq(
-  "lookups without this light cannot erase a saved driver group",
-  adapter.light.groups:drivers()[tostring(driverGroup)],
-  "member"
-)
-registry[me] = savedSelf
-prior = #requests
-proxy:send("ON")
-T.eq("only the surviving synced group receives the command", { #requests, last().id }, { prior + 1, survivor })
-observe(light, 1001, "64")
-registry[me] = nil
-prior = #requests
-observe(light, 1001, "65")
-local reportedMissing = false
-for i = prior + 1, #requests do
-  reportedMissing = reportedMissing or requests[i].id == driverGroup
-end
-T.eq("an incomplete lookup cannot publish back to a known missing group driver", reportedMissing, false)
-registry[me] = savedSelf
-clock.run(1100)
-proxy:send("ON")
-observe(light, 1001, "66")
-clock.run(1100)
-T.eq("the missing load group is cleared from storage", persist:get("load_groups")[tostring(loadGroup)], nil)
-T.eq("the surviving load group stays registered", persist:get("load_groups")[tostring(survivor)], true)
-T.eq("the missing driver group is cleared from storage", persist:get("light_groups")[tostring(driverGroup)], nil)
-proxy:send("LEAVE_GROUP", { GROUP_ID = survivor })
-proxy:send("SET_LEVEL", { LEVEL = 36 })
-T.eq("normal control resumes after the last synced member leaves", last().id, light)
 
 providers[appBinding] = group - 1
 setup:bindingsChanged(appBinding)

@@ -317,12 +317,9 @@ function Buttons:_hold(up, rateMs, view, source, nativeLevel)
   }
 end
 
---- Another source moved the light. Retire the whole press, including a
---- pending hold gate, so the earlier input cannot resume after the override.
+--- Another source moved the light: a hold or a scene ramp it replaced no longer runs, so a release stops
+--- nothing. A press still in its gate keeps waiting, as the button is still down.
 function Buttons:cancel()
-  if self.press then
-    self:_endPress()
-  end
   self.ramping = false
 end
 

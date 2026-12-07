@@ -1730,7 +1730,7 @@ T.section("fault-injected cleanup releases actual template Light work and preven
 do
   local P = require("light_proxy_fake")
   local Light = require("lib.light")
-  require("light_drivers").seedCapabilities({ supports_default_on = "False" })
+  require("light_capabilities")({ supports_default_on = "False" })
   local proxy = P.install(clock)
   local commands = {}
   local light = Light.new({
@@ -1750,12 +1750,8 @@ do
       function()
         error("private-cleanup-detail")
       end,
-      function(reason)
-        if reason == "destroyed" then
-          light:destroy()
-        else
-          light:lost()
-        end
+      function()
+        light:lost()
       end,
       function()
         if a then
@@ -1787,10 +1783,6 @@ do
   at(21, function()
     a:destroy()
   end)
-  T.truthy("destruction retires the actual Light engine", light.destroyed)
-  light:command({ kind = "on", source = "proxy" })
-  clock.run(10000)
-  T.eq("old engine cannot send after destruction", #commands, count)
   f.close()
   proxy:restore()
 end

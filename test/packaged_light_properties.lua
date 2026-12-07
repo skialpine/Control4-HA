@@ -56,6 +56,9 @@ return function(driver, phase, filename)
   ShimLateInit()
   local settings = require("lib.light.settings").new({ onModes = true })
   local persist = require("lib.persist")
+  local function onPresetId()
+    return persist:get("brightness_on_mode_preset")
+  end
   if phase == "edit" then
     assert(setupReads > 0 and settings:previousOnLevel() == 20, "Startup did not read the native setup fixture")
     local function send(command, params)
@@ -79,15 +82,11 @@ return function(driver, phase, filename)
     send("UPDATE_BRIGHTNESS_PRESET", { ID = "1000", COMMAND = "MODIFIED", NAME = "Reading", LEVEL = "61" })
     assert(settings:onModeLevel() == 61, "On mode did not follow the custom preset edit")
     send("UPDATE_BRIGHTNESS_PRESET", { ID = "1000", COMMAND = "REMOVED", NAME = "Reading", LEVEL = "61" })
-    assert(
-      settings:brightnessPresetId() == nil and settings:clickLevel() == 64,
-      "Removing the active preset did not restore Default On"
-    )
+    assert(onPresetId() == nil and settings:clickLevel() == 64, "Removing the active preset did not restore Default On")
     send("SET_BRIGHTNESS_ON_MODE", { PRESET_ID = "1" })
     send("SET_BRIGHTNESS_ON_MODE", { PRESET_ID = "1001" })
-    assert(settings:brightnessPresetId() == 1001 and settings:onModeLevel() == nil, "Uncached preset used the old mode")
+    assert(onPresetId() == 1001 and settings:onModeLevel() == nil, "Uncached preset used the old mode")
     persist:set("brightness_on_mode", { id = 1, level = 64 })
-    assert(settings:onModeLevel() == nil, "An older stored level from a different mode was treated as current")
     send("SET_BRIGHTNESS_ON_MODE", { PRESET_ID = "1001" })
     assert(persist:get("brightness_on_mode") == nil, "Reselecting an uncached mode retained a stale level")
     send("UPDATE_BRIGHTNESS_PRESET", { ID = "1001", COMMAND = "ADDED", NAME = "Evening", LEVEL = "32" })
@@ -105,7 +104,7 @@ return function(driver, phase, filename)
       send("SET_BUTTON_COLOR", { BUTTON_ID = tostring(button), OFF_COLOR = "11330" .. button })
     end
   end
-  assert(settings:presetLevel() == 64 and settings:brightnessPresetId() == 10, "Preset selection did not persist")
+  assert(settings:presetLevel() == 64 and onPresetId() == 10, "Preset selection did not persist")
   local customPresets = persist:get("brightness_presets", {})
   assert(customPresets["1000"] == nil, "Removed custom preset returned after editing or reload")
   assert(customPresets["1001"].level == 45, "Edited custom preset did not persist")

@@ -251,14 +251,10 @@ function Ledger:due(aspect, now)
   elseif
     aspect == "level"
     and window.kind ~= "learning"
-    and (
-      not self.device.dims
-      or self.libraryOn == false
-      or (window.held ~= nil and self.windows.on ~= nil and self.windows.on.held == false)
-    )
+    and (self.libraryOn == false or (window.held ~= nil and self.windows.on ~= nil and self.windows.on.held == false))
   then
-    -- A binary light confirms power alone. An off also makes the prior level moot, including one
-    -- held alongside an off the on window is about to settle.
+    -- An off made the level before it moot: its deadline neither adopts nor asks. So does an off the on's own
+    -- deadline settles, for a level held beside it: only the one the light keeps.
     self:_close(aspect)
   elseif aspect == "color" and window.kind ~= "learning" and now.colorHeld == true then
     -- So does an off that holds a color for the next on, for the color before it.
@@ -382,7 +378,7 @@ function Ledger:_noWindow(aspect, value, report, now, out)
     return
   end
   local feedback = self.device.feedback
-  if aspect == "on" and value == true and now.on == false and report.level == nil and feedback.refresh == true then
+  if aspect == "on" and value == true and now.on == false and report.level == nil and feedback.refresh then
     -- Another hand's on with no level: ask, and tell the on with the level it brings (a light that doesn't dim
     -- has none, and the read's on settles alone).
     local deadline = C4:GetTime() + feedback.waitMs
@@ -398,7 +394,7 @@ function Ledger:_noWindow(aspect, value, report, now, out)
     aspect == "on"
     and value == false
     and now.on == true
-    and feedback.refresh == true
+    and feedback.refresh
     and feedback.shows == "position"
     and level
     and level.kind == "command"
@@ -566,7 +562,7 @@ function Ledger:_inWindow(aspect, window, value, report, now, out)
       and value == false
       and newest ~= nil
       and newest.value == true
-      and feedback.refresh == true
+      and feedback.refresh
       and not window.asked
     then
       window.asked = true
@@ -741,7 +737,7 @@ function Ledger:_waitForLevel(aspect, window, value, report, now)
     or value ~= true
     or report.level ~= nil
     or now.on ~= false
-    or self.device.feedback.refresh ~= true
+    or not self.device.feedback.refresh
     or not self.device.dims
   then
     return false

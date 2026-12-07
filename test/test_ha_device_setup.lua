@@ -1133,6 +1133,10 @@ for _, familyName in ipairs({ "light", "switch" }) do
     checkService("toggle")
   end
   update("off")
+  if familyName == "light" then
+    -- An Off pushed while the On's window is open is checked with one read (feedback.refresh).
+    c:completeRead(helper, "off", attrs)
+  end
   T.eq("the helper's pushed state confirms Off", feedback(), off)
   update("on")
   checkService("turn_off")
@@ -1452,8 +1456,9 @@ for _, familyName in ipairs({ "light", "switch" }) do
   T.eq("positive late callbacks cannot replace the committed device", persist:get(saved, nil, true), originalRecord)
 
   c.sent = {}
+  local reads = #c.reads
   resolve(alternative, "replace-verified")
-  T.eq("the valid preparation sends no extra HA verification", #c.reads, 0)
+  T.eq("the valid preparation sends no extra HA verification", #c.reads, reads)
   T.eq("successful verification completes the request", pickResult("replace-verified").error, nil)
   T.eq("a verified picker replacement becomes the only active route", selected[#selected], { replacement })
   T.eq("the replacement is persisted", codec.decode(persist:get(saved, nil, true)).key, alternative.entity_id)

@@ -6,9 +6,8 @@ Local correction: direct commands carry additive `intent = on/off/level`,
 distinguishing a logical On from a numeric request even when levels match.
 Software steps, pre-on, stop and color commands retain their existing numeric
 contract. API remains 1 because existing adapters can ignore the added field.
-Permanent `Light:destroy()` retires handlers, timers and queued reports; guarded
-entry points prevent old callbacks from recreating work. Each cleanup runs even
-if another fails. Drivers still own cancellation of their adapter transports.
+The `Light:destroy()` correction recorded below was withdrawn on 2026-12-07: the
+library's Lua state ends with the driver, as the template expects.
 
 Changed runtime paths: `src/lib/light.lua`, `src/lib/light/types.lua`,
 `src/lib/light/motion.lua`, `src/lib/light/handlers.lua`. Exact hashes and
