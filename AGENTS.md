@@ -116,6 +116,9 @@ transport, deployment and the like) unless the owner asks for it. A missing
 feature or a template defect goes to the owner first, and then upstream as an
 issue. For example, a suite updater layered over the template's GitHub updater
 added a lot of code the suite did not need, and bugs the template did not have.
+When you retire a suite layer over a template capability, compare every template
+copy it touched with the template itself and restore the template's copy. A
+provenance entry whose `changes` is not `Unmodified copy` marks a changed copy.
 
 Keep common HA transport, setup, migration and lifecycle behavior in shared
 `src/ha` modules. Search for existing helpers before adding one. If the template
