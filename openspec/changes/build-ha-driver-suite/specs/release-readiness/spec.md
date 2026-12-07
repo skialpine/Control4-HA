@@ -5,11 +5,11 @@ Make pilot and GA readiness explicit through scoped feature evidence, independen
 ## ADDED Requirements
 
 ### Requirement: Initial working-driver feedback milestone
-This change SHALL end with Coordinator, Light and Switch packages at one revision, verified whole-suite update and recovery, verified Switch migration from both starting versions, lab/proxy test evidence, setup instructions and a user feedback handoff. Further device families are deferred. Legacy migration MUST start only from an explicit user action.
+This change SHALL end with the suite's packages at one revision, verified whole-suite update and recovery, verified Switch migration from both starting versions, lab/proxy test evidence, setup instructions and a user handoff of the first stable release. Legacy migration MUST start only from an explicit user action.
 
-#### Scenario: Initial three drivers are ready
-- **WHEN** the current release candidate passes the documented release, upgrade, installation and predecessor task checks
-- **THEN** the user receives the qualified artifacts, evidence and scope, and work pauses for feedback before additional families
+#### Scenario: The first stable release is ready
+- **WHEN** the current release candidate passes the release readiness checklist, including the upgrade, installation and predecessor task checks
+- **THEN** the user receives the qualified packages, evidence and scope as the first stable release
 
 ### Requirement: Qualified native feature matrix
 Implemented families SHALL maintain traceable requirements, backend support, automated scenarios and native C4 verification status for their advertised features. A feature MUST NOT be marked physically verified because only a simulator or proxy shim passed.
@@ -25,19 +25,19 @@ Each C4 release SHALL identify compatible separate HA integration versions and s
 - **WHEN** the Coordinator negotiates an unsupported preparation/catalog contract
 - **THEN** it reports that incompatibility and does not claim successful enhanced setup
 
-### Requirement: Marketplace publication before GA
-Suite GA SHALL be blocked until the separate HA integration has an accepted Marketplace catalog listing, a qualified published release and a verified clean installation through that listing. Submission alone or repository-link installation MUST NOT satisfy the gate.
+### Requirement: HA integration release before GA
+Suite GA SHALL require a qualified, published release of the separate HA integration, named with the Home Assistant version it was tested on and installed from its repository. Its Marketplace catalog listing SHALL be pursued as the integration's own publication step and MUST NOT block suite GA.
 
 #### Scenario: Marketplace review is still pending
-- **WHEN** the C4 packages otherwise qualify
-- **THEN** they can be supplied as clearly labeled feedback/prerelease builds but MUST NOT be declared suite GA
+- **WHEN** the C4 packages otherwise qualify and the HA integration's published release is qualified with them
+- **THEN** the suite can be declared GA, and the installation guide says to add the HA integration from its repository
 
 ### Requirement: Marketplace validation and documentation
-The HA publication gate SHALL include passing current catalog/HA validation, valid release metadata and branding, complete user documentation, and install/update verification on the isolated lab. The submitted package MUST be the same qualified version referenced by the C4 release.
+The HA integration's Marketplace submission SHALL include passing current catalog/HA validation, valid release metadata and branding, complete user documentation, and install/update verification on the isolated lab. The submitted package MUST be the same qualified version referenced by the C4 release.
 
 #### Scenario: Listing is accepted but installs an untested version
 - **WHEN** the final installation check identifies that version mismatch
-- **THEN** GA remains blocked until the published version is qualified or corrected
+- **THEN** the installation guide keeps pointing to the repository until the listed version is qualified or corrected
 
 ### Requirement: Audit and update qualification
 Release candidates SHALL undergo source/test audits, fixes and a post-fix re-audit. GA MUST include native Director evidence for initial installation, restart/reconnect, scene persistence and Composer-free update/recovery, with no unresolved Critical/High/Medium findings in the release scope.
