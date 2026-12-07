@@ -6,9 +6,9 @@ edited name and room across device types. Mixed review sent separate catalog
 revisions. After a hidden device type changed, the page opened that type and
 allowed clearing its changed entries while keeping other choices. Keyboard
 confirmation sent one simulated Add. Lock browsing and radio selection did not
-commit a change. The generated driver definitions place Properties before Device
-Setup. Actual tab order and native controls still require the installer’s
-Composer and Navigator checks.
+commit a change. Composer opens a driver on Device Setup, before Properties, as
+it does Control4's own drivers with a setup tab (installer check, 2026-12-06).
+Native controls still require the installer’s Composer and Navigator checks.
 
 The first new-family run on the controller used a development build. Director acknowledged all 12 package
 updates. Live readback confirmed the Coordinator and all four configured Light
@@ -279,8 +279,9 @@ installer's visual check.
 
 ## Installer and disposable project checks
 
-1. On the running candidate, open a new driver and verify that Properties is
-   the first tab. Use the Coordinator to preview one Demo device in a chosen
+1. On the running candidate, open a new driver and verify that Device Setup
+   opens with the selected device, its status and the next step, and that
+   Properties starts with the same. Use the Coordinator to preview one Demo device in a chosen
    room. Verify the displayed room, the saved selection and the same instance
    on reopening. Use a non-destructive preview if the fixture already exists.
 1. Open the Garage Door Driver Information and Connections in Composer. Check

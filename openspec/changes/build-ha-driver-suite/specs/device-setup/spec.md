@@ -101,7 +101,7 @@ The Coordinator SHALL offer an explicit preview for adding selected devices, inc
 - **AND** review and confirmation complete the existing receipt without adding a driver or repeating device configuration
 
 ### Requirement: Shared Quick Setup workflow
-Drivers SHALL declare Properties before custom tabs and keep connection settings there. Quick Setup SHALL list Home Assistant devices on entry or type changes and retain room assignments and selections across filters. Quick Setup SHALL hide confirmed existing Control4 drivers by default and provide **Show all devices** to reveal them. A conflicting or unconfirmed match SHALL remain subject to project verification at review. Adding drivers SHALL require a summary and separate confirmation.
+Drivers SHALL keep connection settings in Properties. Because Composer opens a driver on its own setup tab, Device Setup SHALL show the selected device, its status and the next step first. Quick Setup SHALL list Home Assistant devices on entry or type changes and retain room assignments and selections across filters. Quick Setup SHALL hide confirmed existing Control4 drivers by default and provide **Show all devices** to reveal them. A conflicting or unconfirmed match SHALL remain subject to project verification at review. Adding drivers SHALL require a summary and separate confirmation.
 
 #### Scenario: An installed driver is configured by its button-event entity
 - **WHEN** a suite driver’s saved button event resolves to a unique physical choice in the verified Home Assistant catalog for that Coordinator

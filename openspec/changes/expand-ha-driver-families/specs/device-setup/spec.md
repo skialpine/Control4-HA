@@ -37,7 +37,7 @@ Quick Setup SHALL suggest the unique Control4 room matching the HA area's name a
 - **THEN** it asks the installer to choose the room before confirmation and retains that choice across filters and type changes
 
 ### Requirement: Consistent setup status and recovery
-Every family SHALL keep native Properties first and expose the selected endpoint, actual control target where applicable, readiness and next useful action. It SHALL use shared advanced diagnostics and distinguish unconfigured, unavailable, disconnected and denied states. A retry SHALL preserve the confirmed room, target and overrides.
+Every family's Device Setup, which Composer opens first, and the top of its Properties SHALL expose the selected endpoint, actual control target where applicable, readiness and next useful action. It SHALL use shared advanced diagnostics and distinguish unconfigured, unavailable, disconnected and denied states. A retry SHALL preserve the confirmed room, target and overrides.
 
 #### Scenario: Home Assistant denies setup
 - **WHEN** preparation or discovery fails due to permissions
