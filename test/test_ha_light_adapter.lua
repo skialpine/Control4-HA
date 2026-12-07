@@ -679,26 +679,6 @@ do
   f.done()
 end
 
-T.section("The native Default On setting and its preset stay in sync")
-do
-  local f = fixture("light.preset")
-  f.state("off", { supported_color_modes = codec.array({ "brightness" }) })
-  f.proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 1, BRIGHTNESS_PRESET_LEVEL = 75 })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 55 })
-  f.proxy:send("ON")
-  T.eq("an On command follows the edited Default On level", f.rpc().service_data.brightness, 140)
-  f.proxy:appOn(55)
-  T.eq("the Navigator target requests the edited preset level", f.rpc().service_data.brightness, 140)
-  f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 1, COMMAND = "MODIFIED", NAME = "On", LEVEL = 53 })
-  T.eq("editing preset one keeps the reported Default On level in sync", f.adapter.light.settings:presetLevel(), 53)
-  f.proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 10, BRIGHTNESS_PRESET_LEVEL = 41 })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 55 })
-  T.eq("editing Default On preserves another selected mode", f.adapter.light.settings:onModeLevel(), 41)
-  f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 10, COMMAND = "REMOVED" })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 100 })
-  f.done()
-end
-
 T.section("An upgraded Light honors Default On without a native mode selection")
 do
   local settings = require("lib.light.settings")
@@ -717,16 +697,6 @@ do
     f.rpc().service_data.brightness,
     140
   )
-  persist:delete(settings.P_PRESET_LEVEL)
-  persist:delete(settings.P_BRIGHTNESS_PRESETS)
-  f.done()
-
-  f = fixture("light.legacy_preset", {
-    setup = '<setup><brightnesses><level id="1" name="On" level="55"/></brightnesses></setup>',
-  })
-  f.state("off", { supported_color_modes = codec.array({ "brightness" }) })
-  f.proxy:send("ON")
-  T.eq("after reload the native preset is used without resaving", f.rpc().service_data.brightness, 140)
   persist:delete(settings.P_PRESET_LEVEL)
   persist:delete(settings.P_BRIGHTNESS_PRESETS)
   f.done()

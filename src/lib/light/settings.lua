@@ -80,8 +80,6 @@ Settings.PRESET_ORIGIN_DEVICE = 1
 Settings.PREVIOUS_ON_PRESET_ID = 10
 
 local DEFAULT_PRESET_LEVEL = 100
--- The proxy's Default On brightness preset, which Default On Brightness edits.
-local DEFAULT_ON_PRESET_ID = 1
 -- The click and hold rates a light starts with, up and down.
 local DEFAULT_CLICK_RATE_UP, DEFAULT_CLICK_RATE_DOWN = 250, 750
 local DEFAULT_HOLD_RATE_UP, DEFAULT_HOLD_RATE_DOWN = 5000, 5000
@@ -396,12 +394,7 @@ end
 --- @private
 --- @param tParams table<string, string>
 function Settings:_setPresetLevel(tParams)
-  local saved = persist:get(Settings.P_BRIGHTNESS_PRESETS, {})[tostring(DEFAULT_ON_PRESET_ID)]
-  self:_updateBrightnessPreset({
-    ID = DEFAULT_ON_PRESET_ID,
-    LEVEL = tointeger(Select(tParams, "LEVEL")) or DEFAULT_PRESET_LEVEL,
-    NAME = saved and saved.name,
-  })
+  persist:set(Settings.P_PRESET_LEVEL, tointeger(Select(tParams, "LEVEL")) or DEFAULT_PRESET_LEVEL)
 end
 
 --- UPDATE_BRIGHTNESS_ON_MODE: the on level, and the preset whose edits it follows.
@@ -423,17 +416,9 @@ function Settings:_setBrightnessOnMode(tParams)
     return
   end
   persist:set(Settings.P_BRIGHTNESS_ON_MODE_PRESET, presetId)
-  -- The mode already applied keeps the level UPDATE_BRIGHTNESS_ON_MODE expressed. A preset not yet cached
-  -- leaves no On level, rather than the previous mode's.
-  local applied = persist:get(Settings.P_ON_MODE)
-  if applied and tointeger(applied.id) == presetId then
-    return
-  end
   local preset = persist:get(Settings.P_BRIGHTNESS_PRESETS, {})[tostring(presetId)]
   if preset and preset.level then
     persist:set(Settings.P_ON_MODE, { id = presetId, level = preset.level })
-  else
-    persist:delete(Settings.P_ON_MODE)
   end
 end
 
@@ -457,9 +442,6 @@ function Settings:_updateBrightnessPreset(tParams)
     presets[key] = { id = presetId, name = Select(tParams, "NAME"), level = level }
   end
   persist:set(Settings.P_BRIGHTNESS_PRESETS, presets)
-  if presetId == DEFAULT_ON_PRESET_ID and level ~= nil then
-    persist:set(Settings.P_PRESET_LEVEL, level)
-  end
   local activeId = tointeger(persist:get(Settings.P_BRIGHTNESS_ON_MODE_PRESET))
   if activeId ~= nil and activeId == presetId then
     if level == nil then

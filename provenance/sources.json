@@ -905,8 +905,8 @@
         {
           "path": "src/lib/light/settings.lua",
           "source_path": "template/src/lib/light/settings.lua",
-          "sha256": "d7ca72a1a9af1bf2c0dce4f64bc7c91201336860472d4c18598c01951e782ab1",
-          "changes": "Default On Brightness kept in sync with preset 1, and an uncached On preset clears the old On level; pending upstream"
+          "sha256": "f0209400215ee742f65ea0a4f57cfd325e31a1453fa9f9cacd65d8c865006d79",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/group.lua",
