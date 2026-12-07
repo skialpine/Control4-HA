@@ -192,6 +192,10 @@ function M.installNative(adapter, allowTilt)
         return M.command(adapter, axis.set, target)
       elseif target == 0 or target == 100 then
         return M.command(adapter, target == 0 and axis.close or axis.open)
+      elseif target then
+        return adapter:refuse(
+          "This cover only opens and closes, so it can't go to " .. target .. "%. Use 0 to close it or 100 to open it."
+        )
       end
       return false
     elseif command == "LEVEL_TOGGLE" or command == "TOGGLE" then

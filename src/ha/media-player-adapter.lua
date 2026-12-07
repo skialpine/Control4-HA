@@ -571,8 +571,7 @@ local function install(owner)
   end)
   -- A Programming action says why when the player cannot take it.
   local function refuse(why)
-    values:update("Last Command Result", why, "STRING")
-    return false
+    return owner:refuse(why)
   end
   local function action(state, name, why, params)
     if state and not has(state, name) then

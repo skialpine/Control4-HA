@@ -462,6 +462,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   times.
 - When a migration step can't check the project, the Coordinator's log now says
   why, not just the message on the migration page.
+- A Blinds driver for a cover that only opens and closes says why in Last
+  Command Result when Programming asks for a position in between, instead of
+  doing nothing without a word.
 
 ## v2026120601 - 2026-12-06
 

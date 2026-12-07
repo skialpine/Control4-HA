@@ -135,6 +135,13 @@ function Adapter:handle(handlers, key, handler)
   Adapter.installHandler(self, handlers, key, handler)
 end
 
+-- A command the device can't take sends nothing and says why, so Programming
+-- that asks for it is never silently ignored.
+function Adapter:refuse(why)
+  values:update("Last Command Result", why, "STRING")
+  return false
+end
+
 function Adapter:start()
   if self.destroyed or self.owned then
     return

@@ -150,6 +150,11 @@ T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL"
 T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode).CAN_STOP)
 T.eq("Position-mode edits do not repeat a native stop notification", lastNote("STOPPED"), priorStopNotice)
 T.falsy("Intermediate target is refused", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
+T.eq(
+  "The refusal says why and what works",
+  Variables["Last Command Result"],
+  "This cover only opens and closes, so it can't go to 50%. Use 0 to close it or 100 to open it."
+)
 T.truthy("Full open still works", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 100 }))
 T.eq("Full open uses the open service", lastRequest().service, "open_cover")
 blind:destroy()
