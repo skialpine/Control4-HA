@@ -113,6 +113,10 @@ function M.install(current)
       end
       -- One request is one pass: its checks read each driver's identity once.
       local ok, response = pcall(deviceData.pass, run, evidence)
+      if not ok then
+        -- The installer sees only the message below; the log keeps the cause.
+        pcall(log.warn, log, "Quick Setup migration %s failed: %s", params.action, tostring(response))
+      end
       if read then
         metrics:finish(span, ok and "ok" or "failed")
         local result = not ok and "project read failed"
