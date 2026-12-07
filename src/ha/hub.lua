@@ -1237,12 +1237,16 @@ end
 -- A selected consumer's binding was verified when it selected and is pruned
 -- when it changes; only another device's message needs a Director read.
 function Hub:receive(message)
-  if
-    self.destroyed
-    or not codec.isObject(message)
-    or message.version ~= ids.api
-    or not (self.consumers[message.consumer] or self:_owns(message.consumer))
-  then
+  if self.destroyed or not codec.isObject(message) or message.version ~= ids.api then
+    return false
+  end
+  -- Director runs binding callbacks before its own bindings change, so a known
+  -- consumer is checked cheaply on every message and released once unbound.
+  local known = self.consumers[message.consumer]
+  if known and not contract.stillBound(known.device, known.input, C4:GetDeviceID()) then
+    self:_release(known)
+    return false
+  elseif not known and not self:_owns(message.consumer) then
     return false
   end
   if not integer(message.session) or not integer(message.selection) then
@@ -1348,6 +1352,7 @@ function Hub:receive(message)
   end
   local consumer = {
     device = message.consumer,
+    input = contract.consumerInput(message.consumer),
     session = message.session,
     selection = message.selection,
     entities = wanted,
@@ -1603,7 +1608,7 @@ function Hub:resetConsumer(device, outputs)
   end
 end
 
-function Hub:announce(missingOnly, outputs)
+function Hub:announce(missingOnly, outputs, skip)
   if self.destroyed then
     return
   end
@@ -1611,16 +1616,23 @@ function Hub:announce(missingOnly, outputs)
   local binding = contract.coordinatorOutput(C4:GetDeviceID(), outputs)
   for _, peer in pairs(binding and binding.boundconsumers or {}) do
     local device = tonumber(peer.deviceid)
-    if not missingOnly or not self.consumers[device] then
+    if device ~= skip and (not missingOnly or not self.consumers[device]) then
       self:resetConsumer(device, outputs)
     end
   end
 end
 
-function Hub:reconcileBindings()
+-- Director updates its binding cache only after its binding callback returns,
+-- so a device it reports unbound is released here and left out of the reset
+-- that would otherwise invite it back.
+function Hub:reconcileBindings(unbound)
+  local consumer = unbound and self.consumers[unbound]
+  if consumer and not self.destroyed then
+    self:_release(consumer)
+  end
   local outputs = {}
   self:prune(outputs)
-  self:announce(false, outputs)
+  self:announce(false, outputs, unbound)
 end
 
 function Hub:destroy()

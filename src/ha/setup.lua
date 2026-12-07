@@ -645,7 +645,6 @@ end
 
 function Setup:bindingsChanged(id)
   if id == ids.coordinatorBinding or id == ids.lightCoordinatorBinding then
-    self.consumer:bindingChanged()
     initialCoordinator.remember(self.consumer.device, id)
     if self.assigningCoordinator then
       return

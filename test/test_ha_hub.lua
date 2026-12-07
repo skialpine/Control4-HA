@@ -514,7 +514,6 @@ do
   )
   bind(21, 11)
   -- Director reports the binding change to the consumer.
-  a:bindingChanged()
   T.falsy(
     "changed binding immediately refuses old provider",
     at(21, function()
@@ -529,7 +528,7 @@ do
   f.close()
 end
 
-T.section("feedback reads Director bindings only when a binding changes")
+T.section("feedback checks only that the binding is still in place, not the whole binding list")
 do
   local f = fixture()
   local a = f.consumer(21)
@@ -549,16 +548,15 @@ do
     f.push(1, "light.lab", i % 2 == 0 and "off" or "on")
   end
   T.eq(
-    "a burst of 20 states reaches the consumer with no Director binding reads",
+    "a burst of 20 states reads no binding lists, only one bound-provider check per message",
     { #f.deliveries - before, bindingReads, providerReads },
-    { 20, {}, 0 }
+    { 20, {}, 20 }
   )
   -- The consumer moves to another Coordinator, and Director tells both ends.
   bind(21, 11)
   at(10, function()
     f.hub:reconcileBindings()
   end)
-  a:bindingChanged()
   before = #f.deliveries
   f.push(1, "light.lab", "on")
   T.eq(
@@ -573,6 +571,64 @@ do
     end)
   )
   C4.GetBoundProviderDevice = bound
+  f.close()
+end
+
+T.section("an unbind Director reports before its own bindings catch up still cuts the device off")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "switch.lab" }))
+  end)
+  f.ack(1)
+  -- Seen on a controller: Director calls the Coordinator's binding callback while
+  -- its binding reads still show the device bound.
+  local resets = #f.deliveries
+  at(10, function()
+    f.hub:reconcileBindings(21)
+  end)
+  T.eq(
+    "the device Director reported unbound is released and not invited back",
+    { f.hub.consumers[21], #f.deliveries - resets },
+    { nil, 0 }
+  )
+  -- Director's bindings then catch up, and the child hears its own callback.
+  providers[21], inputPeers[21] = nil, nil
+  peers[10][21] = nil
+  local sent, refused = #f.connection.sent, nil
+  at(21, function()
+    a:request("service", "switch.lab", wire({ action = "turn_on", parameters = codec.object({}) }))
+      :next(nil, function(failure)
+        refused = failure.kind
+      end)
+  end)
+  T.eq(
+    "the unbound child sends no command and lets go of the Coordinator",
+    { #f.connection.sent - sent, a.provider, refused ~= nil },
+    { 0, nil, true }
+  )
+  f.close()
+end
+
+T.section("a binding removed with no callback in time is caught on the next message, at both ends")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  -- Director's bindings change after its callbacks already ran against the old ones.
+  providers[21], inputPeers[21] = nil, nil
+  peers[10][21] = nil
+  f.push(1, "light.lab", "on")
+  T.eq(
+    "the next state lets the child drop the Coordinator, which then forgets it",
+    { a.provider, f.hub.consumers[21] },
+    { nil, nil }
+  )
   f.close()
 end
 
@@ -1667,7 +1723,6 @@ do
   held = true
   bind(21, 11)
   at(21, function()
-    a:bindingChanged()
     a:receive(codec.object({}))
   end)
   T.eq("changed binding releases held output", held, false)

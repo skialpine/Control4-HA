@@ -671,13 +671,13 @@ EC.RetrySelected = function()
     SetPropertyVisible("Last action", true)
   end
 end
-OBC[1] = function()
+OBC[1] = function(_, _, bIsBound, otherDeviceId)
   local span = metrics:start("binding.reconcile")
   if legacy then
     legacy:bindingChanged()
   end
   if hub then
-    hub:reconcileBindings()
+    hub:reconcileBindings(bIsBound == false and tonumber(otherDeviceId) or nil)
   end
   metrics:finish(span, "ok")
 end

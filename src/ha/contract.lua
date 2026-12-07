@@ -265,6 +265,14 @@ function M.consumerBinding(device, outputs)
   return inputId, owner
 end
 
+-- Whether a consumer's Coordinator input is still bound to the provider it
+-- selected: one Director call, cheap enough for every message. The full check
+-- is M.consumerBinding, done when the consumer selects.
+function M.stillBound(device, input, provider)
+  local ok, bound = pcall(C4.GetBoundProviderDevice, C4, device, input)
+  return ok and M.integer(input) and tonumber(bound) == provider
+end
+
 function M.provider(device, outputs)
   local _, owner = M.consumerBinding(device, outputs)
   return M.integer(owner) and owner or nil

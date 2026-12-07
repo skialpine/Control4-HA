@@ -34,18 +34,17 @@ function Consumer.new(onMessage, options)
 end
 
 function Consumer:_provider()
+  self.input = contract.consumerInput(self.device)
   return contract.provider(self.device)
-end
-
--- Director reported a change to this driver's Coordinator binding. The bound
--- Coordinator is read when the driver selects and again after such a change,
--- not for every message.
-function Consumer:bindingChanged()
-  self.bindingChangedSinceRead = true
 end
 
 function Consumer:_send(op, request)
   if not self.provider or self.destroyed then
+    return false
+  end
+  -- Check the Coordinator is still bound before sending; a release still goes
+  -- to the Coordinator being left.
+  if op ~= "release" and op ~= "select" and not self:_current() then
     return false
   end
   local message = {
@@ -119,17 +118,14 @@ function Consumer:_current()
   if self.options.isCurrent then
     ok, current = pcall(self.options.isCurrent)
   end
-  local bindingOk, provider = true, self.provider
-  if self.bindingChangedSinceRead then
-    bindingOk, provider = pcall(self._provider, self)
-  end
-  if not ok or not current or not bindingOk or (self.provider and provider ~= self.provider) then
+  -- One Director call per message; the full binding check runs at selection.
+  local bound = not self.provider or contract.stillBound(self.device, self.input, self.provider)
+  if not ok or not current or not bound then
     -- Retire before inspecting a routing payload: a delayed property callback
     -- must not let unrelated/foreign messages preserve the old held outputs.
     self:release("selection_or_binding")
     return false
   end
-  self.bindingChangedSinceRead = false
   return true
 end
 
@@ -169,7 +165,6 @@ function Consumer:select(entities)
   if not bindingOk then
     provider = nil
   end
-  self.bindingChangedSinceRead = false
   if self.provider ~= provider then
     self:release()
     self.bootFloor, self.bootRetried = 0, false
