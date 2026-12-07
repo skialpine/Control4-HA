@@ -20,8 +20,7 @@ commands to Home Assistant.
 Projects that already use the BP Home Assistant drivers update in place. The BP
 Switch and the older Home Assistant driver suite move through a guided migration
 in Quick Setup that keeps rooms and connections and checks the Programming you
-move in Composer; older-suite Apple TV and Android TV players that are the
-room's player move in a later release.
+move in Composer.
 
 If these drivers help you, you can support the project:
 
@@ -130,14 +129,13 @@ so a project updated in place looks the same.
 
 <div style="font-size: small">
 
-| Older driver                                                                                                                                    | How it moves                                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                                                                  |
-| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                                                                   |
-| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door                                                    |
-| Older suite Apple TV and Android TV media players that only open apps, beside another player in the room                                        | Guided migration in Quick Setup. HA Media Apps takes over room selection, and Control4's Universal Minidrivers replace their apps |
-| Older suite Alarm                                                                                                                               | Guided migration in Quick Setup. Migrate its zone binary sensors first                                                            |
-| Older suite Apple TV and Android TV media players that are the room's player                                                                    | Guided migration in a later release; keep them in the project until then                                                          |
+| Older driver                                                                                                                                    | How it moves                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                                                                                                                                  |
+| BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                                                                                                                                   |
+| Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door                                                                                                                    |
+| Older suite Apple TV and Android TV media players                                                                                               | Guided migration in Quick Setup. A Media Player and HA Media Apps take the player's place, as the room's player or beside another player, and Control4's Universal Minidrivers replace their apps |
+| Older suite Alarm                                                                                                                               | Guided migration in Quick Setup. Migrate its zone binary sensors first                                                                                                                            |
 
 </div>
 
@@ -441,6 +439,29 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Changed
+
+- Quick Setup migrates an older-suite Apple TV or Android TV player that is the
+  room's player, not only one that opens apps beside another player: HA Media
+  Apps takes its video and room selection, the Media Player its room audio.
+- The HA Media Apps guide gives the steps for a new room in each setup and the
+  connections each ends with.
+- The HA Media Apps and Media Player guides say to set Send Menu Tap on ON to
+  False on Control4's Apple TV driver when it is the room's player: otherwise it
+  taps Menu as the room switches to it and closes the app that just opened.
+- Media Player's Latency Diagnostics report times how long Device Setup takes to
+  list the project's apps.
+- Home Assistant Connection shows a Home Assistant icon in Composer instead of
+  the default driver icon.
+
+### Fixed
+
+- Home Assistant Connection starts faster, holding the controller for less time:
+  it reads each driver's model and version once while starting instead of many
+  times.
+- When a migration step can't check the project, the Coordinator's log now says
+  why, not just the message on the migration page.
 
 ## v2026120601 - 2026-12-06
 

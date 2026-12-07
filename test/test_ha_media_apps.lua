@@ -892,6 +892,21 @@ T.eq("Device Setup offers the project's mini-apps the player opens, listed ones 
   { "um_youtube.c4z", "YouTube", "youtube" },
 })
 do
+  local metrics = require("ha.performance").shared
+  metrics:reset()
+  metrics:setEnabled(true)
+  setupApps.view(player)
+  local operations = metrics:report().operations
+  metrics:setEnabled(false)
+  metrics:reset()
+  local view, read = operations["media_apps.view"], operations["media_apps.read"]
+  T.eq(
+    "the timing report times Device Setup's view, and within it the read of the project's apps",
+    { view and view.count, view and view.outcomes.ok, read and read.count, read and read.outcomes.ok },
+    { 1, 1, 1, 1 }
+  )
+end
+do
   -- An Android TV: its remote reports the foreground app. Home Assistant
   -- lists no sources, so each app opens by its Android TV package.
   local androidTV = {

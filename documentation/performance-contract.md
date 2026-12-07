@@ -577,6 +577,7 @@ affects only the dedicated simulated switch.
 | Selection commit and preparation                 | Choice → validated selection/confirmed state; preparation progress, result and input readiness separately                           | Preparation round-trip hook wired; setup UI and first-use/reuse scenarios pending task 4.4                                                                              |
 | Startup and reconnect                            | Initialization → authenticated connection → fresh selected evidence; backoff, read/subscription costs distinct                      | Connect/auth/subscription/read hooks wired; native/physical and repeated recovery measurements pending                                                                  |
 | Release check/install                            | Check/download/verification/reload → usable restored state, interruption and rollback separately                                    | Pending update implementation and qualification                                                                                                                         |
+| Media Player Device Setup app list               | Device Setup view request → page data, including the read of the project's devices and mini-apps (`media_apps.view`)                | 20 lab samples: view median 43 ms, project read median 8 ms (see "Media Player Device Setup app list")                                                                  |
 
 Exercise both normal and failure paths: rejection, timeout, unavailable target,
 retired selection and recovery. A diagnostic failure cannot suppress a command,
@@ -800,6 +801,35 @@ On this small project the two builds are within run-to-run variation, so these
 samples show no gain for migration requests. A controller log from a project
 with 30 suite drivers showed migration checks of up to 5.4 s. Measuring that
 project on the shared-read build is still outstanding.
+
+## Media Player Device Setup app list
+
+`media_apps.view` times Media Player's Device Setup view when Latency
+Diagnostics is on: the player's confirmed state, the read of the project's
+devices and mini-apps, the room's HA Media Apps connections, and the offer it
+builds. Within it, `media_apps.read` times the read of the project's devices and
+mini-apps, the room's HA Media Apps connections and the offer.
+
+On a lab controller running the 2026-12-06 candidate, in a test project of about
+75 driver devices with about a dozen Universal Minidrivers, one Media Player's
+Device Setup view was requested 20 times in a row. Logging was Off at level 3,
+the clock was `C4:GetTickCount`, and no samples were excluded; every view
+finished `ok`.
+
+| Operation                       | Samples | Min (ms) | Median (ms) | p95 (ms) | Max (ms) |
+| ------------------------------- | ------: | -------: | ----------: | -------: | -------: |
+| `media_apps.view`               |      20 |       41 |          43 |       47 |       48 |
+| `media_apps.read`, per view     |      20 |        7 |           8 |       11 |       11 |
+| `binding.validation`, per view  |      20 |       34 |          35 |       37 |       38 |
+| `binding.output_read`, per view |      20 |        3 |           4 |        5 |        6 |
+
+Most of each view is the Media Player confirming its own connection to Home
+Assistant Connection before it reports a confirmed state (`binding.validation`,
+with `binding.output_read` for the Coordinator's output). The read of the
+project's devices and mini-apps and the offer (`media_apps.read`) took a median
+of 8 ms. These samples cover one project size; the read and the offer grow with
+the project's media players and apps, and a larger project has not been
+measured.
 
 ## Filtered selected state recovery
 

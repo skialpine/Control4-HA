@@ -22,6 +22,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Quick Setup migrates an older-suite Apple TV or Android TV player that is the
+  room's player, not only one that opens apps beside another player: HA Media
+  Apps takes its video and room selection, the Media Player its room audio.
+- The HA Media Apps guide gives the steps for a new room in each setup and the
+  connections each ends with.
+- The HA Media Apps and Media Player guides say to set Send Menu Tap on ON to
+  False on Control4's Apple TV driver when it is the room's player: otherwise it
+  taps Menu as the room switches to it and closes the app that just opened.
+- Media Player's Latency Diagnostics report times how long Device Setup takes to
+  list the project's apps.
 - Home Assistant Connection shows a Home Assistant icon in Composer instead of
   the default driver icon.
 

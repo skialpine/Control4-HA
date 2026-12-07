@@ -38,15 +38,15 @@ function Bind(provider, port, device, input)
   links[device .. "." .. input] = { provider, port }
 end
 
--- The keypad's inputs, by class.
-local keypadInputs = { [1] = "BUTTON_LINK", [2] = "RELAY" }
+-- Each consumer's inputs, by class: the keypad's, and later a TV's and a room's.
+local consumerInputs = { [keypad] = { [1] = "BUTTON_LINK", [2] = "RELAY" } }
 
 -- The suite's GetDeviceBindings filters these by provider and class as on a controller.
 fixtures.deviceBindings(function(device)
   local rows = {}
-  if device == keypad then
-    for input, class in pairs(keypadInputs) do
-      local link = links[keypad .. "." .. input]
+  if consumerInputs[device] then
+    for input, class in pairs(consumerInputs[device]) do
+      local link = links[device .. "." .. input]
       rows[input] = {
         class = class,
         provider = false,
@@ -204,6 +204,46 @@ T.eq(
   true
 )
 T.eq("the app keeps its original input", links[switcher .. ".3201"], { app, 3101 })
+
+T.section("A room's own player moves its display and room connections to HA Media Apps and the Media Player")
+local TV, ROOM = 97, 7
+consumerInputs[TV] = { [1013] = "HDMI" }
+consumerInputs[ROOM] = { [1] = "VIDEO_SELECTION", [3] = "AUDIO_SELECTION" }
+ports[switcher][2000] = "HDMI"
+ports[switcher][7000] = { "VIDEO_SELECTION", "AUDIO_SELECTION", "AUDIO_VOLUME" }
+ports[apps][2110], ports[apps][7000] = "HDMI", "VIDEO_SELECTION"
+ports[proxy][7000] = "AUDIO_SELECTION"
+-- The Media Player feeds HA Media Apps; the Virtual Switcher feeds the TV and
+-- is the room's video and audio selection.
+links[apps .. ".2100"] = { proxy, 2001 }
+links[TV .. ".1013"] = { switcher, 2000 }
+links[ROOM .. ".1"], links[ROOM .. ".3"] = { switcher, 7000 }, { switcher, 7000 }
+local roomPlayer = {
+  source = onProxy.source,
+  mappedConnections = {
+    { from = 2000, to = 2110, device = TV, port = 1013, class = "HDMI", owner = switcher, companion = true },
+    { from = 7000, to = 7000, device = ROOM, port = 1, class = "VIDEO_SELECTION", owner = switcher, companion = true },
+    { from = 7000, to = 7000, device = ROOM, port = 3, class = "AUDIO_SELECTION", owner = switcher, proxy = true },
+  },
+}
+local function roomLinks()
+  return { links[TV .. ".1013"], links[ROOM .. ".1"], links[ROOM .. ".3"] }
+end
+T.eq("every destination port verifies before the move", relays.destinationIssue(roomPlayer, replacement, false), nil)
+T.eq("the move completes", relays.move(roomPlayer, replacement, false, save), {})
+T.eq(
+  "HA Media Apps feeds the TV and is the room's video; the Media Player is the room's audio",
+  roomLinks(),
+  { { apps, 2110 }, { apps, 7000 }, { proxy, 7000 } }
+)
+T.truthy("the transfer verifies", relays.transferred(roomPlayer, replacement))
+T.eq("the undo completes", relays.move(roomPlayer, replacement, true, save), {})
+T.eq(
+  "each returns to the Virtual Switcher",
+  roomLinks(),
+  { { switcher, 2000 }, { switcher, 7000 }, { switcher, 7000 } }
+)
+links[apps .. ".2100"] = nil
 
 T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()

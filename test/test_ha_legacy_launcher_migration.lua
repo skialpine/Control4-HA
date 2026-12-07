@@ -82,20 +82,73 @@ T.eq(
 )
 T.eq("Mini App 25 is on the last", last.miniApp, 25)
 local room = assessment.destination(7000, player, SWITCHER)
+local onAdditional = legacyProfile.resolve(room, { port = 1001, class = "VIDEO_SELECTION" })
+local onOwn = legacyProfile.resolve(room, { port = 1, class = "VIDEO_SELECTION" })
 T.eq(
-  "the room output moves only from an Additional Video End-Point, not the room's own Video End-Point",
-  { legacyProfile.accepts(room, { port = 1001 }), legacyProfile.accepts(room, { port = 1 }) },
-  { true, false }
+  "a video selection lands on HA Media Apps' room output, from an Additional or the room's own Video End-Point",
+  { onAdditional.new, onAdditional.companion, onAdditional.class, onOwn.new, onOwn.companion },
+  { 7000, true, "VIDEO_SELECTION", 7000, true }
 )
-T.eq("the room output lands on HA Media Apps' room output", { room.new, room.companion, room.class }, {
-  7000,
-  true,
-  "VIDEO_SELECTION",
-})
+local audio = legacyProfile.resolve(room, { port = 3, class = "AUDIO_SELECTION" })
+local volume = legacyProfile.resolve(room, { port = 4, class = "AUDIO_VOLUME" })
 T.eq(
-  "the player's own outputs have no role, so a player that is the room's own stays",
-  { assessment.destination(2001, player, OSD), assessment.destination(2000, player, SWITCHER) },
-  {}
+  "the room's audio and volume selections land on the Media Player's Room Audio",
+  { audio.new, audio.onProxy, audio.companion == nil, volume.new, volume.class, volume.onProxy },
+  { 7000, true, true, 7000, "AUDIO_VOLUME", true }
+)
+T.eq(
+  "a room selection of any other class stays",
+  legacyProfile.resolve(room, { port = 6, class = "ONSCREEN_SELECTION" }),
+  nil
+)
+local videoOut = legacyProfile.resolve(assessment.destination(2000, player, SWITCHER), { class = "HDMI" })
+local audioOut = legacyProfile.resolve(assessment.destination(4000, player, SWITCHER), { class = "STEREO" })
+T.eq(
+  "the Virtual Switcher's display outputs move to HA Media Apps' outputs with the class they use",
+  { videoOut.new, videoOut.class, videoOut.companion, audioOut.new, audioOut.class, audioOut.companion },
+  { 2110, "HDMI", true, 4110, "STEREO", true }
+)
+T.eq(
+  "a display output whose class Director does not name stays",
+  legacyProfile.resolve(assessment.destination(2000, player, SWITCHER), {}),
+  nil
+)
+T.eq("the media player proxy's outputs stay with the original", assessment.destination(2001, player, OSD), nil)
+
+T.section("Each room connection carries the class Director reports it bound with")
+-- On a controller a peer's boundclasses is a list of class names.
+local restoreSwitcher = fixtures.deviceBindings(function(id)
+  if id == SWITCHER then
+    return {
+      [7000] = {
+        class = { "VIDEO_SELECTION", "AUDIO_SELECTION", "AUDIO_VOLUME" },
+        provider = true,
+        isbound = true,
+        boundconsumers = {
+          { deviceid = 3, bindingid = 1, boundclasses = { "VIDEO_SELECTION" } },
+          { deviceid = 3, bindingid = 2, boundclasses = { "AUDIO_SELECTION" } },
+        },
+      },
+    }
+  end
+end)
+local wired = assessment.assess(PLAYER, { skipPrograms = true })
+restoreSwitcher()
+local roomClasses = {}
+for _, edge in ipairs(wired and wired.edges or {}) do
+  if edge.owner == SWITCHER and edge.binding == 7000 then
+    roomClasses[edge.port] = edge.class
+  end
+end
+T.eq(
+  "the video and audio selections keep their classes",
+  roomClasses,
+  { [1] = "VIDEO_SELECTION", [2] = "AUDIO_SELECTION" }
+)
+T.eq(
+  "so a player on the room's Video End-Point is the room's own player",
+  require("ha.migration-companion").ownsRoom(wired),
+  true
 )
 
 T.section("The Android TV player migrates the same way")
@@ -269,6 +322,17 @@ T.eq(
   companion.choose(racked, {}),
   OTHER_ROOM
 )
+T.eq("an original on an Additional Video End-Point only launches apps", companion.ownsRoom(racked), false)
+local ownRoom = {
+  id = PLAYER,
+  room_id = 3,
+  name = "Bedroom Apple TV",
+  proxies = player.proxies,
+  edges = { { owner = SWITCHER, binding = 7000, device = 3, port = 1, class = "VIDEO_SELECTION" } },
+}
+T.eq("an original on the room's own Video End-Point is the room's player", companion.ownsRoom(ownRoom), true)
+T.eq("so no other player is offered, even with Control4's player in the room", ids(companion.roomPlayers(ownRoom)), {})
+T.eq("and Room Player stays empty", companion.choose(ownRoom, {}), nil)
 -- Control4's player stays connected to the receiver for the tests below.
 
 T.section("HA Media Apps already fed by the replacement is set up as the original was")
@@ -355,6 +419,11 @@ T.eq(
   companion.roomPlayerResult(REPLACEMENT_PROXY),
   "Bedroom Apple TV Apps has no Room Player, so the apps use the new Media Player."
     .. " To use another player, set it as Room Player in the Properties of Bedroom Apple TV Apps."
+)
+T.eq(
+  "when the new Media Player is the room's own player, the result says so",
+  companion.roomPlayerResult(REPLACEMENT_PROXY, true),
+  "Bedroom Apple TV Apps has no Room Player: the new Media Player is the room's player."
 )
 companionSettings["Room Player"] = "778"
 T.eq(

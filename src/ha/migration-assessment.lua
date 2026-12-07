@@ -271,12 +271,16 @@ local function endpoints(sourceId, bindingId, row, list)
     if type(peer) ~= "table" or not numeric(peer.deviceid) or not numeric(peer.bindingid) then
       return false
     end
+    -- The class the connection is bound with, when Director names one: the
+    -- value in its boundclasses, as ha.contract and ha.media-apps-setup read it.
+    local _, class = next(type(peer.boundclasses) == "table" and peer.boundclasses or {})
     list[#list + 1] = {
       owner = sourceId,
       binding = bindingId,
       device = tonumber(peer.deviceid),
       port = tonumber(peer.bindingid),
       direction = direction,
+      class = type(class) == "string" and class or nil,
     }
     return true
   end

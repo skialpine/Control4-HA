@@ -339,8 +339,16 @@ Before release the migration confirms that each moved App input finds its app
 and the Media Player, without opening an app on the room's TV; opening one is
 part of the installer's test. The room's other player is the one other media
 player in the room; with none or more than one, the installer chooses it in the
-review. Any other shape, including a player that is the room's own player
-(9.11), stays with the original and says why.
+review. A player that is the room's own player (9.11) migrates the same way,
+with three differences. Its Virtual Switcher is on the room's Video End-Point:
+that video selection moves to HA Media Apps' Room Selection, and an audio or
+volume selection to the Media Player's Room Audio, each chosen by the class the
+connection is bound with. Its AV outputs feed the display: they move to HA Media
+Apps' Video Out and Audio Out with the class each uses. And the Media Player is
+the room's player, so HA Media Apps gets no Room Player and the review offers
+none. As for the launcher, no app is opened on the room's TV before release (the
+maintainer's decision of 2026-12-06). Any other shape stays with the original
+and says why.
 
 Adding the profiles without the companion would offer a migration that can
 never finish, so the profiles, the companion and the removal review ship

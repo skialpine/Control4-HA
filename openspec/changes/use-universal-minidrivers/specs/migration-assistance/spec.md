@@ -60,8 +60,12 @@ migration SHALL begin only after an installer request.
 - **AND** the migration adds a Media Player in the player's room role, carrying
   and reading back the Remote Entity ID and button map, and HA Media Apps with
   the player's display connections
-- **AND** cutover connects each mini-app's replacement to the same-numbered HA
-  Media Apps input and verifies a launch before the original is released
+- **AND** cutover moves the player's display and room connections to HA Media
+  Apps and its room audio to the Media Player, and connects each mini-app's
+  replacement to the same-numbered HA Media Apps input
+- **AND** before the original is released, the migration confirms that each
+  moved App input finds its app and the Media Player, without opening an app on
+  the room's TV; the installer's test after the migration opens one
 
 #### Scenario: A legacy player's mini-apps are replaced
 

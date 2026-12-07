@@ -9,6 +9,7 @@ require("lib.utils")
 local companions = require("lib.companions")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
+local metrics = require("ha.performance").shared
 local packages = require("ha.media-app-packages")
 
 local topology = require("ha.media-topology")
@@ -62,21 +63,43 @@ function M.offer(adapter, state, rows)
   return list
 end
 
--- What the page shows.
-function M.view(adapter)
-  local state = adapter and adapter:confirmed()
+-- fn(...)'s result, timed as operation for the opt-in timing report.
+local function timed(operation, fn, ...)
+  local span = metrics:start(operation)
+  local ok, result = pcall(fn, ...)
+  metrics:finish(span, ok and "ok" or "failed")
+  if not ok then
+    error(result, 0)
+  end
+  return result
+end
+
+-- The apps to show: the project's devices and mini-apps, read once, and the
+-- offer built from them.
+local function read(adapter, state)
   local rows = M.devices()
   local files = M.connected(M.switcher(), rows)
   local apps = {}
-  for _, app in ipairs(state and M.offer(adapter, state, rows) or {}) do
+  for _, app in ipairs(M.offer(adapter, state, rows)) do
     apps[#apps + 1] = { key = app.key, slug = app.slug, name = app.name, added = files[app.file] ~= nil }
   end
+  return apps
+end
+
+local function view(adapter)
+  local state = adapter and adapter:confirmed()
   return {
     ready = state ~= nil,
     busy = running,
     room = roomName(),
-    apps = apps,
+    apps = state and timed("media_apps.read", read, adapter, state) or {},
   }
+end
+
+-- What the page shows. media_apps.view times all of it and media_apps.read the
+-- project read and the offer, for the opt-in timing report.
+function M.view(adapter)
+  return timed("media_apps.view", view, adapter)
 end
 
 -- Adds one driver to this player's room and calls back with its proxy, or nil
