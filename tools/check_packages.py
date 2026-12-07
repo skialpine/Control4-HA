@@ -38,6 +38,13 @@ FAN_VARIANTS = tuple(
 COMPANION_MODELS = {
     file: row["model"] for file, row in IDENTITIES.items() if row["kind"] == "companion"
 }
+# Packages that carry their own Composer icons; without them Composer shows its
+# default driver icon.
+COMPOSER_ICON_PACKAGES = (
+    "HA.Coordinator.c4z",
+    "Control4.HA.Switch.c4z",
+    "HA.Garage.Door.c4z",
+)
 # A certificate or key: a PEM header followed by its base64 body.
 PEM_BLOCK = re.compile(rb"-----BEGIN [A-Z ]+-----\s*[A-Za-z0-9+/=]{40}")
 FORBIDDEN_MODULES = (
@@ -309,7 +316,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 for tab in tabs
             ):
                 raise ValueError(f"{name}: expected a {title} tab for html/index.html")
-            if name == "HA.Garage.Door.c4z":
+            if name in COMPOSER_ICON_PACKAGES:
                 for tag, size in (("small", 16), ("large", 32)):
                     icon = xml.find(tag)
                     if icon is None or icon.get("image_source") != "c4z":
@@ -325,6 +332,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                         raise ValueError(
                             f"{name}: wrong format or size for {tag} Composer icon"
                         )
+            if name == "HA.Garage.Door.c4z":
                 outputs = {
                     node.findtext("id"): node.findtext("classes/class/classname")
                     for node in xml.findall("connections/connection")
