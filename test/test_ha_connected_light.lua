@@ -877,6 +877,11 @@ T.eq(
   latestTrace(),
   "Linked light trace | RAMP_TO_LEVEL 42% over 710 ms forwarded as RAMP_TO_LEVEL 42% over 710 ms"
 )
+T.eq(
+  "Last Command Result says the command went to the linked light",
+  Variables["Last Command Result"],
+  "Sent to the linked Control4 light."
+)
 local beforeTraceRequest = #requests
 proxy:send("SET_LEVEL", { LEVEL = "private input" })
 T.eq(
@@ -884,12 +889,22 @@ T.eq(
   latestTrace(),
   "Linked light trace | SET_LEVEL not forwarded: the requested brightness is missing or invalid"
 )
+T.eq(
+  "and Last Command Result says what to give",
+  Variables["Last Command Result"],
+  "Give the light a brightness from 0 to 100."
+)
 lookupFailures = 1
 proxy:send("DYNAMIC_ON")
 T.eq(
   "trace explains why a connection could not be used",
   latestTrace(),
   "Linked light trace | DYNAMIC_ON not forwarded: the connections could not be verified"
+)
+T.eq(
+  "and Last Command Result says to check the connections",
+  Variables["Last Command Result"],
+  "The linked light's connections changed or could not be checked. Check them in Composer, then try again."
 )
 T.eq("tracing skips does not send commands", #requests, beforeTraceRequest)
 for _ = 1, 30 do

@@ -73,6 +73,15 @@ local explanations = {
   indicator_unavailable = "This indicator or setting is no longer available. Check the device and try again.",
   indicator_rejected = "Home Assistant rejected this indicator setting. Check its current settings before trying again.",
   connected_release_failed = "The driver could not send the button release. Check the linked light and its button connection in Composer.",
+  connected_sent = "Sent to the linked Control4 light.",
+  connected_unreachable = "The linked Control4 light is not reporting. Check it and its button connection in Composer, then try again.",
+  connected_level_invalid = "Give the light a brightness from 0 to 100.",
+  connected_rate_invalid = "The transition time is longer than the linked Control4 light allows. Use a shorter one.",
+  connected_no_fade = "The linked Control4 light can't fade. Send the command without a transition time.",
+  connected_color_unsupported = "The linked Control4 light can't show that color. Choose a color it supports.",
+  connected_stop_unsupported = "The linked Control4 light can't stop that change.",
+  connected_links_changed = "The linked light's connections changed or could not be checked. Check them in Composer, then try again.",
+  connected_not_sent = "The driver could not send the command to the linked Control4 light. Check it in Composer, then try again.",
 }
 function M.explain(kind)
   return explanations[kind] or "Device setup could not finish. Check the device in Home Assistant and try again."

@@ -694,6 +694,14 @@ function Adapter:delegateGroup(intent, groupId)
   return true
 end
 
+-- Last Command Result for a command to the linked Control4 light: sent, or
+-- why not.
+function Adapter:_connectedResult(sent, why)
+  if self.onResult then
+    self.onResult(sent and "connected_sent" or why)
+  end
+end
+
 -- Native settings, group membership and queries have already been dispatched
 -- by the library. Only intercept commands with a known connected route.
 function Adapter:delegate(binding, command, params)
@@ -739,7 +747,8 @@ function Adapter:delegate(binding, command, params)
   self.light.scenes:reset()
   if command == "SET_BRIGHTNESS_TARGET" then
     self.connectedPicks:reset()
-    local sent, preset = self.connected:command(command, params, self.light.settings:brightnessPresetId())
+    local sent, preset, why = self.connected:command(command, params, self.light.settings:brightnessPresetId())
+    self:_connectedResult(sent, why)
     if sent and preset then
       self.connectedPicks:noted({ kind = "on", presetId = preset }, { on = false })
     end
@@ -764,7 +773,8 @@ function Adapter:delegate(binding, command, params)
           })
         end
       end
-      self.connected:command(command, params)
+      local sent, _, why = self.connected:command(command, params)
+      self:_connectedResult(sent, why)
     else
       self.connected:traceOnColorSkipped()
     end

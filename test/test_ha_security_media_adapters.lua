@@ -678,6 +678,11 @@ T.eq("normalized volume", rig.requests[1].rpc.service_data, { volume_level = 0.4
 T.eq("invalid level rejected", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = -1 }), false)
 T.eq("unsupported skip rejected", ReceivedFromProxy(5001, "SKIP_FWD"), false)
 T.eq(
+  "and Last Command Result says the player can't",
+  values:getValue("Last Command Result").value,
+  "This player cannot skip to the next track."
+)
+T.eq(
   "Select Source lists the player's sources in Home Assistant's order, without unsafe names",
   GetCommandParamList("Select Source", "Source"),
   { "Radio", "Line In" }
@@ -875,6 +880,38 @@ T.eq("loss clears active source", values:getValue("Media source").value, "")
 rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)
 T.eq("warm player recovery does not add a command by itself", #rig.requests, #commands + 3)
+T.eq(
+  "leaving a player that can neither stop nor turn off asks nothing",
+  ReceivedFromProxy(5001, "DEVICE_DESELECTED"),
+  false
+)
+-- Mute (8) and shuffle (32768), with neither reported.
+rig.send("state", "on", { supported_features = 16384 + 8 + 32768 })
+T.eq("a mute toggle without a reported mute is refused", ReceivedFromProxy(5001, "MUTE_TOGGLE"), false)
+T.eq(
+  "and says to use Mute On or Mute Off",
+  values:getValue("Last Command Result").value,
+  "Home Assistant has not reported whether this player is muted, so Mute cannot toggle it. Use Mute On or Mute Off."
+)
+T.eq("a shuffle toggle without a reported shuffle is refused", ReceivedFromProxy(5001, "ToggleShuffle"), false)
+T.eq(
+  "and says why",
+  values:getValue("Last Command Result").value,
+  "Home Assistant has not reported whether shuffle is on for this player, so it cannot be toggled."
+)
+T.eq("neither toggle sends anything", #rig.requests, #commands + 3)
+do
+  local log = require("lib.logging")
+  log:setLogLevel("5 - Trace")
+  log:setLogMode("Print")
+  local ok, err, output = T.capture(function()
+    ReceivedFromProxy(5001, "PLAY", { NAVID = "fixture-nav", SEARCH = "fixture-private-search" })
+  end)
+  log:setLogMode("")
+  T.truthy("a traced room command runs", ok, err)
+  T.contains("its trace names the command", output, "Room command PLAY")
+  T.excludes("but not its parameters", output, "fixture-private-search")
+end
 media:destroy()
 T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_ON"), nil)
 

@@ -98,6 +98,12 @@ T.eq("a renamed option list updates the published options", value("Options"), "C
 T.truthy("an option no longer offered keeps its event", eventId("HA.Select", "Eco"))
 select.send("state", "Gone", { options = codec.array({ "Comfort" }) })
 T.eq("a selection outside the options reads as unavailable", value("State"), "Unavailable")
+select.send("state", "unavailable", { options = codec.array({ "Comfort" }) })
+select.results = {}
+require("lib.values"):update("Last Command Result", "", "STRING")
+T.falsy("Set Option on an unavailable select sends nothing", ExecuteCommand("Set Option", { Option = "Comfort" }))
+T.eq("and says the select is unavailable", select.results, { "unavailable" })
+T.eq("rather than calling the option missing", value("Last Command Result"), "")
 select.owner:destroy()
 
 T.section("A migrating legacy Event or Select declares its events before any report")

@@ -587,13 +587,23 @@ end
 
 EC.suppressDebug["Call Service"] = true
 EC.suppressDebug.Call_Service = true
+-- The Call Service failure Last action shows, which the next success clears.
+local serviceProblem
 EC.Call_Service = function(params)
   if ready and hub then
     local current = hub
     local function report(ok, problem)
-      if not ok and ready and current == hub then
+      if not ready or current ~= hub then
+        return
+      elseif not ok then
+        serviceProblem = problem
         UpdateProperty("Last action", problem)
         SetPropertyVisible("Last action", true)
+      elseif serviceProblem and Properties["Last action"] == serviceProblem then
+        -- Only the failure goes: another action's result stays.
+        serviceProblem = nil
+        UpdateProperty("Last action", "")
+        SetPropertyVisible("Last action", false)
       end
     end
     if not pcall(current.programmedService, current, params, report) then

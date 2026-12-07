@@ -253,15 +253,21 @@ function Adapter:helper(role)
   end
 end
 
+-- Without onResult, Home Assistant's answer reaches Last Command Result as a
+-- command's does, unless a newer command has been sent since.
 function Adapter:helperCommand(role, action, parameters, onResult)
   local state, entity = self:helper(role)
   if self.destroyed or not state then
     return false
   end
   local generation = self.helperGeneration
+  self.commandSequence = (self.commandSequence or 0) + 1
+  local sequence = self.commandSequence
   return loadCommand.send(self.consumer, entity, action, parameters, function(result)
     if onResult then
       onResult(result)
+    elseif self.onResult and self.commandSequence == sequence then
+      self.onResult(result)
     end
   end, function()
     return not self.destroyed and self.helperGeneration == generation and self.consumer:_current()

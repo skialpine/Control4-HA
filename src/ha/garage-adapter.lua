@@ -105,6 +105,8 @@ end
 
 local definition = {
   family = "garage",
+  -- What a refusal calls it.
+  noun = "door",
   supports = cover.supports,
   decode = function(state, attributes)
     if attributes.device_class ~= "garage" then

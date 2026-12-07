@@ -331,6 +331,7 @@ ReceivedFromProxy(5001, "CYCLE_SPEED_DOWN")
 T.eq("cycle uses last confirmed speed", rig.requests[5].arguments.parameters.percentage, 55)
 T.eq("optional direction is unavailable", ReceivedFromProxy(5001, "SET_DIRECTION"), nil)
 T.eq("out-of-range speed is rejected locally", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "10" }), false)
+T.eq("and names the fan's speeds", value("Last Command Result"), "Choose a fan speed from 0 to 9.")
 -- Many fans report no percentage in a preset mode such as auto.
 noteCount = #rig.notes
 report("state", "on", { supported_features = 49, percentage_step = 100 / 9 })
@@ -374,6 +375,11 @@ local reported = {
 report("snapshot", "on", reported)
 T.eq("a power-only fan offers no optional choices", fanOptions(), {})
 T.eq("a stale program cannot enable an unsupported option", chooseOption("Oscillation on"), false)
+T.eq("and is told the fan can't oscillate", value("Last Command Result"), "This fan can't oscillate.")
+T.falsy("the legacy Oscillate command is refused too", ExecuteCommand("Oscillate", { Oscillation = "True" }))
+T.eq("with the same reason", value("Last Command Result"), "This fan can't oscillate.")
+T.falsy("a preset on a fan without presets is refused", chooseOption("Preset · sleep"))
+T.eq("and says the fan has none", value("Last Command Result"), "This fan has no presets.")
 reported.supported_features = 58
 report("state", "on", reported)
 T.eq(
@@ -387,6 +393,16 @@ T.eq(
   { "Off", "sleep" }
 )
 T.eq("a preset outside the current list is rejected", chooseOption("Preset · unknown"), false)
+T.eq(
+  "and lists the presets the fan offers",
+  value("Last Command Result"),
+  "unknown is not a preset this fan offers. Choose one of: breeze, sleep."
+)
+T.falsy(
+  "a legacy Oscillate value other than True or False is refused",
+  ExecuteCommand("Oscillate", { Oscillation = "Yes" })
+)
+T.eq("and names the values", value("Last Command Result"), "Choose True or False for Oscillation.")
 chooseOption("Oscillation on")
 chooseOption("Preset · breeze")
 T.eq(
@@ -710,6 +726,7 @@ T.eq(
 )
 T.truthy("a preset percentage can be designated", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "65" }))
 T.falsy("a preset above 100 is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "101" }))
+T.eq("and names the preset speeds", value("Last Command Result"), "Choose a preset speed from 1 to 100.")
 report("state", "off", { supported_features = 49, percentage_step = 1, percentage = 0 })
 Properties["Power on speed"] = "Preset speed"
 ReceivedFromProxy(5001, "ON")

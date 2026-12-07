@@ -460,6 +460,9 @@ ExecuteCommand("Call Service", { Service = "scene.turn_on", ["Entity ID"] = "all
 T.eq("target all preserved", sent[3].target.entity_id, "all")
 clock.run(10001)
 T.check("timeout asks user to verify outcome", Properties["Last action"]:find("Check the device", 1, true))
+ExecuteCommand("Call Service", { Service = "script.evening" })
+serviceResult(sent[#sent], true)
+T.eq("a later success clears the failure", { Properties["Last action"], visibility["Last action"] }, { "", 1 })
 
 T.section("the Actions tab lists Home Assistant's services and runs one to try it")
 do

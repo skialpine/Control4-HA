@@ -131,10 +131,16 @@ T.eq("remote projection", remote.attributes, {
 T.eq("remote state", remote.state, "on")
 
 -- Media Player ---------------------------------------------------------------
-local requests = {}
+local requests, results = {}, {}
 local function bind(owner, entities)
   local consumer = fixtures.consumer(requests, entities)
-  owner:bind(consumer, "media_player.fixture", function() end)
+  owner:bind(consumer, "media_player.fixture", function(status)
+    results[#results + 1] = status
+  end)
+end
+local function lastResult()
+  local result = require("lib.values"):getValue("Last Command Result")
+  return result and result.value
 end
 local function state(owner, entity, label, attributes)
   owner:message(
@@ -162,6 +168,8 @@ state(media, "media_player.fixture", "playing", {
   source_list = codec.array({ "Netflix", "HBO Max", "Settings" }),
 })
 T.eq("Launch App selects the listed app", ExecuteCommand("Launch App", { App = "HBO Max" }), true)
+T.eq("a remote key without a remote is refused", ReceivedFromProxy(5001, "UP"), false)
+T.eq("and says to enter the remote", lastResult(), "Enter the player's remote in Remote Entity ID to use this button.")
 T.eq("select_source with the listed name", last(), {
   "select_source",
   "media_player.fixture",
@@ -195,6 +203,11 @@ T.eq(
 )
 T.eq("that ID is sent", last()[3].media_content_id, "fixture.app")
 T.eq("an app with no name or ID is refused", ExecuteCommand("LAUNCH_APP", { APP_NAME = "Unknown" }), false)
+T.eq(
+  "and says why",
+  lastResult(),
+  "Unknown is not one of this player's sources, and there is no Apple TV app ID to open it. Choose another app."
+)
 T.eq(
   "a mini-app with only an Android TV package is refused on an Apple TV",
   ExecuteCommand("LAUNCH_APP", { APP_NAME = "TuneIn", APPLE_TV_ID = "", ANDROID_TV_ID = "tunein.player" }),
@@ -378,6 +391,9 @@ T.eq("a mini-app's own Android TV package wins over the catalog's", {
 }, { true, { activity = "com.disney.disneyplus.shield" } })
 T.eq("Up passes through as a remote key", ExecuteCommand("APP_PASSTHROUGH", { COMMAND = "UP" }), true)
 T.eq("DPAD_UP is sent", last(), { "send_command", "remote.fixture", { command = "DPAD_UP" } })
+results = {}
+requests[#requests].promise:reject({ kind = "rejected" })
+T.eq("Home Assistant's refusal of a remote key reaches Last Command Result", results, { "rejected" })
 T.eq("Back from the room", ReceivedFromProxy(5001, "CANCEL"), true)
 T.eq("BACK is sent", last()[3], { command = "BACK" })
 Properties["Info Button"] = "Home (Hold)"
@@ -396,6 +412,7 @@ T.eq("media_stop", last()[1], "media_stop")
 Properties["Room Off"] = "Turn Off"
 T.eq("a player that cannot turn off is stopped instead", ReceivedFromProxy(5001, "OFF"), true)
 T.eq("media_stop instead", last()[1], "media_stop")
+T.falsy("without calling Turn Off refused", tostring(lastResult()):find("cannot turn off", 1, true))
 state(media, "media_player.fixture", "on", { supported_features = features + 256 })
 T.eq("Room Off can turn the player off", ReceivedFromProxy(5001, "OFF"), true)
 T.eq("through the player, not its remote", last(), { "turn_off", "media_player.fixture", {} })
@@ -424,6 +441,11 @@ T.eq("play_pause is sent", last()[3], { command = "play_pause" })
 Properties["Custom 1 Button"] = "Guide"
 before = #requests
 T.eq("a key Apple TV's remote does not have sends nothing", ReceivedFromProxy(5001, "CUSTOM_1"), false)
+T.eq(
+  "and says to choose another action",
+  lastResult(),
+  "The Apple TV remote has no Guide action. Choose another one in Properties."
+)
 T.eq("nothing was sent to Apple TV", #requests, before)
 Properties["Custom 1 Button"] = nil
 media:destroy()

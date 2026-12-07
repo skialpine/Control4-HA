@@ -437,6 +437,24 @@ end
 -- Commands that toggle from the player's current state, so they need one.
 local TOGGLES = { MUTE = true, MUTE_TOGGLE = true, ToggleShuffle = true, ToggleRepeat = true, ToggleRepeatOne = true }
 
+-- What the player can't do, for a refusal, by the action it does not report.
+local cannot = {
+  media_play = "play",
+  media_pause = "pause",
+  media_stop = "stop",
+  media_next_track = "skip to the next track",
+  media_previous_track = "go back a track",
+  media_seek = "seek",
+  volume_set = "set its volume",
+  volume_up = "change its volume",
+  volume_down = "change its volume",
+  volume_mute = "mute",
+  turn_off = "turn off",
+  select_source = "choose a source",
+  shuffle_set = "shuffle",
+  repeat_set = "repeat",
+}
+
 local function install(owner)
   -- The Navigator and room of the room action being handled, which hear why
   -- it failed as well as Last Command Result.
@@ -452,20 +470,27 @@ local function install(owner)
       )
     end
   end
+  -- A command the player can't take sends nothing and says why, to the room
+  -- that asked as well.
+  local function refuse(why)
+    local declined = owner:refuse(why)
+    tellRoom(room)
+    return declined
+  end
   local function send(state, commandName, params)
     local target = room
     if not state then
       local declined = owner:unready()
       tellRoom(target)
       return declined
+    elseif not has(state, commandName) then
+      return refuse("This player cannot " .. (cannot[commandName] or "do that") .. ".")
     end
-    return has(state, commandName)
-        and owner:command(commandName, params or {}, function(status, latest)
-          if latest and status ~= "accepted" then
-            tellRoom(target)
-          end
-        end)
-      or false
+    return owner:command(commandName, params or {}, function(status, latest)
+      if latest and status ~= "accepted" then
+        tellRoom(target)
+      end
+    end)
   end
   mediaQueue = mediaQueues.install(owner, function()
     queue(owner:confirmed())
@@ -500,12 +525,15 @@ local function install(owner)
       local service = launch.services[choice]
       local done
       if service then
-        -- Without a state the fallback below reports why, once.
-        done = state and send(state, service)
-      else
+        -- Without a state or the action the fallback below reports why, once.
+        done = has(state, service) and send(state, service)
+      elseif owner:helper("remote") then
         done = launch.action(owner, choice)
       end
       return done or send(state, has(state, "media_stop") and "media_stop" or "turn_off")
+    elseif command == "DEVICE_DESELECTED" and state and not (has(state, "media_stop") or has(state, "turn_off")) then
+      -- Leaving a player that can neither stop nor turn off asks nothing of it.
+      return false
     elseif command == "DEVICE_DESELECTED" or command == "OFF" then
       return send(state, has(state, "media_stop") and "media_stop" or "turn_off")
     elseif command == "ON" then
@@ -528,10 +556,16 @@ local function install(owner)
       return send(state, "volume_mute", { is_volume_muted = command == "MUTE_ON" })
     elseif not state and TOGGLES[command] then
       return owner:unready()
+    elseif (command == "MUTE" or command == "MUTE_TOGGLE") and state.muted == nil and has(state, "volume_mute") then
+      return refuse(
+        "Home Assistant has not reported whether this player is muted, so Mute cannot toggle it. Use Mute On or Mute Off."
+      )
     elseif command == "MUTE" or command == "MUTE_TOGGLE" then
-      return state.muted ~= nil and send(state, "volume_mute", { is_volume_muted = not state.muted })
+      return send(state, "volume_mute", { is_volume_muted = not state.muted })
+    elseif command == "ToggleShuffle" and state.shuffle == nil and has(state, "shuffle_set") then
+      return refuse("Home Assistant has not reported whether shuffle is on for this player, so it cannot be toggled.")
     elseif command == "ToggleShuffle" then
-      return state.shuffle ~= nil and send(state, "shuffle_set", { shuffle = not state.shuffle })
+      return send(state, "shuffle_set", { shuffle = not state.shuffle })
     elseif command == "ToggleRepeat" or command == "ToggleRepeatOne" then
       local mode = command == "ToggleRepeat" and "all" or "one"
       return send(state, "repeat_set", { ["repeat"] = state.repeatMode == mode and "off" or mode })
@@ -539,7 +573,8 @@ local function install(owner)
   end
   owner:handle(RFP, PROXY, function(binding, command, params, args)
     room = params and params.NAVID and params or nil
-    log:trace("Room command %s on %s: %s", command, binding, params)
+    -- Only the command: its parameters can hold search text and media IDs.
+    log:trace("Room command %s on %s", command, binding)
     local result = proxy(binding, command, params, args)
     room = nil
     return result
@@ -564,15 +599,14 @@ local function install(owner)
   owner:handle(EC, "Select_Source", function(params)
     local state = owner:confirmed()
     if state and not state.sources[params.Source] then
-      values:update("Last Command Result", "That source is not available on this player.", "STRING")
-      return false
+      return refuse(browse.SOURCE_UNAVAILABLE)
     end
     return send(state, "select_source", { source = params.Source })
   end)
   local function programmingAction(state, name, why, params)
     -- A Programming action says why when the player cannot take it.
     if state and not has(state, name) then
-      return owner:refuse(why)
+      return refuse(why)
     end
     return send(state, name, params)
   end
