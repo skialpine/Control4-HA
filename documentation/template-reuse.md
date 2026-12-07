@@ -559,13 +559,16 @@ the standard Home Assistant API without depending on an extension.
 
 ## Thermostat and Humidifier
 
-ThermostatV2 owns the native proxy, confirmed feedback, and the preset schedule
-timer. The timer follows the current device scheduling capability. A rejected
-preset does not replay when the installer edits it.
+The template's thermostat library owns the native proxy, its feedback, presets,
+the preset schedule and the remote sensor. The Climate adapter takes each
+library command in `send` and requests it from Home Assistant: a preset arrives
+as one command with its fields, a hold as the device's own hold mode, and a
+request Home Assistant declines goes back through `thermostat:refused`. The
+commands of earlier Navigator extras are the driver's own command handlers.
+Saved presets and the remote sensor choice from earlier revisions move once to
+the library's own keys.
 
-The HA adapters use two narrow command extensions. `setpointInput` supplies a
-temperature already validated against the selected entity's limits and optional
-step, so the proxy can keep its display step without rounding exact requests.
-`forwardHumidityMode` lets both drivers preserve legacy mode aliases and report
-refusals through the shared HA humidity handler while Navigator shows the
-current choices. The climate and humidity suites exercise both paths.
+Four changes to the library copies remain, pending upstream: the humidity-only
+proxy the Humidifier driver needs, a device's own humidity modes and humidity
+step, readings and setpoints in the device's own unit and resolution, and a
+display scale that follows the project until the proxy reports one.

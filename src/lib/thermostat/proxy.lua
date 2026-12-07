@@ -7,7 +7,6 @@
 --- Every send is a literal SendToProxy( call, since a suite may replace the global after it loads.
 
 local log = require("lib.logging")
-local Caps = require("lib.thermostat.caps")
 local values = require("lib.values")
 local Entries = require("lib.thermostat.entries")
 local Scale = require("lib.thermostat.scale")
@@ -64,7 +63,7 @@ local ASPECT_NOTIFY = {
 
 --- @class ThermostatProxy
 --- @field profile ThermostatCaps
---- @field told table<string, table<string, string>> Each notify's params as last told, serialized.
+--- @field told table<string, string> Each notify's params as last told, serialized.
 --- @field connected boolean|nil What CONNECTION last told.
 local ThermostatProxy = {}
 ThermostatProxy.__index = ThermostatProxy
@@ -75,6 +74,22 @@ ThermostatProxy.ASPECT_NOTIFY = ASPECT_NOTIFY
 --- @return ThermostatProxy
 function ThermostatProxy.new(profile)
   return setmetatable({ profile = profile, told = {} }, ThermostatProxy)
+end
+
+--- Params as one string, keys sorted.
+--- @param params table<string, string>
+--- @return string
+local function serialize(params)
+  local keys = {}
+  for k in pairs(params) do
+    keys[#keys + 1] = k
+  end
+  table.sort(keys)
+  local parts = {}
+  for _, k in ipairs(keys) do
+    parts[#parts + 1] = k .. "=" .. params[k]
+  end
+  return table.concat(parts, "\0")
 end
 
 --- A capability value as the proxy takes it.
@@ -96,10 +111,11 @@ end
 --- @return boolean told
 function ThermostatProxy:_tell(name, params, force, key)
   key = key or name
-  if not force and Caps.same(self.told[key], params) then
+  local s = serialize(params)
+  if not force and self.told[key] == s then
     return false
   end
-  self.told[key] = params
+  self.told[key] = s
   SendToProxy(self.profile.proxy, name, params, "NOTIFY")
   return true
 end
@@ -135,13 +151,8 @@ end
 --- @param view ThermostatView
 --- @param force table<string, boolean>
 function ThermostatProxy:_panel(view, force)
-  if view.extrasSetup ~= nil or self.extrasWerePresent then
-    self:_tell(
-      "EXTRAS_SETUP_CHANGED",
-      { XML = view.extrasSetup or "<extras_setup><extra></extra></extras_setup>" },
-      force.EXTRAS_SETUP_CHANGED
-    )
-    self.extrasWerePresent = view.extrasSetup ~= nil
+  if view.extrasSetup ~= nil then
+    self:_tell("EXTRAS_SETUP_CHANGED", { XML = view.extrasSetup }, force.EXTRAS_SETUP_CHANGED)
   end
   if view.extrasState ~= nil then
     self:_tell("EXTRAS_STATE_CHANGED", { XML = view.extrasState }, force.EXTRAS_STATE_CHANGED)
@@ -161,32 +172,16 @@ function ThermostatProxy:sync(view, force)
   if view.tellScale then
     self:_tell("SCALE_CHANGED", { SCALE = D }, force.SCALE_CHANGED)
   end
-  if view.holdModes and self:_tell("ALLOWED_HOLD_MODES_CHANGED", { MODES = table.concat(view.holdModes, ",") }) then
-    force.HOLD_MODE_CHANGED = true
-  end
   local device = view.device
   if not device then
-    if view.values.holdMode and view.holdModes then
-      self:_tell("HOLD_MODE_CHANGED", { MODE = view.values.holdMode }, force.HOLD_MODE_CHANGED)
-    end
-    if view.remoteInUse ~= nil then
-      self:_tell("REMOTE_SENSOR_CHANGED", { IN_USE = tostring(view.remoteInUse) }, force.REMOTE_SENSOR_CHANGED)
-    end
     self:_panel(view, force)
     return
   end
   if view.online then
-    local temperatureCapability =
-      tostring(view.caps.HAS_TEMPERATURE or (view.remoteInUse == true and view.temperature ~= nil))
-    if view.caps ~= self.rawCaps or self.wireCaps.HAS_TEMPERATURE ~= temperatureCapability then
-      self.rawCaps = view.caps
-      self.wireCaps = {}
-      for k, v in pairs(view.caps) do
-        self.wireCaps[k] = capValue(v)
-      end
-      self.wireCaps.HAS_TEMPERATURE = temperatureCapability
+    local caps = {}
+    for k, v in pairs(view.caps) do
+      caps[k] = capValue(v)
     end
-    local caps = self.wireCaps
     self:_tell("DYNAMIC_CAPABILITIES_CHANGED", caps)
     if not self.profile.humidityOnly then
       self:_tell("ALLOWED_HVAC_MODES_CHANGED", {
@@ -196,11 +191,18 @@ function ThermostatProxy:sync(view, force)
         CAN_AUTO = caps.CAN_AUTO,
       })
     end
-    if #device.fanModes > 0 or not self.profile.humidityOnly then
+    if #device.fanModes > 0 then
       self:_tell("ALLOWED_FAN_MODES_CHANGED", { MODES = table.concat(device.fanModes, ",") })
     end
-    if #device.humidityModes > 0 or self.told.ALLOWED_HUMIDITY_MODES_CHANGED then
+    if #device.humidityModes > 0 then
       self:_tell("ALLOWED_HUMIDITY_MODES_CHANGED", { MODES = table.concat(device.humidityModes, ",") })
+    end
+    -- The proxy takes no hold mode beyond Off until it hears the list, and shows Off once it does.
+    if
+      not self.profile.humidityOnly
+      and self:_tell("ALLOWED_HOLD_MODES_CHANGED", { MODES = table.concat(view.holdModes or {}, ",") })
+    then
+      force.HOLD_MODE_CHANGED = true
     end
     if view.presetFields ~= nil then
       self:_tell("PRESET_FIELDS_CHANGED", { XML = view.presetFields })
@@ -245,8 +247,8 @@ function ThermostatProxy:sync(view, force)
   if view.hvacState ~= nil then
     tell("HVAC_STATE_CHANGED", { STATE = view.hvacState })
   end
-  if v.fanMode ~= nil or self.told.FAN_MODE_CHANGED then
-    tell("FAN_MODE_CHANGED", { MODE = v.fanMode or "" })
+  if #device.fanModes > 0 and v.fanMode ~= nil then
+    tell("FAN_MODE_CHANGED", { MODE = v.fanMode })
   end
   if view.fanState ~= nil then
     tell("FAN_STATE_CHANGED", { STATE = view.fanState })

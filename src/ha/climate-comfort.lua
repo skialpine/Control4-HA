@@ -76,10 +76,6 @@ function M.current(state, category, field)
   return value and state[category].allowed[value] and value or ""
 end
 
-function M.escape(text)
-  return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
-end
-
 local function plain(value, limit)
   return type(value) == "string" and #value > 0 and #value <= (limit or 255) and not value:find("%c") and value or nil
 end
@@ -98,7 +94,7 @@ end
 -- insensitively, its label. A name the thermostat does not list sends nothing
 -- and says why. While Home Assistant is down the request is declined without
 -- a reason, as the thermostat's other commands are.
-function M.selectOption(adapter, field, raw)
+function M.selectOption(adapter, field, raw, onResult)
   local option, state = optionByField[field], adapter:confirmed()
   local list = state and option and state[option.category]
   if not list then
@@ -106,7 +102,7 @@ function M.selectOption(adapter, field, raw)
   end
   local value = type(raw) == "string" and (list.allowed[raw] and raw or list.byLabel[raw:lower()])
   if type(value) == "string" then
-    return adapter:command(option.action, { [field] = value })
+    return adapter:command(option.action, { [field] = value }, onResult)
   elseif #list.list == 0 then
     return adapter:refuse("This thermostat has no " .. option.noun .. "s.")
   end
@@ -334,7 +330,7 @@ local function applyHold(adapter, hold, clear)
     pressClear(adapter)
   end
   save(HOLD_KEY, hold)
-  adapter.thermostat:holdStatus(hold.mode, M.holdModes())
+  adapter.refreshComfort()
   return true
 end
 
@@ -361,66 +357,65 @@ function M.held(adapter)
 end
 
 function M.publishHoldModes(adapter)
-  local modes = M.holdModes()
   if not allowedHold(adapter.hold.mode) then
-    applyHold(adapter, { mode = modes[1] }, false)
-  else
-    adapter.thermostat:holdStatus(adapter.hold.mode, modes)
+    applyHold(adapter, { mode = M.holdModes()[1] }, false)
   end
 end
 
-local setpointFields = {
-  heat_setpoint_c = true,
-  heat_setpoint_f = true,
-  cool_setpoint_c = true,
-  cool_setpoint_f = true,
-  single_setpoint_c = true,
-  single_setpoint_f = true,
-}
-
-function M.acceptPresetField(_, key, value)
-  return (optionByField[key] ~= nil or setpointFields[key] == true) and M.optionName(value) ~= nil
+-- Earlier revisions kept the schedule presets and the remote sensor choice
+-- under keys of their own. Move them once to the keys the thermostat library
+-- reads, before it first loads; a preset's HVAC mode becomes its native label.
+function M.adoptStores(modeLabels)
+  local presets = stored(PRESETS_KEY)
+  if presets then
+    local list = {}
+    for name, fields in pairs(presets) do
+      if type(fields) == "table" then
+        local copy = {}
+        for id, value in pairs(fields) do
+          copy[id] = value
+        end
+        copy.hvac_mode = modeLabels[copy.hvac_mode] or copy.hvac_mode
+        list[name] = copy
+      end
+    end
+    persist:set("Presets", list)
+    save(PRESETS_KEY, nil)
+  end
+  local remote = stored(SENSOR_KEY)
+  if remote then
+    persist:set("RemoteSensorInUse", remote.inUse == true)
+    save(SENSOR_KEY, nil)
+  end
 end
 
-M.presetStore = {
-  read = function()
-    return stored(PRESETS_KEY)
-  end,
-  write = function(presets)
-    save(PRESETS_KEY, codec.object(presets))
-  end,
-}
+-- The thermostat's own schedule preset fields: its HA presets and swing modes.
+function M.presetFields(state)
+  local fields = {}
+  for _, option in ipairs(options) do
+    local keys = option.section and state[option.category].keys or {}
+    if #keys > 0 then
+      fields[#fields + 1] = { id = option.field, label = option.label, items = keys }
+    end
+  end
+  return fields
+end
 
-M.remoteStore = {
-  read = function()
-    local remote = stored(SENSOR_KEY)
-    return remote ~= nil and remote.inUse == true
-  end,
-  write = function(inUse)
-    save(SENSOR_KEY, { inUse = inUse })
-  end,
-}
-
--- Apply a stored preset as one exact temperature and mode request, then its
--- fan mode, HA preset and swing mode, in turn. A schedule event is skipped
--- while a hold applies.
-function M.applyPreset(adapter, core, name, preset)
+-- Apply a schedule preset's command as one exact temperature and mode request,
+-- then its fan mode, HA preset and swing mode, in turn. Nothing is sent while
+-- a hold applies.
+function M.applyPreset(adapter, core, command, onResult)
   local state = adapter:confirmed()
-  if not preset or not state then
+  if not state then
     return false
   end
   if M.held(adapter) then
-    log:info("Thermostat schedule event %s skipped during a hold", name)
+    log:info("Thermostat preset %s skipped during a hold", command.preset)
     return false
   end
-  local mode = preset.hvac_mode
-  if mode and not state.hvac.allowed[mode] then
-    mode = state.hvac.byLabel[mode:lower()]
-    if not mode then
-      return false
-    end
-  end
-  local parameters = core.presetTemperature(state, mode or state.mode, preset)
+  local sets, fields = command.sets, command.fields or {}
+  local mode = sets.hvacMode and state.hvac.byLabel[command.hvacMode:lower()] or nil
+  local parameters = core.presetTemperature(state, mode or state.mode, command)
   local steps = {}
   if parameters then
     parameters.hvac_mode = mode
@@ -429,8 +424,13 @@ function M.applyPreset(adapter, core, name, preset)
   elseif mode then
     steps[1] = { "set_hvac_mode", { hvac_mode = mode } }
   end
+  local chosen = {
+    fan_mode = sets.fanMode and command.fanMode or nil,
+    preset_mode = fields.preset_mode,
+    swing_mode = fields.swing_mode,
+  }
   for _, option in ipairs(options) do
-    local value = preset[option.field]
+    local value = chosen[option.field]
     if value and state[option.category].allowed[value] then
       steps[#steps + 1] = { option.action, { [option.field] = value } }
     end
@@ -441,69 +441,14 @@ function M.applyPreset(adapter, core, name, preset)
     local step = steps[index]
     return step ~= nil
       and adapter:command(step[1], step[2], function(result, latest)
-        if result == "accepted" and latest then
+        if result ~= "accepted" then
+          onResult(result)
+        elseif latest then
           run(index + 1)
         end
       end)
   end
   return run(1)
-end
-
-local function listField(id, label, keys, labels)
-  local items = {}
-  for _, key in ipairs(keys) do
-    items[#items + 1] = '<item text="'
-      .. M.escape(labels and labels[key] or key)
-      .. '" value="'
-      .. M.escape(key)
-      .. '" />'
-  end
-  return '<field id="'
-    .. id
-    .. '" type="list" label="'
-    .. label
-    .. '"><list>'
-    .. table.concat(items)
-    .. "</list></field>"
-end
-
-function M.presetFieldsXml(state, core)
-  if not state.unit or not state.minimum or not state.maximum then
-    return nil
-  end
-  local parts = { "<preset_fields>", listField("hvac_mode", "HVAC Mode", state.hvac.keys, core.modeLabels) }
-  local function setpoint(role, label, exclude)
-    for _, unit in ipairs({ "C", "F" }) do
-      local low, high = core.convert(state.minimum, state.unit, unit), core.convert(state.maximum, state.unit, unit)
-      local resolution = core.resolution(state, unit)
-      parts[#parts + 1] = string.format(
-        '<field id="%s_setpoint_%s" type="number" label="%s" min="%s" max="%s" res="%s" exclude_if="hvac_mode=%s" />',
-        role,
-        unit:lower(),
-        label,
-        -- Inside the limits, so the field never offers a value the thermostat rejects.
-        math.ceil(low - 1e-9),
-        math.floor(high + 1e-9),
-        resolution,
-        exclude
-      )
-    end
-  end
-  if state.canRange then
-    setpoint("heat", "Heat Setpoint", "cool,off,fan_only,dry")
-    setpoint("cool", "Cool Setpoint", "heat,off,fan_only,dry")
-  end
-  if state.canSingle then
-    setpoint("single", "Setpoint", state.canRange and "heat_cool,off,fan_only" or "off,fan_only")
-  end
-  for _, option in ipairs(options) do
-    local keys = state[option.category].keys
-    if #keys > 0 then
-      parts[#parts + 1] = listField(option.field, option.label, keys)
-    end
-  end
-  parts[#parts + 1] = "</preset_fields>"
-  return table.concat(parts)
 end
 
 -- Navigator extras ----------------------------------------------------------------
@@ -536,7 +481,7 @@ function M.extras(adapter, state)
 end
 
 function M.install(adapter, refresh)
-  adapter.comfortLists = {}
+  adapter.comfortLists, adapter.refreshComfort = {}, refresh
   local hold = stored(HOLD_KEY) or {}
   hold = { mode = plain(hold.mode, 16) or "Permanent", expires = tonumber(hold.expires) }
   adapter.hold = hold

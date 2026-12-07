@@ -482,28 +482,26 @@ sendClimate("snapshot", "heat_cool", attrs)
 T.eq("With no scale chosen on the proxy, the display follows the project", lastNote("SCALE_CHANGED"), { SCALE = "C" })
 T.eq("HVAC action readback", Variables["Current HVAC action"], "Heating")
 T.eq("Humidity target readback", Variables["Target humidity"], "50")
-T.truthy(
-  "Fahrenheit input changes only the heating bound",
-  ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { FAHRENHEIT = 68 })
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 20, FAHRENHEIT = 68 })
+T.eq(
+  "A heat setpoint changes only the heating bound",
+  lastRequest().service_data,
+  { target_temp_low = 20, target_temp_high = 25 }
 )
-T.eq("HA receives converted range", lastRequest().service_data, { target_temp_low = 20, target_temp_high = 25 })
-T.falsy("Inverted range is rejected", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 16 }))
-T.eq("Inverted range sends no write", #rig.requests, 1)
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 16 })
+T.eq("An inverted range sends no write", #rig.requests, 1)
+T.eq("and the proxy shows the cool bound again", lastNote("COOL_SETPOINT_CHANGED"), { SETPOINT = "25", SCALE = "C" })
 rig.requests[#rig.requests].promise:resolve({})
-local before = #rig.notes
 attrs.target_temp_low = 20
 sendClimate("state", "heat_cool", attrs)
-T.eq("One range notification follows confirmed feedback", #rig.notes, before + 1)
-T.eq("Confirmation publishes the reported heating bound", rig.notes[#rig.notes], {
-  binding = 5001,
-  command = "HEAT_SETPOINT_CHANGED",
-  params = { SETPOINT = "20", SCALE = "C" },
-  direction = "NOTIFY",
-})
-T.truthy("Auto remains distinct from Heat/Cool", ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Auto" }))
+T.eq("Feedback shows the reported heating bound", lastNote("HEAT_SETPOINT_CHANGED"), { SETPOINT = "20", SCALE = "C" })
+ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Auto" })
 T.eq("Auto resolves to exact HA mode", lastRequest().service_data, { hvac_mode = "auto" })
-T.truthy("Reported fan mode is selectable", ReceivedFromProxy(5001, "SET_MODE_FAN", { MODE = "high" }))
-T.falsy("Unreported fan mode is rejected", ReceivedFromProxy(5001, "SET_MODE_FAN", { MODE = "low" }))
+ReceivedFromProxy(5001, "SET_MODE_FAN", { MODE = "high" })
+T.eq("A reported fan mode is selectable", lastRequest().service_data, { fan_mode = "high" })
+local before = #rig.requests
+ReceivedFromProxy(5001, "SET_MODE_FAN", { MODE = "low" })
+T.eq("An unreported fan mode sends nothing", #rig.requests, before)
 T.truthy("A reported HA preset is available to Programming", ExecuteCommand("Set Comfort Setting", { Mode = "eco" }))
 T.eq("Preset is sent as an HA preset", lastRequest().service_data, { preset_mode = "eco" })
 T.falsy("Humidity must fit the device limits", ExecuteCommand("Set Target Humidity", { Percent = "80" }))
@@ -512,23 +510,19 @@ T.eq("Humidity request uses HA's action", lastRequest().service_data, { humidity
 attrs.temperature_unit, attrs.temperature = nil, 21
 attrs.target_temp_low, attrs.target_temp_high = nil, nil
 sendClimate("state", "heat", attrs)
-T.falsy(
-  "Native setpoint is unavailable without authoritative units",
-  ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 })
-)
-T.truthy(
-  "Missing temperature scale leaves HVAC mode control available",
-  ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Off" })
-)
+before = #rig.requests
+ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 })
+T.eq("Native setpoint is unavailable without authoritative units", #rig.requests, before)
+ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Off" })
+T.eq("Missing temperature scale leaves HVAC mode control available", lastRequest().service_data, { hvac_mode = "off" })
 attrs.temperature_unit = "°C"
 sendClimate("state", "heat", attrs)
-T.truthy("Single setpoint uses scalar field", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22.25 }))
-T.eq("Setpoint rounds to the reported step", lastRequest().service_data, { temperature = 22.5 })
+ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22.25 })
+T.eq("Single setpoint rounds to the reported step", lastRequest().service_data, { temperature = 22.5 })
 sendClimate("state", "unavailable")
-T.falsy(
-  "Device unavailable means native control cannot send",
-  ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Off" })
-)
+before = #rig.requests
+ReceivedFromProxy(5001, "SET_MODE_HVAC", { MODE = "Off" })
+T.eq("Device unavailable means native control cannot send", #rig.requests, before)
 T.eq("The native thermostat is marked offline", lastNote("CONNECTION"), { CONNECTED = "false" })
 T.eq("Unavailable thermostat exposes no stale comfort choices", GetCommandParamList("Set Comfort Setting", "Mode"), {})
 attrs.temperature_unit, attrs.temperature = "°F", 68
@@ -544,11 +538,12 @@ T.eq("Recovered comfort settings use HA's reported options", GetCommandParamList
   "home",
   "eco",
 })
-T.truthy(
-  "A Celsius command converts into the current Fahrenheit scale",
-  ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21 })
+ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21 })
+T.eq(
+  "A Celsius command converts into the current Fahrenheit scale, rounded to the reported step",
+  lastRequest().service_data,
+  { temperature = 70 }
 )
-T.eq("The Fahrenheit value is rounded to the reported step", lastRequest().service_data, { temperature = 70 })
 local noticeCount = #rig.notes
 sendClimate("state", "heat", attrs)
 T.eq("Identical Fahrenheit feedback does not repeat notifications", #rig.notes, noticeCount)
@@ -623,28 +618,18 @@ for _, first in ipairs({ "HEAT", "COOL" }) do
   local edits = { HEAT = 20, COOL = 24 }
   climate, sendClimate = adapter("climate", "climate.test_thermostat")
   sendClimate("snapshot", "heat_cool", attrs)
-  T.truthy(
-    first .. " can be edited first",
-    ReceivedFromProxy(5001, "SET_SETPOINT_" .. first, { CELSIUS = edits[first] })
-  )
-  T.eq(first .. " initially keeps the confirmed opposite bound", lastRequest().service_data, {
+  ReceivedFromProxy(5001, "SET_SETPOINT_" .. first, { CELSIUS = edits[first] })
+  T.eq(first .. " can be edited first, keeping the confirmed opposite bound", lastRequest().service_data, {
     target_temp_low = first == "HEAT" and 20 or 18,
     target_temp_high = first == "COOL" and 24 or 25,
   })
-  T.truthy(
-    second .. " can be edited before either result",
-    ReceivedFromProxy(5001, "SET_SETPOINT_" .. second, { CELSIUS = edits[second] })
-  )
-  T.eq("Only one range write is in flight", #rig.requests, 1)
+  ReceivedFromProxy(5001, "SET_SETPOINT_" .. second, { CELSIUS = edits[second] })
+  T.eq(second .. " can be edited before either result, with one range write in flight", #rig.requests, 1)
   rig.requests[1].promise:resolve({})
   T.eq("The next service merges both changes into the same pair", lastRequest().service_data, {
     target_temp_low = 20,
     target_temp_high = 24,
   })
-  T.eq("The edits have not been published as confirmed", {
-    lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
-    lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
-  }, { "18", "25" })
   rig.requests[2].promise:resolve({})
   sendClimate("state", "heat_cool", reportedRange(20, 24))
   T.eq("Confirmed feedback updates both native bounds", {
@@ -658,42 +643,33 @@ T.section("Thermostat acceptance, failure and selection changes preserve the aut
 local consumer
 climate, sendClimate, consumer = adapter("climate", "climate.test_thermostat")
 sendClimate("snapshot", "heat_cool", attrs)
-T.truthy(
-  "The first heat edit can be accepted before feedback",
-  ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 20 })
-)
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 20 })
 rig.requests[1].promise:resolve({})
-T.truthy("A cool edit before feedback is available", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 }))
-T.eq("The accepted heat edit remains in the pending pair", lastRequest().service_data, {
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 })
+T.eq("A cool edit before feedback keeps the accepted heat edit in the pair", lastRequest().service_data, {
   target_temp_low = 20,
   target_temp_high = 24,
 })
 rig.requests[2].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(20, 25))
-T.truthy(
-  "A delayed first acknowledgement allows another edit",
-  ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 21 })
-)
-T.eq("The delayed first feedback cannot undo the accepted cool edit", lastRequest().service_data, {
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 21 })
+T.eq("After delayed first feedback, another edit keeps the accepted cool edit", lastRequest().service_data, {
   target_temp_low = 21,
   target_temp_high = 24,
 })
-T.truthy(
-  "Another cool edit waits behind the active request",
-  ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
-)
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
+T.eq("Another cool edit waits behind the active request", #rig.requests, 3)
 rig.requests[3].promise:reject({ kind = "rejected" })
 T.eq("A rejected write discards its dependent follow-up", #rig.requests, 3)
 T.eq("The original rejection still reaches command feedback", rig.results[#rig.results], "rejected")
-T.truthy(
-  "A subsequent cool edit can start from confirmed state",
-  ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 })
-)
-T.eq("A rejected heat edit cannot change the opposite bound on retry", lastRequest().service_data, {
+T.eq("The refused edit shows the reported heat bound again", lastNote("HEAT_SETPOINT_CHANGED").SETPOINT, "20")
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 24 })
+T.eq("A later cool edit starts from confirmed state, not the rejected heat edit", lastRequest().service_data, {
   target_temp_low = 20,
   target_temp_high = 24,
 })
-T.truthy("A heat edit queues before replacement", ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 21 }))
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 21 })
+T.eq("A heat edit queues before replacement", #rig.requests, 4)
 local replacement = "climate.replacement"
 function consumer.readiness:view(target)
   return { evidence_ready = target == replacement }
@@ -702,30 +678,24 @@ climate:bind(consumer, replacement)
 rig.requests[4].promise:resolve({})
 T.eq("Retired command acceptance cannot dispatch a queued edit to the replacement", #rig.requests, 4)
 sendClimate("snapshot", "heat_cool", reportedRange(16, 27), replacement)
-T.truthy("The new thermostat uses its own range", ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 }))
-T.eq("The retired pair cannot contaminate the new thermostat's range", lastRequest().service_data, {
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 })
+T.eq("The new thermostat uses its own range, not the retired pair", lastRequest().service_data, {
   target_temp_low = 16,
   target_temp_high = 25,
 })
 T.eq("The new command belongs to the replacement thermostat", lastRequest().target.entity_id, replacement)
 rig.requests[5].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
-T.truthy(
-  "The replacement can be controlled after an external range change",
-  ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 18 })
-)
-T.eq("Authoritative external feedback overrides earlier accepted values", lastRequest().service_data, {
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 18 })
+T.eq("After an external range change, the reported values override earlier edits", lastRequest().service_data, {
   target_temp_low = 18,
   target_temp_high = 26,
 })
 rig.requests[6].promise:resolve({})
 sendClimate("state", "heat_cool", reportedRange(18, 26), replacement)
 sendClimate("state", "heat_cool", reportedRange(17, 26), replacement)
-T.truthy(
-  "a cool edit starts after confirmation and a later external return to the earlier range",
-  ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 })
-)
-T.eq("a confirmed old intent cannot overwrite the externally changed heat bound", lastRequest().service_data, {
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 })
+T.eq("A later cool edit cannot overwrite the externally changed heat bound", lastRequest().service_data, {
   target_temp_low = 17,
   target_temp_high = 25,
 })
