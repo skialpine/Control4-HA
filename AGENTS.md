@@ -110,20 +110,29 @@ through its supported contract. Leave native proxy dispatch, state, settings and
 groups with the library where it owns them. Keep driver entry points to
 family-specific adapters and wiring.
 
+Never edit a file that `provenance/sources.json` records as a template copy:
+`src/lib`, the template's tests and tools, the vendored modules, the Makefile
+and the files Copier renders. Copier-rendered files change only through the
+Copier answers. Take every template update as delivered: replace each copy with
+the new version, and never carry a local change forward onto it. A provenance
+entry records a copy; it never approves a change to one. Every copy's `changes`
+reads `Unmodified copy`, apart from Copier's rendering of the project's answers.
+Restore any changed copy you find.
+
 Use template-provided functionality as delivered. Never replace, wrap, extend or
 "upgrade" a capability the template already provides (updates, settings,
-transport, deployment and the like) unless the owner asks for it. A missing
-feature or a template defect goes to the owner first, and then upstream as an
-issue. For example, a suite updater layered over the template's GitHub updater
-added a lot of code the suite did not need, and bugs the template did not have.
-When you retire a suite layer over a template capability, compare every template
-copy it touched with the template itself and restore the template's copy. A
-provenance entry whose `changes` is not `Unmodified copy` marks a changed copy.
+transport, deployment and the like) unless the owner asks for it. When the suite
+needs something the template lacks, build it in suite code (`src/ha`, the
+drivers) through the template's public API, or take it to the owner first and
+then upstream as an issue or pull request. A template defect goes to the owner,
+then upstream. For example, a suite updater layered over the template's GitHub
+updater added a lot of code the suite did not need, and bugs the template did
+not have.
 
 Keep common HA transport, setup, migration and lifecycle behavior in shared
 `src/ha` modules. Search for existing helpers before adding one. If the template
-cannot express a needed behavior and the owner approves, use a narrow adapter or
-library extension and document the gap. In review, identify duplicate
+cannot express a needed behavior, use a narrow suite-side adapter, never a
+change to a template copy, and document the gap. In review, identify duplicate
 implementations and code that bypasses a library's normal entry point. Remove
 the duplication or record the compatibility requirement that justifies it.
 
