@@ -896,13 +896,14 @@ do
   metrics:reset()
   metrics:setEnabled(true)
   setupApps.view(player)
-  local timed = metrics:report().operations["media_apps.view"]
+  local operations = metrics:report().operations
   metrics:setEnabled(false)
   metrics:reset()
+  local view, read = operations["media_apps.view"], operations["media_apps.read"]
   T.eq(
-    "the timing report times Device Setup's read of the project's apps",
-    { timed and timed.count, timed and timed.outcomes.ok },
-    { 1, 1 }
+    "the timing report times Device Setup's view, and within it the read of the project's apps",
+    { view and view.count, view and view.outcomes.ok, read and read.count, read and read.outcomes.ok },
+    { 1, 1, 1, 1 }
   )
 end
 do

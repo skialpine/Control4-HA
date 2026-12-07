@@ -22,6 +22,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- The HA Media Apps and Media Player guides say to set Send Menu Tap on ON to
+  False on Control4's Apple TV driver when it is the room's player: otherwise it
+  taps Menu as the room switches to it and closes the app that just opened.
 - Media Player's Latency Diagnostics report times how long Device Setup takes to
   list the project's apps.
 - Home Assistant Connection shows a Home Assistant icon in Composer instead of

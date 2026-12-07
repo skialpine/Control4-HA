@@ -807,7 +807,8 @@ project on the shared-read build is still outstanding.
 `media_apps.view` times Media Player's Device Setup view when Latency
 Diagnostics is on: the player's confirmed state, the read of the project's
 devices and mini-apps, the room's HA Media Apps connections, and the offer it
-builds.
+builds. Within it, `media_apps.read` times the read of the project's devices and
+mini-apps, the room's HA Media Apps connections and the offer.
 
 On a lab controller running the 2026-12-06 candidate, in a test project of about
 75 driver devices with about a dozen Universal Minidrivers, one Media Player's
@@ -817,17 +818,18 @@ finished `ok`.
 
 | Operation                       | Samples | Min (ms) | Median (ms) | p95 (ms) | Max (ms) |
 | ------------------------------- | ------: | -------: | ----------: | -------: | -------: |
-| `media_apps.view`               |      20 |       41 |          42 |       46 |       48 |
+| `media_apps.view`               |      20 |       41 |          43 |       47 |       48 |
+| `media_apps.read`, per view     |      20 |        7 |           8 |       11 |       11 |
 | `binding.validation`, per view  |      20 |       34 |          35 |       37 |       38 |
-| `binding.output_read`, per view |      20 |        3 |           4 |        5 |        5 |
+| `binding.output_read`, per view |      20 |        3 |           4 |        5 |        6 |
 
 Most of each view is the Media Player confirming its own connection to Home
 Assistant Connection before it reports a confirmed state (`binding.validation`,
 with `binding.output_read` for the Coordinator's output). The read of the
-project's devices and mini-apps, and the offer built from it, take the remaining
-few milliseconds. These samples cover one project size; the read and the offer
-grow with the project's media players and apps, and a larger project has not
-been measured.
+project's devices and mini-apps and the offer (`media_apps.read`) took a median
+of 8 ms. These samples cover one project size; the read and the offer grow with
+the project's media players and apps, and a larger project has not been
+measured.
 
 ## Filtered selected state recovery
 

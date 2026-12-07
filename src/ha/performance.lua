@@ -64,6 +64,7 @@ for _, name in ipairs({
   "commissioning.package_install",
   "commissioning.add",
   "commissioning.bind",
+  "media_apps.read",
   "media_apps.view",
   "migration.availability",
   "migration.status",

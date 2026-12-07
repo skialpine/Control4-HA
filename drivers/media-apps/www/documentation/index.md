@@ -18,6 +18,7 @@ room already has one, as the room watches the player and its apps here.
 
 - **The Media Player is the room's player.** Leave **Room Player** empty. The
   room watches and controls the Apple TV or Android TV through the Media Player.
+
 - **Control4's own Apple TV or Android TV driver is the room's player.**
   Control4's driver keeps its own video connection to the room's TV. Add a Media
   Player for the same device only to open apps: leave its video output
@@ -27,6 +28,11 @@ room already has one, as the room watches the player and its apps here.
   **Passthrough Mode** to **Off**. Choosing an app opens it through Home
   Assistant, and the room then switches to Control4's driver for video, the
   remote and Now Playing.
+
+  On Control4's Apple TV driver, set **Send Menu Tap on ON** to **False**.
+  Otherwise, when the room switches to it after an app opens, it taps Menu on
+  the Apple TV, which leaves the app just opened and returns to the home screen.
+  The Media Player wakes the Apple TV itself before it opens an app.
 
 Each app opens by its name. On an Android TV player, a Universal Minidriver also
 opens by its Android TV package, so the app opens even when Home Assistant
@@ -68,7 +74,8 @@ is connected to App 4.** or **Hulu is connected to Den TV.**
 - **Room Player**: the room's own player, such as Control4's Apple TV or Android
   TV driver, when the Media Player only opens apps. With **Passthrough Mode**
   **On**, the room's controls go to it; with **Off**, the room switches to it
-  once the app opens. Empty uses the Media Player.
+  once the app opens. Empty uses the Media Player. For Control4's Apple TV
+  driver, set its **Send Menu Tap on ON** to **False** (see Two room setups).
 - **Media Player** shows the connected player.
 - **Last App** shows the most recently opened app.
 - **Added App** shows whether the last app added to this room, in Composer or by

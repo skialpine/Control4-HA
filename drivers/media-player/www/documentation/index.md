@@ -84,8 +84,10 @@ still not added, add its Universal Minidriver to the room in Composer.
 When Control4's own Apple TV or Android TV driver is the room's player, the
 Media Player can serve only to open apps: leave its video output unconnected,
 hide it from the room in Composer, and set **Room Player** on HA Media Apps to
-Control4's driver and **Passthrough Mode** to **Off**. See the HA Media Apps
-guide for both setups.
+Control4's driver and **Passthrough Mode** to **Off**. On Control4's Apple TV
+driver, also set **Send Menu Tap on ON** to **False**: otherwise it taps Menu as
+the room switches to it, which closes the app that just opened. See the HA Media
+Apps guide for both setups.
 
 Selecting an app in the room opens it on the player, waking the player first. An
 app Home Assistant lists for the player opens as that source. Otherwise it opens
