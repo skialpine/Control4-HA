@@ -1,15 +1,15 @@
--- The suite's exact-selected companion bind in lib.companions: it binds the chosen device, and a new one is shown
--- only in its room's Navigators.
+-- The suite's exact-selected companion bind in ha.selected-companions: it binds the chosen device, and a new one is
+-- shown only in its room's Navigators.
 --
 -- Run from the driver root:
 --   make test
 -- or:
---   ./test/run_test.sh test_companions_selected.lua
+--   ./test/run_test.sh test_ha_selected_companions.lua
 
 local T = require("testlib")
 
 require("c4_shim")
-local companions = require("lib.companions")
+local companions = require("ha.selected-companions")
 
 local ME = C4:GetDeviceID()
 local LIGHT = "example_light.c4z"
@@ -43,7 +43,6 @@ local function project()
     [COMPANION + 1] = { deviceName = "Pendant", driverFileName = "proxy.c4i", roomId = OFFICE },
   })
   ShimSetRoom(KITCHEN)
-  companions:reset()
   refreshed, shown = 0, {}
 end
 

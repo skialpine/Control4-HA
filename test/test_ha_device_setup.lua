@@ -2559,7 +2559,7 @@ do
   c:completeRead(group.entity_id, "on")
   T.eq("refresh reads fresh selected state without a new subscription", levels[#levels], 100)
   c:reply("get_devices", result({ group }, true))
-  require("c4_fixtures").coldStoredObject(saved)
+  F.coldStoredObject(saved)
   restart()
   T.eq(
     "native object cold read restores the exact selected group",

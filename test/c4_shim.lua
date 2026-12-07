@@ -610,37 +610,6 @@ function C4:SendUIRequest(id, request, params)
   end
   return ""
 end
--- The system events a driver can register for, by name, as the C4SystemEvents global has them.
-C4SystemEvents = {
-  OnAll = 1,
-  OnAlive = 2,
-  OnProjectChanged = 3,
-  OnProjectNew = 4,
-  OnProjectLoaded = 5,
-  OnPIP = 6,
-  OnItemAdded = 7,
-  OnItemNameChanged = 8,
-  OnItemDataChanged = 9,
-  OnDeviceDataChanged = 10,
-  OnItemRemoved = 11,
-  OnItemMoved = 12,
-  OnDriverAdded = 13,
-  OnDeviceIdentified = 14,
-  OnBindingAdded = 15,
-  OnBindingRemoved = 16,
-  OnVariableAdded = 34,
-}
-local system_events = {}
-
-function C4:RegisterSystemEvent(eventId, deviceId)
-  system_events[tonumber(eventId)] = tonumber(deviceId)
-end
-
---- @return table events The system events registered, as { [event id] = device id }.
-function ShimSystemEvents()
-  return system_events
-end
-
 function C4:RegisterVariableListener() end
 function C4:UnregisterVariableListener() end
 function C4:UnregisterAllVariableListeners() end
@@ -678,16 +647,6 @@ function C4:FileSetDir(dir, subdir)
     error("Invalid alias: C4Z_ROOT", 2)
   end
   file_dir = subdir and (dir .. "/" .. subdir) or dir
-end
-
--- The names in the current FileSetDir folder, or nil when it holds none.
-function C4:FileList()
-  local names = {}
-  for name in pairs(ShimFiles(file_dir)) do
-    names[#names + 1] = name
-  end
-  table.sort(names)
-  return #names > 0 and names or nil
 end
 
 function C4:FileExists(name)
@@ -1781,16 +1740,10 @@ function ShimSetDeviceHidden(deviceId, hidden)
 end
 
 -- As on 4.3.0, it lists the DeviceIds asked for, whatever their driver, and every device of a
--- driver in C4iNames: a union, not an intersection. An empty filter lists every device. A location
--- filter, a comma-separated list of location ids, keeps the devices in those rooms (only rooms are
--- modeled, not floors or buildings).
-function C4:GetDevices(filter, locationFilter)
+-- driver in C4iNames: a union, not an intersection. An empty filter lists every device.
+function C4:GetDevices(filter)
   filter = filter or {}
-  local asked, named, rooms = {}, {}, nil
-  for roomId in string.gmatch(locationFilter or "", "([^,]+)") do
-    rooms = rooms or {}
-    rooms[tonumber(roomId)] = true
-  end
+  local asked, named = {}, {}
   for deviceId in string.gmatch(filter.DeviceIds or "", "([^,]+)") do
     asked[tonumber(deviceId) or deviceId] = true
   end
@@ -1804,7 +1757,6 @@ function C4:GetDevices(filter, locationFilter)
       not device.hidden
       and device.driverFileName ~= ROOM_C4I_NAME
       and (all or asked[deviceId] or named[device.driverFileName])
-      and (rooms == nil or rooms[tonumber(device.roomId)])
     then
       devices[deviceId] = {
         driverFileName = device.driverFileName,
@@ -1955,8 +1907,6 @@ function ShimAnswerAdds()
       shim_devices[id] =
         { deviceName = name, driverFileName = add.file, roomId = add.room, proxies = { [id + 1] = true } }
       shim_devices[id + 1] = { deviceName = name, driverFileName = "proxy.c4i", roomId = add.room }
-      -- Director connects the new driver to its proxy before it answers the add.
-      C4:Bind(id, 5001, id + 1, 5001, "PROXY")
       info = {
         Name = "devices",
         Value = "",
@@ -2006,12 +1956,6 @@ function C4:GetDeviceVariables(deviceId)
     end
   end
   return variables
-end
-
---- Another device's variable value by numeric id, as on a controller.
-function C4:GetDeviceVariable(deviceId, variableId)
-  local variable = (C4:GetDeviceVariables(deviceId) or {})[tostring(variableId)]
-  return variable and variable.value or nil
 end
 
 --- A device's variable by id, as listed by C4:GetDeviceVariables. Nil when it has none by that id.

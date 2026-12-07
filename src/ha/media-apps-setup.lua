@@ -6,7 +6,7 @@
 require("drivers-common-public.global.timer")
 require("lib.bindings")
 require("lib.utils")
-local companions = require("lib.companions")
+local companions = require("ha.selected-companions")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
 local metrics = require("ha.performance").shared

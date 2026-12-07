@@ -1,6 +1,7 @@
 local T = require("testlib")
 local deferred = require("deferred")
 local F = require("c4_fixtures")
+require("ha_shim")
 local Artwork = require("ha.media-artwork")
 
 local JPEG = "\255\216\255\224fixture-jpeg"
