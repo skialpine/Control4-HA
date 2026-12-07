@@ -23,12 +23,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 ### Changed
 
 - The drivers update through the driver template's GitHub updater, as Finite
-  Labs' own drivers do. Home Assistant Connection has **Automatic Updates**, now
-  on by default and checking every 30 minutes, **Update Channel** (Production or
-  Prerelease) and an **Update Drivers** action, whose result shows in the Lua
-  tab with **Log Mode** set to **Print**. Releases up to 2026120701 can't update
-  themselves to this one: import Home Assistant Connection from this release
-  once, then check **Update Channel**, which starts at Production.
+  Labs' own drivers do. Home Assistant Connection has **Automatic Updates**, on
+  by default for a new installation and checking every 30 minutes, **Update
+  Channel** (Production or Prerelease) and an **Update Drivers** action, whose
+  result shows in the Lua tab with **Log Mode** set to **Print**. Releases up to
+  2026120701 can't update themselves to this one: import Home Assistant
+  Connection from this release once, then check **Update Channel**, which starts
+  at Production.
 
 ### Removed
 

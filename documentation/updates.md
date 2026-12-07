@@ -5,8 +5,9 @@ Finite Labs' own drivers use. In Composer, open **Properties** on Home Assistant
 Connection:
 
 - **Automatic Updates** is on by default: every 30 minutes, Home Assistant
-  Connection checks for a newer release and installs it. In a project with more
-  than one Home Assistant Connection, the one with the lowest device ID checks.
+  Connection checks for a newer release and installs it. A project updated from
+  an earlier release keeps the setting it had. In a project with more than one
+  Home Assistant Connection, the one with the lowest device ID checks.
 - **Update Channel** chooses **Production** for stable releases, or
   **Prerelease** to include previews.
 - **Driver Version** shows the installed release.
