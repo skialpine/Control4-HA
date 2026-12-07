@@ -18,6 +18,11 @@ user action reaches. Decline an edge condition that users are unlikely to hit,
 even a real one, with a one-line reason on its thread or in the audit report. At
 most, add a log line for it. Never add machinery only to close a review thread.
 
+Don't go looking for corner cases. Change code, add a test or file upstream only
+for a problem a user, a lab run, a log or a report has shown. A case you reason
+your way to, with no such evidence, adds complexity the suite can't justify:
+leave it out, and don't list it for later.
+
 You own every bug you find. You are the only agent on this repository, so there
 is no one else to leave a bug for. Resolve each one in the current work, whether
 a lab run, a test, an audit or a review found it. Fix every bug a user can be
