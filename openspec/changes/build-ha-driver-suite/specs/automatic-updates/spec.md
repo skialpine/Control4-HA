@@ -31,14 +31,14 @@ The HA Coordinator SHALL offer **Automatic Updates** (On by default), **Update C
 - **THEN** only the Coordinator calls the updater, which updates every installed suite file from one release
 
 ### Requirement: Release assets for the template updater
-Each release SHALL be published by the template's release workflow as delivered, with every suite `.c4z` attached under its driver file name. The updater updates only driver files the project has installed, and MUST NOT add uninstalled families.
+Each release SHALL be published by the template's release workflow as delivered, with every suite `.c4z` attached under its driver file name. The updater updates only driver files the project has installed, and MUST NOT add devices of uninstalled families to the project.
 
 #### Scenario: Release is missing an installed driver
 - **WHEN** the selected release lacks an asset for an installed suite file
 - **THEN** the template updater reports the missing asset and installs nothing
 
 ### Requirement: Drivers the Coordinator carries
-When the Coordinator loads, it SHALL bring project devices running an older suite driver up to the copies it carries, through the template's `InstallDrivers`.
+When the Coordinator loads, it SHALL pass every driver it carries to the template's `InstallDrivers`, as the template documents for a host. The template puts a carried driver the controller lacks into its driver store, and brings project devices running an older suite driver up to the copy the Coordinator carries. It adds no device to the project.
 
 #### Scenario: Import Home Assistant Connection by hand
 - **WHEN** the installer imports a newer Home Assistant Connection in Composer
