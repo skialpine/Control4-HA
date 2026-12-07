@@ -611,8 +611,8 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "38038e9a1991a2c7709b7b7e06092ac1700530beee5ea656e66dc955ecc3abb6",
-          "changes": "Template v18 cases plus suite checks for coalesced authentication and retirement after close errors"
+          "sha256": "dc4e1a2749f058a7a22b5818c4effbd6a80aafe398dc75744211b7a9708a0df3",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_persist_reload.lua",
@@ -653,8 +653,8 @@
         {
           "path": "test/test_http_limits.lua",
           "source_path": "template/test/test_http_limits.lua",
-          "sha256": "67c30f08b459a21f14cfe1e6ac892627f570fff4fb7e8a9b4cb7e836ece9b409",
-          "changes": "Verify private raw selected reads, approved origins, dispatch rechecks and redirect hop limits."
+          "sha256": "249cf8fd46e0c7a9b2ac4b3418aced16f56354f999afcd843e7946d9470380aa",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_http_redact.lua",
@@ -714,13 +714,13 @@
           "path": "src/lib/bindings.lua",
           "source_path": "template/src/lib/bindings.lua",
           "sha256": "9f54fe0e9051cbd74ef582d4fe6cde0194fea5593cf05dda3056391f33539646",
-          "changes": "Adopt upstream binding retirement and restoration, including stable IDs and saved attachments"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/http.lua",
           "source_path": "template/src/lib/http.lua",
-          "sha256": "635a5b97d8f3e196b4dabdbc51249a768dff700378730a11c0060111679c3c08",
-          "changes": "Add opt-in raw-body, private requests and redirect controls, including a shared hop budget across native and manual redirects."
+          "sha256": "626afadc4a0b1420515fb8533aec99ccff0ad93af991d6b93083d8d52f35f4d6",
+          "changes": "Adds the rawBody and privateRequest options, pending upstream"
         },
         {
           "path": "src/lib/events.lua",
@@ -779,8 +779,8 @@
         {
           "path": "src/lib/logging.lua",
           "source_path": "template/src/lib/logging.lua",
-          "sha256": "cb6af7617e6a4696ed4a8e27bd7b98c76c325ace33bfeb4ab47fca3748f46cb1",
-          "changes": "Expose a per-driver maximum log level so the Coordinator can use Trace without exposing raw Ultra packet dumps."
+          "sha256": "7e3d188ece9eed583d0f182f29e3c6f483740348224c17e50da0150b14c0daf0",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/persist.lua",
@@ -1067,8 +1067,8 @@
         {
           "path": "test/test_driver_restores.lua",
           "source_path": "template/test/test_driver_restores.lua",
-          "sha256": "f9041c694382c45d619ae4e96faf8b25fca250aa01a20600616fb8150160526f",
-          "changes": "Require each startup callback to complete as well as call the expected restores"
+          "sha256": "b232eaca7452def06e301c8a385b92e1542cf5d153f757d3dc77ac1179a2f660",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat.lua",
@@ -1092,7 +1092,7 @@
           "path": "src/lib/thermostat/entries.lua",
           "source_path": "template/src/lib/thermostat/entries.lua",
           "sha256": "5a03443dfac69a09696e224f1648445ccb53ede2a603272112f771f51db81095",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/events.lua",
@@ -1104,7 +1104,7 @@
           "path": "src/lib/thermostat/extras.lua",
           "source_path": "template/src/lib/thermostat/extras.lua",
           "sha256": "833f68d099c5edf7fe677e92457a3205a20f60014a801bde8004cacd159a9919",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/handlers.lua",
@@ -1116,13 +1116,13 @@
           "path": "src/lib/thermostat/holds.lua",
           "source_path": "template/src/lib/thermostat/holds.lua",
           "sha256": "6be8e47b9eca9f029ae6dbc7e5611a632371bc24fe78a5608aec9474e0ccda3b",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/ledger.lua",
           "source_path": "template/src/lib/thermostat/ledger.lua",
           "sha256": "96f55f49aea7d6b2faad8135869739632265ad7aefff7a16ebda99933df35596",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/presets.lua",
@@ -1140,7 +1140,7 @@
           "path": "src/lib/thermostat/scale.lua",
           "source_path": "template/src/lib/thermostat/scale.lua",
           "sha256": "abb2a322f36f1a7dcb86390a113e5bfc34168142c85dd1c9278f1b57c3655cdc",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/sensors.lua",
@@ -1158,7 +1158,7 @@
           "path": "test/test_persist_migration_noop.lua",
           "source_path": "template/test/test_persist_migration_noop.lua",
           "sha256": "acaf2d1cf154d822e9c26f0992c268b5b8939e7ad1acad27b60eadba308440ba",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/thermostat_conformance.lua",
@@ -1170,19 +1170,19 @@
           "path": "test/thermostat_drivers.lua",
           "source_path": "template/test/thermostat_drivers.lua",
           "sha256": "3ebf6f165b3d4fe84cda473fcc33140b22a409d8029687083bca7b4f0ed7d7e8",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/thermostat_proxy_fake.lua",
           "source_path": "template/test/thermostat_proxy_fake.lua",
           "sha256": "be5fb91e2a207163ff3f9f502f8554aaea1944bc9f346170ec7a404a4d7241aa",
-          "changes": "Vendored from the v0.10.2 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/thermostat_rig.lua",
           "source_path": "template/test/thermostat_rig.lua",
           "sha256": "5cdceb0fed617c95a0b1e877397257b773922d1bcaa02dce107a29f7bdd994bc",
-          "changes": "Vendored from the v0.9.132 Copier output"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/proxy-capabilities.lua",
@@ -1193,7 +1193,7 @@
         {
           "path": "test/test_thermostat_conformance.lua",
           "source_path": "template/test/test_thermostat_conformance.lua",
-          "changes": "Template conformance entry point restored with actual HA driver rigs",
+          "changes": "Unmodified copy",
           "sha256": "4714f3b1c6210cccdb84b3539daba3eada61f069a2a14e9aa27dc809b4baf9a1"
         },
         {
@@ -1224,8 +1224,8 @@
         {
           "path": "vendor/JSON.lua",
           "source_path": "template/vendor/JSON.lua",
-          "sha256": "2bd8d7d7f9a1b3ae2d31e89d1cc1719a65a9fa4944f84c686a754d06ad0039c9",
-          "changes": "Retain one template/Friedl codec; adapt bounded ASCII string-span copying and four-byte permissive escape correction from skialpine Control4-HA-Switch 4b5fb10/86441f1 and Coordinator 671e493/9102878. Preserve strict/null/array/object behavior and upstream notices; add strict Unicode/tail regression checks and offline CPU benchmark."
+          "sha256": "458e6816172a76edb5b2b563bf020cf42a4bf2f9272fc271d02937e370e1273d",
+          "changes": "Unmodified copy"
         }
       ]
     },
@@ -1301,7 +1301,7 @@
     {
       "id": "vendor/control4",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "bd2169071d75401c434c5e478dc1a30bc862d8ea",
+      "revision": "7a8fd9412889852a51351e950322fb0378e7a0b4",
       "credit": "Snap One, LLC / Control4",
       "terms": "Retain Snap One copyright and the original terms; the project maintainer confirmed authorization for these copies in the public suite.",
       "permission": "established",
@@ -1313,8 +1313,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "ebc9ab085870624745c6d981fc712f30c73e4989f6dc6d2c71487f411561fa32",
-          "changes": "Template v18 fork with validated upgrade, preserved close ownership and a connected guard around late keepalive callbacks"
+          "sha256": "725d5ea08c7fdf5d82a7cb184d8a679fe97793d97ec9306f5b37440c8947542e",
+          "changes": "Parses frames that arrived in the same read as the 101, pending upstream"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",

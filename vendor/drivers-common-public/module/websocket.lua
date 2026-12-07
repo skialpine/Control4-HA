@@ -24,12 +24,18 @@
 --   8. The class is named WebSocket (upstream: wsObject) and carries LuaDoc; string.unpack
 --      is aliased as sunpack for the type checker, and the unused rsv flags are _-prefixed.
 --
---   9. Validate the upgrade before draining coalesced frames, and complete
---      close even if network or timer operations fail.
+-- Temporary, until upstream takes them; drop each at the re-vendor that includes it:
+--   9. ConnectionChanged resets missedPongs (snap-one/drivers-common-public#12, v19).
+--  10. ConnectionChanged clears buf and fragment, so bytes from a dropped connection are
+--      not read as part of the next one's handshake (proposed on #12).
+--  11. Ping() leaves an unanswered ping's PongResponse deadline in place rather than
+--      setting it again, which never let it expire when pongResponseTimeout >= pingInterval.
+--  12. parseHTTPPacket() parses frames that arrived in the same read as the 101, such as
+--      Home Assistant's auth_required (suite change, pending upstream).
 --
--- test/test_websocket.lua covers these HA compatibility cases and the upstream fixes the fork once carried
--- as its own: the zero-padded 64-bit length (v17), the pong echo and the split frame
--- header (v18, snap-one/drivers-common-public#11).
+-- test/test_websocket.lua covers 1 to 4 and 9 to 11, and the upstream fixes the fork once
+-- carried as its own: the zero-padded 64-bit length (v17), the pong echo and the split
+-- frame header (v18, snap-one/drivers-common-public#11).
 
 COMMON_WEBSOCKET_VER = 18
 
@@ -227,46 +233,40 @@ function WebSocket:Close()
     if DEBUG_WEBSOCKET then
       print("TX CLOSE REQUEST")
     end
-    -- A failed close-frame send must not skip timer/binding cleanup.
-    pcall(self.sendToNetwork, self, pkt)
+    self:sendToNetwork(pkt)
   end
-  self.connected = false
 
   local _timer = function(timer)
-    local ownsBinding = self.netBinding and self.Sockets and self.Sockets[self.netBinding] == self
-    if ownsBinding then
+    if self.netBinding then
       pcall(C4.NetDisconnect, C4, self.netBinding, self.port)
     end
     if self.deleteAfterClosing then
       self.deleteAfterClosing = nil
 
       if self.Sockets then
-        if self.url and self.Sockets[self.url] == self then
+        if self.url then
           self.Sockets[self.url] = nil
         end
-        if ownsBinding then
+        if self.netBinding then
           OCS[self.netBinding] = nil
           RFN[self.netBinding] = nil
           self.Sockets[self.netBinding] = nil
         end
       end
-      if ownsBinding then
+      if self.netBinding then
         pcall(C4.SetBindingAddress, C4, self.netBinding, "")
       end
     end
     if self.onDeleteComplete then
-      local complete = self.onDeleteComplete
+      self.onDeleteComplete()
       self.onDeleteComplete = nil
-      complete()
     end
   end
 
-  pcall(CancelTimer, self.timerPrefix .. "Ping")
-  pcall(CancelTimer, self.timerPrefix .. "PongResponse")
-  local armed, closing = pcall(SetTimer, self.timerPrefix .. "Closing", 3 * ONE_SECOND, _timer)
-  if not armed or not closing then
-    _timer()
-  end
+  CancelTimer(self.timerPrefix .. "Ping")
+  CancelTimer(self.timerPrefix .. "PongResponse")
+
+  SetTimer(self.timerPrefix .. "Closing", 3 * ONE_SECOND, _timer)
 
   return self
 end
@@ -651,16 +651,8 @@ function WebSocket:parseWSPacket()
 end
 
 function WebSocket:parseHTTPPacket()
-  local EOH = string.find(self.buf, "\r\n\r\n")
-  if not EOH then
-    return
-  end
-  local response = string.sub(self.buf, 1, EOH + 3)
-  if not response:match("^HTTP/1%.[01] 101[ \r]") then
-    return
-  end
   local headers = {}
-  for line in string.gmatch(response, "(.-)\r\n") do
+  for line in string.gmatch(self.buf, "(.-)\r\n") do
     local k, v = string.match(line, "%s*(.-)%s*[:/*]%s*(.+)")
     if k and v then
       k = string.upper(k)
@@ -668,15 +660,17 @@ function WebSocket:parseHTTPPacket()
     end
   end
 
-  if headers["SEC-WEBSOCKET-ACCEPT"] then
+  local EOH = string.find(self.buf, "\r\n\r\n")
+
+  if EOH and headers["SEC-WEBSOCKET-ACCEPT"] then
     self.buf = string.sub(self.buf, EOH + 4)
     local check = self.key .. "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
     local hash = C4:Hash("SHA1", check, { ["return_encoding"] = "BASE64" })
 
     if
       headers["SEC-WEBSOCKET-ACCEPT"] == hash
-      and string.lower(headers["UPGRADE"] or "") == "websocket"
-      and ("," .. string.lower(headers["CONNECTION"] or "") .. ","):match(",%s*upgrade%s*,")
+      and string.lower(headers["UPGRADE"]) == "websocket"
+      and string.lower(headers["CONNECTION"]) == "upgrade"
     then
       print("WS " .. self.url .. " running")
 
@@ -684,6 +678,7 @@ function WebSocket:parseHTTPPacket()
       if self.Established then
         self:Established()
       end
+      -- pending upstream: frames that arrived in the same read as the 101
       if self.running and #self.buf > 0 then
         self:parseWSPacket()
       end
@@ -700,9 +695,6 @@ function WebSocket:Ping()
     end
 
     local _timer = function(timer)
-      if not self.connected then
-        return
-      end
       self.missedPongs = self.missedPongs + 1
       if self.missedPongs >= self.missedPongsTrigger then
         print(
@@ -715,7 +707,11 @@ function WebSocket:Ping()
         self:Close()
       end
     end
-    SetTimer(self.timerPrefix .. "PongResponse", self.pongResponseTimeout * ONE_SECOND, _timer)
+    -- an unanswered PING keeps its deadline: re-arming it on every PING never lets it
+    -- expire when pongResponseTimeout is at least pingInterval
+    if Timer[self.timerPrefix .. "PongResponse"] == nil then
+      SetTimer(self.timerPrefix .. "PongResponse", self.pongResponseTimeout * ONE_SECOND, _timer)
+    end
 
     self:sendToNetwork(pkt)
   end
@@ -754,6 +750,13 @@ function WebSocket:ConnectionChanged(strStatus)
 
   CancelTimer(self.timerPrefix .. "Ping")
   CancelTimer(self.timerPrefix .. "PongResponse")
+
+  -- missed PONGs from a previous connection must not count towards closing this one
+  self.missedPongs = 0
+
+  -- bytes left over from a dropped connection are not part of the new one
+  self.buf = ""
+  self.fragment = nil
 
   if self.connected then
     local pkt = self:MakeHeaders()

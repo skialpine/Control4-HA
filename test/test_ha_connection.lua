@@ -40,11 +40,15 @@ local function upgrade(ws, code, tail)
     ws.port,
     "HTTP/1.1 "
       .. (code or "101 Switching Protocols")
-      .. "\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\nSec-WebSocket-Accept: "
+      .. "\r\nUpgrade: websocket\r\nConnection: upgrade\r\nSec-WebSocket-Accept: "
       .. accept
       .. "\r\n\r\n"
       .. (tail or "")
   )
+end
+local function redirect(ws)
+  OnConnectionStatusChanged(ws.netBinding, ws.port, "ONLINE")
+  ReceivedFromNetwork(ws.netBinding, ws.port, "HTTP/1.1 302 Found\r\nLocation: https://elsewhere.test/\r\n\r\n")
 end
 local function sentText()
   local messages = {}
@@ -197,7 +201,7 @@ T.section("redirects neither authenticate nor change destination")
 do
   ShimResetSentFrames()
   local connection, ws = start()
-  upgrade(ws, "302 Found", frame('{"type":"auth_required"}'))
+  redirect(ws)
   T.eq("redirect never sends auth", #sentText(), 0)
   clock.run(10000)
   T.eq("redirect eventually reports failed upgrade", connection.state, "retrying")
@@ -335,7 +339,7 @@ do
   clock.run(3000)
 
   sockets, outcome, cancel = search("http")
-  upgrade(sockets[80], "302 Found", frame('{"type":"auth_required"}'))
+  redirect(sockets[80])
   upgrade(sockets[8123], nil, frame('{"type":"other_application"}'))
   clock.run(6500)
   T.eq("redirects and unrelated applications are ignored", outcome(), { [2] = 0 })

@@ -212,8 +212,8 @@ drivers. Use the **Lua** tab to read either report.
 
 For detailed Coordinator diagnostics, select **5 - Trace** under **Log Level**
 in **Properties**. Set **Log Mode** to **Print** for the **Lua** tab, **Log**
-for the controller log, or **Print and Log** for both. Logs never include the
-access token or the contents of Home Assistant messages, but can include names
-from the project. Logging turns off after three hours.
+for the controller log, or **Print and Log** for both. Below **6 - Ultra**, logs
+never include the access token or the contents of Home Assistant messages, but
+can include names from the project. Logging turns off after three hours.
 
 Source and notices: <https://github.com/skialpine/Control4-HA>.

@@ -533,13 +533,13 @@ feedback arriving before the service reply, independent devices, selection
 changes and timeout handling.
 
 The generic example's live **Log Mode** and **Log Level** changes and three-hour
-expiration run in the shared foundation. The logger's level cap extension allows
-**Trace** for the Coordinator while keeping the template's Ultra packet dumps
-disabled. The template logger reports Coordinator connection changes. Light and
-Switch use its **Debug** level for bounded button-event diagnostics. Light also
-reports linked Control4 commands and feedback at this level. **Log Mode**
-replaces the old **Debug Print** and **Debug Mode** settings. The one-time
-diagnostics actions can be run from **Actions**.
+expiration run in the shared foundation. The drivers offer the template logger's
+levels as delivered, Ultra and its packet dumps included. The template logger
+reports Coordinator connection changes. Light and Switch use its **Debug** level
+for bounded button-event diagnostics. Light also reports linked Control4
+commands and feedback at this level. **Log Mode** replaces the old **Debug
+Print** and **Debug Mode** settings. The one-time diagnostics actions can be run
+from **Actions**.
 
 The Light example uses the library's refresh hook and reports a matching
 snapshot as final. The Home Assistant adapter uses the same hook, with the local

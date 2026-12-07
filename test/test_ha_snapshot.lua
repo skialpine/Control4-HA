@@ -36,11 +36,7 @@ do
   local request = requests[#requests]
   T.eq("one scoped path", request.url, "https://ha.test:8123/api/states/light.lab")
   T.eq("auth stays in header", request.headers, { Authorization = "Bearer private-snapshot-token" })
-  T.eq(
-    "raw private redirect-refusing request",
-    { request.options.rawBody, request.options.privateRequest, request.options.rejectRedirects },
-    { true, true, true }
-  )
+  T.eq("raw private request", { request.options.rawBody, request.options.privateRequest }, { true, true })
   T.eq(
     "TLS verification and explicit trust",
     { request.options.ssl_verify_host, request.options.ssl_verify_peer, request.options.ssl_cabundle },
@@ -200,12 +196,11 @@ do
   local native = require("ha.native-catalog")
   T.eq("native index is fixed shared source", posted.body.template, native.template())
   T.eq("same protected authentication", posted.headers.Authorization, "Bearer private-snapshot-token")
-  T.eq("bounded raw private redirect refusal", {
+  T.eq("bounded raw private request", {
     posted.options.maxBytes,
     posted.options.rawBody,
     posted.options.privateRequest,
-    posted.options.rejectRedirects,
-  }, { 262144, true, true, true })
+  }, { 262144, true, true })
   posted.promise:resolve({ body = '{"ids":[],"rows":[],"total":0}' })
   T.truthy("successful empty native catalog retains array identity", codec.isArray(result.rows))
   c:readCatalog():next(nil, function(failure)

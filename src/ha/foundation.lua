@@ -84,10 +84,6 @@ function M.init(family, address, restoreVariables)
   log:setLogMode("Off")
   diagnosticLines = {}
   log:setLogName(C4:GetDeviceData(C4:GetDeviceID(), "name"))
-  -- Trace shows the commands each driver handles; codes and Home Assistant
-  -- traffic are kept out of it. Ultra with Print enables raw DriverWorks
-  -- dumps, including HA traffic, so no driver offers it.
-  log:setMaxLogLevel(log.LogLevel.TRACE)
   loggingActive = true
   log:setLogLevel(Properties["Log Level"])
   applyLogMode(Properties["Log Mode"])

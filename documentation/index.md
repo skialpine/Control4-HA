@@ -276,9 +276,11 @@ Whether the chosen notifications can be delivered, or what to fix.
 
 #### Diagnostic Settings
 
-##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace \]
+##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace | 6 - Ultra \]
 
-How much the driver logs. Choose **5 - Trace** for detailed diagnostics.
+How much the driver logs. Choose **5 - Trace** for detailed diagnostics. **6 -
+Ultra** with Print also prints whole Home Assistant requests and messages, the
+access token included; use it only to troubleshoot, then turn it back down.
 
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
