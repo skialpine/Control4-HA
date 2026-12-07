@@ -19,10 +19,10 @@ Top, Bottom or Toggle choice. New Lights default to Automatic.
 
 App On lets the connected light or group choose its current On preset. Selecting
 a level such as 35% sends that level to the target. A target's watched state
-confirms the displayed level. An Advanced Lighting Scene can include the Light
-driver or the connected light or group. A scene that includes the Light driver
-operates its current target, including delayed and flashing steps. Existing
-scenes saved on a Light before its update keep working.
+confirms the displayed level. Add the connected light or group, not the Light
+driver, to Advanced Lighting Scenes and load groups: in connected mode the Light
+driver does not pass scene steps or group commands to its target. Keep the Light
+driver's Min On and Max On at their defaults, so its level matches the target's.
 
 ## Choose the app and button behavior
 

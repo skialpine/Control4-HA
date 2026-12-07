@@ -77,7 +77,6 @@ local FAMILY = {
 
 -- The membership commands a load group sends.
 local MEMBERSHIP = { JOIN_GROUP = true, LEAVE_GROUP = true, SET_GROUP_SYNC = true }
-local GROUP_MOTION = { GROUP_SET_LEVEL = true, GROUP_RAMP_TO_LEVEL = true, GROUP_STOP_RAMP = true }
 
 -- What a group driver built on lib.light.group sends a member.
 local GROUP_DRIVER = { LIGHT_GROUP_JOIN = true, LIGHT_GROUP_LEAVE = true, LIGHT_GROUP_COMMAND = true }
@@ -184,8 +183,7 @@ end
 --- @param presetId integer|nil
 --- @param presetOrigin integer|nil
 --- @return LightColor|nil
---- @return boolean|nil fromPreset
-function Handlers.targetColor(light, tParams, presetId, presetOrigin)
+local function targetColor(light, tParams, presetId, presetOrigin)
   local kelvin = tonumber(Select(tParams, "LIGHT_COLOR_TARGET_COLOR_CORRELATED_TEMPERATURE"))
   if kelvin and kelvin > 0 then
     local x, y = Color.kelvinToXY(kelvin)
@@ -203,7 +201,7 @@ function Handlers.targetColor(light, tParams, presetId, presetOrigin)
     return color
   end
   if presetId ~= nil then
-    return light.settings:colorPreset(presetId, presetOrigin), true
+    return light.settings:colorPreset(presetId, presetOrigin)
   end
   return nil
 end
@@ -244,7 +242,7 @@ local function intent(light, strCommand, tParams)
   elseif strCommand == "SET_COLOR_TARGET" then
     local presetId = tointeger(Select(tParams, "LIGHT_COLOR_TARGET_PRESET_ID"))
     local presetOrigin = tointeger(Select(tParams, "LIGHT_COLOR_TARGET_PRESET_ORIGIN"))
-    local color = Handlers.targetColor(light, tParams, presetId, presetOrigin)
+    local color = targetColor(light, tParams, presetId, presetOrigin)
     if not color then
       log:warn("SET_COLOR_TARGET names no color: %s", tParams)
       return nil
@@ -310,18 +308,11 @@ local function offers(light, family)
   return light.profile[family] == true
 end
 
-local function buttonEcho(light, command)
-  return light.adapter.isButtonEcho and light.adapter:isButtonEcho(command)
-end
-
 --- One command on the proxy binding.
 --- @param light Light
 --- @param strCommand string
 --- @param tParams table<string, string>
 local function onProxy(light, strCommand, tParams)
-  if buttonEcho(light, strCommand) then
-    return
-  end
   if not offers(light, FAMILY[strCommand]) then
     log:debug("%s dropped: the light does not offer %s", strCommand, FAMILY[strCommand])
     return
@@ -344,13 +335,6 @@ local function onProxy(light, strCommand, tParams)
       return
     end
   end
-  if
-    not (SCENE_OPS[strCommand] or SETTINGS[strCommand] or ASKS[strCommand] or IGNORED[strCommand])
-    and light.adapter.delegate
-    and light.adapter:delegate(light.profile.proxy, strCommand, tParams)
-  then
-    return
-  end
   if DEVICE[strCommand] and not light.online then
     log:debug("%s dropped: no state from the device yet", strCommand)
     return
@@ -370,26 +354,15 @@ local function onProxy(light, strCommand, tParams)
       light:button(button, action, true)
     end
   elseif strCommand == "GROUP_START_RAMP" then
-    light:groupHold(
-      toboolean(Select(tParams, "RAMP_UP")),
-      tointeger(Select(tParams, "RATE")),
-      tointeger(Select(tParams, "GROUP_ID"))
-    )
+    light:groupHold(toboolean(Select(tParams, "RAMP_UP")), tointeger(Select(tParams, "RATE")))
   elseif strCommand == "LIGHT_GROUP_COMMAND" then
     local taken = decided(tParams)
     if taken then
-      light:take(taken, tointeger(Select(tParams, "GROUP_ID")))
+      light:take(taken)
     end
   else
     local motion = intent(light, strCommand, tParams)
     if motion then
-      if
-        GROUP_MOTION[strCommand]
-        and light.adapter.delegateGroup
-        and light.adapter:delegateGroup(motion, tointeger(Select(tParams, "GROUP_ID")))
-      then
-        return
-      end
       light:command(motion)
     elseif not DEVICE[strCommand] then
       log:trace("%s is not a light command: dropped", strCommand)
@@ -415,9 +388,6 @@ function Handlers.register(light)
   for _, button in ipairs(Buttons.ALL) do
     local id = Buttons.link(links, button)
     RFP[id] = function(idBinding, strCommand, tParams, _args)
-      if buttonEcho(light, strCommand) then
-        return
-      end
       log:trace("RFP[%s] %s", idBinding, strCommand)
       if not light:_load() then
         return
@@ -435,9 +405,6 @@ function Handlers.register(light)
         light.profile.loadGroups
         and light:toGroups("BUTTON_ACTION", { BUTTON_ID = tostring(button), ACTION = tostring(action) })
       then
-        return
-      end
-      if light.adapter.delegate and light.adapter:delegate(idBinding, strCommand, tParams or {}) then
         return
       end
       if not light.online then

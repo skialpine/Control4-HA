@@ -1,6 +1,5 @@
 -- Adapt confirmed HA state and bounded HA commands to the template Light engine.
 local Light = require("lib.light")
-local LightHandlers = require("lib.light.handlers")
 local Color = require("lib.light.color")
 local Range = require("lib.light.range")
 local bit = require("bit")
@@ -156,10 +155,28 @@ function Adapter.new()
     color = true,
     cct = true,
   })
-  -- The library's own proxy handler: a link's color command, the original
-  -- device-level programming commands and the predecessor's saved scenes take
-  -- the same path as the Control4 app's.
-  self.proxyCommand = RFP[ids.proxy]
+  -- Commands this driver owns are taken ahead of the library: a Home
+  -- Assistant effect, and in connected mode the linked light's commands and
+  -- the paddles. The rest go to the library's own handlers. A link's color
+  -- command, the original device-level programming commands and the
+  -- predecessor's saved scenes take the same path as the Control4 app's.
+  local libraryProxy = RFP[ids.proxy]
+  self.proxyCommand = function(binding, command, params, args)
+    params = params or {}
+    if not self:_takeFirst(binding, command, params) then
+      return libraryProxy(binding, command, params, args)
+    end
+  end
+  RFP[ids.proxy] = self.proxyCommand
+  for _, id in pairs(ids.lightLinks) do
+    local libraryLink = RFP[id]
+    RFP[id] = function(binding, command, params, args)
+      params = params or {}
+      if not self:_takeFirst(binding, command, params) then
+        return libraryLink(binding, command, params, args)
+      end
+    end
+  end
   self.colorLinks = ColorLinks.new(self.light, function(command, params)
     self.proxyCommand(ids.proxy, command, params)
   end)
@@ -589,92 +606,18 @@ function Adapter:releaseGesture(buttonId)
   end
 end
 
-local function sceneColorParams(intent)
+-- SET_COLOR_TARGET parameters for a color the linked light is sent.
+local function colorParams(color, rate)
   return {
-    LIGHT_COLOR_TARGET_X = intent.color.x,
-    LIGHT_COLOR_TARGET_Y = intent.color.y,
-    LIGHT_COLOR_TARGET_MODE = intent.color.mode == Color.CCT and 1 or 0,
-    LIGHT_COLOR_TARGET_RATE = intent.sceneColorRate,
+    LIGHT_COLOR_TARGET_X = color.x,
+    LIGHT_COLOR_TARGET_Y = color.y,
+    LIGHT_COLOR_TARGET_MODE = color.mode == Color.CCT and 1 or 0,
+    LIGHT_COLOR_TARGET_RATE = rate,
   }
-end
-
-function Adapter:validateScene(intent)
-  if self.connected.enabled then
-    return self.connected:state().ready and (not intent.color or self.connected:canSetColor(sceneColorParams(intent)))
-  end
-  local device = self.device
-  return device ~= nil and (not intent.color or device.color or (intent.color.mode == Color.CCT and device.cct ~= nil))
-end
-
-function Adapter:delegateScene(intent)
-  if not self.connected.enabled then
-    return false
-  end
-  local state = self.connected:state()
-  if not state.ready then
-    self.light.scenes:reset()
-    return true
-  end
-  if intent.kind == "stop" then
-    self.connected:command("SET_BRIGHTNESS_STOP", {})
-    return true
-  end
-  local generation = self.light.scenes.generation
-  local sent = true
-  local colorParams = intent.color and sceneColorParams(intent)
-  if colorParams and (not intent.ramp or self.connected:canSetColor(colorParams)) then
-    sent = self.connected:command("SET_COLOR_TARGET", colorParams)
-  end
-  if generation ~= self.light.scenes.generation then
-    return true
-  end
-  if sent and intent.level ~= nil then
-    local rate = state.controls.ramp and math.min(intent.sceneLevelRate or intent.rateMs, state.device.fade.maxMs) or 0
-    sent = self.connected:command("SET_LEVEL", { LEVEL = intent.level, TIME = rate })
-  end
-  if not sent and generation == self.light.scenes.generation then
-    self.light.scenes:reset()
-  end
-  return true
 end
 
 function Adapter:isButtonEcho(command)
   return self.publishingButton and (command == "BUTTON_ACTION" or linkActions[command] ~= nil)
-end
-
--- The library resolves group membership and parses group intent. The app
--- target owns motion, including its brightness range and supported rates.
-function Adapter:delegateGroup(intent, groupId)
-  if not self.connected.enabled then
-    return false
-  end
-  if self.connected:isAppTarget(groupId) then
-    return true
-  end
-  local state = self.connected:state()
-  if not state.ready then
-    return true
-  end
-  self.light.scenes:reset()
-  self.connectedPicks:reset()
-  local target = self.connected.target
-  if intent.color then
-    local params = sceneColorParams(intent)
-    params.LIGHT_COLOR_TARGET_RATE = intent.rateMs
-    self.connected:command("SET_COLOR_TARGET", params)
-  end
-  if self.connected.target ~= target then
-    return true
-  end
-  if intent.kind == "off" then
-    self.connected:command("OFF", {})
-  elseif intent.kind == "stopLevel" then
-    self.connected:command("SET_BRIGHTNESS_STOP", {})
-  elseif intent.kind == "level" then
-    local rate = state.controls.ramp and math.min(intent.rateMs or 0, state.device.fade.maxMs) or 0
-    self.connected:command("SET_LEVEL", { LEVEL = intent.level, TIME = rate })
-  end
-  return true
 end
 
 -- Last Command Result for a command to the linked Control4 light: sent, or
@@ -685,9 +628,13 @@ function Adapter:_connectedResult(sent, why)
   end
 end
 
--- Native settings, group membership and queries have already been dispatched
--- by the library. Only intercept commands with a known connected route.
-function Adapter:delegate(binding, command, params)
+-- Whether this driver takes a proxy or link command ahead of the library: its
+-- own button echo, a Home Assistant effect, and in connected mode the linked
+-- light's commands and the paddles. Everything else is the library's.
+function Adapter:_takeFirst(binding, command, params)
+  if self:isButtonEcho(command) then
+    return true
+  end
   if binding == ids.proxy and command == "SELECT_LIGHT_EFFECT" then
     local name = params.value
     if self.effects and self.effects.allowed[name] then
@@ -704,7 +651,7 @@ function Adapter:delegate(binding, command, params)
   end
   if binding ~= ids.proxy then
     for role, id in pairs(ids.lightLinks) do
-      if id == binding then
+      if id == binding and linkActions[command] ~= nil then
         self:_button(role, linkActions[command], "link:" .. role)
         return true
       end
@@ -712,7 +659,7 @@ function Adapter:delegate(binding, command, params)
     return false
   end
   if command == "SYNCHRONIZE" then
-    self.light.proxy:resay({ "level", "color" }, true)
+    self.light.proxy:resay({ "level", "color" })
     self:refresh()
     self.light:ask("GET_CONNECTED_STATE", {}, binding)
     return true
@@ -748,14 +695,14 @@ function Adapter:delegate(binding, command, params)
       }, self.connectedPicks:forOn(), self.light.settings:forOn())
     self.connectedPicks:reset()
     if not follow then
-      if colorPreset then
-        local color, fromPreset = LightHandlers.targetColor(self.light, params, colorPreset, colorPresetOrigin)
-        if fromPreset and color then
-          params = sceneColorParams({
-            color = color,
-            sceneColorRate = params.LIGHT_COLOR_TARGET_RATE or params.LIGHT_COLOR_TARGET_COLOR_RATE or params.RATE,
-          })
-        end
+      -- A preset this Light stores, sent with no color of its own, goes to
+      -- the linked light as the preset's color.
+      local named = params.LIGHT_COLOR_TARGET_X
+        or tonumber(params.LIGHT_COLOR_TARGET_COLOR_CORRELATED_TEMPERATURE or 0) > 0
+      local color = colorPreset and not named and self.light.settings:colorPreset(colorPreset, colorPresetOrigin)
+      if color then
+        params =
+          colorParams(color, params.LIGHT_COLOR_TARGET_RATE or params.LIGHT_COLOR_TARGET_COLOR_RATE or params.RATE)
       end
       local sent, _, why = self.connected:command(command, params)
       self:_connectedResult(sent, why)

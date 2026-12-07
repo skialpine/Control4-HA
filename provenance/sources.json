@@ -743,8 +743,8 @@
         {
           "path": "src/lib/light.lua",
           "source_path": "template/src/lib/light.lua",
-          "sha256": "c849ec122b0165285fa551c4d18c951bda82974f122db90eb8b82697429ef1a5",
-          "changes": "Connected-light hooks (delegateScene, delegateGroup, group ids, native group level); pending owner decision and upstream"
+          "sha256": "8ab00eb5e5e2c3dec1d7d2b42301a30fd0284bbf6f523153e5b107e2d71d72a6",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/redact.lua",
@@ -917,8 +917,8 @@
         {
           "path": "src/lib/light/scenes.lua",
           "source_path": "template/src/lib/light/scenes.lua",
-          "sha256": "cd55c73f001a2cf30b352cdea674c296b9c02c8ee47377a1295840eae4002239",
-          "changes": "Connected-light scene hooks: step rates for a linked target and a check that it can take every step; pending owner decision and upstream"
+          "sha256": "32a127a6a343aca980e330b236c2eec5df83f129c1c84ed91a6e2fca9fdda762",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/picks.lua",
@@ -935,14 +935,14 @@
         {
           "path": "src/lib/light/buttons.lua",
           "source_path": "template/src/lib/light/buttons.lua",
-          "sha256": "7766fe759536f28ec724b4fbe803686205371fd8a5e9d7bcebddca636c873289",
-          "changes": "Connected-light native group hold level; pending owner decision and upstream"
+          "sha256": "25cc6c5b95fadb2540c101475c829195703f3be675f6a906507dc5b04f82fd92",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/proxy.lua",
           "source_path": "template/src/lib/light/proxy.lua",
-          "sha256": "463db51a20ef95134902123d577f4eefea30a9c70f63b717dd8d3fb6ddd308fa",
-          "changes": "Connected-light native range sync and forced resay; pending owner decision and upstream"
+          "sha256": "a3e61491c0ffb92802a53a0a7eb3e4455a7bb88b0b9527d642517d50118a6abf",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/motion.lua",
@@ -959,8 +959,8 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "788e26af31b61b66a6f6900318643323619847f9794710f2805d65f5ebd5fe32",
-          "changes": "Annotations for the changes kept in the Light library"
+          "sha256": "9561d7f4280eabe5b55e62f65b89f95c9b36ad8b424be9717f0082c10ba99135",
+          "changes": "Annotation for the per-device extras flag; pending upstream"
         },
         {
           "path": "src/lib/light/range.lua",
@@ -971,8 +971,8 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "c28b38c13c93da18a84a2256dc406f0f0b3711d6616ee544e2fac2c9e4b55a85",
-          "changes": "Per-device extras flag, and connected-light target controls; pending upstream and owner decision"
+          "sha256": "b9aef4ead50f7ac73e35f8e57413c34bf84b3d60c158cdd2da64bb582df4ffd3",
+          "changes": "Per-device extras flag; pending upstream"
         },
         {
           "path": "src/lib/light/oncolor.lua",
@@ -983,8 +983,8 @@
         {
           "path": "src/lib/light/handlers.lua",
           "source_path": "template/src/lib/light/handlers.lua",
-          "sha256": "ff7642a76b68a294158158d65bbe5a6d48141c5253ca47f72d546b88981123fd",
-          "changes": "Connected-light hooks (delegate, delegateGroup, isButtonEcho, group id, exported targetColor); pending owner decision and upstream"
+          "sha256": "61533b3f3bcd456d0d81f6b53aea7cab1b1db129fb6a8ba9cbb70acdac745a23",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/groups.lua",
@@ -1055,8 +1055,8 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "75c2dcdf7d5de24967cf8af3c6b8a62b9c36fbe08f1018790309cc077b41e6bd",
-          "changes": "Pins the contract text of the kept Light types changes"
+          "sha256": "4d2fa3702cc174eade6189202a9c767b37e38a3806dba46321f47c546be524a6",
+          "changes": "Pins the contract text of the kept Light types change"
         },
         {
           "path": "test/driver_restores_probe.lua",

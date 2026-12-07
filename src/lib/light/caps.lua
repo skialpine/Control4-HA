@@ -59,7 +59,6 @@ local DEVICE_FIELDS = {
   levelSteps = true,
   fade = true,
   feedback = true,
-  targetControls = true,
   extras = true,
 }
 
@@ -644,19 +643,6 @@ function Caps.device(d, profile)
   out.fade = fade(errors, d.fade, profile, out.dims)
   out.feedback = feedback(errors, d.feedback)
   out.extras = d.extras ~= false and profile.extras == true
-  local controls = d.targetControls
-  if type(controls) == "table" then
-    local colorMax = whole(controls.colorRateMax) and math.min(Caps.RATE_LIMIT, controls.colorRateMax) or 0
-    local colorMin = whole(controls.colorRateMin) and math.min(colorMax, controls.colorRateMin) or 0
-    out.targetControls = {
-      ramp = controls.ramp == true,
-      brightnessStop = controls.brightnessStop == true,
-      colorStop = controls.colorStop == true,
-      colorRateBehavior = whole(controls.colorRateBehavior) and math.min(2, controls.colorRateBehavior) or 0,
-      colorRateMin = colorMin,
-      colorRateMax = colorMax,
-    }
-  end
   return out, errors
 end
 
@@ -811,15 +797,6 @@ function Caps.dynamic(device, profile)
   if cct then
     caps.color_correlated_temperature_min = device.cct.minK
     caps.color_correlated_temperature_max = device.cct.maxK
-  end
-  local target = device.targetControls
-  if target then
-    caps.ramp_level = dims and profile.fades == true and target.ramp
-    caps.supports_brightness_stop = dims and target.brightnessStop
-    caps.supports_color_stop = (color or cct) and target.colorStop
-    caps.color_rate_behavior = (color or cct) and target.colorRateBehavior or 0
-    caps.color_rate_min = (color or cct) and target.colorRateMin or 0
-    caps.color_rate_max = (color or cct) and target.colorRateMax or 0
   end
   return caps
 end

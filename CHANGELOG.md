@@ -27,11 +27,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   restore its last brightness.
 - Light: a dimmer whose Home Assistant light has no transitions fades over the
   Control4 rate in steps, up to four a second, rather than changing at once.
-- Light: a scene on a linked Control4 light that can't ramp goes to each level
-  at once, as the light's other commands do, rather than in steps.
 
 ### Removed
 
+- Light: in connected mode, Advanced Lighting Scenes and load groups no longer
+  pass through the Light driver to its connected light or group. Add the
+  connected light or group to the scene or load group instead. The app tile,
+  programming commands and the paddles still control it.
 - Light: the **App Control Link** connection. The app follows the Top, Bottom or
   Toggle Control Link, as before when no App Control Link was connected; choose
   one under **Light controlled by the app** when the paddles control different

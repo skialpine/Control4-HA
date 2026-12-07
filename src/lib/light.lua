@@ -335,14 +335,6 @@ end
 --- @param tParams table<string, string>
 function Light:scene(op, tParams)
   local intent = self.scenes[op](self.scenes, tParams, self.motion:now())
-  self:_takeScene(intent)
-end
-
---- Dispatch a scene intent through the bound load's normal command path.
-function Light:_takeScene(intent)
-  if intent and self.adapter.delegateScene and self.adapter:delegateScene(intent) then
-    return
-  end
   self:_followUp(intent and self:_move(intent) or {})
 end
 
@@ -376,9 +368,6 @@ end
 --- @param tParams table<string, string>
 --- @return boolean
 function Light:toGroups(strCommand, tParams)
-  if strCommand ~= "BUTTON_ACTION" then
-    self.scenes:reset()
-  end
   if strCommand == "RAMP_TO_LEVEL" and Select(tParams, "TIME") == nil then
     tParams = { LEVEL = Select(tParams, "LEVEL"), TIME = tostring(self.settings:forMotion().rate) }
   end
@@ -406,11 +395,7 @@ end
 --- light's own are not. Its level is a percent of the device's brightness, which the light goes to inside its own
 --- Min and Max On.
 --- @param intent LightIntent
---- @param groupId integer|nil
-function Light:take(intent, groupId)
-  if self.adapter.delegateGroup and self.adapter:delegateGroup(intent, groupId) then
-    return
-  end
+function Light:take(intent)
   if intent.level and intent.level > 0 then
     local lo, hi = self.settings:onRange()
     intent.level = Range.toLevel(intent.level / 100, lo, hi)
@@ -421,14 +406,8 @@ end
 --- A load group's GROUP_START_RAMP: a hold to full or off over the group's hold rate.
 --- @param up boolean
 --- @param rateMs integer|nil
---- @param groupId integer|nil
-function Light:groupHold(up, rateMs, groupId)
-  local view = self.motion:view()
-  local nativeLevel = self.device and self.device.targetControls and (view.on and Range.step(view.level, 100) or 0)
-  local intent = self.buttons:groupHold(up, rateMs, view, nativeLevel or nil)
-  if self.adapter.delegateGroup and self.adapter:delegateGroup(intent, groupId) then
-    return
-  end
+function Light:groupHold(up, rateMs)
+  local intent = self.buttons:groupHold(up, rateMs, self.motion:view())
   self.proxy:taken(intent)
   self:_followUp(self:_move(intent))
 end
@@ -470,7 +449,8 @@ end
 --- A scene's next step is due.
 --- @param id integer
 function Light:_sceneStep(id)
-  self:_takeScene(self.scenes:step(id, self.motion:now()))
+  local intent = self.scenes:step(id, self.motion:now())
+  self:_followUp(intent and self:_move(intent) or {})
 end
 
 --- Buttons' 250 ms press gate ended with the button still down.

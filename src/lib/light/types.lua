@@ -113,15 +113,6 @@ Types.API = 2
 ---   surface without fades, where any other fade is dropped with an error.
 --- @field feedback LightFeedback|nil Default: every default.
 --- @field extras boolean|nil Set false to hide Extras for the current device when the driver offers them.
---- @field targetControls LightTargetControls|nil A delegated C4 target reports native percentages and owns ramps/stops.
-
---- @class LightTargetControls
---- @field ramp boolean
---- @field brightnessStop boolean
---- @field colorStop boolean
---- @field colorRateBehavior integer
---- @field colorRateMin integer
---- @field colorRateMax integer
 
 -----------------------------------------------------------------------------------------------------
 -- What goes to the adapter
@@ -203,13 +194,6 @@ Types.API = 2
 --- ramp, and keeps no level, color or on that the library keeps. It may use the pure modules lib.light.color and
 --- lib.light.range.
 --- @class LightAdapter
---- @field delegate? fun(self: LightAdapter, binding: integer, command: string, params: table): boolean
----   A bound target owns commands consumed here after the library handles settings, queries and group routing.
---- @field isButtonEcho? fun(self: LightAdapter, command: string): boolean Ignore a button action the adapter is publishing.
---- @field delegateGroup? fun(self: LightAdapter, intent: LightIntent, groupId: integer|nil): boolean
----   A bound target owns the decoded group command, including its native brightness range.
---- @field validateScene? fun(self: LightAdapter, intent: LightIntent): boolean
---- @field delegateScene? fun(self: LightAdapter, intent: LightIntent): boolean A linked target owns this intent.
 --- @field send fun(self: LightAdapter, cmd: LightCommand): LightRest|nil Put one command on the wire. It must not
 ---   raise: one it cannot deliver is logged and dropped. The library calls it once per command, in order (a
 ---   preOn and its change back to back), and only after the connection's first report.
@@ -312,11 +296,9 @@ Types.API = 2
 --- What a proxy command, a link press or a scene step asks of the light.
 --- @class LightIntent
 --- @field kind LightIntentKind
---- @field level number|nil C4 level 0-100, for "level".
+--- @field level integer|nil C4 level 0-100, for "level".
 --- @field color LightColor|nil For "color".
 --- @field rateMs integer|nil The proxy's rate; nil takes the default.
---- @field sceneLevelRate integer|nil A stored step's brightness rate for a linked target.
---- @field sceneColorRate integer|nil A stored step's color rate for a linked target.
 --- @field presetId integer|nil Told back to the proxy as the preset that set it.
 --- @field presetOrigin integer|nil The preset's origin, told with its id.
 --- @field source LightSource Light skips the cancel of the part it came from.

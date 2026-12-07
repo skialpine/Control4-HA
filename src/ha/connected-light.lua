@@ -428,7 +428,6 @@ function Target:state()
       fade = ramps and { kind = "device", maxMs = maxMs }
         or { kind = "own", own = { onMs = 0, offMs = 0, changeMs = 0 } },
       feedback = { shows = "position", refresh = false },
-      targetControls = controls,
     },
     report = ready
         and { kind = "push", on = on, level = dims and (on and level / 100 or 0) or nil, color = reportedColor }

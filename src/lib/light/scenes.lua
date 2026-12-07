@@ -154,8 +154,6 @@ local function stepIntent(step)
     level = level and math.max(0, math.min(100, level)) or nil,
     color = color,
     rateMs = stepMs(step),
-    sceneLevelRate = step.brightnessRate,
-    sceneColorRate = step.colorRate,
     source = "scene",
   }
 end
@@ -338,15 +336,6 @@ function Scenes:activate(tParams, _now)
   if not scene then
     log:warn("ACTIVATE_SCENE: unknown scene id %s", id)
     return nil
-  end
-  local validate = self.light.adapter.validateScene
-  if validate then
-    for _, step in ipairs(scene.elements) do
-      local intent = stepIntent(step)
-      if intent and not validate(self.light.adapter, intent) then
-        return nil
-      end
-    end
   end
   self.run = { id = id, idx = 0, due = "advance", waited = false }
   return self:_advance()

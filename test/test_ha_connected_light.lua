@@ -134,7 +134,6 @@ Properties["Log Mode"], Properties["Log Level"] = "Off", "4 - Debug"
 Properties["App Control Link"] = "Toggle"
 require("ha.foundation").init("light")
 persist:delete("HA.DeviceSelection")
-persist:set("max_on_level", 50)
 local setup = Setup.new("light", nil, adapter)
 metrics:reset()
 metrics:setEnabled(true)
@@ -146,7 +145,6 @@ T.eq("no HA selection required for local app", setup:view().status, "Device conn
 T.eq("the chosen paddle's target wins over the others", setup:view().target, "Bedroom")
 T.eq("initial state is from native target", proxy.level, 0)
 T.eq("target ramp advertised", proxy.caps.ramp_level, true)
-T.eq("unsupported stop hidden", proxy.caps.supports_brightness_stop, false)
 T.eq("only app target is watched", OWVC[branch], nil)
 local rampHelp = "For this bottom paddle, edit Hold Ramp Rates → Down on "
 T.falsy(
@@ -439,13 +437,6 @@ proxy:send("TOGGLE")
 T.eq("group owns toggle", last(), { id = group, command = "TOGGLE", parameters = {} })
 proxy:send("SET_BRIGHTNESS_STOP")
 T.eq("verified native stop stops group rather than resending guessed level", last().command, "SET_BRIGHTNESS_STOP")
-proxy:mark()
-proxy:send("SYNCHRONIZE")
-local confirmed = false
-for _, note in ipairs(proxy.notes) do
-  confirmed = confirmed or note.cmd == "LIGHT_BRIGHTNESS_CHANGED"
-end
-T.eq("native sync resends unchanged confirmed state", confirmed, true)
 
 T.section("Unbound or conflicting app targets do not follow a random paddle")
 Properties["App Control Link"] = "Automatic"
@@ -502,123 +493,7 @@ T.eq(
 )
 providers[appBinding] = replacement
 setup:bindingsChanged(appBinding)
-T.section("The scene wrapper delegates timed steps and cancels them when the target changes")
-local scene = { SCENE_ID = "89" }
-providers[appBinding] = light
-brightnessReadFailures = 1
-setup:bindingsChanged(appBinding)
-observe(light, 1001, "57")
-T.eq("the real brightness report recovers after the startup read fails", proxy.level, 57)
-observe(light, 1001, "23")
-observe(light, 1000, "true")
-proxy:send("UPDATE_COLOR_PRESET", { ID = 4, COMMAND = "ADDED", COLOR_X = 0.42, COLOR_Y = 0.38, COLOR_MODE = 0 })
-prior = #requests
-proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_PRESET_ID = 4, LIGHT_COLOR_TARGET_COLOR_RATE = 250 })
-T.eq("stored color preset delegates once", #requests, prior + 1)
-T.eq("stored color preset forwards its color and rate", {
-  last().parameters.LIGHT_COLOR_TARGET_X,
-  last().parameters.LIGHT_COLOR_TARGET_Y,
-  last().parameters.LIGHT_COLOR_TARGET_RATE,
-}, { 0.42, 0.38, 250 })
-prior = #requests
-local agentTarget = {
-  LIGHT_COLOR_TARGET_PRESET_ID = 4,
-  LIGHT_COLOR_TARGET_PRESET_ORIGIN = 2,
-  LIGHT_COLOR_TARGET_COLOR_RATE = 250,
-}
-proxy:send("SET_COLOR_TARGET", agentTarget)
-T.eq("an unresolved Color Agent preset sends no command to the linked light", #requests, prior)
-agentTarget.LIGHT_COLOR_TARGET_X, agentTarget.LIGHT_COLOR_TARGET_Y = 0.29, 0.31
-proxy:send("SET_COLOR_TARGET", agentTarget)
-T.eq("the linked light receives the Color Agent's explicit coordinates", {
-  last().parameters.LIGHT_COLOR_TARGET_X,
-  last().parameters.LIGHT_COLOR_TARGET_Y,
-  last().parameters.LIGHT_COLOR_TARGET_RATE,
-}, { 0.29, 0.31, 250 })
-proxy:send("PUSH_SCENE", {
-  SCENE_ID = scene.SCENE_ID,
-  ELEMENTS = "<element><brightness>72</brightness><brightnessRate>400</brightnessRate>"
-    .. "<colorEnabled>True</colorEnabled><brightnessEnabled>True</brightnessEnabled>"
-    .. "<colorX>0.41</colorX><colorY>0.39</colorY><colorRate>300</colorRate></element>"
-    .. "<element><delay>600</delay><level>40</level></element>",
-})
-prior = #requests
-lookupFailures = 1
-proxy:send("ACTIVATE_SCENE", scene)
-clock.run(2000)
-T.eq("an unknown target on the first step cancels later scene steps", #requests, prior)
-proxy:send("ACTIVATE_SCENE", scene)
-T.eq(
-  "scene elements use the target's native color and brightness commands",
-  { requests[prior + 1].command, last() },
-  { "SET_COLOR_TARGET", { id = light, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 72, TIME = 400 } } }
-)
-T.eq("color rate stays separate from brightness rate", requests[prior + 1].parameters.LIGHT_COLOR_TARGET_RATE, 300)
-T.eq("scene command waits for native feedback before displaying the new level", proxy.level, 23)
-clock.run(999)
-T.eq("second element waits for both its delay and the previous rate", #requests, prior + 2)
-providers[appBinding] = replacement
-setup:bindingsChanged(appBinding)
-clock.run(3000)
-T.eq("old scene steps do not reach a replacement target", #requests, prior + 2)
-providers[appBinding] = group - 1
-setup:bindingsChanged(appBinding)
-proxy:send("PUSH_SCENE", {
-  SCENE_ID = scene.SCENE_ID,
-  ELEMENTS = "<element><level>30</level></element>",
-})
-proxy:send("RAMP_SCENE_DOWN", { SCENE_ID = scene.SCENE_ID, RATE = 2000 })
-T.eq(
-  "interactive scenes use group target ramp",
-  last(),
-  { id = group, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 0, TIME = 2000 } }
-)
-proxy:send("STOP_SCENE_RAMP", scene)
-T.eq("interactive stop forwards to a target that supports it", last().command, "SET_BRIGHTNESS_STOP")
-proxy:send("PUSH_SCENE", {
-  SCENE_ID = scene.SCENE_ID,
-  ELEMENTS = "<element><brightness>52</brightness><colorEnabled>True</colorEnabled>"
-    .. "<brightnessEnabled>True</brightnessEnabled><colorX>0.41</colorX><colorY>0.39</colorY></element>",
-})
-prior = #requests
-proxy:send("RAMP_SCENE_DOWN", { SCENE_ID = scene.SCENE_ID, RATE = 2000 })
-T.eq("an older color scene can still ramp a dimmer-only group", { #requests, last() }, {
-  prior + 1,
-  { id = group, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 0, TIME = 2000 } },
-})
-proxy:send("STOP_SCENE_RAMP", scene)
-proxy:send("PUSH_SCENE", {
-  SCENE_ID = 91,
-  FLASH = "True",
-  ELEMENTS = "<element><level>100</level></element><element><delay>500</delay><level>0</level></element>",
-})
-prior = #requests
-proxy:send("ACTIVATE_SCENE", { SCENE_ID = 91 })
-clock.run(1000)
-T.eq("a saved flash scene reaches the linked group on each cycle", {
-  requests[prior + 1].parameters.LEVEL,
-  requests[prior + 2].parameters.LEVEL,
-  requests[prior + 3].parameters.LEVEL,
-}, { 100, 0, 100 })
-proxy:send("SET_LEVEL", { LEVEL = 58 })
-clock.run(6000)
-T.eq("manual command cancels the linked flash", { #requests, last().parameters.LEVEL }, { prior + 4, 58 })
-providers[appBinding] = replacement
-setup:bindingsChanged(appBinding)
-prior = #requests
-proxy:send("RAMP_SCENE_UP", { SCENE_ID = 89, RATE = 2000 })
-clock.run(500)
-T.eq(
-  "a linked dimmer without native ramp goes to the ramp's end at once",
-  { #requests, last().command, last().parameters.LEVEL },
-  { prior + 1, "SET_LEVEL", 100 }
-)
-proxy:send("STOP_RAMP_SCENE", { SCENE_ID = 89 })
-clock.run(2000)
-T.eq("a stop after it sends nothing more", #requests, prior + 1)
-proxy:send("CLEAR_ALL_SCENES")
-
-T.section("The library owns native keypad settings and groups in connected mode")
+T.section("The library owns native keypad settings in connected mode")
 providers[appBinding] = light
 setup:bindingsChanged(appBinding)
 proxy:send("SET_BUTTON_COLOR", { BUTTON_ID = "0", ON_COLOR = "a1b2c3" })
@@ -638,67 +513,6 @@ T.eq("a linked keypad receives both configured colors", proxy:toldLink(200, "BUT
   { ON_COLOR = "a1b2c3", OFF_COLOR = "223344" },
 })
 
-local loadGroup, driverGroup = 9172, 9173
-proxy:send("JOIN_GROUP", { GROUP_ID = loadGroup, KEEP_SYNC = true })
-T.eq("library stores synced load group", adapter.light.groups:all()[tostring(loadGroup)], true)
-prior = #requests
-proxy:send("ON")
-T.eq(
-  "a synced load group receives the command once",
-  { #requests, last().id, last().command },
-  { prior + 1, loadGroup, "ON" }
-)
-proxy:send("GROUP_SET_LEVEL", { GROUP_ID = loadGroup, LEVEL = 35 })
-T.eq("member command reaches the actual connected light once", { #requests, last() }, {
-  prior + 2,
-  { id = light, command = "SET_LEVEL", parameters = { LEVEL = 35 } },
-})
-proxy:send("GROUP_START_RAMP", { GROUP_ID = loadGroup, RAMP_UP = "true", RATE = 1000 })
-T.eq("hold rate still uses the library's distance scaling", last(), {
-  id = light,
-  command = "RAMP_TO_LEVEL",
-  parameters = { LEVEL = 100, TIME = 770 },
-})
-proxy:send("LEAVE_GROUP", { GROUP_ID = loadGroup })
-T.eq("load group leave removes membership", adapter.light.groups:all()[tostring(loadGroup)], nil)
-
-EC.LIGHT_GROUP_JOIN({ GROUP_ID = driverGroup, MEMBER_ID = "member" })
-T.eq(
-  "group driver receives the member's actual state on join",
-  { last().id, last().command },
-  { driverGroup, "LIGHT_GROUP_STATE" }
-)
-prior = #requests
-EC.LIGHT_GROUP_COMMAND({ GROUP_ID = driverGroup, KIND = "level", LEVEL = 44, RATE = 250 })
-T.eq("group driver's resolved level reaches the target once", { #requests, last() }, {
-  prior + 1,
-  { id = light, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 44, TIME = 250 } },
-})
-T.eq("group level stays unconfirmed until the target reports", proxy.level, 23)
-EC.LIGHT_GROUP_COMMAND({ GROUP_ID = driverGroup, KIND = "color", X = 0.41, Y = 0.39, RATE = 250 })
-T.eq("group color remains a color command", { last().id, last().command }, { light, "SET_COLOR_TARGET" })
-prior = #requests
-EC.LIGHT_GROUP_COMMAND({ GROUP_ID = driverGroup, KIND = "level", LEVEL = 51, X = 0.42, Y = 0.38, RATE = 250 })
-T.eq("a combined group command forwards each supported aspect exactly once", {
-  #requests,
-  requests[prior + 1].command,
-  requests[prior + 1].parameters.LIGHT_COLOR_TARGET_X,
-  last(),
-}, {
-  prior + 2,
-  "SET_COLOR_TARGET",
-  0.42,
-  { id = light, command = "RAMP_TO_LEVEL", parameters = { LEVEL = 51, TIME = 250 } },
-})
-EC.LIGHT_GROUP_LEAVE({ GROUP_ID = driverGroup })
-T.eq("group driver leave removes membership", adapter.light.groups:drivers()[tostring(driverGroup)], nil)
-
-providers[appBinding] = group - 1
-setup:bindingsChanged(appBinding)
-prior = #requests
-EC.LIGHT_GROUP_COMMAND({ GROUP_ID = group - 1, KIND = "level", LEVEL = 41, RATE = 0 })
-proxy:send("GROUP_SET_LEVEL", { GROUP_ID = group - 1, LEVEL = 41 })
-T.eq("a group never receives a member command echoed back through its own target link", #requests, prior)
 providers[appBinding] = replacement
 setup:bindingsChanged(appBinding)
 

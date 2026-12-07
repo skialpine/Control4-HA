@@ -928,19 +928,6 @@ for _, case in ipairs({
     end,
   },
   {
-    name = "an override forwarded to a quiet group",
-    retire = function(f)
-      local devices = C4:GetDevices()
-      devices[P.PROXY_DEVICE].variables = f.proxy.vars
-      devices[9179] = { deviceName = "Quiet Load Group" }
-      ShimSetDevices(devices)
-      f.proxy:send("JOIN_GROUP", { GROUP_ID = 9179, KEEP_SYNC = true })
-      f.proxy:send("ON")
-      T.eq("group forwarding does not send a direct request", #f.calls, 1)
-      f.proxy:send("LEAVE_GROUP", { GROUP_ID = 9179 })
-    end,
-  },
-  {
     name = "selection change",
     retire = function(f)
       f.adapter:bind(f.consumer, "light.replacement")

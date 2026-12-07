@@ -551,10 +551,7 @@ end
 function LightProxy:sync(view, awaiting, now)
   awaiting = awaiting or {}
   now = now or C4:GetTime()
-  local lo, hi = 1, 100
-  if not (self.device and self.device.targetControls) then
-    lo, hi = self.settings:onRange()
-  end
+  local lo, hi = self.settings:onRange()
   local ramping = view.levelTarget ~= nil and view.levelMs > 0
   local endsOff = not ramping and not view.on and (self.level.level or 0) > 0
   self.ledsSent = false
@@ -695,11 +692,10 @@ end
 --- device since a start or a loss, which the light tells whatever it is. One already told since the connection
 --- came online is not told again.
 --- @param aspects LightAspect[]
---- @param force boolean|nil Also repeat aspects already told since this connection opened.
-function LightProxy:resay(aspects, force)
+function LightProxy:resay(aspects)
   for _, aspect in ipairs(aspects) do
     local key = aspect == "color" and "color" or "level"
-    if force or not self.toldSince[key] then
+    if not self.toldSince[key] then
       self.resayDue[key] = true
     end
   end
