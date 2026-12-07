@@ -809,11 +809,11 @@ Diagnostics is on: the player's confirmed state, the read of the project's
 devices and mini-apps, the room's HA Media Apps connections, and the offer it
 builds.
 
-On a lab controller running the 2026-12-06 candidate, with 74 driver devices,
-six Media Players, six HA Media Apps and twelve Universal Minidrivers, one Media
-Player's Device Setup view was requested 20 times in a row. Its room had three
-apps, all connected. Logging was Off at level 3, the clock was
-`C4:GetTickCount`, and no samples were excluded; every view finished `ok`.
+On a lab controller running the 2026-12-06 candidate, in a test project of about
+75 driver devices with about a dozen Universal Minidrivers, one Media Player's
+Device Setup view was requested 20 times in a row. Logging was Off at level 3,
+the clock was `C4:GetTickCount`, and no samples were excluded; every view
+finished `ok`.
 
 | Operation                       | Samples | Min (ms) | Median (ms) | p95 (ms) | Max (ms) |
 | ------------------------------- | ------: | -------: | ----------: | -------: | -------: |
@@ -825,8 +825,9 @@ Most of each view is the Media Player confirming its own connection to Home
 Assistant Connection before it reports a confirmed state (`binding.validation`,
 with `binding.output_read` for the Coordinator's output). The read of the
 project's devices and mini-apps, and the offer built from it, take the remaining
-few milliseconds. That read is made once per view, so its cost does not grow
-with the number of apps offered.
+few milliseconds. These samples cover one project size; the read and the offer
+grow with the project's media players and apps, and a larger project has not
+been measured.
 
 ## Filtered selected state recovery
 

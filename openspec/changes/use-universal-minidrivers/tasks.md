@@ -31,12 +31,12 @@
     one room, then three into a second room, each read back on its App input
     with `GetBindingsByDevice`.
   - Time of the read (2026-12-06): Media Player's opt-in timing report times it,
-    with the rest of Device Setup's view, as `media_apps.view`. On the lab test
-    project (74 driver devices, six Media Players, twelve UMs), 20 views took a
-    median of 42 ms (min 41, p95 46, max 48), with logging Off at level 3 and
-    the clock `C4:GetTickCount`. Most of that is the player confirming its own
-    connection; the device and mini-app read takes a few milliseconds and is
-    made once per view. Details are in `documentation/performance-contract.md`.
+    with the rest of Device Setup's view, as `media_apps.view`. On a lab test
+    project of about 75 driver devices, 20 views took a median of 42 ms (min 41,
+    p95 46, max 48), with logging Off at level 3 and the clock
+    `C4:GetTickCount`. Most of that is the player confirming its own connection;
+    the device and mini-app read and the offer take a few milliseconds at this
+    project size. Details are in `documentation/performance-contract.md`.
     The read doesn't depend on controller hardware, so it is measured on the lab
     test project rather than an installed one (decided 2026-12-06).
 
