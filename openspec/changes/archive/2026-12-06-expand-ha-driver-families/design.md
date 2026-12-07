@@ -19,14 +19,14 @@ Thermostat 108, Lock 102, Alarm Panel 102 and Media Player 102. Exact package
 comparisons remain necessary, especially where the recorded Fan and Alarm Panel
 evidence used source. BP licensing evidence for these families is unresolved in
 the pinned inventory.
-[Predecessor contracts](../../../documentation/compatibility.md#existing-bp-children-on-the-updated-coordinator)
-· [Source inventory](../../../provenance/sources.json)
+[Predecessor contracts](../../../../documentation/compatibility.md#existing-bp-children-on-the-updated-coordinator)
+· [Source inventory](../../../../provenance/sources.json)
 
 The template is pinned to Finite Labs v0.9.119 with `light` and `ui` enabled.
 Its general example supplies lifecycle and packaging patterns. Example Light
 shows how a template library owns the native surface while the adapter supplies
 device facts. The pin contains no equivalent dedicated library for the new
-native families. [Template reuse](../../../documentation/template-reuse.md)
+native families. [Template reuse](../../../../documentation/template-reuse.md)
 
 ## Goals / Non-Goals
 
@@ -155,8 +155,8 @@ inapplicable with the reason. Apply this alongside the predecessor task matrix.
 | Recover from a failed connection, stale list or setup denial | Use shared status, actionable recovery, Log Mode/Level and opt-in timing. Preserve selections and drafts through recovery.                                                                                                       |
 | Use an advanced native feature                               | Check for a useful family equivalent and verify it on the actual native surface. Examples include fan speed levels, independent blind lift and tilt, dual thermostat setpoints and media routing.                                |
 
-[Light and Switch Device Setup](../../../documentation/device-setup.md) ·
-[Shared Quick Setup requirements](../build-ha-driver-suite/specs/device-setup/spec.md)
+[Light and Switch Device Setup](../../../../documentation/device-setup.md) ·
+[Shared Quick Setup requirements](../../build-ha-driver-suite/specs/device-setup/spec.md)
 
 ### 5. Extend the Bridge only for demonstrated gaps
 

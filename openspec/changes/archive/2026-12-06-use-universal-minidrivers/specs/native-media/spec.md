@@ -5,7 +5,7 @@
 ### Requirement: Media Apps for the apps a player has
 The suite SHALL carry no app driver of its own and SHALL use Control4's Universal Minidrivers for every service. Media Player's Device Setup SHALL offer each mini-app already in the project that the player can open, with a note that more apps are added in Composer, and SHALL connect only the ones the installer chooses.
 
-#### Scenario: The installer sees the apps the project has
+#### Scenario: The installer adds apps for a player
 - **WHEN** the project has Netflix, Hulu, Paramount+ and Max Universal Minidrivers connected to a TV in another room
 - **THEN** Device Setup offers those four apps, with a note to add other apps' Universal Minidrivers in Composer
 

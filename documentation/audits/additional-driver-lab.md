@@ -313,8 +313,9 @@ Assistant.
 The fresh Coordinator initially authenticated its WebSocket while its HTTPS
 state reads failed before a transfer. A later build uses the explicitly
 configured CA bundle for those reads. With the same endpoint, token and CA,
-both subscriptions and both state snapshots passed. The required installer
-Programming and post-upgrade regression checks are pending.
+both subscriptions and both state snapshots passed. The installer Programming
+and post-upgrade checks passed later (2026-12-06): both published packages
+updated in place and kept their wiring, settings, variables and Programming.
 [DriverWorks URL options](https://control4.github.io/docs-driverworks-api/#setoption)
 
 ## Reboot qualification

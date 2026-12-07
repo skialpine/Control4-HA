@@ -32,5 +32,6 @@ operated its Home Assistant entity, or for read-only families matched it.
 The physical Apple TV checks are the owner's: catalog app IDs, opening apps and
 remote keys (8.4), and Control4's Apple TV driver as the room's player (8.6).
 Waking a sleeping Apple TV through Control4 and the owner's check with the
-suite Media Player as the room's player are still open. No other family claims
-a physical device.
+suite Media Player as the room's player were not run and are not claimed. No
+other family claims a physical device, and no keypad LED was read back: a keypad
+without hardware has no LED variables (7.4).
