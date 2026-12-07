@@ -5,7 +5,6 @@
 local log = require("lib.logging")
 local persist = require("lib.persist")
 local Timer = require("lib.light.timer")
-local Fade = require("lib.light.fade")
 
 require("lib.utils")
 require("drivers-common-public.global.lib")
@@ -16,9 +15,6 @@ local P_SCENES = "scenes"
 
 -- The proxy's color mode for a color temperature.
 local COLOR_MODE_CCT = 1
-
--- How often a software scene walk sends its next level.
-local WALK_STEP_MS = 250
 
 --- One step of a scene, as stored.
 --- @class LightSceneStep
@@ -41,7 +37,7 @@ local WALK_STEP_MS = 250
 --- @field state integer
 
 --- What the timer does when it fires: take the step it waited for, or move to the next one.
---- @alias LightSceneDue "apply"|"advance"|"walk"
+--- @alias LightSceneDue "apply"|"advance"
 
 --- The one scene running.
 --- @class LightSceneRun
@@ -49,14 +45,6 @@ local WALK_STEP_MS = 250
 --- @field idx integer The step taken or waited for, 0 before the first.
 --- @field due LightSceneDue
 --- @field waited boolean This pass of a flash scene waited on a delay or a rate.
---- @field walk LightSceneWalk|nil The level the library walks for a load without a fade of its own.
-
---- @class LightSceneWalk
---- @field from number
---- @field to number
---- @field elapsed integer
---- @field duration integer
---- @field wait integer|nil The rest of a scene step after its walk; nil for a Ramp Scene, whose walk ends the run.
 
 --- @class LightScenes
 --- @field light Light
@@ -220,46 +208,6 @@ function Scenes:_advance()
   return self:_apply()
 end
 
---- The adapter's confirmed level 0-100 where the load has no fade of its own, so the library walks the level.
---- @param self LightScenes
---- @param interactive boolean A Ramp Scene Up or Down rather than a scene step.
---- @return number|nil
-local function softwareLevel(self, interactive)
-  local adapter = self.light.adapter
-  return adapter.softwareSceneLevel and adapter:softwareSceneLevel(interactive) or nil
-end
-
---- Walk the level from `from` to `to` over `duration` ms on the scene timer, so a stop or an override ends it.
---- @private
---- @param from number
---- @param to number
---- @param duration integer
---- @param wait integer|nil
-function Scenes:_walk(from, to, duration, wait)
-  self.run.due = "walk"
-  self.run.walk = { from = from, to = to, elapsed = 0, duration = duration, wait = wait }
-  self:_arm(math.min(WALK_STEP_MS, duration))
-end
-
---- The walk's next level.
---- @private
---- @return LightIntent
-function Scenes:_walkLevel()
-  local run = self.run
-  local walk = run.walk
-  walk.elapsed = math.min(walk.elapsed + WALK_STEP_MS, walk.duration)
-  local level = Fade.between(walk.from, walk.to, walk.elapsed / walk.duration)
-  if walk.elapsed < walk.duration then
-    self:_arm(math.min(WALK_STEP_MS, walk.duration - walk.elapsed))
-  elseif walk.wait then
-    run.walk, run.due = nil, "advance"
-    self:_arm(walk.wait)
-  else
-    self:stopSteps()
-  end
-  return { kind = "level", level = level, rateMs = 0, source = "scene" }
-end
-
 --- Take the run's step, and time the move to the next from the step's own rate.
 --- @private
 --- @return LightIntent|nil
@@ -274,26 +222,11 @@ function Scenes:_apply()
   if ms > 0 then
     run.waited = true
   end
-  -- A step's own command replaces a scene ramp still running.
-  self.ramping = false
-  local intent = stepIntent(step)
-  local from = intent and intent.level ~= nil and step.brightnessRate > 0 and softwareLevel(self, false)
-  if from then
-    self:_walk(from, intent.level, step.brightnessRate, math.max(1, ms - step.brightnessRate))
-    if intent.color then
-      return {
-        kind = "color",
-        color = intent.color,
-        rateMs = step.colorRate,
-        sceneColorRate = step.colorRate,
-        source = "scene",
-      }
-    end
-    return nil
-  end
   run.due = "advance"
   self:_arm(ms)
-  return intent
+  -- A step's own command replaces a scene ramp still running.
+  self.ramping = false
+  return stepIntent(step)
 end
 
 --- End the run: no later step moves the light. A step's ramp in flight is Motion's and runs on.
@@ -334,8 +267,6 @@ function Scenes:step(id, _now)
   end
   if run.due == "apply" then
     return self:_apply()
-  elseif run.due == "walk" then
-    return self:_walkLevel()
   end
   return self:_advance()
 end
@@ -443,25 +374,14 @@ function Scenes:_ramp(tParams, up)
     return nil
   end
   self:stopSteps()
-  local rateMs = math.max(0, tointeger(Select(tParams, "RATE")) or 0)
-  local target = up and 100 or 0
-  local from = id and rateMs > 0 and softwareLevel(self, true)
-  if from and from ~= target then
-    -- Walk the ramp in place of the load's fade, ending a library ramp still running.
-    local was = self.ramping
-    self.ramping = false
-    self.run = { id = id, idx = 0, due = "walk", waited = false }
-    self:_walk(from, target, math.max(1, math.ceil(rateMs * math.abs(target - from) / 100)), nil)
-    return was and { kind = "stop", source = "scene" } or nil
-  end
   local last = scene and scene.elements[#scene.elements]
   local step = last and stepIntent(last)
   self.ramping = true
   return {
     kind = "level",
-    level = target,
+    level = up and 100 or 0,
     color = step and step.color or nil,
-    rateMs = rateMs,
+    rateMs = math.max(0, tointeger(Select(tParams, "RATE")) or 0),
     source = "scene",
     ramp = true,
   }

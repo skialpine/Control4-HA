@@ -208,7 +208,6 @@ Types.API = 2
 --- @field isButtonEcho? fun(self: LightAdapter, command: string): boolean Ignore a button action the adapter is publishing.
 --- @field delegateGroup? fun(self: LightAdapter, intent: LightIntent, groupId: integer|nil): boolean
 ---   A bound target owns the decoded group command, including its native brightness range.
---- @field softwareSceneLevel? fun(self: LightAdapter, interactive: boolean): number|nil Confirmed level for a software fade.
 --- @field validateScene? fun(self: LightAdapter, intent: LightIntent): boolean
 --- @field delegateScene? fun(self: LightAdapter, intent: LightIntent): boolean A linked target owns this intent.
 --- @field send fun(self: LightAdapter, cmd: LightCommand): LightRest|nil Put one command on the wire. It must not

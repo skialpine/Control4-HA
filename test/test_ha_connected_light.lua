@@ -609,13 +609,13 @@ prior = #requests
 proxy:send("RAMP_SCENE_UP", { SCENE_ID = 89, RATE = 2000 })
 clock.run(500)
 T.eq(
-  "linked dimmer without native ramp receives bounded level steps",
+  "a linked dimmer without native ramp goes to the ramp's end at once",
   { #requests, last().command, last().parameters.LEVEL },
-  { prior + 2, "SET_LEVEL", 43 }
+  { prior + 1, "SET_LEVEL", 100 }
 )
 proxy:send("STOP_RAMP_SCENE", { SCENE_ID = 89 })
 clock.run(2000)
-T.eq("stopping a linked software ramp leaves the last step in place", #requests, prior + 2)
+T.eq("a stop after it sends nothing more", #requests, prior + 1)
 proxy:send("CLEAR_ALL_SCENES")
 
 T.section("The library owns native keypad settings and groups in connected mode")

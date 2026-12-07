@@ -917,8 +917,8 @@
         {
           "path": "src/lib/light/scenes.lua",
           "source_path": "template/src/lib/light/scenes.lua",
-          "sha256": "254bdfaa68d24e5d86048df3211018990b117685811edcdcd01e179b1b0322e7",
-          "changes": "Software scene fade walk and connected-light scene hooks and rates; pending owner decision and upstream"
+          "sha256": "cd55c73f001a2cf30b352cdea674c296b9c02c8ee47377a1295840eae4002239",
+          "changes": "Connected-light scene hooks: step rates for a linked target and a check that it can take every step; pending owner decision and upstream"
         },
         {
           "path": "src/lib/light/picks.lua",
@@ -959,7 +959,7 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "0e661d9e31724d82f6e90de6ddcb56616709b9d76cb7d991dea6033c84a4c6da",
+          "sha256": "788e26af31b61b66a6f6900318643323619847f9794710f2805d65f5ebd5fe32",
           "changes": "Annotations for the changes kept in the Light library"
         },
         {
@@ -1055,7 +1055,7 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "cf2be5f398267f83e9b2de3f3f76f519e160d48cff3f24bcc5de3959b050fc7c",
+          "sha256": "75c2dcdf7d5de24967cf8af3c6b8a62b9c36fbe08f1018790309cc077b41e6bd",
           "changes": "Pins the contract text of the kept Light types changes"
         },
         {

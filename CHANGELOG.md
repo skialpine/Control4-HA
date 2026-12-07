@@ -27,6 +27,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   restore its last brightness.
 - Light: a dimmer whose Home Assistant light has no transitions fades over the
   Control4 rate in steps, up to four a second, rather than changing at once.
+- Light: a scene on a linked Control4 light that can't ramp goes to each level
+  at once, as the light's other commands do, rather than in steps.
 
 ### Removed
 

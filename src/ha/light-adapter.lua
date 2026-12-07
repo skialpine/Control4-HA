@@ -606,19 +606,6 @@ function Adapter:validateScene(intent)
   return device ~= nil and (not intent.color or device.color or (intent.color.mode == Color.CCT and device.cct ~= nil))
 end
 
-function Adapter:softwareSceneLevel(interactive)
-  if self.connected.enabled then
-    local state = self.connected:state()
-    if
-      state.ready
-      and state.device.dims
-      and (not state.controls.ramp or interactive and not state.controls.brightnessStop)
-    then
-      return state.report.on and state.report.level * 100 or 0
-    end
-  end
-end
-
 function Adapter:delegateScene(intent)
   if not self.connected.enabled then
     return false

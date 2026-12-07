@@ -21,9 +21,8 @@ App On lets the connected light or group choose its current On preset. Selecting
 a level such as 35% sends that level to the target. A target's watched state
 confirms the displayed level. An Advanced Lighting Scene can include the Light
 driver or the connected light or group. A scene that includes the Light driver
-operates its current target, including delayed and flashing steps. Dimmers
-without native transitions fade in steps, up to four updates per second.
-Existing scenes saved on a Light before its update keep working.
+operates its current target, including delayed and flashing steps. Existing
+scenes saved on a Light before its update keep working.
 
 ## Choose the app and button behavior
 
