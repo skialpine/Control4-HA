@@ -285,8 +285,8 @@ access token included; use it only to troubleshoot, then turn it back down.
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
 Where logs go: **Print** for the Lua tab, **Log** for the controller log.
-Logging turns off after three hours. Logs never include the access token or the
-contents of Home Assistant messages.
+Logging turns off after three hours. Below **6 - Ultra**, logs never include the
+access token or the contents of Home Assistant messages.
 
 ##### Latency Diagnostics \[ **_Off_** | On \]
 
