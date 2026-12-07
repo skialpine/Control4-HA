@@ -1,9 +1,15 @@
-.PHONY: check-provenance check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
+.PHONY: check-provenance check-luacheck check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
 check-provenance:
 	python3 tools/check_provenance.py
 
 # A changed template file must carry its reviewed hash, so check catches it locally.
 check: check-provenance
+
+# luacheck (brew install luacheck; CI installs Ubuntu's lua-check) on the suite's
+# own Lua; .luacheckrc lists the globals and leaves the template's files out.
+check-luacheck:
+	luacheck --no-color -q src drivers
+check: check-luacheck
 
 test: test-project test-setup-ui test-manuals
 test-project:

@@ -4,9 +4,19 @@
 -- runtime provides some (C4, Properties, Variables, the RFP/EC/OPC handler tables),
 -- the vendored drivers-common-public library and src/lib define the rest, and the
 -- drivers set Director's callbacks (OnDriverInit and the like). Any other global a
--- file reads or sets is reported. Vendored code is not ours to lint.
+-- file reads or sets is reported. Vendored code and the files copied from the
+-- driver template (src/lib and src/constants.lua, recorded by hash in
+-- provenance/sources.json) are not ours to lint: a fix to them goes upstream.
 std = "luajit"
-exclude_files = { "vendor/**", "build/**", "dist/**", ".cache/**", "node_modules/**" }
+exclude_files = {
+  "vendor/**",
+  "src/lib/**",
+  "src/constants.lua",
+  "build/**",
+  "dist/**",
+  ".cache/**",
+  "node_modules/**",
+}
 
 -- Callbacks keep the parameters Director passes, used or not.
 unused_args = false

@@ -1,10 +1,11 @@
 # Building the development suite
 
 These commands create development foundations, not qualified feedback packages.
-Run Python 3.15, LuaJIT 2.1, Node, StyLua 2.6.0 and luacheck (`make check` runs
-it with the globals in `.luacheckrc`). Python build dependencies are constrained
-by `requirements-build.lock`; runtime Lua dependencies come from the Copier pin
-in `provenance/template-lock.json`.
+Run Python 3.15, LuaJIT 2.1, Node, StyLua 2.6.0 and luacheck. `make check` runs
+luacheck on the suite's own Lua with the globals in `.luacheckrc`; the files
+copied from the template are left to the template. Python build dependencies are
+constrained by `requirements-build.lock`; runtime Lua dependencies come from the
+Copier pin in `provenance/template-lock.json`.
 
 Initialize with the template's `make init`. Pin its driverpackager checkout:
 

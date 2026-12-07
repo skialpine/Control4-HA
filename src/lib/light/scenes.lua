@@ -496,8 +496,8 @@ end
 --- @param tParams table<string, string>
 --- @param _now LightNow
 --- @return LightIntent|nil
-function Scenes:deactivate(tParams, now)
-  return self:stopRamp(tParams, now)
+function Scenes:deactivate(tParams, _now)
+  return self:stopRamp(tParams, _now)
 end
 
 --- RAMP_SCENE_UP or RAMP_SCENE_DOWN, unless the scene ignores ramps: the steps stop, and the light ramps to

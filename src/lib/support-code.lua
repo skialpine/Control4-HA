@@ -19,13 +19,11 @@ OPC.suppressDebug["Support Code"] = true
 local SupportCode = {}
 SupportCode.__index = SupportCode
 
--- luacheck: push ignore 211 411 (both #ifdef branches are in the source)
 --#ifdef DRIVERCENTRAL
 local SECRET = "__SUPPORT_CODE_SECRET__"
 --#else
 local SECRET = ""
 --#endif
--- luacheck: pop
 
 --- Shorter is an unset or unsubstituted secret, whose codes anyone could work out.
 local MIN_SECRET_LENGTH = 32

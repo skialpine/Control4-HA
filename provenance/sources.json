@@ -1001,8 +1001,8 @@
         {
           "path": ".github/workflows/build.yml",
           "source_path": "template/.github/workflows/build.yml.jinja",
-          "sha256": "1007dea9af1aa0d1f79c43d6fd2c5e37533989840f173ee3b66493afe62a0274",
-          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering."
+          "sha256": "d87e8040a5adbb75b38f17d6bd133a7764bcf7fee94eb22975be305fde7c36cf",
+          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering. Install luacheck for make check."
         },
         {
           "path": ".github/workflows/label-release-pr.yml",

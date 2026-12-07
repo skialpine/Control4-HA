@@ -148,7 +148,8 @@ function Ledger:heard(report, now)
       and self:_ourOffOut()
     then
       -- Beside an off while one of ours is out, or alone from a device that reports one attribute at a time,
-      -- the level is only the one the light keeps for its next on, so it is not history.
+      -- the level is only the one the light keeps for its next on.
+      value = nil
     elseif value ~= nil and self:_weigh(aspect, value, report, now, out) == "history" then
       history[#history + 1] = aspect
     end

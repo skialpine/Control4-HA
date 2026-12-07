@@ -45,7 +45,7 @@ function Color.hsvToRGB(h, s, v)
   local hh = ((h or 0) / 60) % 6
   local x = c * (1 - math.abs((hh % 2) - 1))
   local m = vf - c
-  local r, g, b
+  local r, g, b = 0, 0, 0
   if hh < 1 then
     r, g, b = c, x, 0
   elseif hh < 2 then
