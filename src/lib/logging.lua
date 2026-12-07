@@ -65,11 +65,13 @@ local LOG_LEVEL_PROPERTY = "Log Level"
 
 -- A DriverCentral build stops at Debug unless the Support Code opens the Lua window (lib/support-code.lua). Tests run
 -- the source as it is, where the second line wins.
+-- luacheck: push ignore 211 411 (both #ifdef branches are in the source)
 --#ifdef DRIVERCENTRAL
 local DEFAULT_MAX_LOG_LEVEL = Log.LogLevel.DEBUG
 --#else
 local DEFAULT_MAX_LOG_LEVEL = Log.LogLevel.ULTRA
 --#endif
+-- luacheck: pop
 
 --- Creates a new instance of the Log class.
 --- @return Log log A new instance of the Log class.

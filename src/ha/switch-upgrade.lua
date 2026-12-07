@@ -27,7 +27,6 @@ local shared = require("ha.upgrade-shared")
 local blankStage = shared.blankStage
 local hasProgrammingWork = shared.hasProgrammingWork
 local loadRetryMessages = shared.loadRetryMessages
-local migrationCheck = shared.migrationCheck
 local movedScenesNeedRecheck = shared.movedScenesNeedRecheck
 local oldDriverName = shared.oldDriverName
 local ownershipMessage = shared.ownershipMessage

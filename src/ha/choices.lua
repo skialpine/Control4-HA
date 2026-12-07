@@ -108,7 +108,8 @@ end
 -- Returns valid, eligible, dims for a companion device choice; valid is false
 -- when the metadata is malformed and the whole list must be rejected.
 local function choiceEligibility(ctx, item, choice, id, entry)
-  local projected, eligible = ctx.projected, false
+  local projected = ctx.projected
+  local eligible
   if choice.kind ~= "switch" and choice.kind ~= "dimmer" and choice.kind ~= "remote" then
     return false
   end
