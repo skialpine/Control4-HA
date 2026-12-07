@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "19783d2dfee4f1e392cb890657758a7d449e938b",
+      "revision": "7a8fd9412889852a51351e950322fb0378e7a0b4",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,8 +197,8 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "f92fc17d557f22b708f68a2e7c31953fd01d070f6b2a91912dcc98076e0e46ba",
-          "changes": "Copier 9.19.1 render at v0.10.7 with the OSS distribution, suite companions and light, ui and thermostat modules; embedded drivers list no app driver, since every app is Control4's Universal Minidriver"
+          "sha256": "c7c959c91de7769d7a64516bb324b4c7d6200ad9c701be55435ff6811a38dd83",
+          "changes": "Copier 9.19.1 render at v0.10.8 with the OSS distribution, suite companions and light, ui and thermostat modules; embedded drivers list no app driver, since every app is Control4's Universal Minidriver"
         },
         {
           "path": "LICENSE",
@@ -383,7 +383,13 @@
         {
           "path": "test/test_c4_shim.lua",
           "source_path": "template/test/test_c4_shim.lua",
-          "sha256": "7b3dc5b54bb548515db51614a121755b28ac408103305d64eb1f5dfc6ae79a34",
+          "sha256": "f4f99cac542c4db7434a0dee1c943b4f6fe3315d055330c6b7bad12252a73ec3",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_show_only_in_room.lua",
+          "source_path": "template/test/test_show_only_in_room.lua",
+          "sha256": "b1b489b13a178e768085d4876155ad56ead9e76c74880516f13a3358d4568b25",
           "changes": "Unmodified copy"
         },
         {
@@ -467,7 +473,7 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "99b4cab3b6d50e7d8a0533b9c14b777ed11175384d8e2adfbe422e47091b6719",
+          "sha256": "1581ec9f16535112f21989ba5102f160f81870bc714ef19fa8140743034075c5",
           "changes": "Keep suite-specific fixtures and add peer binding records and one-provider attachment semantics, GetDevices location filters, and system event registration"
         },
         {
@@ -755,7 +761,7 @@
         {
           "path": "src/lib/utils.lua",
           "source_path": "template/src/lib/utils.lua",
-          "sha256": "c4e7697b5719b0247cd08535fd536e087913ed2aa59920807c8ee874afcd6cba",
+          "sha256": "c5a9ea0a08070e728637a95be09800fa62389d17117692c4db557dc4be9f37ca",
           "changes": "Check store access before writing, skip unpacked version lookup for missing files, and share acknowledged and cancellable Director reload with the suite updater; install a carried package under another file name"
         },
         {
@@ -767,7 +773,7 @@
         {
           "path": "src/lib/companions.lua",
           "source_path": "template/src/lib/companions.lua",
-          "sha256": "cb34b1d91f450b4c099120e75ace149ad858ff92a9d8724714b400618cca55e3",
+          "sha256": "ff7ae0de6fd4b4290192057caf9d91a19228df6aee8021845062faa4c7bc60bd",
           "changes": "Add exact selected-device add and bind helpers for a shared provider. Preserve late receipts, room placement and Navigator refresh. Retain upstream automatic install for the generic setup path"
         },
         {

@@ -502,6 +502,17 @@ addresses custom timing and socket reuse, while the sole suite caller uses
 default timings and constructs a fresh socket on reconnect. The template's other
 distribution and render fixtures are tested upstream.
 
+### v0.10.8
+
+The v0.10.7 to v0.10.8 diff under `example-driver/drivers/example_light` is
+empty. The companion library's helper that shows a proxy in one room's
+Navigators moved to the shared utilities as `ShowOnlyInRoom`, so a driver module
+outside companions can use it. The suite's own exact-selected bind called the
+old local helper; it now calls the shared one, which does the same thing. The
+Director test shim gains big-endian pack and unpack, `C4:Encode`, `C4:Decode`
+and `C4:GetGeoSettings`, which no suite code calls. The upstream test for the
+helper comes with the update.
+
 ### Applying the rule by driver
 
 Light uses `example_light` as its Light V2 reference. Keep native membership,
