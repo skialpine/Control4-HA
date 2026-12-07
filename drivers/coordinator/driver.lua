@@ -15,7 +15,6 @@ local Commissioning = require("ha.commissioning")
 local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
 local notifications = require("ha.notifications")
-local installedSuite = require("ha.installed-suite")
 local driverFilenames = require("lib.driver-filenames")
 local githubUpdater = require("lib.github-updater")
 local updateSettings = require("lib.update-settings")
@@ -674,22 +673,20 @@ local function coordinatorIds()
   return ids
 end
 
---- Devices running an older suite driver take the copy this Coordinator carries.
+--- Installs the drivers this Coordinator carries, which brings the project's devices that run an older one up to date.
 local function updateCarriedDrivers()
   if Select(coordinatorIds(), 1) ~= C4:GetDeviceID() then
     return
   end
-  local packages = {}
-  for _, package in ipairs(installedSuite.packages) do
-    if package.file ~= C4:GetDriverFileName() and not IsEmpty(C4:GetDevicesByC4iName(package.file) or {}) then
-      table.insert(packages, { name = package.file, source = package.source })
+  local carried = {}
+  for _, filename in ipairs(driverFilenames) do
+    if filename ~= C4:GetDriverFileName() then
+      table.insert(carried, { name = filename })
     end
   end
-  if #packages > 0 then
-    InstallDrivers(packages):next(nil, function(err)
-      log:warn("Couldn't update the drivers in place: %s", err)
-    end)
-  end
+  InstallDrivers(carried):next(nil, function(err)
+    log:warn("Couldn't install the drivers this Coordinator carries: %s", err)
+  end)
 end
 
 function OPC.Automatic_Updates(propertyValue)

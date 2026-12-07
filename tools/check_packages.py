@@ -261,8 +261,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 ).read_bytes():
                     raise ValueError(f"{name}: must be identical to HA.Fan.c4z")
             if name == "HA.Coordinator.c4z":
-                # Quick Setup adds the default Fan; variants exist only for updates.
-                standalone = expected - {name} - set(FAN_VARIANTS)
+                standalone = expected - {name}
                 if carried != {f"c4z/{child}" for child in standalone} or any(
                     package.read(f"c4z/{child}") != (directory / child).read_bytes()
                     for child in standalone

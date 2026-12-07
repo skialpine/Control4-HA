@@ -3,7 +3,7 @@ _commit: v0.10.8
 _src_path: https://github.com/finitelabs/control4-driver-template.git
 distributions:
 - oss
-embedded_drivers: coordinator:alarm,binary-sensor,blinds,climate,event,fan,garage,humidifier,light,lock,media-apps,media-player,select,sensor,switch
+embedded_drivers: coordinator:alarm,binary-sensor,blinds,climate,event,fan,fan_3-speed,fan_4-speed,fan_5-speed,fan_6-speed,fan_9-speed,garage,humidifier,light,lock,media-apps,media-player,select,sensor,switch
 extra_build_secrets: ''
 extra_required_checks: ''
 github_org: skialpine

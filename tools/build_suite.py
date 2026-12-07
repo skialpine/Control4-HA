@@ -13,7 +13,7 @@ import sys
 import tempfile
 import zipfile
 
-from check_packages import FAN_VARIANTS, PACKAGE_NOTICES
+from check_packages import PACKAGE_NOTICES
 from package import make_zip
 from release_version import current, validate
 from setup_skill import setup_skill
@@ -153,10 +153,6 @@ def main():
     run("make", "package")
     for path in sorted((ROOT / "dist/oss/c4z").glob("*.c4z")):
         canonicalize(path)
-    # Each BP Fan variant updates in place from the same suite Fan package.
-    fan = ROOT / "dist/oss/c4z/HA.Fan.c4z"
-    for variant in FAN_VARIANTS:
-        copyfile(fan, fan.parent / variant)
     run(sys.executable, "tools/check_packages.py")
     data = (
         json.dumps(inventory(args.version, args.epoch), indent=2, sort_keys=True) + "\n"
