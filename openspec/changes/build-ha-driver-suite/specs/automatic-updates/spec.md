@@ -45,7 +45,7 @@ When the Coordinator loads, it SHALL bring project devices running an older suit
 - **THEN** it updates every installed suite driver to its own revision when it loads
 
 ### Requirement: Release and lifecycle recovery
-After a driver reload, consumers MUST recover their selections and settings and reacquire fresh state without duplicate control. An update that stops partway is finished by the next check or **Update Drivers**, which installs whatever is still out of date.
+After a driver reload, consumers MUST recover their selections and settings and reacquire fresh state without duplicate control. An update that stops partway is finished by **Update Drivers**, which forces the update and installs whatever is still out of date.
 
 #### Scenario: Coordinator reloads last
 - **WHEN** the template updater installs the Coordinator's own file after the child files
