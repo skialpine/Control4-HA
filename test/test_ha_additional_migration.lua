@@ -1924,10 +1924,11 @@ do
     end
     return readPersist(self, key, encrypted)
   end
-  T.eq("an unreadable removal intent keeps a cold wizard in recovery", {
+  T.eq(
+    "an unreadable removal intent keeps a cold wizard in recovery",
     Upgrade.new(f.wizard.hub, function() end):state().rows[1].state,
-    Upgrade.releaseBlocked(),
-  }, { "recovery", true })
+    "recovery"
+  )
   C4.PersistGetValue = readPersist
   while #pending > 0 do
     table.remove(pending, 1)()
@@ -2101,10 +2102,11 @@ do
         if stagedOff == "earlier_cutover" then
           persist._persist["HA.SwitchUpgrade.v1"] = nil
         end
-        T.eq("a new wizard restores the destructive phase independently of the full journal", {
+        T.eq(
+          "a new wizard restores the destructive phase independently of the full journal",
           Upgrade.new(f.wizard.hub, function() end):state().rows[1].state,
-          Upgrade.releaseBlocked(),
-        }, { "recovery", true })
+          "recovery"
+        )
         scene[params.MEMBER_ID] = nil
       end
       return ""

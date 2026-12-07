@@ -8,7 +8,6 @@ local persist = require("lib.persist")
 local deferred = require("deferred")
 local metrics = require("ha.performance").shared
 local choices = require("ha.choices")
-local SuiteUpdate = require("ha.release-install")
 local endpointKeys = choices.endpointKeys
 local Commissioning = {}
 Commissioning.__index = Commissioning
@@ -640,9 +639,6 @@ function Commissioning:execute(id)
   local plan = self.plan
   if self.destroyed or self.running or not plan or id ~= plan.id then
     return failure(self.destroyed and "retired" or self.running and "busy" or "preview_required")
-  end
-  if SuiteUpdate:pending() then
-    return failure("suite_update_pending")
   end
   for _, item in ipairs(plan.items) do
     if item.decision == "review" then

@@ -140,23 +140,11 @@ Prefer a separate C4 test controller where available. Do not represent another p
 
 ### 7. Automatic updates and deployment
 
-The installer initially loads the suite packages from one release in the same Composer session using Add or Update Driver, verifies that all installed instances run that revision, and enables automatic updates once on the Coordinator. Use the template OSS GitHub updater's supported capabilities and shared Production/Pre-release settings. Production is the default. Both channels install eligible updates automatically after enablement. The Coordinator owns the only update setting, channel and status. Update the exact suite package files installed on the controller, including unbound instances, from one release. Elect one owner when multiple suite Coordinators exist because installed files are controller-wide. Keep the free release independent of commercial licensing and cloud services.
+The installer loads the suite packages from one release in the same Composer session using Add or Update Driver and verifies that all installed instances run that revision.
 
-Publish all suite packages with a coherent manifest. One operation stages and verifies the complete required set before the first installation write, then applies that set under a single controller-wide owner. Director may acknowledge reloads in sequence inside that operation, with Coordinator last if the installer needs it to maintain the operation. Persist the target and recovery record across its reload. Verify the running revision of every affected instance after reload. Close an interruption by finishing the same qualified release or restoring the previous working set. A failure must not create a rapid reload loop or report success while revisions differ.
+Updates use the template's `lib.github-updater` and `lib.update-settings` as delivered, wired as Finite Labs' [ESPHome driver](https://github.com/finitelabs/control4-esphome/blob/main/drivers/esphome/driver.lua) wires them. The Coordinator has **Automatic Updates** (On by default), **Update Channel** (Production or Prerelease) and an **Update Drivers** action. Every 30 minutes, the lowest-numbered Coordinator with Automatic Updates on calls `updateAll` for the repository's driver files. **Update Drivers** forces the same call. Child drivers have no update controls. The updater updates only installed files, downloads every needed asset before writing any, updates the project's devices one file at a time and its own file last. The release is published by the template's release workflow, which attaches every `.c4z`. When the Coordinator loads, the template's `InstallDrivers` brings older project devices up to the copies the Coordinator carries.
 
-Use Finite Labs’ pinned OSS archive writer and Director reload transport.
-The Coordinator supplies the exact verified archive bytes, elects its owner
-from the installed instances and saves the archive hashes and original files
-in the owner's sandbox before its first replacement. The template transport
-uses file access and a Director operation outside the published DriverWorks
-file and update contracts. Qualify its permissions, staged archive survival
-and running-version readback on the supported controller OS before handoff.
-Keep automatic updates off by default. If an update is incomplete after a
-restart, check the saved files first. The installer can retry the same batch
-with **Check for driver updates** while automatic updates are enabled. A
-Coordinator configured to use certificate files stored in its own package
-requires an installer-managed update that preserves those files.
-[Finite Labs template updater](https://github.com/finitelabs/control4-driver-template/blob/v0.9.117/template/src/lib/github-updater.lua)
+The owner decided on 2026-12-07 to use the template updater as delivered and to retire the suite's own release check and installer: "we use template code as delivered whenever possible." The suite layer had added release manifests, digest checks, staging, a recovery journal and Coordinator ownership. Its cap of 512 KiB on the whole GitHub release list stopped every beta from updating itself once the list grew past it. A Coordinator that keeps its certificate in a file in its own driver folder needs an update by hand, because an update replaces that folder.
 
 Use Group Lighting's committed YYYYMMDDRR revision for every package and release tag, with the template's numeric version comparison. Qualify channel changes, prerelease promotion and same-day version behavior; do not silently downgrade a newer prerelease when Production is selected. Only installed drivers update. User-initiated selective commissioning uses the template companion deployment library for room/name/binding work and rerun handling; device creation is not an unattended startup or upgrade side effect.
 

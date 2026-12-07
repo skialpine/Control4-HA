@@ -42,13 +42,6 @@ end
 -- Director may restore the old variable before the other saved properties.
 C4:AddVariable("HA URL", "saved.example:8123", "STRING")
 ShimUpdateDriver()
--- Keep the Coordinator's rule for certificate files a driver update would lose.
-local releaseCheck = require("ha.release-check")
-local installActions, driverFolderTrust, releaseBlocked = releaseCheck.installActions, nil, nil
-releaseCheck.installActions = function(ready, quickSetupBusy, usesDriverLocalTrust)
-  driverFolderTrust, releaseBlocked = usesDriverLocalTrust, quickSetupBusy
-  return installActions(ready, quickSetupBusy, usesDriverLocalTrust)
-end
 dofile(root .. "drivers/coordinator/driver.lua")
 
 T.section("unconfigured startup and protected web configuration")
@@ -533,16 +526,6 @@ do
   print = realPrint
   assert(ok, failure)
 end
-do
-  local Commissioning = require("ha.commissioning")
-  local busy = Commissioning.busy
-  T.falsy("with nothing running, a suite update may install", releaseBlocked())
-  Commissioning.busy = function()
-    return true
-  end
-  T.truthy("a suite update waits while device setup is adding drivers", releaseBlocked())
-  Commissioning.busy = busy
-end
 
 T.section("original Device Link commands enter the Coordinator via ReceivedFromProxy")
 do
@@ -890,34 +873,26 @@ T.excludes("saved service data is private", text, "private-json-service-value")
 T.excludes("no secret in diagnostic output", text, "private-coordinator-token")
 T.excludes("no old token in diagnostic output", text, "private-bp-saved-token")
 T.excludes("no private URL in diagnostic output", text, "private-url-token")
-T.section("Only certificate files a driver update would lose hold the update for the installer")
-local trust = require("ha.trust-certificate")
-local savedTrust = {}
-for _, name in ipairs({
-  "HA Host",
-  "HA Port",
-  "HA Protocol",
-  "CA Certificate",
-  "CA Certificate Path",
-  "Home Assistant URL",
-}) do
-  savedTrust[name] = Properties[name]
+T.section("Update Drivers calls the template updater for the repository's drivers")
+do
+  local githubUpdater = require("lib.github-updater")
+  local updateAll, calls = githubUpdater.updateAll, {}
+  githubUpdater.updateAll = function(_, repo, filenames, includePrereleases, forceUpdate)
+    calls[#calls + 1] = { repo, filenames == require("lib.driver-filenames"), includePrereleases, forceUpdate }
+    return require("deferred").new():resolve({})
+  end
+  local channel = Properties["Update Channel"]
+  Properties["Update Channel"] = "Production"
+  ExecuteCommand("Update_Drivers", {})
+  Properties["Update Channel"] = "Prerelease"
+  ExecuteCommand("Update_Drivers", {})
+  Properties["Update Channel"] = channel
+  githubUpdater.updateAll = updateAll
+  T.eq("each run forces the update, with prereleases only on Prerelease", calls, {
+    { "skialpine/Control4-HA", true, false, true },
+    { "skialpine/Control4-HA", true, true, true },
+  })
 end
-trust.save("", "ca")
-Properties["Home Assistant URL"], Properties["HA Host"], Properties["HA Protocol"] = "", "secure.test", "HTTPS"
-Properties["HA Port"] = "8123"
-Properties["CA Certificate"], Properties["CA Certificate Path"] = "", "./local-ca.pem"
-T.truthy("a certificate file in the driver's own folder holds the update", driverFolderTrust())
-Properties["CA Certificate Path"] = "../../../../local-ca.pem"
-T.falsy("a certificate file outside the driver's folder does not", driverFolderTrust())
-Properties["CA Certificate Path"] = ""
-T.truthy("a pasted certificate is kept", trust.save(fileCertificate, "ca"))
-T.falsy("the driver's kept copy is rewritten after an update, so it does not hold it", driverFolderTrust())
-trust.save("", "ca")
-for name, value in pairs(savedTrust) do
-  Properties[name] = value
-end
-releaseCheck.installActions = installActions
 
 T.section("the timing report times the Coordinator's start")
 Properties["Latency Diagnostics"] = "On"

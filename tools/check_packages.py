@@ -285,9 +285,9 @@ def check(directory=ROOT / "dist/oss/c4z"):
             if xml.findtext("model") != PACKAGE_MODELS[name]:
                 raise ValueError(f"{name}: package/model identity mismatch")
             update_controls = {
-                "Update channel",
-                "Driver update status",
-                "CheckDriverUpdates",
+                "Automatic Updates",
+                "Update Channel",
+                "Update_Drivers",
             }
             declared = {
                 item.findtext("name")

@@ -23,7 +23,6 @@ require("lib.utils")
 local programmedService = require("ha.programmed-service")
 local lockCodes = require("ha.lock-code-manager")
 local mediaAppPackages = require("ha.media-app-packages")
-local SuiteUpdate = require("ha.release-install")
 local dataReads = require("ha.data-reads")
 local deferred = require("deferred")
 -- Home Assistant's reasons for refusing an alarm or lock code, so a refused
@@ -751,10 +750,6 @@ function Hub:_installApps(consumer, message)
         status = status,
       })
     end
-  end
-  if SuiteUpdate:pending() then
-    reply("busy")
-    return true
   end
   mediaAppPackages.install(files):next(function()
     reply("installed")

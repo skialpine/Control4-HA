@@ -1001,8 +1001,8 @@
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "470c63e24b7aed625d1d5d8e3b457983cf3a78c3e3ac8dcf6f5dd0c663a81a0d",
-          "changes": "Verify exact suite assets in a draft. Use the returned draft ID for uploads, including before the list refreshes. Verify public reruns without writes and retain prerelease promotion, and attach the installer manual PDFs tools/manuals.py names (read one per line, failing the step if the tool fails), verified by digest, with notes linking them, added to an existing draft that lacks them."
+          "sha256": "6373279c81a716aa6f996d055e2afc621d39a3d6bd1c715a163f34c3eeaf7226",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/build.yml",

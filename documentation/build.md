@@ -29,25 +29,23 @@ six pinned predecessors. [First-demo package comparison](first-demo-packages.md)
 `suite-build` invokes the template's dependency check, preprocessor, actual-use
 module discovery, version stamping, HTML documentation and driverpackager. The
 suite wrapper supplies a deterministic modified timestamp, canonical ZIP
-metadata and `dist/oss/inventory.json` with package/member SHA-256 hashes. The
-release manifest `dist/oss/ha-suite-release.json` records exact package
-filenames, hashes, sizes, driver models, minimum OS and proxy bindings. Archives
-start with an uncompressed `driver.xml` so the Coordinator can verify that the
-declared identity matches the downloaded package. `inventory.sha256` covers the
-inventory itself. The Coordinator package carries exact copies of the other
-suite archives under `c4z/`. The build canonicalizes both copies and checks
-their byte equality. It rejects a changed packager revision, unexpected secret
-substitution, extra families and forbidden modules. Versions use the Group
-Lighting convention `YYYYMMDDRR`. Increment the last two digits for each
-same-day release. For example, `2026111801` upgrades a driver at `20261118`, and
-`2026111802` upgrades `2026111801`. Builds from unchanged inputs keep the same
-version. For a release, open a pull request titled `release: v<revision>` that
-sets `VERSION` and moves the `## Unreleased` entries in `CHANGELOG.md` under
-`## v<revision> - <date>`, then runs `make docs-readme` so the README's embedded
-changelog matches. Once it merges, tag that commit with the matching numeric
-core, such as `v2026111801-rc1`. The release notes start with links to the
-manuals, followed by GitHub's list of the pull requests merged since the
-previous tag, which leaves out the release pull request and template updates
+metadata and `dist/oss/inventory.json` with package/member SHA-256 hashes.
+`inventory.sha256` covers the inventory itself. The inventory stays with the
+build; a release publishes the packages, the ZIPs and the manuals. The
+Coordinator package carries exact copies of the other suite archives under
+`c4z/`. The build canonicalizes both copies and checks their byte equality. It
+rejects a changed packager revision, unexpected secret substitution, extra
+families and forbidden modules. Versions use the Group Lighting convention
+`YYYYMMDDRR`. Increment the last two digits for each same-day release. For
+example, `2026111801` upgrades a driver at `20261118`, and `2026111802` upgrades
+`2026111801`. Builds from unchanged inputs keep the same version. For a release,
+open a pull request titled `release: v<revision>` that sets `VERSION` and moves
+the `## Unreleased` entries in `CHANGELOG.md` under `## v<revision> - <date>`,
+then runs `make docs-readme` so the README's embedded changelog matches. Once it
+merges, tag that commit with the matching numeric core, such as
+`v2026111801-rc1`. The template's release workflow publishes every `.c4z`, the
+manual PDFs and the ZIPs, with GitHub's list of the pull requests merged since
+the previous tag, which leaves out the release pull request and template updates
 (`skip-release-notes`). Production promotion needs a higher revision because
 Composer stores the numeric version. CI checks the full tag history for reuse
 and regression.
@@ -66,14 +64,8 @@ cannot pass device-control conformance. See the Light qualification report for
 the library-level results already exercised.
 
 CI uses the same suite build and inspection commands and the commit timestamp.
-`suite-verify` runs the Coordinator's release qualification against the built
-archives and verifies the manifest against the exact version and file digests.
-The installed-subset rehearsal uses the built Fan and Coordinator archives. An
-interrupted update resumes after checking the Fan's live version, then reloads
-the Coordinator and verifies completion after startup. It preserves the Light
-archive for a project with no Light instance. It verifies that
-`control4-ha-drivers.zip` contains the same C4Z packages GitHub publishes
-individually and that `control4-ha-setup.zip` contains the skill, version and
+`suite-verify` checks the built packages' identities, version, licenses and
+sizes, and that `control4-ha-setup.zip` contains the skill, version and
 canonical manuals from the same build. CI checks provenance before uploading
 artifacts. The source inventory records the applicable notices and permissions.
 `provenance/sources.json` records each copied template file by hash. A file the

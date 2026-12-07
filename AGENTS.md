@@ -110,12 +110,19 @@ through its supported contract. Leave native proxy dispatch, state, settings and
 groups with the library where it owns them. Keep driver entry points to
 family-specific adapters and wiring.
 
+Use template-provided functionality as delivered. Never replace, wrap, extend or
+"upgrade" a capability the template already provides (updates, settings,
+transport, deployment and the like) unless the owner asks for it. A missing
+feature or a template defect goes to the owner first, and then upstream as an
+issue. For example, a suite updater layered over the template's GitHub updater
+added a lot of code the suite did not need, and bugs the template did not have.
+
 Keep common HA transport, setup, migration and lifecycle behavior in shared
 `src/ha` modules. Search for existing helpers before adding one. If the template
-cannot express a needed behavior, use a narrow adapter or library extension and
-document the gap. In review, identify duplicate implementations and code that
-bypasses a library's normal entry point. Remove the duplication or record the
-compatibility requirement that justifies it.
+cannot express a needed behavior and the owner approves, use a narrow adapter or
+library extension and document the gap. In review, identify duplicate
+implementations and code that bypasses a library's normal entry point. Remove
+the duplication or record the compatibility requirement that justifies it.
 
 For every template update, review the old-to-new diff under
 `example-driver/drivers/example_light` and import applicable fixes into the
