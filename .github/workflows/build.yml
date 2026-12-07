@@ -75,7 +75,8 @@ jobs:
             fonts-dejavu-core \
             fonts-liberation \
             fonts-noto-core \
-            fonts-symbola
+            fonts-symbola \
+            lua-check
 
       - name: Initialize project
         run: make init

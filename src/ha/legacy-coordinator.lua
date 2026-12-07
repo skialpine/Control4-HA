@@ -65,8 +65,8 @@ local function verifiedSuite(owner, peer, outputs)
   local rows = C4:GetDevices({ DeviceIds = tostring(device) }) or {}
   local row = rows[device] or rows[tostring(device)]
   local model = deviceData.get(device, "model")
-  for family, package in pairs(ids.packages) do
-    if family ~= "coordinator" and row and row.driverFileName == package.file and model == package.model then
+  for packageFamily, package in pairs(ids.packages) do
+    if packageFamily ~= "coordinator" and row and row.driverFileName == package.file and model == package.model then
       return SendUIRequest(device, "HA_LEGACY_WIRE", {}) == "<legacy_wire>ignore-v1</legacy_wire>"
     end
   end

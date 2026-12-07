@@ -470,11 +470,11 @@ profiles[identity.file("alarm")] = {
     elseif zones ~= "" then
       settings["Alarm zones"], original[ALARM_ZONES] = zones, zoneNames
     end
-    local alerts, alertsMapped, alertsOriginal = alarmAlerts(properties)
+    local alertSettings, alertsMapped, alertsOriginal = alarmAlerts(properties)
     if not alertsMapped then
       return nil, false
     end
-    for name, value in pairs(alerts or {}) do
+    for name, value in pairs(alertSettings or {}) do
       settings[name] = value
     end
     for name, value in pairs(alertsOriginal or {}) do

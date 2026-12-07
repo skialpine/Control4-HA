@@ -182,12 +182,12 @@ function ReloadDriverArchive(name, selfReload)
     end
   end
   client
-    :OnConnect(function(client)
+    :OnConnect(function(connectedClient)
       if closed then
         return
       end
-      client:Write(updateProjectC4iRequest(name))
-      client:ReadUntil("\0")
+      connectedClient:Write(updateProjectC4iRequest(name))
+      connectedClient:ReadUntil("\0")
       if selfReload then
         promise:resolve("submitted")
       end

@@ -590,8 +590,8 @@ end
 table.sort(managedProperties)
 
 local function setpointLimit(value)
-  local number = tonumber(value)
-  return type(value) == "string" and number ~= nil and number == math.floor(number) and number >= 0 and number <= 230
+  local limit = tonumber(value)
+  return type(value) == "string" and limit ~= nil and limit == math.floor(limit) and limit >= 0 and limit <= 230
 end
 
 local definition = {

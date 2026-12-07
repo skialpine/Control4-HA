@@ -127,9 +127,9 @@ function M.commands(current)
   end
   return register
 end
-function M.choices(page, includeFamilies, nativePicker)
+function M.choices(catalogPage, includeFamilies, nativePicker)
   local result = {}
-  for _, row in ipairs(page.entities) do
+  for _, row in ipairs(catalogPage.entities) do
     local choice = row.attributes.device_choice
     local load = choice and choice.source_load
     local description = choice
@@ -184,12 +184,12 @@ function M.choices(page, includeFamilies, nativePicker)
   end
   return {
     choices = result,
-    cursor = page.cursor,
-    total = page.total,
-    revision = page.revision,
-    next_cursor = type(page.next_cursor) == "number" and page.next_cursor or nil,
-    helper = page.source == "companion",
-    catalogWarning = page.names_unavailable or nil,
+    cursor = catalogPage.cursor,
+    total = catalogPage.total,
+    revision = catalogPage.revision,
+    next_cursor = type(catalogPage.next_cursor) == "number" and catalogPage.next_cursor or nil,
+    helper = catalogPage.source == "companion",
+    catalogWarning = catalogPage.names_unavailable or nil,
   }
 end
 return M

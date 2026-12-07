@@ -828,10 +828,10 @@ function Upgrade:checkpointSceneRemoval(record)
       return "saved migration phase does not permit scene removal"
     end
   end
-  local wroteIntent, previousStatus, status = false, nil, nil
+  local wroteIntent, previousStatus, checkpointStatus = false, nil, nil
   record.phase = PHASE.scene_transfer
   pollReadback(function(attempt)
-    status = "operation closed"
+    checkpointStatus = "operation closed"
     if not self.closed then
       local planIssue = savedPlanIssue()
       if not wroteIntent and not planIssue then
@@ -841,7 +841,7 @@ function Upgrade:checkpointSceneRemoval(record)
         persist:flush(key)
         wroteIntent = true
       end
-      status = planIssue or "saved removal intent missing"
+      checkpointStatus = planIssue or "saved removal intent missing"
       if wroteIntent then
         local stored, _, readIssue = readDurableObject(key)
         if not planIssue then
@@ -850,23 +850,29 @@ function Upgrade:checkpointSceneRemoval(record)
             receipt:resolve()
             return true
           elseif readIssue then
-            status = "removal intent " .. readIssue
+            checkpointStatus = "removal intent " .. readIssue
           elseif stored then
-            status = "saved removal intent differs"
+            checkpointStatus = "saved removal intent differs"
           end
         end
       end
     end
-    if status ~= previousStatus then
-      pcall(log.trace, log, "Scene migration removal checkpoint check %d: %s", attempt, status)
-      previousStatus = status
+    if checkpointStatus ~= previousStatus then
+      pcall(log.trace, log, "Scene migration removal checkpoint check %d: %s", attempt, checkpointStatus)
+      previousStatus = checkpointStatus
     end
     return false, not self.closed
   end, function(attempt, timerUnavailable)
     if timerUnavailable then
-      status = status .. " (readback timer unavailable)"
+      checkpointStatus = checkpointStatus .. " (readback timer unavailable)"
     end
-    pcall(log.trace, log, "Scene migration removal checkpoint unavailable after %d checks: %s", attempt, status)
+    pcall(
+      log.trace,
+      log,
+      "Scene migration removal checkpoint unavailable after %d checks: %s",
+      attempt,
+      checkpointStatus
+    )
     receipt:reject({ reason = "scene_checkpoint_unavailable" })
   end)
   return receipt, function()
@@ -1252,13 +1258,13 @@ function switchFlow.rollback(self, record)
   then
     return false
   end
-  local selection = replacementStatus(record, true)
+  local replacementState = replacementStatus(record, true)
   if
     (
-      selection ~= REPLACEMENT.blank
-      and selection ~= REPLACEMENT.reserved
-      and selection ~= REPLACEMENT.matching
-      and selection ~= REPLACEMENT.ready
+      replacementState ~= REPLACEMENT.blank
+      and replacementState ~= REPLACEMENT.reserved
+      and replacementState ~= REPLACEMENT.matching
+      and replacementState ~= REPLACEMENT.ready
     )
     or not expectedRelays(record, original)
     or (record.relayStarted and relays.destinationIssue(record, device, true))
@@ -2867,7 +2873,7 @@ end
 function Upgrade:switchStageIssue(record, revision)
   local source, device = record.source, record.destination
   local original, replacement = assess.assess(source.id), device and project.device(device)
-  local selection = replacement and status(device, source)
+  local replacementState = replacement and status(device, source)
   if not sameOriginal(record, original) then
     return "original_identity"
   elseif not original.bindingsVerified or codec.encode(source.edges) ~= codec.encode(original.edges) then
@@ -2882,7 +2888,7 @@ function Upgrade:switchStageIssue(record, revision)
     return "replacement_identity"
   elseif replacement.provider ~= 0 and replacement.provider ~= self.coordinator then
     return "replacement_coordinator"
-  elseif selection ~= REPLACEMENT.blank and selection ~= REPLACEMENT.reserved then
+  elseif replacementState ~= REPLACEMENT.blank and replacementState ~= REPLACEMENT.reserved then
     return "replacement_selection"
   elseif installed.upgradeRevision(self.coordinator, device) ~= revision then
     return "replacement_release"

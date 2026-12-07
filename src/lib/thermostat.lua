@@ -1118,18 +1118,18 @@ function Thermostat:_view()
     #self.sections > 0
     and (not docs or not Caps.same(self.extraState, docs.values) or not Caps.same(self.extraHidden, docs.hidden))
   then
-    local values, hidden = {}, {}
+    local extraValues, hidden = {}, {}
     for id, value in pairs(self.extraState) do
-      values[id] = value
+      extraValues[id] = value
     end
     for id, value in pairs(self.extraHidden) do
       hidden[id] = value
     end
     docs = {
-      values = values,
+      values = extraValues,
       hidden = hidden,
-      setup = Extras.setup(self.sections, values, hidden),
-      state = Extras.state(self.sections, values, hidden),
+      setup = Extras.setup(self.sections, extraValues, hidden),
+      state = Extras.state(self.sections, extraValues, hidden),
     }
     self.extraDocs = docs
   end

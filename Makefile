@@ -131,14 +131,18 @@ images: ## Compress the repo's PNGs outside resources/ (brew install pngquant ox
 # conditional has a sort_order, as Composer lists them in order only then; this
 # is what CI runs.
 
-.PHONY: check check-lua check-py check-md check-docs check-globals check-secrets check-sort-order
-check: check-lua check-py check-md check-docs check-globals check-secrets check-sort-order ## Assert all code is formatted, built docs space their lists evenly, no build reads a global its #ifdefs removed, build secrets match and every conditional has a sort_order (no rewrite)
+.PHONY: check check-lua check-luacheck check-py check-md check-docs check-globals check-secrets check-sort-order
+check: check-lua check-luacheck check-py check-md check-docs check-globals check-secrets check-sort-order ## Assert all code is formatted, luacheck finds nothing, built docs space their lists evenly, no build reads a global its #ifdefs removed, build secrets match and every conditional has a sort_order (no rewrite)
 
 check-lua:
 	@dirs=""; for d in ./drivers ./src ./test ./tools ./vendor; do \
 		[ -d "$$d" ] && dirs="$$dirs $$d"; \
 	done; \
 	[ -z "$$dirs" ] || stylua --check $(STYLUA_ARGS) -g '*.lua' $$dirs
+
+# luacheck (brew install luacheck; CI installs Ubuntu's lua-check). .luacheckrc lists the globals.
+check-luacheck:
+	luacheck --no-color -q src drivers
 
 check-py: $(VENV_STAMP)
 	$(VENV_BLACK) --check tools/*.py

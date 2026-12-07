@@ -716,8 +716,8 @@ function Hub:_switchService(rpc, reply, consumer, requestId)
   if
     lane.active
     and not SetTimer(timer, SWITCH_WAIT_MS, function()
-      for index, queued in ipairs(lane.waiting) do
-        if queued == job then
+      for index, waitingJob in ipairs(lane.waiting) do
+        if waitingJob == job then
           table.remove(lane.waiting, index)
           job.finish("timeout")
           break

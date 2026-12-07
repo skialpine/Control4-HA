@@ -154,8 +154,8 @@ function M.programmable(gesture)
   return gesture.kind ~= "press" or gesture.press_count <= maxProgrammingTaps
 end
 
-function M.retiredTap(key)
-  local count = type(key) == "string" and tonumber(key:match("/press_(%d+)$"))
+function M.retiredTap(gestureKey)
+  local count = type(gestureKey) == "string" and tonumber(gestureKey:match("/press_(%d+)$"))
   return count and count > maxProgrammingTaps
 end
 

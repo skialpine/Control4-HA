@@ -326,10 +326,10 @@ local function qualify(release, installed, target, retainBytes)
       promise = promise:next(function()
         return download(archive.asset):next(function(bytes)
           local package = archive.entry.package
-          local ok, xml = pcall(readDriverXML, bytes)
-          local proxies = ok and type(xml) == "table" and archiveProxies(xml)
+          local parsed, xml = pcall(readDriverXML, bytes)
+          local proxies = parsed and type(xml) == "table" and archiveProxies(xml)
           if
-            not ok
+            not parsed
             or type(xml) ~= "table"
             or xml.model ~= package.model
             or xml.version ~= manifest.revision
@@ -475,9 +475,9 @@ local function automaticEnabled()
   return Properties[AUTOMATIC] == "On"
 end
 
-local function installStatus(status, revision, progress)
+local function installStatus(status, installedRevision, progress)
   if status == "updated" then
-    return "Installed version " .. revision .. " on all suite drivers."
+    return "Installed version " .. installedRevision .. " on all suite drivers."
   end
   if status == "prerelease_channel" then
     return "A prerelease update is pending. Set Update channel to Pre-release in Properties, then choose Check for driver updates in Actions."
@@ -562,8 +562,8 @@ local function runSavedUpdate(ctx, request, mayWriteSaved)
     return mayWrite(ctx, request, job)
   end or nil
   if
-    not ctx.installer:runPending(guard, function(status, revision, progress)
-      complete(ctx, request, installStatus(status, revision, progress), true)
+    not ctx.installer:runPending(guard, function(status, installedRevision, progress)
+      complete(ctx, request, installStatus(status, installedRevision, progress), true)
     end)
   then
     complete(ctx, request, installStatus("attention"), true)
@@ -698,9 +698,9 @@ local function start(ctx, checkSoon)
     UpdateProperty(STATUS, ownerMessage(owner))
   end
   if not ctx.running and ctx.installer:pending() then
-    ctx.installer:runPending(nil, function(status, revision, progress)
+    ctx.installer:runPending(nil, function(status, installedRevision, progress)
       if ctx.isReady() then
-        UpdateProperty(STATUS, installStatus(status, revision, progress))
+        UpdateProperty(STATUS, installStatus(status, installedRevision, progress))
       end
     end)
   end

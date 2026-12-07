@@ -230,9 +230,9 @@ function M.resolve(catalog, request, arguments, active)
       fail("retired")
       return
     end
-    local current, failure = catalog:choice(arguments.choice_id, arguments.family, arguments.revision)
+    local current, refreshFailure = catalog:choice(arguments.choice_id, arguments.family, arguments.revision)
     if not current then
-      fail(failure or "unsupported_endpoint")
+      fail(refreshFailure or "unsupported_endpoint")
       return
     end
     if not ok then
