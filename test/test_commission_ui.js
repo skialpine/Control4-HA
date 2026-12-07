@@ -53,6 +53,9 @@ function quickSetup() {
     },
     connected: options.handlers.HA_ADD_CONNECTED,
     disconnected: options.handlers.HA_ADD_DISCONNECTED,
+    answer(command, data) {
+      options.handlers[command]({ request: sent.at(-1).params.request, ...data });
+    },
   };
 }
 
@@ -197,7 +200,7 @@ test("Quick Setup places a device in the one room named after its area and asks 
 test("a room choice that is cleared blocks the review again", () => {
   const { document, page, reply } = quickSetup();
   reply(true, undefined, { rooms: KITCHEN_ROOMS });
-  roomPage(page, [{ id: "light.island", name: "Island", area: "Kitchen", family: "light", families: ["light"] }]);
+  roomPage(page, [{ id: "light.island", name: "Island", area: "Kitchen", family: "event", families: ["event"] }]);
   const rows = document.getElementById("choice-rows");
   rows.change(rowEvent("light.island", "checked", { checked: true }));
   assert.equal(document.getElementById("review").disabled, false);
@@ -229,4 +232,30 @@ test("selections are kept per device type and reviewed together", () => {
     ["light.island", 21, undefined],
     ["fan.ceiling", 21, "fans-1"],
   ]);
+});
+
+test("the review and its results show each reason in the Coordinator's words", () => {
+  const { document, sent, page, reply, answer } = quickSetup();
+  reply(true, undefined, { rooms: KITCHEN_ROOMS });
+  roomPage(page, [{ id: "event.doorbell", name: "Doorbell", area: "Kitchen", family: "event", families: ["event"] }]);
+  document.getElementById("choice-rows").change(rowEvent("event.doorbell", "checked", { checked: true }));
+  const item = { choice_id: "event.doorbell", name: "Doorbell", family: "event", room_name: "Kitchen" };
+  document.getElementById("review").click();
+  answer("HA_ADD_PREVIEWED", {
+    id: "plan-1",
+    items: [{ ...item, decision: "review", reason: "legacy_event_match", reason_text: "Review the older event driver." }],
+  });
+  const review = document.getElementById("preview-rows").innerHTML;
+  assert.match(review, /<p>Review the older event driver\.<\/p>/);
+  assert.doesNotMatch(review, /undefined/);
+  document.getElementById("edit").click();
+  document.getElementById("review").click();
+  answer("HA_ADD_PREVIEWED", { id: "plan-2", items: [{ ...item, decision: "add" }] });
+  document.getElementById("apply").click();
+  assert.equal(sent.at(-1).command, "HA_ADD_APPLY");
+  answer("HA_ADD_RESULT", {
+    complete: false,
+    items: [{ choice_id: item.choice_id, status: "needs_attention", reason: "target_changed", reason_text: "Review it again." }],
+  });
+  assert.match(document.getElementById("result-rows").innerHTML, /<p>Needs attention<\/p><p>Review it again\.<\/p>/);
 });

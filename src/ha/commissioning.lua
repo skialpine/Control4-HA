@@ -506,7 +506,11 @@ function Commissioning:_bind(item, need, deviceId, revision)
   end)
 end
 
-function Commissioning:_deploy(item, operation)
+-- `item` was just checked against the approved plan with a fresh catalog and
+-- inventory, and `revision` is that catalog's. A driver already in the project
+-- binds on that check. An add takes time and changes the project, so a new
+-- driver binds only after both are read again.
+function Commissioning:_deploy(item, operation, revision)
   if item.decision == "keep" then
     return { status = "kept", device_id = item.device_id }
   end
@@ -565,15 +569,22 @@ function Commissioning:_deploy(item, operation)
     save(current)
     return { status = item.decision == "resume" and "resumed" or "added", device_id = deviceId }
   end
-  local function bind(deviceId)
-    if self.destroyed then
-      return attention("retired")
-    end
+  if item.device_id then
+    claim(item.device_id)
+    return deferred
+      .new()
+      :resolve()
+      :next(function()
+        return self:_bind(item, need, item.device_id, revision)
+      end)
+      :next(complete)
+  end
+  local function bindAdded(deviceId)
     return self
       :_catalog(item.family)
       :refresh(true)
       :next(function(metadata)
-        if item.decision == "add" and project.requiresPackageCheck(item.family) then
+        if project.requiresPackageCheck(item.family) then
           local added = project.device(deviceId)
           if not added or added.file ~= need.file then
             return attention(item.family == "light" and "light_add_unverified" or "retained_add_unverified")
@@ -591,9 +602,6 @@ function Commissioning:_deploy(item, operation)
         return attention(failureKind(err))
       end)
       :next(complete)
-  end
-  if item.device_id then
-    return bind(item.device_id)
   end
   local span = metrics:start("commissioning.add")
   local ok, work = pcall(project.addNamed, need, function(added)
@@ -614,7 +622,7 @@ function Commissioning:_deploy(item, operation)
     if self.destroyed then
       return attention("retired")
     end
-    return bind(added.id):next(function(result)
+    return bindAdded(added.id):next(function(result)
       if result.reason then
         return result
       end
@@ -662,17 +670,19 @@ function Commissioning:execute(id)
           skipped:resolve({ choice_id = approved.choice.choice_id, status = "not_started" })
           return skipped
         end
-        -- The first item can use the preflight snapshot. Director callbacks
-        -- and preparation can change eligibility by the time we start others.
-        local verified
+        -- The first item can use the preflight snapshot, whose catalog
+        -- revision is the approved one. Director callbacks and preparation can
+        -- change eligibility by the time we start others.
+        local verified, revision
         if index == 1 then
-          verified = deferred.new()
+          verified, revision = deferred.new(), approved.choice.revision
           verified:resolve(actual[1])
         else
           verified = self
             :_catalog(approved.family)
             :refresh(true)
-            :next(function()
+            :next(function(metadata)
+              revision = metadata.revision
               return self:_inventory()
             end)
             :next(function(refreshedDevices)
@@ -697,13 +707,13 @@ function Commissioning:execute(id)
                 if not ready then
                   return attention("driver_install_failed")
                 end
-                return self:_deploy(item, id)
+                return self:_deploy(item, id, revision)
               end, function()
                 metrics:finish(install, "failed")
                 return attention("driver_install_failed")
               end)
             end
-            return self:_deploy(item, id)
+            return self:_deploy(item, id, revision)
           end)
           :next(function(result)
             result.choice_id = approved.choice.choice_id
