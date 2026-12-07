@@ -1,5 +1,4 @@
 -- Coordinator release selection and package integrity. Reads public GitHub assets only.
-local updater = require("lib.github-updater")
 local http = require("lib.http")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
@@ -18,23 +17,31 @@ end
 
 local hash = contract.sha256
 
+-- The revision a published release offers this channel, or nil.
+local function offered(release, preview)
+  local tag = type(release) == "table" and release.tag_name
+  local core = type(tag) == "string"
+    and #tag <= 50
+    and (tag:match("^v(%d+)$") or (preview and tag:match("^v(%d+)%-[%w][%w.%-]*$")))
+  local candidate = revision(core)
+  if
+    candidate
+    and release.draft == false
+    and release.prerelease == (tag ~= "v" .. core)
+    and (preview or not release.prerelease)
+  then
+    return candidate
+  end
+end
+
 local function newest(releases, preview)
   if not codec.isArray(releases) then
     return nil, "invalid_release_list"
   end
   local chosen, highest, collision
   for _, release in ipairs(releases) do
-    local tag = type(release) == "table" and release.tag_name
-    local core = type(tag) == "string"
-      and #tag <= 50
-      and (tag:match("^v(%d+)$") or (preview and tag:match("^v(%d+)%-[%w][%w.%-]*$")))
-    local candidate = revision(core)
-    if
-      candidate
-      and release.draft == false
-      and release.prerelease == (tag ~= "v" .. core)
-      and (preview or not release.prerelease)
-    then
+    local candidate = offered(release, preview)
+    if candidate then
       if not highest or candidate > highest then
         chosen, highest, collision = release, candidate, false
       elseif candidate == highest then
@@ -269,7 +276,7 @@ local function compatible(package, item, osVersion)
     or #item.minimum_os > 15
     or not hash(item.sha256)
     or type(item.size) ~= "number"
-    or not matchesProxies(package.proxies or { ["5001"] = package.proxy }, item.proxies)
+    or not matchesProxies(package.proxies, item.proxies)
   then
     return false, "invalid_manifest"
   end
@@ -307,7 +314,7 @@ local function qualify(release, installed, target, retainBytes)
       local item = manifest.assets[package.file]
       local candidate = asset(release, package.file, MAX_PACKAGE)
       if not item or not candidate then
-        return reject({ kind = "incomplete", detail = package.family })
+        return reject({ kind = "incomplete", detail = package.label })
       end
       local accepted, errorKind, detail = compatible(package, item, os)
       if not accepted then
@@ -351,9 +358,33 @@ local function qualify(release, installed, target, retainBytes)
   end)
 end
 
-local function releaseList(page, combined)
-  return updater
-    :listReleases(REPOSITORY, {
+-- GitHub lists releases newest first, each with every file it carries (up to
+-- about 90 KB each so far). Three a page keeps a response well inside the
+-- transfer bound as releases grow. The check reads pages until one offers its
+-- channel a release, so Production finds the newest stable release behind a
+-- run of prereleases.
+local RELEASES = "https://api.github.com/repos/" .. REPOSITORY .. "/releases?per_page=3&page="
+local MAX_PAGES = 30
+
+local function hasNextPage(headers)
+  for name, value in pairs(headers or {}) do
+    if
+      type(name) == "string"
+      and name:lower() == "link"
+      and type(value) == "string"
+      and value:find('rel="next"', 1, true)
+    then
+      return true
+    end
+  end
+  return false
+end
+
+local function releaseList(preview, page, combined)
+  -- The template updater's listReleases takes no page size, so this sends its
+  -- request and GitHub headers directly, with this check's transfer bounds.
+  return http
+    :get(RELEASES .. page, { ["User-Agent"] = "curl/8.1.2", Accept = "*/*" }, {
       rawBody = true,
       maxBytes = 512 * 1024,
       rejectRedirects = true,
@@ -361,41 +392,40 @@ local function releaseList(page, combined)
       ssl_verify_host = true,
       ssl_verify_peer = true,
       cookies_enable = false,
-    }, page)
+    })
     :next(function(response)
       local ok, rows = pcall(codec.decode, response.body)
       if not ok or not codec.isArray(rows) then
         return reject("invalid_release_list")
       end
+      local found = false
       for _, row in ipairs(rows) do
         combined[#combined + 1] = row
+        found = found or offered(row, preview) ~= nil
       end
-      for name, value in pairs(response.headers or {}) do
-        if
-          type(name) == "string"
-          and name:lower() == "link"
-          and type(value) == "string"
-          and value:find('rel="next"', 1, true)
-        then
-          if page >= 5 then
-            return reject("partial_release_list")
-          end
-          return releaseList(page + 1, combined)
-        end
+      if found or not hasNextPage(response.headers) then
+        return combined
       end
-      return combined
+      if page >= MAX_PAGES then
+        return reject("partial_release_list")
+      end
+      return releaseList(preview, page + 1, combined)
     end, function(response)
+      if type(response) == "table" and response.tooLarge then
+        return reject("oversized_release_list")
+      end
       return reject(type(response) == "table" and response.code == 404 and "unavailable_repository" or "unreachable")
     end)
 end
 
 local function check(channel, retainBytes)
-  return releaseList(1, codec.array({})):next(function(releases)
+  local preview = channel == "Pre-release"
+  return releaseList(preview, 1, codec.array({})):next(function(releases)
     local installed, summary = installedSuite.read()
     if not installed then
       return reject("installed_unknown")
     end
-    local release, problem = newest(releases, channel == "Pre-release")
+    local release, problem = newest(releases, preview)
     if not release then
       return reject(problem)
     end
@@ -454,6 +484,7 @@ local problems = {
   installed_changed = "The installed driver versions changed during the check. Run the check again.",
   invalid_archive = "A driver file does not match the release manifest. Ask your installer to check the release.",
   partial_release_list = "GitHub has more releases than this check could read. Ask your installer to check the release.",
+  oversized_release_list = "GitHub's release list is larger than this check can read. Ask your installer to check the release.",
   integrity = "The release files failed verification. Ask your installer to check the release.",
   unavailable_repository = "The GitHub release repository is unavailable.",
   unreachable = "Couldn’t reach GitHub. Try again in a few minutes.",
@@ -491,9 +522,17 @@ local function installStatus(status, installedRevision, progress)
   if status == "migration_pending" then
     return QUICK_SETUP_BUSY
   end
+  local completed = progress
+      and #progress.completed > 0
+      and " Updated " .. table.concat(progress.completed, ", ") .. "."
+    or ""
+  if status == "stopped" then
+    return "The suite update stopped because installed drivers or its saved files changed."
+      .. completed
+      .. " Check for driver updates to try again."
+  end
   local action = status == "blocked" and "Ask your installer." or "Check for driver updates."
   if progress and #progress.pending > 0 then
-    local completed = #progress.completed > 0 and " Updated " .. table.concat(progress.completed, ", ") .. "." or ""
     return table.concat(progress.pending, ", ") .. " pending. " .. action .. completed
   end
   if status == "blocked" then

@@ -2,8 +2,6 @@
 local updater = require("lib.github-updater")
 local codec = require("ha.codec")
 local inventory = require("ha.installed-suite")
-local ids = require("ha.identities")
-local families = require("ha.endpoint-families")
 local log = require("lib.logging")
 require("lib.utils")
 
@@ -12,25 +10,14 @@ Installer.__index = Installer
 local JOURNAL = "ha-suite-update.json"
 local TIMER = "HA.SuiteUpdate"
 local ROOT, STAGING = "C4Z_ROOT", "SANDBOX"
-local COORDINATOR = ids.packages.coordinator.file
-local ORDER = { ids.packages.light.file, ids.packages.switch.file }
-local labels = {
-  [ids.packages.light.file] = "Light",
-  [ids.packages.switch.file] = "Switch",
-  [COORDINATOR] = "Connection",
-}
--- A variant is its family's package under an original BP file name.
-local variantOf = {}
-for _, family in ipairs(families.order) do
-  local package = families[family]
-  ORDER[#ORDER + 1], labels[package.file] = package.file, package.name
-  for _, variant in ipairs(package.variants or {}) do
-    ORDER[#ORDER + 1], labels[variant.file] = variant.file, package.name .. " (" .. variant.speeds .. "-speed)"
-    variantOf[variant.file] = package.file
+local COORDINATOR = inventory.coordinator.file
+-- Every package file in update order: the Coordinator last.
+local ORDER, labels, sourceOf = {}, {}, {}
+for _, package in ipairs(inventory.packages) do
+  if package.file ~= COORDINATOR then
+    ORDER[#ORDER + 1] = package.file
   end
-end
-for _, package in ipairs(require("ha.media-app-packages").packages) do
-  ORDER[#ORDER + 1], labels[package.file] = package.file, package.family
+  labels[package.file], sourceOf[package.file] = package.label, package.source
 end
 ORDER[#ORDER + 1] = COORDINATOR
 local MAX_BYTES = 4 * 1024 * 1024
@@ -174,10 +161,27 @@ local function readJournal()
 end
 
 -- True while a saved suite update is unfinished. It checks every instance of
--- each file it writes, so a device or app added before it finishes would block
+-- each file it writes, so a device or app added before it finishes would stop
 -- it; callers that add drivers refuse until this is false.
 function Installer:pending()
   return readJournal() ~= nil
+end
+
+-- Deletes the saved update and every staged file. False if the journal stays.
+local function clearJournal()
+  if C4:FileSetDir(STAGING) == false then
+    return false
+  end
+  C4:FileDelete(JOURNAL)
+  if C4:FileExists(JOURNAL) then
+    return false
+  end
+  for _, name in ipairs(ORDER) do
+    C4:FileDelete("previous-" .. name)
+    C4:FileDelete("qualified-" .. name)
+    C4:FileDelete("writing-" .. name)
+  end
+  return true
 end
 
 -- Brings every device under a suite file up to the drivers this Coordinator
@@ -193,7 +197,7 @@ function Installer.updateInPlace()
     if file ~= COORDINATOR and next(C4:GetDevicesByC4iName(file) or {}) then
       -- The Coordinator carries a variant's package once, under its family's
       -- file name, which keeps it within the package size limit.
-      packages[#packages + 1] = { name = file, source = variantOf[file] }
+      packages[#packages + 1] = { name = file, source = sourceOf[file] }
     end
   end
   if #packages > 0 then
@@ -273,28 +277,33 @@ function Installer:runPending(mayWrite, onDone)
     local running = installed()
     local pending, archives, installedCount = nil, {}, 0
     run.progress = nil
-    if not job or not hasOneCoordinator(running) or not Installer.isOwner() then
+    if not running or not Installer.isOwner() then
       return finish("blocked")
+    end
+    -- An unreadable journal names no write to finish.
+    if not job then
+      return finish(clearJournal() and "stopped" or "attention")
     end
     for _ in pairs(running) do
       installedCount = installedCount + 1
     end
-    if installedCount ~= #job.archives then
-      return finish("blocked")
-    end
-    local progress = { completed = {}, pending = {} }
-    local blocked = false
+    local progress, written, unwritten = { completed = {}, pending = {} }, {}, {}
+    -- A changed installation or saved file stops the update. Only a file one
+    -- of its writes may have cut short keeps the journal, to finish that write.
+    local blocked, cutShort = not hasOneCoordinator(running) or installedCount ~= #job.archives, false
     for _, row in ipairs(job.archives) do
       local current = withMembers(row, running[row.name], job.revision)
       local bytes = updater:readArchive(ROOT, row.name)
       local onDisk = digest(bytes)
       local qualified = updater:readArchive(STAGING, "qualified-" .. row.name)
       local previous = updater:readArchive(STAGING, "previous-" .. row.name)
-      if current == nil or digest(qualified) ~= row.new or digest(previous) ~= row.old then
-        blocked = true
-      elseif onDisk ~= row.old and onDisk ~= row.new and not matchesWriteIntent(row, bytes, qualified, previous) then
-        blocked = true
-      end
+      local staged = digest(qualified) == row.new and digest(previous) == row.old
+      local replaced = onDisk ~= row.old and onDisk ~= row.new
+      local midWrite = staged and replaced and matchesWriteIntent(row, bytes, qualified, previous)
+      blocked = blocked or current == nil or not staged or (replaced and not midWrite)
+      cutShort = cutShort or midWrite
+      local files = onDisk == row.new and written or unwritten
+      files[#files + 1] = labels[row.name]
       archives[row.name] = qualified
       if current ~= nil and onDisk == row.new and not run.verified[row.name] then
         run.verified[row.name] = packageRunning(row.name, running[row.name], job.revision)
@@ -308,23 +317,14 @@ function Installer:runPending(mayWrite, onDone)
       end
     end
     run.progress = progress
-    if blocked then
+    if blocked and cutShort then
       return finish("blocked")
+    elseif blocked then
+      run.progress = { completed = written, pending = unwritten }
+      return finish(clearJournal() and "stopped" or "attention")
     end
     if not pending then
-      if C4:FileSetDir(STAGING) == false then
-        return finish("attention")
-      end
-      C4:FileDelete(JOURNAL)
-      if C4:FileExists(JOURNAL) then
-        return finish("attention")
-      end
-      for _, row in ipairs(job.archives) do
-        C4:FileDelete("previous-" .. row.name)
-        C4:FileDelete("qualified-" .. row.name)
-        C4:FileDelete("writing-" .. row.name)
-      end
-      return finish("updated")
+      return finish(clearJournal() and "updated" or "attention")
     end
     if not mayWrite then
       return finish("attention")

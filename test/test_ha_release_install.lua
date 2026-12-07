@@ -128,7 +128,7 @@ T.truthy("cold restart reads the journal without applying", resumed:runPending(n
 T.eq("read-only restart reports an incomplete suite", status, "attention")
 T.eq("read-only restart reports verified and pending packages", progress, {
   completed = { "Light" },
-  pending = { "Switch", "Connection" },
+  pending = { "Switch", "Home Assistant Connection" },
 })
 T.eq("read-only restart sends no reload", sent(tcp), {})
 status = nil
@@ -162,19 +162,77 @@ T.truthy("the new Coordinator verifies the saved job", newInstaller():runPending
 T.eq("all drivers share the target revision", { status, revision }, { "updated", target })
 T.eq("successful completion removes the journal", next(sandbox), nil)
 
-T.section("corrupt or externally changed artifacts prevent more writes")
+T.section("a changed installation stops the update and clears it unless a write was cut short")
 installer = newInstaller()
 T.truthy("stage again", installer:prepare(setup()))
 root[switch.file] = "external replacement"
 tcp = F.captureTcpClient()
 T.truthy("inspect the saved operation", installer:runPending(allowWrites, done))
 T.eq("external changes stop the entire next attempt", sent(tcp), {})
-T.eq(
-  "known old and new files remain available",
-  sandbox["previous-" .. coordinator.file],
-  "previous " .. coordinator.file
-)
+T.eq("the stopped update names no updated driver", { status, progress.completed }, { "stopped", {} })
+T.eq("the saved update and its staged files are cleared", next(sandbox), nil)
+T.falsy("Quick Setup and other updates can go ahead", installer:pending())
 tcp.restore()
+
+-- Light is written, then the installation changes before Switch. Each run
+-- starts from setup(), which restores the installation.
+local function stopAfterLight(change)
+  installer = newInstaller()
+  T.truthy("stage the batch", installer:prepare(setup()))
+  tcp = F.captureTcpClient({ holdReplies = true })
+  installer:runPending(allowWrites, done)
+  installer:stop()
+  tcp.restore()
+  change()
+  status, progress = nil, nil
+  T.truthy("a restart reads the saved update", newInstaller():runPending(nil, done))
+end
+for _, case in ipairs({
+  {
+    "another Light device",
+    function()
+      rows[light.file][12], versions[12] = light, previous
+    end,
+  },
+  {
+    "a device of a family the update does not carry",
+    function()
+      local blinds = require("ha.endpoint-families").blinds
+      rows[blinds.file], versions[50] = { [50] = blinds }, previous
+    end,
+  },
+  {
+    "a hand-imported Switch file",
+    function()
+      root[switch.file] = "imported by hand"
+    end,
+  },
+}) do
+  stopAfterLight(case[2])
+  T.eq(case[1] .. " stops the update and reports the written Light", { status, progress.completed }, {
+    "stopped",
+    { "Light" },
+  })
+  T.eq(case[1] .. " clears the saved update", { installer:pending(), next(sandbox) }, { false, nil })
+end
+stopAfterLight(function()
+  root[light.file] = "qualified "
+  rows[switch.file][21], versions[21] = switch, previous
+end)
+T.eq("a Light write cut short keeps the saved update to finish it", { status, installer:pending() }, {
+  "blocked",
+  true,
+})
+T.eq("and its staged bytes", sandbox["qualified-" .. light.file], "qualified " .. light.file)
+
+setup()
+sandbox["ha-suite-update.json"], sandbox["previous-" .. light.file] = "{", "previous " .. light.file
+T.truthy("an unreadable saved update is read", newInstaller():runPending(nil, done))
+T.eq("and stopped, with its staged files cleared", { status, installer:pending(), next(sandbox) }, {
+  "stopped",
+  false,
+  nil,
+})
 
 T.section("timeout and a failed replacement leave recoverable bytes")
 installer = newInstaller()
@@ -198,7 +256,7 @@ T.eq("Director rejection reports attention immediately", status, "attention")
 T.eq(
   "Director rejection leaves every unverified package pending",
   progress.pending,
-  { "Light", "Switch", "Connection" }
+  { "Light", "Switch", "Home Assistant Connection" }
 )
 T.eq("Director rejection stops the installation", sent(tcp), { light.file })
 tcp.restore()

@@ -5,19 +5,19 @@ local codec = require("ha.codec")
 local deferred = require("deferred")
 local http = require("lib.http")
 local check = require("ha.release-check")
-local RELEASE_BASE = "https://api.github.com/repos/skialpine/Control4-HA/releases?page="
+local RELEASE_BASE = "https://api.github.com/repos/skialpine/Control4-HA/releases?per_page=3&page="
 local RELEASE_URL = RELEASE_BASE .. "1"
 local ASSET_ROOT = "https://github.com/skialpine/Control4-HA/releases/download/"
 local names = { "HA.Coordinator.c4z", "HA.Light.c4z", "Control4.HA.Switch.c4z" }
 local models = { "HA Coordinator", "HA Light", "Control4.HA.Switch" }
-local installed, payloads, requested, responseHeaders = {}, {}, {}, {}
+local installed, payloads, requested, responseHeaders, failures = {}, {}, {}, {}, {}
 local pausedURL, pausedDownload
 local currentOS = "3.4.3"
 local function digest(body)
   return C4:Hash("SHA256", body, { return_encoding = "HEX" }):lower()
 end
 local function reset()
-  installed, payloads, requested, responseHeaders = {}, {}, {}, {}
+  installed, payloads, requested, responseHeaders, failures = {}, {}, {}, {}, {}
   pausedURL, pausedDownload = nil, nil
   for i, name in ipairs(names) do
     installed[name] = { [i] = 2026111813 }
@@ -59,7 +59,7 @@ function http:get(url, headers, options)
   if response then
     promise:resolve({ body = response, headers = responseHeaders[url] })
   else
-    promise:reject({ code = 404 })
+    promise:reject(failures[url] or { code = 404 })
   end
   return promise
 end
@@ -182,6 +182,56 @@ payloads[RELEASE_BASE .. "2"] = codec.encode(codec.array({ stable }))
 result = outcome("Production", { preview })
 T.eq("pagination requests only the pinned API repository", requested[2], RELEASE_BASE .. "2")
 T.eq("Production release remains discoverable", { result.kind, result.revision }, { "available", 2026111814 })
+
+T.section("The release list is read a few releases at a time, only until the channel has one")
+local MORE = { Link = '<https://api.github.com/some/next>; rel="next"' }
+local function listReads()
+  local count = 0
+  for _, url in ipairs(requested) do
+    count = count + (url:sub(1, #RELEASE_BASE) == RELEASE_BASE and 1 or 0)
+  end
+  return count
+end
+-- Pages of three prereleases, each followed by another page.
+local function previewPages(count)
+  for page = 1, count do
+    local rows = {}
+    for index = 1, 3 do
+      local tag = string.format("v20261117%02d-beta.1", 3 * (page - 1) + index)
+      rows[index] = { tag_name = tag, draft = false, prerelease = true, assets = codec.array({}) }
+    end
+    payloads[RELEASE_BASE .. page] = codec.encode(codec.array(rows))
+    responseHeaders[RELEASE_BASE .. page] = MORE
+  end
+end
+reset()
+previewPages(8)
+payloads[RELEASE_BASE .. "9"] = codec.encode(codec.array({ draft("v2026111814") }))
+responseHeaders[RELEASE_BASE .. "9"] = MORE
+result = outcome("Production")
+T.eq(
+  "Production finds a stable release behind eight pages of prereleases",
+  { result.kind, result.revision },
+  { "available", 2026111814 }
+)
+T.eq("reading stops at the page with the stable release", listReads(), 9)
+reset()
+previewPages(2)
+result = outcome("Pre-release")
+T.eq("Pre-release takes the newest prerelease from the first page", result.revision, 2026111703)
+T.eq("and reads no further page", listReads(), 1)
+reset()
+previewPages(31)
+result = outcome("Production")
+T.eq(
+  "a run of prereleases past the page bound is reported",
+  { result.kind, listReads() },
+  { "partial_release_list", 30 }
+)
+reset()
+failures[RELEASE_URL] = { tooLarge = true }
+result = outcome("Production")
+T.eq("a release list past the transfer bound is not reported as unreachable", result.kind, "oversized_release_list")
 
 T.section("A mixed installation cannot be downgraded")
 reset()
@@ -541,7 +591,7 @@ if arg[1] then
   T.eq(
     "a rejected package names remaining and completed updates",
     Properties["Driver update status"],
-    "Switch, Connection pending. Check for driver updates. Updated Light."
+    "Switch, Home Assistant Connection pending. Check for driver updates. Updated Light."
   )
   endActions()
   local staged = ShimFiles("SANDBOX")

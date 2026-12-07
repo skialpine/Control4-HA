@@ -4,42 +4,37 @@ local families = require("ha.endpoint-families")
 local deviceData = require("ha.device-data")
 
 local M = {}
-local packages = {
-  { family = "Coordinator", file = ids.packages.coordinator.file, model = ids.packages.coordinator.model },
-  {
-    family = "Light",
-    file = ids.packages.light.file,
-    model = ids.packages.light.model,
-    proxy = ids.packages.light.proxy,
-  },
-  {
-    family = "Switch",
-    file = ids.packages.switch.file,
-    model = ids.packages.switch.model,
-    proxy = ids.packages.switch.proxy,
-  },
+local light, switch = ids.packages.light, ids.packages.switch
+-- The suite's packages, each once: its file, model, proxies, installer label
+-- and kind ("suite", "endpoint", a Fan "variant" or a "companion"). The
+-- Coordinator comes first; an update installs it last. A variant is its
+-- family's package under an original BP file name, which it names as source.
+M.coordinator = {
+  label = "Home Assistant Connection",
+  file = ids.packages.coordinator.file,
+  model = ids.packages.coordinator.model,
+  proxies = {},
+  kind = "suite",
 }
+M.packages = {
+  M.coordinator,
+  { label = "Light", file = light.file, model = light.model, proxies = { ["5001"] = light.proxy }, kind = "suite" },
+  { label = "Switch", file = switch.file, model = switch.model, proxies = { ["5001"] = switch.proxy }, kind = "suite" },
+}
+local function add(label, file, package, kind, source)
+  M.packages[#M.packages + 1] =
+    { label = label, file = file, model = package.model, proxies = package.proxies, kind = kind, source = source }
+end
 for _, family in ipairs(families.order) do
   local package = families[family]
-  packages[#packages + 1] = {
-    family = package.name,
-    file = package.file,
-    model = package.model,
-    proxies = package.proxies,
-  }
+  add(package.name, package.file, package, "endpoint")
   for _, variant in ipairs(package.variants or {}) do
-    packages[#packages + 1] = {
-      family = package.name .. " (" .. variant.speeds .. "-speed)",
-      file = variant.file,
-      model = package.model,
-      proxies = package.proxies,
-    }
+    add(package.name .. " (" .. variant.speeds .. "-speed)", variant.file, package, "variant", package.file)
   end
 end
-
--- HA Media Apps and the Media Apps, added from a Media Player's Device Setup.
+-- HA Media Apps, added from a Media Player's Device Setup.
 for _, package in ipairs(require("ha.media-app-packages").packages) do
-  packages[#packages + 1] = package
+  add(package.label, package.file, package, "companion")
 end
 
 -- Every device using a suite file is counted, original BP drivers included:
@@ -47,7 +42,7 @@ end
 -- each original up to the suite in place.
 function M.read()
   local installed, summary = {}, {}
-  for _, package in ipairs(packages) do
+  for _, package in ipairs(M.packages) do
     local instances = {}
     local low, high
     for key in pairs(C4:GetDevicesByC4iName(package.file) or {}) do
@@ -69,7 +64,7 @@ function M.read()
     end
     if low then
       installed[#installed + 1] = { package = package, low = low, high = high, instances = instances }
-      summary[#summary + 1] = package.family .. " " .. (low == high and tostring(low) or low .. "–" .. high)
+      summary[#summary + 1] = package.label .. " " .. (low == high and tostring(low) or low .. "–" .. high)
     end
   end
   return #installed > 0 and installed or nil, table.concat(summary, ", ")
@@ -102,7 +97,7 @@ local function aligned(coordinatorId, replacement, family)
     end
     revision = row.high
     coordinator = coordinator
-      or (row.package.family == "Coordinator" and (not coordinatorId or row.instances[coordinatorId] ~= nil))
+      or (row.package == M.coordinator and (not coordinatorId or row.instances[coordinatorId] ~= nil))
     child = child or (childFiles[row.package.file] and row.instances[replacement] ~= nil)
   end
   return coordinator and (not replacement or child) and revision or nil

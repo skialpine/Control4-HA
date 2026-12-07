@@ -51,4 +51,25 @@ T.eq("the original is counted at its own version", counted[climate.file], { [50]
 T.eq("a migration waits until the update has brought it up", installed.upgradeRevision(10, 20, "blinds"), nil)
 rows[climate.file] = nil
 
+T.section("One roster names each package the way installers see it")
+local _, summary = installed.read()
+T.contains(
+  "the installed status names the Coordinator by its driver name",
+  summary,
+  "Home Assistant Connection 2026010101"
+)
+local files, variants = {}, {}
+for _, package in ipairs(installed.packages) do
+  T.eq("each package is listed once: " .. package.file, files[package.file], nil)
+  files[package.file] = true
+  if package.kind == "variant" then
+    variants[#variants + 1] = { package.label, package.source }
+  end
+end
+T.eq("the roster starts with the Coordinator", installed.packages[1], installed.coordinator)
+T.eq("each Fan variant names its speed count and the package it installs from", variants[1], {
+  "Fans (3-speed)",
+  "HA.Fan.c4z",
+})
+
 T.finish()
