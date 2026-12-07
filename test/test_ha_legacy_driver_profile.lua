@@ -445,6 +445,7 @@ do
     return online
   end)
   setupPage.commands = originalCommands
+  local listFailed = "Could not load the Home Assistant device list. Check the connection and try again."
   local reply
   local function send(params)
     reply = nil
@@ -460,7 +461,7 @@ do
   send({ action = "scan", refresh = true })
   T.eq("refresh checks Home Assistant again before scanning", { request.force, online.scanned }, { true, 1 })
   request:reject({ kind = "timeout" })
-  T.truthy("discovery failure is shown instead of an incorrect blocked driver list", reply.error)
+  T.eq("discovery failure is shown instead of an incorrect blocked driver list", reply.error, listFailed)
   T.eq("failure never scans the stale catalog", online.scanned, 1)
   local records = { { source = { origin = "Legacy HA" }, phase = "prepared" } }
   online.switchUpgrade.preview = { records = records }
@@ -476,7 +477,7 @@ do
   send({ action = "resume" })
   T.eq("legacy resume refreshes after loss of the verified snapshot", { request.force, reply }, { true })
   request:reject({ kind = "timeout" })
-  T.truthy("legacy resume reports failed recovery of its catalog", reply.error)
+  T.eq("legacy resume reports failed recovery of its catalog", reply.error, listFailed)
   send({ action = "resume" })
   online.verified = true
   request:resolve({})

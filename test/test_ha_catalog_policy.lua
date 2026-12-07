@@ -4,9 +4,7 @@ local codec = require("ha.codec")
 local deferred = require("deferred")
 local Catalog = require("ha.catalog")
 local Choices = require("ha.choices")
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
+local wire = require("ha_fixtures").wire
 local requests = {}
 local function request(message, callback)
   requests[#requests + 1] = { message = message, callback = callback }
@@ -708,7 +706,7 @@ do
     end
   end
   local gestureList = samePolicy("native gesture association survives skipped switch enrichment", gestureRows)
-  T.truthy("the covered switch keeps its inferred gesture", codec.encode(gestureList):find("event.paddle", 1, true))
+  T.contains("the covered switch keeps its inferred gesture", codec.encode(gestureList), "event.paddle")
   rows[#rows + 1] = wire({
     entity_id = "switch.independent",
     domain = "switch",
@@ -721,7 +719,7 @@ do
   registryRows["switch.independent"].id = string.rep("c", 32)
   registryRows["switch.independent"].entity_id = "switch.independent"
   local independent = samePolicy("an independent load on the same device stays selectable")
-  T.truthy("the second relay keeps its own choice", codec.encode(independent):find("switch.independent", 1, true))
+  T.contains("the second relay keeps its own choice", codec.encode(independent), "switch.independent")
   registryRows["switch.independent"].hidden_by = "user"
   local _, hidden = samePolicy("hidden native migration loads are preserved")
   T.eq("the independent native migration target stays recorded", hidden, { "switch.independent" })

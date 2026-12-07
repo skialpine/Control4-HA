@@ -5,41 +5,29 @@ local clock = require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
 local ids = require("ha.identities")
 local Hub = require("ha.hub")
+local Peer = require("coordinator_peer")
+local F = require("ha_fixtures")
 local metrics = require("ha.performance").shared
 local deferred = require("deferred")
 local persist = require("lib.persist")
 local constants = require("constants")
+local Page = require("ha.setup-page")
 local root = (arg[0]:match("^(.*[/])") or "") .. "../"
 local coordinator, consumer = 10, 21
-local current = consumer
+local at = F.devices(consumer)
+local wire = F.wire
 local saved = "HA.DeviceSelection"
-local config, family, links, pushes, attribs, selected, icons, levels
-local providerId = coordinator
-local requestedLEDLink
-local function coordinatorInput()
-  return ids.coordinatorInput(family)
-end
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
-
-local function at(device, fn)
-  local previous = current
-  current = device
-  local ok, result = pcall(fn)
-  current = previous
-  assert(ok, result)
-  return result
-end
-
+local config, family, links, pushes, attribs, selected, icons, levels, envelopes
+local requestedLEDLink, unlink
+-- What Device Setup says when a state refresh fails, and when a stale one is retried.
+local feedbackFailed =
+  "Home Assistant could not confirm the current state. Check the device in Home Assistant and try again."
+local statusChanged = "Device status changed. Check its current status before retrying."
 function C4:GetVersionInfo()
   return { version = "3.4.3" }
 end
 function C4:GetDriverConfigInfo(key)
   return ({ config = config, minimum_os_version = ids.minimumOS, version = "20261117" })[key]
-end
-function C4:GetDeviceID()
-  return current
 end
 function C4:UpdateProperty(name, value)
   Properties[name] = value
@@ -50,14 +38,9 @@ end
 function C4:SetPropertyAttribs(name, value)
   attribs[name] = value
 end
+-- The consumer's button links; fixture() adds its Coordinator input (Peer.link).
 function C4:GetBoundProviderDevice(device, binding)
-  if device ~= consumer then
-    return 0
-  end
-  if binding == coordinatorInput() then
-    return providerId
-  end
-  local bound = links[binding] and links[binding].boundprovider
+  local bound = device == consumer and links[binding] and links[binding].boundprovider
   return bound and bound.bound.deviceid or 0
 end
 function C4:GetDeviceDisplayName(device)
@@ -69,19 +52,6 @@ function C4:GetBindingsByDevice(device)
     for _, record in pairs(links) do
       records[#records + 1] = record
     end
-  end
-  if providerId ~= 0 then
-    records[#records + 1] = {
-      bindingid = device == coordinator and ids.coordinatorBinding or coordinatorInput(),
-      provider = device == coordinator,
-      bindingclasses = { { class = ids.coordinatorClass } },
-      boundprovider = device == consumer and {
-        bound = { deviceid = coordinator, bindingid = 1, boundclasses = { ids.coordinatorClass } },
-      } or nil,
-      boundconsumers = device == coordinator and {
-        { deviceid = consumer, bindingid = coordinatorInput(), boundclasses = { ids.coordinatorClass } },
-      } or nil,
-    }
   end
   return { bindings = records }
 end
@@ -141,6 +111,10 @@ local function fixture(driverFamily, beforeInit, currentSelection)
   persist:delete("HA.LightOperationMode")
   PropertyVisibility, PropertyConfig = nil, nil
   family = driverFamily
+  if unlink then
+    unlink()
+  end
+  unlink = Peer.link({ device = consumer, coordinator = coordinator, input = ids.coordinatorInput(family) })
   local path = root .. "drivers/" .. family .. "/"
   local xml = assert(io.open(path .. "driver.xml"))
   local body = xml:read("*a")
@@ -153,7 +127,7 @@ local function fixture(driverFamily, beforeInit, currentSelection)
     properties:close()
     return shared
   end)
-  links, pushes, attribs, selected, icons, levels = {}, {}, {}, {}, {}, {}
+  links, pushes, attribs, selected, icons, levels, envelopes = {}, {}, {}, {}, {}, {}, {}
   for connection in XMLgCapture(body, "connection") do
     local class = XMLCapture(connection, "classname")
     if class == "BUTTON_LINK" then
@@ -166,7 +140,6 @@ local function fixture(driverFamily, beforeInit, currentSelection)
       }
     end
   end
-  providerId = coordinator
   for prop in config:gmatch("<property>(.-)</property>") do
     local name = assert(prop:match("<name>(.-)</name>"))
     Properties[name] = prop:match("<default>(.-)</default>") or ""
@@ -188,6 +161,7 @@ local function fixture(driverFamily, beforeInit, currentSelection)
   end
   local hub = at(coordinator, function()
     return Hub.new(connection, function(device, data)
+      envelopes[#envelopes + 1] = data
       at(device, function()
         EC.HA_SUITE_V1({ PAYLOAD = codec.encode(data) })
       end)
@@ -309,6 +283,27 @@ do
   end)
   T.eq("a compact live update reaches the native brightness proxy", levels[#levels], 40)
   T.eq("the compact live update needs no exact REST read", #connection.reads, 0)
+end
+
+T.section("test/coordinator_peer.lua wraps its replies as the real Hub does")
+do
+  local _, hub = fixture("switch", function()
+    Properties["Entity ID"] = "switch.envelope"
+  end, true)
+  local delivered
+  for _, envelope in ipairs(envelopes) do
+    if envelope.kind == "selected" then
+      delivered = envelope
+      break
+    end
+  end
+  T.truthy("the Hub answered the child's selection", delivered)
+  local lease = hub.consumers[consumer]
+  T.eq(
+    "Peer.envelope builds the Hub's envelope field for field",
+    wire(Peer.envelope(coordinator, hub.boot, hub.epoch, lease, "selected", delivered and delivered.data)),
+    wire(delivered)
+  )
 end
 
 T.section("A staged Light reads back settings before it accepts a selection")
@@ -632,7 +627,11 @@ for _, accepted in ipairs({ false, true }) do
   T.eq("state refresh is the offered recovery action", { retry.retry, retry.feedback_retry }, { true, true })
   request("HA_SETUP_RETRY", { request = "feedback-failure", feedback = true })
   c:completeRead("light.recovery", nil, nil, "read_failed")
-  T.truthy("a failed retry answers without taking away recovery", last("HA_SETUP_RESULT", "feedback-failure").error)
+  T.eq(
+    "a failed retry answers without taking away recovery",
+    last("HA_SETUP_RESULT", "feedback-failure").error,
+    feedbackFailed
+  )
   T.eq("the same selected device can still be refreshed", view().feedback_retry, true)
   request("HA_SETUP_RETRY", { request = "feedback-success", feedback = true })
   attrs.brightness = 102
@@ -650,7 +649,11 @@ for _, accepted in ipairs({ false, true }) do
   )
   T.falsy("the recovery action disappears when confirmed", view().feedback_retry)
   request("HA_SETUP_RETRY", { request = "feedback-stale", feedback = true })
-  T.truthy("a stale refresh cannot take the setup retry route", last("HA_SETUP_RESULT", "feedback-stale").error)
+  T.eq(
+    "a stale refresh cannot take the setup retry route",
+    last("HA_SETUP_RESULT", "feedback-stale").error,
+    statusChanged
+  )
 end
 
 T.section("Light readiness and capabilities follow the native adapter")
@@ -720,7 +723,7 @@ for _, family in ipairs({ "light", "switch" }) do
     family .. " diagnostics includes gesture count and last sequence",
     ok and output:find("Button events: 0 | Last sequence: 0", 1, true)
   )
-  T.falsy("an empty command result adds no diagnostics line", output:find("Last command result", 1, true))
+  T.excludes("an empty command result adds no diagnostics line", output, "Last command result")
   local message = require("ha.setup-page").explain("connected_release_failed")
   require("lib.values"):update("Last Command Result", message, "STRING")
   ok, _, output = printDiagnostics()
@@ -1023,7 +1026,7 @@ for _, familyName in ipairs({ "garage", "blinds" }) do
   c:completeRead("cover.wrong_class", "open", { device_class = garage and "shade" or "garage" })
   T.eq("incorrect cover class preserves the previous target", selected[#selected], { "cover.original" })
   T.eq("the approved selection stays saved", persist:get(saved, nil, true), savedSelection)
-  T.truthy("the installer gets a compatible device recovery action", view().manual_status:find("driver type", 1, true))
+  T.contains("the installer gets a compatible device recovery action", view().manual_status, "driver type")
 end
 if priorValues == nil then
   persist:delete("Values")
@@ -1070,7 +1073,7 @@ for _, familyName in ipairs({ "light", "switch" }) do
   setProperty("Manual entity ID", helper)
   T.eq("the entered toggle has no routing authority before verification", selected[#selected], {})
   c:completeRead(helper, nil, nil, "not_found")
-  T.check("a missing helper offers a retry", view().manual_status:find("Enter the entity ID", 1, true))
+  T.contains("a missing helper offers a retry", view().manual_status, "Enter the entity ID")
   T.eq("a missing helper creates no subscription", #c.sent, 0)
 
   setProperty("Manual entity ID", helper)
@@ -1146,7 +1149,7 @@ do
   T.eq("pending selection owns no HA endpoint", #selected[#selected], 0)
   local prep = c:reply("prepare_device", nil, "unauthorized")
   T.eq("preparation derives device from catalog", prep.service_data.device_id, device)
-  T.check("permission denial has a human explanation", pickResult("denied").error:find("denied access", 1, true))
+  T.contains("permission denial has a human explanation", pickResult("denied").error, "denied access")
   T.truthy("retry is offered for a denied request", view().retry)
   restart()
   T.eq("reload does not rerun preparation", #c.sent, 0)
@@ -1268,7 +1271,7 @@ do
 
   local oldRevision = string.rep("b", #page.revision)
   choose("tab-one-stale", choiceId, oldRevision)
-  T.check("outdated picker must reopen", pickResult("tab-one-stale").error:find("device list changed", 1, true))
+  T.contains("outdated picker must reopen", pickResult("tab-one-stale").error, "device list changed")
   T.eq("stale selection sends no preparation", #c.sent, 0)
 
   choose("tab-two-apply", choiceId, page.revision)
@@ -1276,7 +1279,7 @@ do
   c:reply("prepare_device", {
     response = { version = 1, device_id = device, input_ready = false, gesture_entity_id = gesture },
   })
-  T.check("outstanding Apply got a retirement result", pickResult("tab-two-apply").error ~= nil)
+  T.eq("outstanding Apply got a retirement result", pickResult("tab-two-apply").error, Page.explain("retired"))
   T.eq("manual validation has no routing authority before its response", selected[#selected], {})
   c:completeRead(relay, "on")
   T.eq("obsolete reply cannot restore the prior routing target", selected[#selected], { relay })
@@ -1380,7 +1383,7 @@ for _, familyName in ipairs({ "light", "switch" }) do
       },
     }))
   end)
-  T.check("unavailable replacement gets a clear error", pickResult("replace").error:find("is unavailable", 1, true))
+  T.contains("unavailable replacement gets a clear error", pickResult("replace").error, "is unavailable")
   T.eq("failed replacement leaves status and subscriptions intact", { view().status, #selected }, {
     "Device connected",
     count,
@@ -1389,7 +1392,11 @@ for _, familyName in ipairs({ "light", "switch" }) do
   T.eq("failed replacement offers an explicit retry", view().retry, true)
   local requestsBeforeRefresh = #c.sent
   request("HA_SETUP_RETRY", { request = "stale-feedback-refresh", feedback = true })
-  T.truthy("a stale state refresh cannot retry a failed replacement", pickResult("stale-feedback-refresh").error)
+  T.eq(
+    "a stale state refresh cannot retry a failed replacement",
+    pickResult("stale-feedback-refresh").error,
+    statusChanged
+  )
   T.eq("a stale state refresh leaves the pending choice and active device alone", {
     #c.sent,
     persist:get(saved, nil, true),
@@ -1410,7 +1417,7 @@ for _, familyName in ipairs({ "light", "switch" }) do
   at(coordinator, function()
     clock.run(12000)
   end)
-  T.check("abandoned manual check has a bounded timeout", view().manual_status:find("too long", 1, true))
+  T.contains("abandoned manual check has a bounded timeout", view().manual_status, "too long")
   setProperty("Manual entity ID", replacement)
   local retired = assert(table.remove(c.reads, 1)).promise
   Properties["Manual entity ID"] = replacement
@@ -1578,6 +1585,18 @@ for _, familyName in ipairs({ "light", "switch" }) do
   local subscription = c:snapshot(gesture, "unknown", attrs)
   T.eq(familyName .. " startup/selection never sends LED commands", #c.sent, 0)
   local page = view()
+  if familyName == "light" then
+    -- test/test_setup_indicator_ui.js renders this file as the driver's state,
+    -- so the page is tested against what the driver sends.
+    local file = assert(io.open(root .. "test/fixtures/setup-state-indicator.json"))
+    local fixture = codec.decode(file:read("*a"))
+    file:close()
+    local sent = wire(page)
+    -- The lease counts the selections made earlier in this file; the page only hands it back.
+    T.eq("the indicator lease is opaque text", type(sent.indicator_lease), "string")
+    sent.indicator_lease, sent.request = fixture.indicator_lease, nil
+    T.eq("Device Setup's indicator state matches the page test's fixture", sent, fixture)
+  end
   T.eq("only one writable channel is offered", #page.indicators, 1)
   T.eq(
     "a single indicator can include the linked-light choice in its behavior control",
@@ -1607,12 +1626,12 @@ for _, familyName in ipairs({ "light", "switch" }) do
   change("top", "color", "FF0000", "retired", "retired")
   T.eq("unavailable channels, invalid steps, black and stale selections send nothing", #c.sent, 0)
   for _, tag in ipairs({ "unavailable", "bad-step", "black", "retired" }) do
-    T.truthy("explicit refusal for " .. tag, pickResult(tag).error)
+    T.eq("explicit refusal for " .. tag, pickResult(tag).error, Page.explain("indicator_unavailable"))
   end
 
   change("top", "color", "FF0000", nil, "color")
   change("top", "behavior", "always_on", nil, "overlap")
-  T.truthy("overlap refused", pickResult("overlap").error)
+  T.eq("overlap refused", pickResult("overlap").error, Page.explain("busy"))
   local call = c:reply("set_led")
   T.eq("color keeps behavior untouched in exact helper v2 payload", call.service_data, {
     entity_id = gesture,
@@ -1807,7 +1826,11 @@ for _, familyName in ipairs({ "light", "switch" }) do
     T.eq("source hidden until following chosen", advanced()["LED Feedback Source"], nil)
     requestedLEDLink = nil
     change("top", "behavior", "follow_bound", "retired", "stale-follow")
-    T.truthy("a retired setup page cannot change the policy", pickResult("stale-follow").error)
+    T.eq(
+      "a retired setup page cannot change the policy",
+      pickResult("stale-follow").error,
+      Page.explain("indicator_unavailable")
+    )
     change("top", "behavior", "follow_bound", nil, "follow-bound")
     T.eq(
       "the same selector can save the linked-light policy",
@@ -1826,7 +1849,11 @@ for _, familyName in ipairs({ "light", "switch" }) do
       c:reply("set_led", nil, "rejected").service_data.behavior,
       "always_off"
     )
-    T.truthy("a rejected hardware mode is reported in Device Setup", pickResult("reject-leaving-follow").error)
+    T.eq(
+      "a rejected hardware mode is reported in Device Setup",
+      pickResult("reject-leaving-follow").error,
+      Page.explain("indicator_rejected")
+    )
     T.eq("rejection preserves the previous policy and reported mode", {
       view().indicator_following,
       view().indicators[1].behavior,
@@ -1862,7 +1889,11 @@ for _, familyName in ipairs({ "light", "switch" }) do
     T.eq("native original color field updates the same preference", view().indicators[1].on_color, "00FF00")
     T.eq("saving either tracked color never actuates a light", #c.sent, 0)
     change("top", "off_color", "123456", view().indicator_lease, "invalid-track")
-    T.truthy("unsupported tracking color is rejected", pickResult("invalid-track").error)
+    T.eq(
+      "unsupported tracking color is rejected",
+      pickResult("invalid-track").error,
+      Page.explain("indicator_unavailable")
+    )
     T.eq("only linked paddle is chosen for an explicit follow request", Properties["LED Feedback Source"], "Bottom")
     T.eq("choosing follow requests feedback only from the chosen link", requestedLEDLink, ids.targetLinks.bottom)
     T.eq(
@@ -1975,7 +2006,7 @@ for _, familyName in ipairs({ "light", "switch" }) do
   update()
   change("top", "color", "FF0000", nil, "palette-changed")
   T.eq("child rechecks changed capabilities before sending", #c.sent, 0)
-  T.truthy("removed palette value rejected", pickResult("palette-changed").error)
+  T.eq("removed palette value rejected", pickResult("palette-changed").error, Page.explain("indicator_unavailable"))
   channel.label, channel.color_supported, channel.brightness_supported = "Locator LED", false, false
   channel.colors = codec.array({ "000000" })
   channel.behaviors = codec.array({ "follow_load", "follow_load_inverted", "always_off" })

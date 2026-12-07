@@ -170,7 +170,7 @@ Properties["HA URL"] = "https://private-url-token@ha.test"
 OnPropertyChanged("HA Token")
 OnPropertyChanged("HA URL")
 clock.run(250)
-T.check("bad origin gets actionable status", Properties["Driver Status"]:find("without credentials", 1, true) ~= nil)
+T.contains("bad origin gets actionable status", Properties["Driver Status"], "without credentials")
 local setTimer = SetTimer
 SetTimer = function()
   error("private-coordinator-token")
@@ -443,7 +443,7 @@ T.check(
 )
 T.check("calls use distinct hub request IDs", sent[1].id ~= sent[2].id)
 serviceResult(sent[2], false)
-T.check("Home Assistant rejection is actionable", Properties["Last action"]:find("declined", 1, true))
+T.contains("Home Assistant rejection is actionable", Properties["Last action"], "declined")
 for _, bad in ipairs({
   { Service = "light" },
   { Service = "script.run", Data = "private-json-service-value" },
@@ -455,11 +455,11 @@ for _, bad in ipairs({
   ExecuteCommand("Call Service", bad)
 end
 T.eq("invalid saved commands send nothing", #sent, 2)
-T.check("missing variable gives recovery", Properties["Last action"]:find("variables", 1, true))
+T.contains("missing variable gives recovery", Properties["Last action"], "variables")
 ExecuteCommand("Call Service", { Service = "scene.turn_on", ["Entity ID"] = "all", Data = " " })
 T.eq("target all preserved", sent[3].target.entity_id, "all")
 clock.run(10001)
-T.check("timeout asks user to verify outcome", Properties["Last action"]:find("Check the device", 1, true))
+T.contains("timeout asks user to verify outcome", Properties["Last action"], "Check the device")
 ExecuteCommand("Call Service", { Service = "script.evening" })
 serviceResult(sent[#sent], true)
 T.eq("a later success clears the failure", { Properties["Last action"], visibility["Last action"] }, { "", 1 })
@@ -609,7 +609,7 @@ T.check(
 T.excludes("diagnostic action excludes host", report, "secure.test")
 before = #output
 ExecuteCommand("LUA_ACTION", { ACTION = "PRINT_ENTITY_TABLE" })
-T.check("no linked IDs is clear", table.concat(output, "\n", before + 1):find("Linked Home Assistant IDs: 0", 1, true))
+T.contains("no linked IDs is clear", table.concat(output, "\n", before + 1), "Linked Home Assistant IDs: 0")
 local transitions = #fired
 before = #output
 EC.WS_DISCONNECT()
@@ -628,7 +628,7 @@ T.eq(
   "Disconnected from Home Assistant. Use Connect to Home Assistant in Actions to reconnect."
 )
 ExecuteCommand("Call Service", { Service = "script.evening" })
-T.check("offline action explains recovery", Properties["Last action"]:find("Connect to Home Assistant", 1, true))
+T.contains("offline action explains recovery", Properties["Last action"], "Connect to Home Assistant")
 T.section("a readable CA file is kept the same way as a pasted certificate")
 EC.WS_DISCONNECT()
 clock.run(3000)
@@ -753,7 +753,7 @@ T.eq(
   "different.example:8123"
 )
 T.eq("an unrecognized TLS choice is not carried over", Properties["HA Host"], "")
-T.check("unknown TLS choice cannot authorize a connection", Properties.Status == "Disconnected")
+T.eq("unknown TLS choice cannot authorize a connection", Properties.Status, "Disconnected")
 Properties["Home Assistant URL"] = ""
 OnPropertyChanged("Home Assistant URL")
 clock.run(250)

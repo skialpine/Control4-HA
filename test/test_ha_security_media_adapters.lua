@@ -1535,7 +1535,7 @@ do
   }, { 2, 64, 6 })
   rig.requests[#rig.requests - 1].promise:resolve({})
   rig.requests[#rig.requests].promise:resolve({ [string.format("%032x", 70)] = THUMB })
-  T.truthy("and the page shows once both answer", answer().DATA:find(THUMB, 1, true))
+  T.contains("and the page shows once both answer", answer().DATA, THUMB)
 end
 before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
@@ -1656,7 +1656,7 @@ do
   rig.send("snapshot", "playing", playing)
   T.eq("a player without a Music Assistant queue reads none", #rig.requests - before, 0)
   T.eq("and its queue is what it plays", titles(queueEvent()), "Now playing, Morning")
-  T.truthy("marked as playing", queueEvent():find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.contains("marked as playing", queueEvent(), "<NowPlayingIndex>1</NowPlayingIndex>")
   T.eq("which cannot be chosen", queueEvent():find("default_action", 1, true), nil)
   local long = {}
   for key, value in pairs(playing) do
@@ -1664,7 +1664,7 @@ do
   end
   long.media_duration = 3725
   rig.send("state", "playing", long)
-  T.truthy("an item over an hour long shows hours", queueEvent():find("<duration>1:02:05</duration>", 1, true))
+  T.contains("an item over an hour long shows hours", queueEvent(), "<duration>1:02:05</duration>")
   media:destroy()
 
   media = adapter("ha.media-player-adapter", "media_player.fixture")
@@ -1686,7 +1686,7 @@ do
     titles(list),
     "Now playing, Morning, Up next, Open Road, Harbor, Last Call"
   )
-  T.truthy("with the playing item marked", list:find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.contains("with the playing item marked", list, "<NowPlayingIndex>1</NowPlayingIndex>")
   T.truthy("each with its artists and length", list:find("<subtitle>Lab Quartet</subtitle>.-<duration>0:40</duration>"))
   local rows, pictured = 0, 0
   for item in list:gmatch("<item>(.-)</item>") do
@@ -1698,7 +1698,7 @@ do
     "the player's icon where an item has none",
     list:find("controller://driver/HA.Media.Player/icons/device/experience_300.png", 1, true)
   )
-  T.truthy("a public picture shows as it is", list:find("imageproxy?path=cover.jpg&amp;size=256", 1, true))
+  T.contains("a public picture shows as it is", list, "imageproxy?path=cover.jpg&amp;size=256")
   T.truthy(
     "an upcoming item plays when chosen",
     list:find("<qid>b779381cd7734c2fa1e63dfdcfe9fba7</qid><default_action>PlayQueueItem</default_action>", 1, true)
@@ -2228,6 +2228,20 @@ do
   }, {})
 end
 
+-- Moves os.time to a clock the test sets; returns the clock's setter and the
+-- function that restores the real time.
+local function fakeClock()
+  local realTime, clock = os.time, os.time()
+  os.time = function(date)
+    return date and realTime(date) or clock
+  end
+  return function(seconds)
+    clock = clock + seconds
+  end, function()
+    os.time = realTime
+  end
+end
+
 T.section("Manage Lock lists History from Home Assistant, and answers Users and Settings empty")
 lock = adapter("ha.lock-adapter", "lock.fixture")
 rig.send("snapshot", "locked")
@@ -2245,12 +2259,14 @@ end
 T.eq("History asks Home Assistant nothing until Manage Lock opens", askedFor("lock_history"), false)
 command("REQUEST_USERS")
 T.eq("Users ends its wait with no users", rig.lastNote("USERS"), "<lock_users></lock_users>")
+local _, restoreTime = fakeClock()
 command("REQUEST_HISTORY")
-local reach = os.time() - rig.lastRequest().parameters.since
-T.eq("History asks the Coordinator for the last week", {
-  rig.lastRequest().read,
-  reach >= 7 * 86400 and reach <= 7 * 86400 + 1,
-}, { "lock_history", true })
+T.eq(
+  "History asks the Coordinator for the last week",
+  { rig.lastRequest().read, os.time() - rig.lastRequest().parameters.since },
+  { "lock_history", 7 * 86400 }
+)
+restoreTime()
 rig.requests[#rig.requests].promise:resolve(codec.object({
   changes = codec.array({
     codec.object({ state = "unlocked", at = 200, by = "Keypad 1" }),
@@ -2371,20 +2387,6 @@ local function noPinShown(pins)
   end
   T.eq("no PIN reaches Control4 but in Users and the app's own reply", leaked, nil)
 end
--- Moves os.time to a clock the test sets; returns the clock's setter and the
--- function that restores the real time.
-local function fakeClock()
-  local realTime, clock = os.time, os.time()
-  os.time = function(date)
-    return date and realTime(date) or clock
-  end
-  return function(seconds)
-    clock = clock + seconds
-  end, function()
-    os.time = realTime
-  end
-end
-
 T.section("Manage Lock › Users finds a lock Lock Code Manager manages and lists its users")
 do
   Properties["User codes"] = ""

@@ -5,6 +5,10 @@ const test = require("node:test");
 const vm = require("node:vm");
 const elementLookup = require("./html-fixture");
 
+// A Light's Device Setup state as the driver sends it: test/test_ha_device_setup.lua
+// fails when the driver's message no longer matches this file.
+const driverState = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/setup-state-indicator.json"), "utf8"));
+
 function setupPage() {
   const sent = [];
   let nextPage;
@@ -36,12 +40,12 @@ function setupPage() {
       sendCommand(command, params) { sent.push({ command, params }); },
     },
   });
+  // The driver's state with its one indicator's settings replaced by `indicator`.
   function push(indicator, state = {}) {
+    const { indicators: [row], ...sent } = driverState;
     options.handlers.HA_SETUP_STATE({
-      status: "Device connected",
-      selected_id: "selected-light",
-      indicator_lease: "current-lease",
-      indicators: [{ id: "status_led", label: "Status light", ...indicator }],
+      ...sent,
+      indicators: [{ id: row.id, label: row.label, ...indicator }],
       ...state,
     });
   }
@@ -51,6 +55,18 @@ function setupPage() {
     advancePage() { const fn = nextPage; nextPage = undefined; fn(); } };
 
 }
+
+test("the driver's indicator state shows its colors, brightness steps and behaviors", () => {
+  const { document, handler, rows } = setupPage();
+  handler("HA_SETUP_STATE", driverState);
+  assert.equal(document.getElementById("indicators").hidden, false);
+  assert.match(rows.innerHTML, /data-id="top"><strong>Top indicator</);
+  assert.match(rows.innerHTML, /value="FF0000">Red<\/option><option value="00FF00">Green/);
+  assert.match(rows.innerHTML, /value="25" selected>25%<\/option><option value="75">75%/);
+  assert.doesNotMatch(rows.innerHTML, /<button[^>]+>Apply/);
+  assert.match(rows.innerHTML, /value="always_on">Always on<\/option><option value="always_off" selected>Always off/);
+  assert.match(rows.innerHTML, /value="follow_bound">Follow the linked light/);
+});
 
 test("one linked indicator shows hardware behavior or active linked tracking in the same selector", () => {
   const { document, push, rows } = setupPage();
@@ -74,7 +90,7 @@ test("a discrete brightness refresh moves focus from the removed Apply button to
   push(channel);
   assert.match(rows.innerHTML, /<button[^>]+>Apply/);
 
-  const item = { dataset: { id: "status_led" } };
+  const item = { dataset: { id: driverState.indicators[0].id } };
   const apply = { type: "submit", closest() { return oldForm; } };
   const oldForm = {
     dataset: { field: "brightness" },

@@ -20,6 +20,8 @@ local ports = {
 -- the App inputs a media app connects to.
 local inputs = { [replacement] = 999, [blind] = 999 }
 local appInputs = { [switcher] = { [3201] = true }, [apps] = { [3101] = true } }
+-- What a move says when a reviewed connection has no matching port on the replacement.
+local portRefused = { error = "A replacement connection port could not be verified." }
 
 function C4:GetProxyDevicesById(id)
   return id == replacement and proxy or nil
@@ -127,7 +129,7 @@ T.eq(
     source = plan.source,
     mappedConnections = { { from = 1, to = 4, device = keypad, port = 2, class = "CONTACT_SENSOR" } },
   }, replacement, false, save),
-  { error = "A replacement connection port could not be verified." }
+  portRefused
 )
 T.eq("the relay keeps its original link", links[keypad .. ".2"], { original, 1 })
 
@@ -200,8 +202,8 @@ links[apps .. ".3101"] = nil
 links[apps .. ".2100"] = nil
 T.eq(
   "without the player feeding HA Media Apps, nothing moves",
-  relays.move(toCompanion, replacement, false, save).error ~= nil,
-  true
+  relays.move(toCompanion, replacement, false, save),
+  portRefused
 )
 T.eq("the app keeps its original input", links[switcher .. ".3201"], { app, 3101 })
 
@@ -249,7 +251,7 @@ T.section("A replacement without a proxy cannot receive a proxy link")
 function C4:GetProxyDevicesById()
   return nil
 end
-T.eq("the move refuses before disconnecting anything", relays.move(plan, replacement, false, save).error ~= nil, true)
+T.eq("the move refuses before disconnecting anything", relays.move(plan, replacement, false, save), portRefused)
 T.eq("the keypad keeps its original link", links[keypad .. ".1"], { original, 200 })
 
 T.finish()

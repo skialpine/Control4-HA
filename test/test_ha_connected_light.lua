@@ -90,8 +90,11 @@ end
 function C4:GetDeviceDisplayName(id)
   return names[id]
 end
-function C4:SendToDevice(id, command, parameters)
+local sendToDevice = C4.SendToDevice
+function C4:SendToDevice(...)
+  local id, command, parameters = ...
   requests[#requests + 1] = { id = id, command = command, parameters = parameters }
+  return sendToDevice(self, ...)
 end
 function C4:SendToProxy(id, command, parameters, kind, ...)
   if id >= 203 and id <= 205 and kind == "COMMAND" then
@@ -911,7 +914,7 @@ for _ = 1, 30 do
   proxy:send("DYNAMIC_ON")
 end
 T.eq("tracing stops after 25 lines while commands continue", { #traces, #requests - beforeTraceRequest }, { 25, 30 })
-T.truthy("last line explains how to start a new capture", latestTrace():find("Limit reached", 1, true))
+T.contains("last line explains how to start a new capture", latestTrace(), "Limit reached")
 setLogMode("Print")
 proxy:send("DYNAMIC_ON")
 T.eq("writing the same Log Mode again does not reset the limit", #traces, 25)

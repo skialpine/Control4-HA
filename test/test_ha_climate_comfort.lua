@@ -288,8 +288,8 @@ T.eq("The preset goes to the thermostat", { lastRequest().domain, lastRequest().
   { preset_mode = "eco" },
 })
 local extras = lastNote("EXTRAS_SETUP_CHANGED").XML
-T.truthy("Navigator offers the comfort list", extras:find('command="THERMOSTAT_EXTRA_comfortSwitch"', 1, true) ~= nil)
-T.truthy("Navigator offers HA presets", extras:find('value="eco"', 1, true) ~= nil)
+T.contains("Navigator offers the comfort list", extras, 'command="THERMOSTAT_EXTRA_comfortSwitch"')
+T.contains("Navigator offers HA presets", extras, 'value="eco"')
 T.truthy(
   "The current helper option shows as Home",
   lastNote("EXTRAS_STATE_CHANGED").XML:find('id="comfortSwitch" value="Home"', 1, true) ~= nil
@@ -389,9 +389,9 @@ owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabl
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("Scheduling is advertised", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET_SCHEDULE, "true")
 local fields = lastNote("PRESET_FIELDS_CHANGED").XML
-T.truthy("Preset fields include the HA modes", fields:find('value="heat_cool"', 1, true) ~= nil)
-T.truthy("Preset fields include both bounds", fields:find('id="heat_setpoint_f"', 1, true) ~= nil)
-T.truthy("Preset fields include the fan", fields:find('id="fan_mode"', 1, true) ~= nil)
+T.contains("Preset fields include the HA modes", fields, 'value="heat_cool"')
+T.contains("Preset fields include both bounds", fields, 'id="heat_setpoint_f"')
+T.contains("Preset fields include the fan", fields, 'id="fan_mode"')
 T.truthy(
   "Preset fields use the thermostat's step",
   fields:find('res="0.5"', 1, true) == nil and fields:find('res="1"', 1, true) ~= nil
@@ -404,7 +404,7 @@ local presetXml = '<presets><preset name="Morning &amp; Day" preset_fields="'
   .. "&lt;field id=&quot;script&quot; value=&quot;rm&quot;/&gt;"
   .. '"/></presets>'
 T.truthy("The proxy's presets are saved", ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml }))
-T.truthy("Unknown preset fields are dropped", owner.thermostat.presets:get("Morning & Day").script == nil)
+T.eq("Unknown preset fields are dropped", owner.thermostat.presets:get("Morning & Day").script, nil)
 T.truthy("A Permanent hold blocks scheduled events", lastNote("HOLD_MODE_CHANGED").MODE ~= "Off")
 T.falsy(
   "A scheduled event during a hold is skipped",

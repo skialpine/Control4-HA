@@ -57,7 +57,7 @@ local ownershipMessage = require("ha.upgrade-shared").ownershipMessage
 local unread = ownershipMessage({ name = "Outside Humidity", room = "Patio" }, true)
 T.truthy("it says the device could not be read", unread:find("could not read which Home Assistant device", 1, true))
 T.falsy("it does not ask to resolve a duplicate", unread:find("duplicate", 1, true))
-T.truthy("the original stays connected", unread:find("The original stays connected.", 1, true))
+T.contains("the original stays connected", unread, "The original stays connected.")
 T.truthy(
   "a driver on the same device is still a duplicate",
   ownershipMessage({ name = "Outside Humidity", room = "Patio", selected = "sensor.outside_humidity" }):find(

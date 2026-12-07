@@ -115,11 +115,11 @@ T.eq(
 T.section("A setting with no equivalent says what to change")
 local _, pinMapped, pinOriginal, pinIssue = alarm.settings({ ["PIN Code Authentication"] = "2468" })
 T.eq("a saved PIN keeps the original for review", { pinMapped, pinOriginal }, { false, nil })
-T.truthy("the advice names the PIN setting", pinIssue:find("PIN Code Authentication", 1, true))
-T.falsy("the advice never shows the PIN", pinIssue:find("2468", 1, true))
+T.contains("the advice names the PIN setting", pinIssue, "PIN Code Authentication")
+T.excludes("the advice never shows the PIN", pinIssue, "2468")
 local _, zoneMapped, _, issue = alarm.settings({ ["Alarm Zones (Binary Sensors)"] = "70,71" })
 T.eq("a zone whose sensor has not migrated keeps the original", zoneMapped, false)
-T.truthy("the advice says to migrate the zone's sensor first", issue:find("Migrate each binary sensor", 1, true))
+T.contains("the advice says to migrate the zone's sensor first", issue, "Migrate each binary sensor")
 T.eq(
   "the profile's advice reaches the review",
   select(4, legacy.familySettings({ ["PIN Code Authentication"] = "2468" }, alarm)) ~= nil,

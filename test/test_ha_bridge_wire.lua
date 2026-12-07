@@ -29,7 +29,7 @@ end)
 catalog:refresh():next(function(meta)
   fresh = meta
 end)
-T.truthy("the Bridge catalog publishes exactly one choice", first and first.total == 1)
+T.eq("the Bridge catalog publishes exactly one choice", first and first.total, 1)
 T.eq("the Bridge freshness reply reuses that version", fresh, first)
 local menu = catalog:read(first.revision)
 local row = menu.entities[1]

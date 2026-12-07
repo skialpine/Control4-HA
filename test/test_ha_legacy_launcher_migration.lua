@@ -354,7 +354,10 @@ function C4:GetBoundConsumerDevices(device, port)
 end
 local companionSettings = { ["Room Player"] = "", ["Passthrough Mode"] = "On" }
 local sent = {}
-function C4:SendToDevice(device, command, params)
+local shimSendToDevice = C4.SendToDevice
+function C4:SendToDevice(...)
+  local device, command, params = ...
+  shimSendToDevice(self, ...)
   sent[#sent + 1] = { device, command }
   if device == COMPANION_DRIVER and command == "HA_MEDIA_APPS_CONFIGURE" then
     companionSettings["Room Player"], companionSettings["Passthrough Mode"] =
@@ -603,8 +606,10 @@ end
 function GetDeviceProperties(id)
   return appProperties[id] or saved.properties(id)
 end
-function C4:SendToDevice(device, command)
+function C4:SendToDevice(...)
+  local device, command = ...
   sent[#sent + 1] = { device, command }
+  return shimSendToDevice(self, ...)
 end
 project.addStaged = addCopy
 companions.afterAdd = function()

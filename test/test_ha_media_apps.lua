@@ -457,8 +457,10 @@ local savedVariable, savedSend, savedProxies = C4.GetDeviceVariable, C4.SendToDe
 function C4:GetDeviceVariable(device, variable)
   return variable == 1000 and roomVideo[device] or savedVariable(self, device, variable)
 end
-function C4:SendToDevice(device, command, params)
+function C4:SendToDevice(...)
+  local device, command, params = ...
   roomCommands[#roomCommands + 1] = { device, command, params }
+  return savedSend(self, ...)
 end
 function C4:GetProxyDevicesById()
   return "777"
@@ -593,8 +595,10 @@ end
 function C4:GetDeviceDisplayName(device)
   return device == LEGACY and "Paramount+" or "Fixture"
 end
-function C4:SendToDevice(device, command, params)
+function C4:SendToDevice(...)
+  local device, command, params = ...
   sent[#sent + 1] = { device, command, params }
+  return saved.send(self, ...)
 end
 Properties["Last App"], Properties["Media Player"] = "", ""
 local switcher = require("ha.media-apps")

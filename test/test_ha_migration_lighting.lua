@@ -353,7 +353,7 @@ do
     T.contains("the trace identifies the gate", output, "Scene 1 saved-stage check rejected")
     T.contains("the trace identifies the specific failure", output, case[2])
     T.eq("preflight issues only its native read", calls, { "GET_SCENE" })
-    T.falsy("private response data is excluded", output:lower():find("private", 1, true))
+    T.excludes("private response data is excluded", output:lower(), "private")
   end
   reply, calls, lines = valid, {}, {}
   T.truthy("matching original membership is accepted", migration.intactSceneStage(plans, 52))
@@ -459,7 +459,7 @@ do
     drift,
     "original: matches, replacement: matches, other members missing: 0, changed: 1, unexpected: 0 (element.levelRate)"
   )
-  T.falsy("Trace excludes scene names", drift:find("Outside", 1, true))
+  T.excludes("Trace excludes scene names", drift, "Outside")
 
   local unavailable = transfer("<invalid/>")
   T.eq(

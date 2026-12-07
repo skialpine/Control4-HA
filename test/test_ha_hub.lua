@@ -10,12 +10,10 @@ local haFixtures = require("ha_fixtures")
 local Hub = require("ha.hub")
 local Consumer = require("ha.consumer")
 local contract = require("ha.contract")
-local device, providers, peers = 10, {}, {}
+local providers, peers = {}, {}
 local inputIds, inputPeers, installed, legacyDeclarations, missingSuite = {}, {}, {}, {}, {}
 local bindingReads = {}
-function C4:GetDeviceID()
-  return device
-end
+local at = haFixtures.devices(10)
 function C4:GetBoundProviderDevice(consumer, binding)
   return binding == (inputIds[consumer] or ids.coordinatorBinding) and providers[consumer] or 0
 end
@@ -50,17 +48,7 @@ function GetDeviceBindings(id, _, role, _, class)
   end
   return {}
 end
-local function at(id, fn)
-  local before = device
-  device = id
-  local ok, result = pcall(fn)
-  device = before
-  assert(ok, result)
-  return result
-end
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
+local wire = haFixtures.wire
 local function bind(consumer, provider, class, binding)
   providers[consumer] = provider
   peers[provider] = peers[provider] or {}
@@ -1894,7 +1882,11 @@ do
     )
     T.eq("eligible presentation options survive filtering", filtered.choices[1].families, { "light", "switch" })
   end
-  T.truthy("unsupported device type is rejected", tab("HA_ADD_BROWSE", { setup = "other" }).error)
+  T.eq(
+    "unsupported device type is rejected",
+    tab("HA_ADD_BROWSE", { setup = "other" }).error,
+    "Choose a device, a room and a name, then review your selection again."
+  )
   T.eq(
     "an add during a driver update says when to try again",
     tab("HA_ADD_APPLY", { id = "preview" }).error,
@@ -2532,7 +2524,7 @@ do
   -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
   local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
   local function queueReply(reply)
-    local copy = codec.decode(codec.encode(reply))
+    local copy = wire(reply)
     copy.response = { ["media_player.lab"] = copy.response["media_player.lab_speaker"] }
     return copy
   end

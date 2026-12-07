@@ -21,9 +21,9 @@ local function row(id, domain, class)
 end
 
 T.section("Native domain filters use independent standard API projections")
-T.truthy("fan index selects only fans", Native.template(nil, 0, "fan"):find("ids = states.fan", 1, true))
-T.truthy("garage doors are scoped by class", Native.template(nil, 0, "garage"):find("== 'garage'", 1, true))
-T.truthy("blinds exclude garage class", Native.template(nil, 0, "blinds"):find("!= 'garage'", 1, true))
+T.contains("fan index selects only fans", Native.template(nil, 0, "fan"), "ids = states.fan")
+T.contains("garage doors are scoped by class", Native.template(nil, 0, "garage"), "== 'garage'")
+T.contains("blinds exclude garage class", Native.template(nil, 0, "blinds"), "!= 'garage'")
 T.falsy("fan page cannot send arbitrary entity IDs", pcall(Native.template, { "lock.side_door" }, 0, "fan"))
 
 local fan = row("fan.lab", "fan")
@@ -172,7 +172,7 @@ T.eq(
   { media.attributes.media_title, media.attributes.source_list[1] },
   { "Demo track", "Playlist" }
 )
-T.falsy("media feedback omits signed locations", codec.encode(media):find("private=", 1, true))
+T.excludes("media feedback omits signed locations", codec.encode(media), "private=")
 local question = State.project(
   codec.object({
     entity_id = "media_player.lab",

@@ -1,5 +1,6 @@
 local T = require("testlib")
 local fixtures = require("ha_fixtures")
+local root = require("c4_fixtures").repoRoot()
 local codec = require("ha.codec")
 local events = require("lib.events")
 local values = require("lib.values")
@@ -144,7 +145,7 @@ T.section("The Event index leaves out the Gesture Bridge's entities")
 local catalog = require("ha.native-catalog")
 local scope = "{% for item in states.event %}{% set entry = config_entry_id(item.entity_id) %}"
   .. "{% if not (entry and config_entry_attr(entry, 'domain') == 'ha_gesture_bridge') %}"
-T.truthy("the event index skips ha_gesture_bridge entities", catalog.template(nil, 0, "event"):find(scope, 1, true))
+T.contains("the event index skips ha_gesture_bridge entities", catalog.template(nil, 0, "event"), scope)
 T.falsy("other indexes do not filter by integration", catalog.template(nil, 0, "binary_sensor"):find(scope, 1, true))
 T.truthy(
   "an event that has not fired yet is offered as available",
@@ -256,7 +257,7 @@ do
   }
   for _, family in ipairs(require("ha.endpoint-families").order) do
     local folder = assert(folders[family], family .. " has no driver folder")
-    local file = assert(io.open("drivers/" .. folder .. "/driver.xml"))
+    local file = assert(io.open(root .. "/drivers/" .. folder .. "/driver.xml"))
     local xml = file:read("*a")
     file:close()
     local wanted = ids.coordinatorInput(family)

@@ -1,0 +1,39 @@
+{
+  "button_behavior_summary": "The app controls Hall Light through Control4. Use button presses from Patio buttons in Control4 Programming.",
+  "can_browse": true,
+  "capabilities": [
+    "Button presses",
+    "Indicator lights"
+  ],
+  "detail": "Check that the linked light or lighting group is available.",
+  "helper": true,
+  "indicator_lease": "39:3:gesture_session",
+  "indicator_policy": "single",
+  "indicators": [
+    {
+      "behavior": "always_off",
+      "behaviors": [
+        "always_on",
+        "always_off"
+      ],
+      "brightness": 25,
+      "brightness_supported": true,
+      "colors": [
+        "FF0000",
+        "00FF00"
+      ],
+      "id": "top",
+      "label": "Top indicator",
+      "levels": [
+        25,
+        75
+      ]
+    }
+  ],
+  "migration_available": false,
+  "selected_id": "device:dddddddddddddddddddddddddddddddd:none",
+  "separate_target": true,
+  "status": "Waiting for connected light",
+  "target": "Hall Light",
+  "title": "Patio buttons"
+}
