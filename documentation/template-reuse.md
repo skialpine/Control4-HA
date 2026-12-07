@@ -24,10 +24,9 @@ code.
 
 `lib.http` and WebSocket helpers supply transport mechanics, not ownership of HA
 selections or authorization to broaden queries. `lib.companions` deploys and
-binds but does not establish programming-transfer support. The updater provides
-download/reload mechanisms; suite manifests and lifecycle recovery still need
-their own tests. A generic cache cannot replace revision checks for the shared
-HA catalog.
+binds but does not establish programming-transfer support. The updater is used
+as delivered and needs no suite tests of its own. A generic cache cannot replace
+revision checks for the shared HA catalog.
 
 The Coordinator saves migration state through `lib.persist`. Its cache can
 return a pending write, and `flush` dispatches pending values without confirming
@@ -488,10 +487,8 @@ project generator as before.
 The binding library now preserves IDs and connections across a retire and
 restore cycle. Its tests include a matching Director shim. The suite has no
 caller of the retirement API. The generic updater selects the greatest eligible
-version and refuses downgrades, with the suite's per-file eligibility and
-bounded release-list and archive hooks retained. The release-order and suite
-release tests cover those paths. The Coordinator retains its own paginated,
-manifest-verified release selection.
+version and refuses downgrades. The suite uses `lib.github-updater` and the
+update functions in `lib.utils` as delivered, with no local changes.
 
 The suite keeps its existing WebSocket fork. The upstream keepalive fix
 addresses custom timing and socket reuse, while the sole suite caller uses
@@ -534,13 +531,6 @@ same entity before passing them to the template WebSocket transport. It uses the
 template's one-shot timers for the queue deadline. The Hub tests exercise
 feedback arriving before the service reply, independent devices, selection
 changes and timeout handling.
-
-The suite uses the pinned GitHub updater's file writer and Director reload
-request. The local extension exposes those already-used operations so the
-Coordinator can hand over the manifest-verified archive bytes and resume from
-its saved batch. The template's existing update path still downloads through the
-same library and sends companions before its own reload. Tests cover its alias,
-write readback and reload order alongside the suite's recovery tests.
 
 The generic example's live **Log Mode** and **Log Level** changes and three-hour
 expiration run in the shared foundation. The logger's level cap extension allows

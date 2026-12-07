@@ -533,8 +533,8 @@
         {
           "path": "test/test_companions.lua",
           "source_path": "template/test/test_companions.lua",
-          "sha256": "7d71bbf74a53dbec2709e1e49c81f41a21a9da245ce08636fa4b330ee7c1a7cd",
-          "changes": "Cover installing a carried package under another file name"
+          "sha256": "fd757d5b6ac5706dc048766ee6274565dc9099c7976dd7b20abfe56b9e871efa",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_nonfinite_numbers.lua",
@@ -701,8 +701,8 @@
         {
           "path": "src/lib/github-updater.lua",
           "source_path": "template/src/lib/github-updater.lua",
-          "sha256": "a1975b8e55fc52504c3b1276ada775f094a0cd891c231188d5b0ecb29703f370",
-          "changes": "Adopt upstream release ordering and downgrade prevention, retaining per-driver eligibility, bounded release listing and verified archive access"
+          "sha256": "48499e3dc38be14dcaad599e8c535aa734abd93d8d1a6a1539522ea001ebee83",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/drivercentral.lua",
@@ -761,8 +761,8 @@
         {
           "path": "src/lib/utils.lua",
           "source_path": "template/src/lib/utils.lua",
-          "sha256": "c5a9ea0a08070e728637a95be09800fa62389d17117692c4db557dc4be9f37ca",
-          "changes": "Check store access before writing, skip unpacked version lookup for missing files, and share acknowledged and cancellable Director reload with the suite updater; install a carried package under another file name"
+          "sha256": "447d00ab54bb490add206115ce7ac0a067460912246813db9300651d07e0123c",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/support-code.lua",

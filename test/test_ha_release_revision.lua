@@ -41,8 +41,13 @@ local function eligible(channel)
 end
 
 installed = { [coordinator] = "20261118", [light] = "2026111801", [switch] = "2026111802" }
-T.eq("production updates only the older archive in a mixed installation", eligible(false), { coordinator })
-T.eq("prerelease has a higher same-day numeric core", eligible(true), { coordinator, light })
+-- The template updates every installed file the release does not downgrade once any file is older.
+T.eq(
+  "production updates a mixed installation without downgrading the newer file",
+  eligible(false),
+  { coordinator, light }
+)
+T.eq("prerelease has a higher same-day numeric core", eligible(true), { coordinator, light, switch })
 installed[coordinator], installed[light] = "2026111802", "2026111802"
 T.eq("rechecking the same revision offers nothing", eligible(true), {})
 T.eq("returning to production leaves newer prerelease members installed", eligible(false), {})

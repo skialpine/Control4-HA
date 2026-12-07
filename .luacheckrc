@@ -52,7 +52,7 @@ read_globals = {
   "PersistDeleteValue", "PersistGetValue", "PersistSetValue", "Print", "PrintCookies",
   "ProcessResponse", "ProjectLayout", "Properties", "PropertyConfig", "PropertyLists",
   "PropertyVisibility", "ROOM_VARS", "RefreshNavs", "RegexEscape", "RegisterDeviceEvent",
-  "RegisterVariableListener", "RelativeTime", "ReloadDriverArchive", "RenameDevice",
+  "RegisterVariableListener", "RelativeTime", "RenameDevice",
   "SHA_ENC_DEFAULTS", "SSDP", "SaltedDecrypt", "SaltedEncrypt", "Select", "SendSecretToDevice",
   "SendSecretToProxy", "SendToDevice", "SendToNetwork", "SendToProxy", "SendUIRequest",
   "SensorValueParams", "Serialize", "SerializeSafe", "SetDeviceProperties", "SetPropertyVisible",
