@@ -10,15 +10,6 @@ require("c4_shim")
 
 local F = {}
 
--- Model native cold reads of JSON object text. The normal shim keeps strings.
-function F.coldStoredObject(key)
-  ShimPersistLand()
-  local stored = assert(C4:PersistGetValue(key, true))
-  C4:PersistSetValue(key, assert(JSON:decode(stored)), true)
-  ShimPersistLand()
-  require("lib.persist")._persist[key] = nil
-end
-
 --- Reload c4_shim with luasocket forced present or absent, run body, then put
 --- every global the reload touched back.
 ---
@@ -132,9 +123,9 @@ function F.captureTcpClient(opts)
       return self
     end
     function client:ReadUntil()
-      local function answer(response)
+      local function answer()
         if self._onRead and not self._closed then
-          self._onRead(self, response or '<c4soap name="UpdateProjectC4i" result="1"/>\0')
+          self._onRead(self, '<c4soap name="UpdateProjectC4i" result="1"/>\0')
         end
       end
       if opts and opts.holdReplies then
@@ -155,10 +146,10 @@ function F.captureTcpClient(opts)
     return client
   end
 
-  function capture.reply(response)
+  function capture.reply()
     local answer = table.remove(capture.pendingReplies, 1)
     if answer then
-      answer(response)
+      answer()
     end
   end
 

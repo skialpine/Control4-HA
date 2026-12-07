@@ -423,7 +423,7 @@ end
 T.section("A player whose apps move to HA Media Apps adds it after its replacement, before any original moves")
 do
   local apps = require("ha.media-app-packages").switcher
-  local companions = require("lib.companions")
+  local companions = require("ha.selected-companions")
   local topology = require("ha.media-topology")
   local root, carried = ShimFiles("C4Z_ROOT"), ShimFiles("C4Z/c4z")
   local stored = { root[apps], carried[apps] }
@@ -522,7 +522,7 @@ do
   local miniApps = require("ha.migration-mini-apps")
   local companion = require("ha.migration-companion")
   local topology = require("ha.media-topology")
-  local companions = require("lib.companions")
+  local companions = require("ha.selected-companions")
   local SWITCHER, ROOM, DEN = 54, 7, 8
   local proxies = {
     { id = 52, file = "media_player.c4i" },
@@ -2114,7 +2114,7 @@ do
     local owner, savedWizard = f.wizard.hub, f.wizard
     savedWizard:save()
     if stagedOff ~= "earlier_cutover" then
-      require("c4_fixtures").coldStoredObject("HA.SwitchUpgrade.v1")
+      fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
     end
     require("ha.switch-upgrade-page").install(function()
       return owner
@@ -2312,7 +2312,7 @@ do
         end
       end
       owner.switchUpgrade = nil
-      require("c4_fixtures").coldStoredObject("HA.SwitchUpgrade.v1")
+      fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
       C4.GetDeviceID = function()
         return coordinator
       end

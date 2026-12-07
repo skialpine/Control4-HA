@@ -134,7 +134,7 @@ property renderer accepts optional `choice_labels` to display the resolved
 target's name while preserving the value used by the property's normal save
 handler. Light and Switch use this for Button behavior.
 
-Director can keep the package name when `lib.companions` adds a Garage Door with
+Director can keep the package name when Quick Setup adds a Garage Door with
 relay and contact bindings. Quick Setup uses the template `RenameDevice` helper
 on the exact new instance if it still shows that name, then verifies the name
 and the room through its normal project readback.
@@ -331,10 +331,10 @@ upstream `test_websocket.lua` cases cover empty, split and interleaved pings and
 retain the HA upgrade and teardown regressions.
 
 Quick Setup uses the template's `InstallDrivers` before the existing
-`addSelected` flow when the installer confirms creating a device whose file is
-missing. It keeps the suite's exact room, binding and selection readbacks.
-Installed project drivers update through the template's GitHub updater, which
-uses the same `InstallDrivers` reload handling.
+`addSelected` flow in `ha.selected-companions` when the installer confirms
+creating a device whose file is missing. It keeps the suite's exact room,
+binding and selection readbacks. Installed project drivers update through the
+template's GitHub updater, which uses the same `InstallDrivers` reload handling.
 
 The template's embedded-driver setting takes source folder names, while the
 packaging recipe assumes those names are also the published archive names. The

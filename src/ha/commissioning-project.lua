@@ -10,7 +10,7 @@ local prototype = require("ha.prototype-selection")
 local deferred = require("deferred")
 require("lib.utils")
 local log = require("lib.logging")
-local companions = require("lib.companions")
+local companions = require("ha.selected-companions")
 local deviceData = require("ha.device-data")
 
 local M = {}

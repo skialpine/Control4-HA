@@ -1,5 +1,6 @@
 -- Fixtures shared by the HA family tests. The template's own fixtures live in
 -- c4_fixtures.lua; these model the suite's Coordinator link.
+require("ha_shim")
 local deferred = require("deferred")
 local operations = require("ha.operations")
 
@@ -20,6 +21,15 @@ assert(
 function M.wire(value)
   local codec = require("ha.codec")
   return codec.decode(codec.encode(value))
+end
+
+-- Model native cold reads of JSON object text. The normal shim keeps strings.
+function M.coldStoredObject(key)
+  ShimPersistLand()
+  local stored = assert(C4:PersistGetValue(key, true))
+  C4:PersistSetValue(key, assert(JSON:decode(stored)), true)
+  ShimPersistLand()
+  require("lib.persist")._persist[key] = nil
 end
 
 --- Lets one test act as several drivers: C4:GetDeviceID answers `first`, and

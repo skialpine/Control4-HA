@@ -21,12 +21,12 @@ KNOWN = set(
     " C4 C4SystemEvents Properties Variables"
     # Template handler tables and helpers (vendor/drivers-common-public, src/lib)
     " EC GCPL OBC OCS OPC OSE OWVC RFN RFP TC UIR"
-    " AddVariable Bind c2f CancelTimer CheckMinimumVersion CopyTable f2c FileRead"
+    " AddVariable Bind c2f CancelTimer CheckMinimumVersion CopyTable delay f2c FileRead"
     " FileWrite GetAgentId GetDeviceBindings GetDeviceProperties GetDriverVersion GetTableSize"
     " InstallDrivers IsList ONE_HOUR ParseDeviceIdPropertyList ParseXml PersistData"
     " RefreshNavs RegisterVariableListener reject RenameDevice resolve"
     " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
-    " SensorValueParams SetPropertyVisible SetTimer TableDeepCopy"
+    " SensorValueParams SetPropertyVisible SetTimer ShowOnlyInRoom TableDeepCopy"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"
     " UnregisterVariableListener UpdateProperty XMLTag".split()
 )
