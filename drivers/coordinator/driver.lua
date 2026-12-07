@@ -663,10 +663,15 @@ OBC[1] = function(_, _, bIsBound, otherDeviceId)
   metrics:finish(span, "ok")
 end
 
+--- This driver's file name. GetDriverFileName is absent on some controller OS versions.
+local function ownFilename()
+  return C4.GetDriverFileName and C4:GetDriverFileName() or require("ha.identities").packages.coordinator.file
+end
+
 --- The project's Home Assistant Connections, lowest device ID first.
 local function coordinatorIds()
   local ids = {}
-  for id in pairs(C4:GetDevicesByC4iName(C4:GetDriverFileName()) or {}) do
+  for id in pairs(C4:GetDevicesByC4iName(ownFilename()) or {}) do
     table.insert(ids, tointeger(id))
   end
   table.sort(ids)
@@ -680,7 +685,7 @@ local function updateCarriedDrivers()
   end
   local carried = {}
   for _, filename in ipairs(driverFilenames) do
-    if filename ~= C4:GetDriverFileName() then
+    if filename ~= ownFilename() then
       table.insert(carried, { name = filename })
     end
   end

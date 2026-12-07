@@ -894,6 +894,41 @@ do
   })
 end
 
+T.section("the Coordinator starts on a controller without GetDriverFileName")
+do
+  local getDriverFileName, getDevices, install = C4.GetDriverFileName, C4.GetDevicesByC4iName, InstallDrivers
+  local looked, carried = {}, nil
+  -- The build writes the repository's driver list; the source copy is empty.
+  local filenames = require("lib.driver-filenames")
+  table.insert(filenames, "HA.Coordinator.c4z")
+  table.insert(filenames, "HA.Light.c4z")
+  C4.GetDriverFileName = nil
+  function C4:GetDevicesByC4iName(name)
+    looked[#looked + 1] = name
+    return name == "HA.Coordinator.c4z" and { [C4:GetDeviceID()] = true } or {}
+  end
+  function InstallDrivers(packages)
+    carried = packages
+    return require("deferred").new():resolve({})
+  end
+  local ok, err = pcall(function()
+    OnDriverInit()
+    OnDriverLateInit()
+  end)
+  C4.GetDriverFileName, C4.GetDevicesByC4iName, InstallDrivers = getDriverFileName, getDevices, install
+  table.remove(filenames)
+  table.remove(filenames)
+  T.check("start does not fail", ok, err)
+  T.eq("it finds the project's Coordinators by its package file", looked[1], "HA.Coordinator.c4z")
+  local names = {}
+  for _, package in ipairs(carried or {}) do
+    T.eq("each carried package is named only: " .. package.name, package.body, nil)
+    names[package.name] = true
+  end
+  T.eq("it installs the drivers it carries", names["HA.Light.c4z"], true)
+  T.eq("but not its own file", names["HA.Coordinator.c4z"], nil)
+end
+
 T.section("the timing report times the Coordinator's start")
 Properties["Latency Diagnostics"] = "On"
 OnDriverInit()

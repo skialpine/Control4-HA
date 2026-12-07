@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "87f01805d88017a5c3e369712b10ebec0768bbf52d6add0ae4c5a019ed4ebec9",
+          "sha256": "ede69045ea5c7fbf21985c380128d857ab61bf341393e524ac7636a10eb9df4f",
           "changes": "OSS template guidance with the suite build and release revision instructions retained"
         },
         {
