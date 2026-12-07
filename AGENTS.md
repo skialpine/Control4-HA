@@ -29,6 +29,9 @@ never that reason. For a bug in the Finite Labs template's code, file an issue
 or a pull request against the template rather than changing the template code
 here.
 
+Workflows may use the latest release of a GitHub Action. Do not report an
+unpinned action as a finding.
+
 # Pull request merge
 
 A ruleset on `main` blocks a merge until every review thread is resolved and the
