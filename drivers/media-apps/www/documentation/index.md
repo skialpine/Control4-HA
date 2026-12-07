@@ -86,10 +86,11 @@ When it is done, the room's connections are:
 Choosing an app opens it through Home Assistant, and the room then switches to
 Control4's driver for video, the remote and Now Playing.
 
-In either setup, a room with another device that has **App** inputs, such as a
-TV with its own apps, needs each new app connected in Composer: this driver
-connects apps by itself only when it is the room's only device with **App**
-inputs (see Apps added in Composer).
+In either setup, apps added through **Add apps** are connected for you. A
+Universal Minidriver you add to the room directly in Composer is connected by
+this driver only when it is the room's only device with **App** inputs; in a
+room with another, such as a TV with its own apps, connect it in Composer (see
+Apps added in Composer).
 
 Each app opens by its name. On an Android TV player, a Universal Minidriver also
 opens by its Android TV package, so the app opens even when Home Assistant
