@@ -164,7 +164,8 @@ end
 -- either direction of a reviewed port on the original or one of its proxies.
 local function movableRole(edge, source)
   local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
-  if role and role.new and legacyProfile.accepts(role, edge) then
+  role = role and legacyProfile.resolve(role, edge)
+  if role and role.new then
     return role
   end
 end
@@ -333,6 +334,7 @@ function legacyFlow.viewDetails(row, record, preview, view)
     -- The players rooms could switch to from the apps; the installer picks one
     -- when there are several.
     row.roomPlayers = companion.roomPlayers(s)
+    row.ownsRoom = companion.ownsRoom(s) or nil
   end
   if launcher(s) and record.namesVerified then
     -- What the migration set: the app on each App input of HA Media Apps.
@@ -382,7 +384,7 @@ function legacyFlow.viewDetails(row, record, preview, view)
   end)
   row.connections = {}
   for _, edge in ipairs(additionalEdges(s)) do
-    local role = assess.destination(edge.binding, s, edge.owner)
+    local role = movableRole(edge, s) or assess.destination(edge.binding, s, edge.owner)
     local transferable = record.mappedConnections and movableRole(edge, s)
     row.connections[#row.connections + 1] = {
       role = role and role.name or "Connection",
@@ -742,6 +744,7 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
           return false
         elseif missing then
           local role = assess.destination(missing.from, source, missing.owner)
+          role = role and legacyProfile.resolve(role, { class = missing.class }) or role
           return false,
             "In Composer Connections, connect "
               .. (role and role.name or "the moved connection")
@@ -841,7 +844,7 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
     -- HA Media Apps shows the Media Player under the name it had when connected.
     companion.refresh(proxy)
     -- Says which player rooms use for the apps, as HA Media Apps has it.
-    local roomPlayer = companion.roomPlayerResult(proxy)
+    local roomPlayer = companion.roomPlayerResult(proxy, companion.ownsRoom(source))
     if roomPlayer then
       record.message = record.message .. " " .. roomPlayer
     end

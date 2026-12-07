@@ -32,7 +32,8 @@ Every pinned original BP driver and every driver in the separate legacy driver s
 - **WHEN** the installer migrates a legacy Apple TV or Android TV media player that is the room's player, with mini-apps connected to its numbered inputs
 - **THEN** the preview lists each mini-app with its app name and launch type
 - **AND** the migration adds a Media Player in the player's room role, carrying and reading back the Remote Entity ID and button map, and HA Media Apps with the player's display connections
-- **AND** cutover moves each verified mini-app connection to the same-numbered HA Media Apps input and verifies a launch before the original is released
+- **AND** cutover moves the player's display and room connections to HA Media Apps and its room audio to the Media Player, and moves each verified mini-app connection to the same-numbered HA Media Apps input
+- **AND** before the original is released, the migration confirms that each moved App input finds its app and the Media Player, without opening an app on the room's TV; the installer's test after the migration opens one
 
 #### Scenario: Legacy Programming uses runtime-created events
 - **WHEN** a legacy Event or Select driver has Programming on events it created for event types or options

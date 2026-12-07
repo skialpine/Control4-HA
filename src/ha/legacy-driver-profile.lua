@@ -9,7 +9,6 @@ local contract = require("ha.contract")
 local haUrl = require("ha.ha-url")
 local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
-local topology = require("ha.media-topology")
 local ORIGIN = states.origin
 local M = {}
 
@@ -547,13 +546,16 @@ profiles[identity.file("climate")] = {
   end,
 }
 
--- A legacy Apple TV or Android TV player that only launches apps becomes a
--- Media Player with HA Media Apps as its companion. Its Mini App inputs and
--- room output are on the Virtual Switcher, its third proxy. The room output
--- moves to HA Media Apps; each mini-app stays with the legacy suite, and its
--- replacement takes the same-numbered App input (ha.migration-mini-apps). Its
--- other connections have no role, so a player that is the room's own player
--- stays for review.
+-- A legacy Apple TV or Android TV player becomes a Media Player with HA Media
+-- Apps as its companion. Its Mini App inputs, room output and AV outputs are on
+-- the Virtual Switcher, its third proxy. Each mini-app stays with the legacy
+-- suite, and its replacement takes the same-numbered App input
+-- (ha.migration-mini-apps). A player that only launches apps feeds a room's
+-- Additional Video End-Point and nothing on its outputs. One that is the room's
+-- own player is on the room's Video End-Point, feeds the display from its AV
+-- outputs and may carry the room's audio and volume: its video selection and AV
+-- outputs move to HA Media Apps, and its audio and volume selections to the
+-- Media Player's Room Audio.
 local playerSettings = { "Remote Entity ID", "Auto Power Rooms", "Delay For Auto Off", "Room Off" }
 for _, name in ipairs({ "Home", "Menu", "Custom 1", "Custom 2", "Custom 3", "Red", "Green", "Yellow", "Blue" }) do
   playerSettings[#playerSettings + 1] = name .. " Button"
@@ -562,16 +564,21 @@ for _, name in ipairs({ "Star", "Pound", "Info", "Guide", "Prev" }) do
   playerSettings[#playerSettings + 1] = name .. " Button"
 end
 local switcherRoles = {
-  -- Only on a room's Additional Video End-Point: a player on its Video
-  -- End-Point is the room's player, which this migration does not cover.
+  -- The room output: by the class it is bound with (see M.resolve).
   [7000] = {
     class = "VIDEO_SELECTION",
     name = "Room Selection on HA Media Apps",
     provider = true,
     new = 7000,
     companion = true,
-    additionalEndpoint = true,
+    byClass = {
+      AUDIO_SELECTION = { class = "AUDIO_SELECTION", name = "Room Audio", provider = true, new = 7000, onProxy = true },
+      AUDIO_VOLUME = { class = "AUDIO_VOLUME", name = "Room Audio", provider = true, new = 7000, onProxy = true },
+    },
   },
+  -- The display connections, bound again with the class they use.
+  [2000] = { name = "Video output on HA Media Apps", provider = true, new = 2110, companion = true, boundClass = true },
+  [4000] = { name = "Audio output on HA Media Apps", provider = true, new = 4110, companion = true, boundClass = true },
 }
 -- miniApp is the input's number, 1 to 25, which the replacement takes on HA
 -- Media Apps.
@@ -639,10 +646,24 @@ function M.contains(filename)
   return profiles[filename] ~= nil
 end
 
--- Whether a role may move the connection it names: a room selection marked
--- additionalEndpoint only from a room's Additional Video End-Point.
-function M.accepts(role, edge)
-  return not role.additionalEndpoint or (tonumber(edge.port) or 0) >= topology.FIRST_ADDITIONAL_VIDEO_ENDPOINT
+-- The role for one connection of a port: the role itself, or for a port with
+-- byClass the role for the class the connection is bound with. A role marked
+-- boundClass binds again with that class. nil when the connection cannot move.
+function M.resolve(role, edge)
+  if role.byClass and edge.class ~= role.class then
+    return role.byClass[edge.class]
+  elseif role.boundClass then
+    if not edge.class then
+      return nil
+    end
+    local resolved = {}
+    for key, value in pairs(role) do
+      resolved[key] = value
+    end
+    resolved.class = edge.class
+    return resolved
+  end
+  return role
 end
 
 function M.forSource(source)

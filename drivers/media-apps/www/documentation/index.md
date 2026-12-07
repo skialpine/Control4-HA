@@ -14,25 +14,81 @@ When the player has no video connection, this driver's **Room Selection** output
 becomes the room's video endpoint, or its additional video endpoint when the
 room already has one, as the room watches the player and its apps here.
 
-## Two room setups
+## Setting up a room
 
-- **The Media Player is the room's player.** Leave **Room Player** empty. The
-  room watches and controls the Apple TV or Android TV through the Media Player.
+A room uses one of two setups. Choose by what plays video in the room.
 
-- **Control4's own Apple TV or Android TV driver is the room's player.**
-  Control4's driver keeps its own video connection to the room's TV. Add a Media
-  Player for the same device only to open apps: leave its video output
-  unconnected and hide it from the room in Composer. When you add apps, HA Media
-  Apps becomes the room's additional video endpoint, with nothing on its
-  outputs. Set **Room Player** to Control4's driver, not a Media Player, and
-  **Passthrough Mode** to **Off**. Choosing an app opens it through Home
-  Assistant, and the room then switches to Control4's driver for video, the
-  remote and Now Playing.
+### The Media Player is the room's player
 
-  On Control4's Apple TV driver, set **Send Menu Tap on ON** to **False**.
-  Otherwise, when the room switches to it after an app opens, it taps Menu on
-  the Apple TV, which leaves the app just opened and returns to the home screen.
-  The Media Player wakes the Apple TV itself before it opens an app.
+Use this when the suite's Media Player is the only driver for the Apple TV or
+Android TV. For a new room:
+
+1. In the Coordinator's **Quick Setup**, add the Media Player to the room.
+1. In Composer **Connections**, connect the Media Player's **Video output** to
+   the TV's or receiver's video input, and its **Audio output** to the
+   receiver's audio input. Connect its **Room Audio** to the room's **Audio
+   End-Point**, and to the room's **Audio Volume** only when the player is the
+   room's volume device.
+1. In the Media Player's **Device Setup**, under **Apps**, choose the apps and
+   select **Add apps**. This driver is added to the room and placed between the
+   player and the TV: the player now feeds this driver, and this driver feeds
+   what the player fed.
+1. Leave **Room Player** empty.
+
+When it is done, the room's connections are:
+
+| From                          | To                                    |
+| ----------------------------- | ------------------------------------- |
+| Media Player **Video output** | HA Media Apps **Player Video In**     |
+| Media Player **Audio output** | HA Media Apps **Player Audio In**     |
+| HA Media Apps **Video Out**   | TV or receiver video input            |
+| HA Media Apps **Audio Out**   | Receiver audio input                  |
+| Media Player **Room Audio**   | Room **Audio End-Point**              |
+| Each app's output             | HA Media Apps **App 1** to **App 25** |
+
+If the player feeds no TV or receiver when you add apps, as in a room whose
+display has no driver, this driver's **Room Selection** becomes the room's
+**Video End-Point** instead, with nothing on its outputs.
+
+### Control4's Apple TV or Android TV driver is the room's player
+
+Use this when Control4's own driver already handles the room's video, remote and
+Now Playing, and the suite only opens apps. For a new room:
+
+1. Leave Control4's driver as it is: it keeps its video connection to the TV or
+   receiver.
+1. In **Quick Setup**, add a Media Player for the same Apple TV or Android TV,
+   and set its **Remote Entity ID**. Don't connect its **Video output**, **Audio
+   output** or **Room Audio** to the TV, receiver or room, and hide it from the
+   room in Composer.
+1. In the Media Player's **Device Setup**, add the apps. This driver's **Room
+   Selection** becomes the room's **Additional Video End-Point**, with nothing
+   on its outputs.
+1. Set **Room Player** to Control4's driver, not a Media Player, and
+   **Passthrough Mode** to **Off**.
+1. On Control4's Apple TV driver, set **Send Menu Tap on ON** to **False**.
+   Otherwise, when the room switches to it after an app opens, it taps Menu on
+   the Apple TV, which leaves the app just opened and returns to the home
+   screen. The Media Player wakes the Apple TV itself before it opens an app.
+
+When it is done, the room's connections are:
+
+| From                                       | To                                    |
+| ------------------------------------------ | ------------------------------------- |
+| Control4's driver video and audio          | TV or receiver inputs, unchanged      |
+| Media Player **Video output**              | HA Media Apps **Player Video In**     |
+| Media Player **Audio output**              | HA Media Apps **Player Audio In**     |
+| HA Media Apps **Room Selection**           | Room **Additional Video End-Point**   |
+| HA Media Apps **Video Out**, **Audio Out** | Nothing                               |
+| Each app's output                          | HA Media Apps **App 1** to **App 25** |
+
+Choosing an app opens it through Home Assistant, and the room then switches to
+Control4's driver for video, the remote and Now Playing.
+
+In either setup, a room with another device that has **App** inputs, such as a
+TV with its own apps, needs each new app connected in Composer: this driver
+connects apps by itself only when it is the room's only device with **App**
+inputs (see Apps added in Composer).
 
 Each app opens by its name. On an Android TV player, a Universal Minidriver also
 opens by its Android TV package, so the app opens even when Home Assistant
@@ -75,7 +131,7 @@ is connected to App 4.** or **Hulu is connected to Den TV.**
   TV driver, when the Media Player only opens apps. With **Passthrough Mode**
   **On**, the room's controls go to it; with **Off**, the room switches to it
   once the app opens. Empty uses the Media Player. For Control4's Apple TV
-  driver, set its **Send Menu Tap on ON** to **False** (see Two room setups).
+  driver, set its **Send Menu Tap on ON** to **False** (see Setting up a room).
 - **Media Player** shows the connected player.
 - **Last App** shows the most recently opened app.
 - **Added App** shows whether the last app added to this room, in Composer or by

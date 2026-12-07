@@ -498,8 +498,10 @@ var SwitchUpgradePage = (function () {
     if (players.length < 2) {
       var line = detailLine(players.length
         ? "Room Player on HA Media Apps · " + players[0].name
-        : "Room Player on HA Media Apps · none. The apps use the new Media Player because "
-          + row.room + " has no other player connected to a display.");
+        : row.ownsRoom
+          ? "Room Player on HA Media Apps · none. The new Media Player is " + row.room + "'s player."
+          : "Room Player on HA Media Apps · none. The apps use the new Media Player because "
+            + row.room + " has no other player connected to a display.");
       line.className += " upgrade-room-player";
       item.appendChild(line);
       return;

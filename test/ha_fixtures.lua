@@ -45,7 +45,12 @@ function M.deviceBindings(model)
     end
     local rows = {}
     for bindingId, spec in pairs(declared) do
-      local row = { bindingid = bindingId, deviceid = device, bindingclasses = { { class = spec.class } } }
+      -- class is one class, or a list for a port that declares several.
+      local classes = {}
+      for _, class in ipairs(type(spec.class) == "table" and spec.class or { spec.class }) do
+        classes[#classes + 1] = { class = class }
+      end
+      local row = { bindingid = bindingId, deviceid = device, bindingclasses = classes }
       for field, value in pairs(spec) do
         if field ~= "class" then
           row[field] = value

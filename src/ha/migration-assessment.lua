@@ -271,12 +271,15 @@ local function endpoints(sourceId, bindingId, row, list)
     if type(peer) ~= "table" or not numeric(peer.deviceid) or not numeric(peer.bindingid) then
       return false
     end
+    -- The class the connection is bound with, when Director names one.
+    local class = Select(peer, "boundclasses", "boundclass")
     list[#list + 1] = {
       owner = sourceId,
       binding = bindingId,
       device = tonumber(peer.deviceid),
       port = tonumber(peer.bindingid),
       direction = direction,
+      class = type(class) == "string" and class or nil,
     }
     return true
   end

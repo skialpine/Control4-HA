@@ -142,6 +142,27 @@ local function reachesRoom(proxy, endpoints)
   return false
 end
 
+-- Whether the original is the room's own player: its Virtual Switcher is on the
+-- room's Video End-Point rather than an Additional Video End-Point. Its
+-- replacement is then the room's player too, and HA Media Apps gets no Room
+-- Player.
+function M.ownsRoom(source)
+  for _, proxy in ipairs(source.proxies or {}) do
+    if proxy.file == "avswitch.c4i" then
+      for _, edge in ipairs(source.edges or {}) do
+        if
+          edge.owner == proxy.id
+          and edge.binding == topology.ROOM_SELECTION
+          and edge.port == topology.ROOM_VIDEO_ENDPOINTS[1]
+        then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
 -- The players rooms could switch to from the original's apps: each media
 -- player in the room whose video reaches one of the room's video endpoints,
 -- as { id, name } rows: a room can only switch to a player it can show. Never
@@ -149,6 +170,9 @@ end
 -- replaces too. A Media App has no video output, and a suite Media Player's
 -- proxy is a media service, not a media player, so neither is ever counted.
 function M.roomPlayers(source)
+  if M.ownsRoom(source) then
+    return {}
+  end
   local room = selectedRoom(source)
   local found, endpoints = {}, videoEndpoints(room)
   for id in pairs(C4:GetDevicesByC4iName("media_player.c4i") or {}) do
@@ -212,7 +236,8 @@ end
 
 -- What the migration result says about the Room Player HA Media Apps has,
 -- read from its properties; nil when the replacement feeds no HA Media Apps.
-function M.roomPlayerResult(playerProxy)
+-- ownsRoom says the replacement is the room's own player.
+function M.roomPlayerResult(playerProxy, ownsRoom)
   local switcher = M.find(playerProxy)
   if not switcher then
     return nil
@@ -223,6 +248,8 @@ function M.roomPlayerResult(playerProxy)
   local playerName = player and C4:GetDeviceDisplayName(player)
   if playerName then
     return ("Room Player on %s is %s."):format(name, playerName)
+  elseif properties and not player and ownsRoom then
+    return ("%s has no Room Player: the new Media Player is the room's player."):format(name)
   elseif properties and not player then
     return (
       "%s has no Room Player, so the apps use the new Media Player."
