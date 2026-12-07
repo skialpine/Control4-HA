@@ -4,6 +4,7 @@ local endpointState = require("ha.endpoint-state")
 local ids = require("ha.identities")
 local families = require("ha.endpoint-families")
 local metrics = require("ha.performance").shared
+local deviceData = require("ha.device-data")
 require("lib.utils")
 local M = { maxEntities = 16 }
 local loadDomains = { light = true, switch = true, input_boolean = true }
@@ -149,7 +150,7 @@ local function retainedPair(device, provider)
     return row
       and known
       and not (type(row.protocol) == "table" and next(row.protocol))
-      and C4:GetDeviceData(id, "model") == expected.model
+      and deviceData.get(id, "model") == expected.model
   end
   if not matches(provider, ids.packages.coordinator) then
     return false

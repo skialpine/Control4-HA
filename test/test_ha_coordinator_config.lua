@@ -905,6 +905,14 @@ for name, value in pairs(savedTrust) do
 end
 releaseCheck.installActions = installActions
 
+T.section("the timing report times the Coordinator's start")
+Properties["Latency Diagnostics"] = "On"
+OnDriverInit()
+OnDriverLateInit()
+local startup = require("ha.performance").shared:report().operations["startup.ready"]
+T.eq("one start, timed to completion", { startup and startup.count, startup and startup.outcomes.ok }, { 1, 1 })
+Properties["Latency Diagnostics"] = "Off"
+
 T.eq("no timer errors", clock.errors, {})
 OnDriverDestroyed()
 clock.restore()

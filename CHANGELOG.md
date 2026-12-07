@@ -20,6 +20,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Home Assistant Connection starts faster, holding the controller for less time:
+  it reads each driver's model and version once while starting instead of many
+  times.
+- When a migration step can't check the project, the Coordinator's log now says
+  why, not just the message on the migration page.
+
 ## v2026120601 - 2026-12-06
 
 ### Fixed

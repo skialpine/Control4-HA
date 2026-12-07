@@ -7,6 +7,7 @@ local prototypeSelection = require("ha.prototype-selection")
 local legacyProfile = require("ha.legacy-driver-profile")
 local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
+local deviceData = require("ha.device-data")
 local M = {}
 local roles = {
   [999] = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false, new = ids.coordinatorBinding },
@@ -190,11 +191,11 @@ end
 function M.source(id, row)
   local package = row and ids.legacyPrototypes[row.driverFileName]
   if row and not package and legacyProfile.contains(row.driverFileName) then
-    local installedVersion = tostring(C4:GetDeviceData(id, "version"))
+    local installedVersion = tostring(deviceData.get(id, "version"))
     local profile = legacyProfile.identify(
       row.driverFileName,
-      C4:GetDeviceData(id, "model"),
-      C4:GetDeviceData(id, "manufacturer"),
+      deviceData.get(id, "model"),
+      deviceData.get(id, "manufacturer"),
       installedVersion
     )
     if profile then
@@ -213,10 +214,10 @@ function M.source(id, row)
       }
     end
   end
-  if not package or C4:GetDeviceData(id, "model") ~= package.model or C4:GetDeviceData(id, "manufacturer") ~= "BP" then
+  if not package or deviceData.get(id, "model") ~= package.model or deviceData.get(id, "manufacturer") ~= "BP" then
     return nil
   end
-  local version = tostring(C4:GetDeviceData(id, "version"))
+  local version = tostring(deviceData.get(id, "version"))
   local origin = version == package.version and states.origin.prototype or version == "106" and states.origin.bp or nil
   if not origin then
     return nil
@@ -811,8 +812,8 @@ function M.connectionPeer(id)
     end
     local light = ids.packages.light
     return label,
-      row.driverFileName == light.file and C4:GetDeviceData(id, "model") == light.model and tostring(
-        C4:GetDeviceData(id, "version")
+      row.driverFileName == light.file and deviceData.get(id, "model") == light.model and tostring(
+        deviceData.get(id, "version")
       ):match("^%d%d%d%d%d%d%d%d%d%d$") ~= nil
   end
   return label

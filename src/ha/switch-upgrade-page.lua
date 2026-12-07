@@ -2,6 +2,7 @@ local Upgrade = require("ha.switch-upgrade")
 local assess = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local deferred = require("deferred")
+local deviceData = require("ha.device-data")
 local setupPage = require("ha.setup-page")
 local page = require("lib.ui.page")
 local project = require("ha.commissioning-project")
@@ -110,7 +111,12 @@ function M.install(current)
         span = metrics:start("migration." .. params.action)
         pcall(log.trace, log, "Quick Setup migration %s request received", params.action)
       end
-      local ok, response = pcall(run, evidence)
+      -- One request is one pass: its checks read each driver's identity once.
+      local ok, response = pcall(deviceData.pass, run, evidence)
+      if not ok then
+        -- The installer sees only the message below; the log keeps the cause.
+        pcall(log.warn, log, "Quick Setup migration %s failed: %s", params.action, tostring(response))
+      end
       if read then
         metrics:finish(span, ok and "ok" or "failed")
         local result = not ok and "project read failed"

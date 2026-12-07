@@ -469,6 +469,42 @@ do
     writes,
   }, { "reopen", true, "upgraded", nil, before })
 end
+do
+  local page, log = require("lib.ui.page"), require("lib.logging")
+  local send, warn = page.send, log.warn
+  local response, warnings = nil, {}
+  page.send = function(command, data)
+    if command == "HA_SWITCH_UPGRADE_REPLY" then
+      response = data
+    end
+  end
+  log.warn = function(_, format, ...)
+    warnings[#warnings + 1] = string.format(format, ...)
+  end
+  local owner = {
+    switchUpgrade = {
+      traceSavedRecovery = function()
+        error("saved migration unreadable")
+      end,
+    },
+  }
+  require("ha.switch-upgrade-page").install(function()
+    return owner
+  end)
+  UIR.HA_SWITCH_UPGRADE({ DATA = C4:Base64Encode(JSON:encode({ action = "status", request = "broken" })) })
+  page.send, log.warn = send, warn
+  T.eq(
+    "a failed request tells the installer to refresh",
+    response.error,
+    "Control4 could not verify the project. Refresh the switch driver list to try again."
+  )
+  T.eq("and logs the cause with its stack", {
+    #warnings,
+    warnings[1] and warnings[1]:find("Quick Setup migration status failed: ", 1, true) == 1,
+    warnings[1] and warnings[1]:find("saved migration unreadable", 1, true) ~= nil,
+    warnings[1] and warnings[1]:find("stack traceback", 1, true) ~= nil,
+  }, { 1, true, true, true })
+end
 T.truthy("cleanup review requires testing confirmation", reviewRemoval(upgrade, false).error)
 T.eq("only the safely retired driver is offered", reviewRemoval(upgrade, true, true).rows, {
   {

@@ -54,6 +54,12 @@ finding as in Commit review: fix it, or give the reason it is declined. The
 audit is clear when every finding has that decision. Re-audit the paths those
 fixes touch before merging.
 
+The pull request audit must cover the final code commit: the head commit that
+will be merged. Any later push, whether a fix for Codex, a merge from `main` or
+a documentation change, needs a new audit of that head before merging. When
+reporting a pull request ready to merge, name the audited head commit, and do
+not call it ready if that commit is not the current head.
+
 After every merge, clean up stale branches. GitHub deletes a merged pull
 request's head branch; delete the local branch too, remove any worktree and
 branch made for the work (including agents' worktrees), and run
