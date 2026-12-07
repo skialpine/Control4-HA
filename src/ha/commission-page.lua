@@ -26,7 +26,6 @@ local reasons = {
   name_required = "Enter a Control4 name for the selected device and review again.",
   multiple_receipts = "More than one earlier attempt matches this device. In Composer, check which driver was added before trying again.",
   retired = "The connection restarted. Review the devices again.",
-  suite_update_pending = "A driver update is being installed. Add devices once it finishes.",
   project_unavailable = "Could not check which devices already have a Control4 driver. Refresh the list to try again.",
   multiple_matches = "More than one project device matches. In Composer, check which driver should control this Home Assistant device, then review again.",
   unresolved_add = "An earlier attempt could not confirm this addition. Check the project and review again.",

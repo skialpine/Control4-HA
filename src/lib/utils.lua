@@ -170,58 +170,9 @@ local function updateProjectC4iRequest(filename)
   ) .. "\0"
 end
 
---- Request one Director reload. A self reload is submitted before this driver exits.
---- The caller verifies the running revision separately.
-function ReloadDriverArchive(name, selfReload)
-  local promise = deferred.new()
-  local client, closed = C4:CreateTCPClient(), false
-  local function close()
-    if not closed then
-      closed = true
-      client:Close()
-    end
-  end
-  client
-    :OnConnect(function(client)
-      if closed then
-        return
-      end
-      client:Write(updateProjectC4iRequest(name))
-      client:ReadUntil("\0")
-      if selfReload then
-        promise:resolve("submitted")
-      end
-    end)
-    :OnRead(function(_, reply)
-      if closed then
-        return
-      end
-      close()
-      if not selfReload then
-        local header = type(reply) == "string" and reply:match("<c4soap(%s[^>]+)>")
-        if header and header:match("%sname=['\"]UpdateProjectC4i['\"]") and header:match("%sresult=['\"]1['\"]") then
-          promise:resolve("replied")
-        else
-          promise:reject("Director did not acknowledge the driver reload")
-        end
-      end
-    end)
-    :OnError(function(_, code, message)
-      if closed then
-        return
-      end
-      close()
-      promise:reject("Error " .. code .. ": " .. message)
-    end)
-    :Connect("127.0.0.1", 5020)
-  return promise, close
-end
-
 --- @class DriverPackage
 --- @field name string The driver's file name, such as `example_light.c4z`.
 --- @field body? string The .c4z file's contents. When nil, the copy this driver carries in its package is used.
---- @field source? string The carried file to install under `name`, when it differs, such as one package installed under
---- several file names.
 
 -- The folder in a host's package where `make package` puts the drivers it carries.
 local CARRIED_DIR = "c4z"
@@ -241,20 +192,15 @@ local function bodyToInstall(package)
   if package.body ~= nil then
     return package.body
   end
+  local unpacked = versionNumber(GetDriverVersion(package.name))
+  local carried = versionNumber(C4:GetDriverConfigInfo("version"))
   UnlockC4ZRoot()
-  assert(C4:FileSetDir("C4Z_ROOT") ~= false, "could not open the driver store")
-  if C4:FileExists(package.name) then
-    local readable, version = pcall(GetDriverVersion, package.name)
-    local unpacked = readable and versionNumber(version)
-    local carried = versionNumber(C4:GetDriverConfigInfo("version"))
-    if not unpacked or not carried or unpacked >= carried then
-      return nil
-    end
-  end
-  if C4:FileSetDir("C4Z", CARRIED_DIR) == false then
+  C4:FileSetDir("C4Z_ROOT")
+  if C4:FileExists(package.name) and (unpacked == nil or carried == nil or unpacked >= carried) then
     return nil
   end
-  local body = FileRead(package.source or package.name)
+  C4:FileSetDir("C4Z", CARRIED_DIR)
+  local body = FileRead(package.name)
   return not IsEmpty(body) and body or nil
 end
 
@@ -267,7 +213,7 @@ local function writePackages(packages)
     local body = bodyToInstall(package)
     if body ~= nil then
       UnlockC4ZRoot()
-      assert(C4:FileSetDir("C4Z_ROOT") ~= false, "could not open the driver store")
+      C4:FileSetDir("C4Z_ROOT")
       -- The file can already match if an earlier install wrote it but Director's update was lost.
       if FileRead(package.name) ~= body then
         if not replaceFile(package.name, body) then
@@ -319,11 +265,26 @@ function InstallDrivers(packages)
       return d:resolve(written)
     end
     log:info("Updating the project's %s", filename)
-    ReloadDriverArchive(filename, filename == own):next(function()
-      send(index + 1)
-    end, function(err)
-      d:reject(err)
-    end)
+    C4:CreateTCPClient()
+      :OnConnect(function(client)
+        client:Write(updateProjectC4iRequest(filename))
+        client:ReadUntil("\0")
+        if filename == own then
+          -- Updating this driver reloads it, usually before Director replies.
+          d:resolve(written)
+        end
+      end)
+      :OnRead(function(client)
+        client:Close()
+        if filename ~= own then
+          send(index + 1)
+        end
+      end)
+      :OnError(function(client, errCode, errMsg)
+        client:Close()
+        d:reject("Error " .. errCode .. ": " .. errMsg)
+      end)
+      :Connect("127.0.0.1", 5020)
   end
   send(1)
   return d

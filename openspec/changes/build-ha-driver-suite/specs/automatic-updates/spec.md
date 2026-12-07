@@ -1,59 +1,59 @@
 ## Purpose
 
-Keep installed suite drivers current through automatic, coordinated release installation that does not require homeowners to have Composer.
+Keep installed suite drivers current through the driver template's GitHub updater, used as delivered, so homeowners do not need Composer for updates.
 
 ## ADDED Requirements
 
 ### Requirement: Installer bootstrap
-The installer SHALL download and extract one suite driver ZIP, then select all of its driver packages together in Composer's Add or Update Driver dialog. The same import process SHALL apply when the ZIP includes more driver families. The installer SHALL verify the installed revision and enable automated updates once on the Coordinator.
+The installer SHALL download and extract one suite driver ZIP, then select all of its driver packages together in Composer's Add or Update Driver dialog. The same import process SHALL apply when the ZIP includes more driver families. The installer SHALL verify the installed revision.
 
 #### Scenario: Install the first suite release
 - **WHEN** the installer has downloaded the release bundle
-- **THEN** the installed Coordinator, Light and Switch packages use that release's matching revision
-- **AND** after the installer enables automatic updates, eligible later releases require no further Composer action
+- **THEN** the installed suite packages use that release's matching revision
+- **AND** later releases on the selected channel install without further Composer action while Automatic Updates is on
 
-### Requirement: Automatic release channels
-The HA Coordinator SHALL offer Production and Pre-release channels. Child drivers MUST NOT expose independent upgrade settings or actions. Production MUST be the default and exclude prereleases; Pre-release MUST include eligible prereleases. Updates from the selected channel MUST install automatically when enabled, without a Composer action or per-release user approval.
+### Requirement: Template updater as delivered
+The HA Coordinator SHALL update the suite through the template's `lib.github-updater` and `lib.update-settings` as delivered, wired the way Finite Labs' ESPHome driver wires them. The suite MUST NOT add its own release selection, verification, staging, journal or ownership logic around the template updater.
+
+#### Scenario: The template changes its updater
+- **WHEN** a template update changes `lib.github-updater`
+- **THEN** the suite takes the new behavior with no suite code to adapt
+
+### Requirement: Coordinator update controls
+The HA Coordinator SHALL offer **Automatic Updates** (On by default), **Update Channel** (Production by default, or Prerelease) and an **Update Drivers** action. While Automatic Updates is on, the lowest-numbered Coordinator SHALL call the template's `updateAll` every 30 minutes for the repository's driver files. **Update Drivers** SHALL call it with a forced update. Child drivers MUST NOT expose update settings or actions.
 
 #### Scenario: New Production release
-- **WHEN** a newer eligible production release is available and automatic updates are enabled
-- **THEN** the installed suite downloads and applies it without requiring the homeowner to use Composer
-
-### Requirement: Suite-level update settings and ownership
-The HA Coordinator SHALL own the update setting and status for all installed suite packages on the controller. One operation MUST apply a single compatible release to the installed family, including installed packages without a current HA binding. Multiple Coordinator instances MUST NOT run competing operations against the same installed package files. The settings MUST survive reset/restart. Uninstalled families MUST NOT be added merely because their assets exist in a release.
-
-#### Scenario: An installer enables updates once
-- **WHEN** the installer enables automatic updates on the Coordinator
-- **THEN** installed Light and Switch packages follow the Coordinator's channel and release without separate settings on either child
+- **WHEN** a newer production release is published and Automatic Updates is on
+- **THEN** the template updater installs it within the next check, without Composer or per-release approval
 
 #### Scenario: Many lights share a Coordinator
-- **WHEN** their scheduled update check becomes due
-- **THEN** one suite operation checks and updates the installed packages rather than every light independently performing installation
+- **WHEN** the scheduled check becomes due
+- **THEN** only the Coordinator calls the updater, which updates every installed suite file from one release
 
-### Requirement: Qualified release selection
-An update SHALL use versioned release assets matching the exact installed package identities. Missing, malformed, incomplete or incompatible release assets MUST produce a visible failure without replacing the working installation. A manifest MUST identify the selected versions and artifact integrity evidence.
+### Requirement: Release assets for the template updater
+Each release SHALL be published by the template's release workflow as delivered, with every suite `.c4z` attached under its driver file name. The updater updates only driver files the project has installed, and MUST NOT add devices of uninstalled families to the project.
 
-#### Scenario: Release is missing Switch
-- **WHEN** the installed suite includes Switch but its required release asset is absent
-- **THEN** the update reports the incomplete release before installing any of that operation's packages
+#### Scenario: Release is missing an installed driver
+- **WHEN** the selected release lacks an asset for an installed suite file
+- **THEN** the template updater reports the missing asset and installs nothing
 
-### Requirement: Ordered and observable installation
-One suite operation SHALL stage and verify all required assets before installing any package. It MUST persist the controller-wide target revision and progress across Director-acknowledged reloads. Success MUST require readback of the selected running revision on every affected instance. Partial failure MUST identify pending packages and retain both the qualified release and previous working set for recovery.
+### Requirement: Drivers the Coordinator carries
+When the Coordinator loads, it SHALL pass every driver it carries to the template's `InstallDrivers`, as the template documents for a host. The template puts a carried driver the controller lacks into its driver store, and brings project devices running an older suite driver up to the copy the Coordinator carries. It adds no device to the project.
 
-#### Scenario: A child update fails
-- **WHEN** Director rejects a child package during the update sequence
-- **THEN** the suite reports which packages completed and resumes the same qualified release or restores the previous working set, with success only after every affected instance runs one revision
+#### Scenario: Import Home Assistant Connection by hand
+- **WHEN** the installer imports a newer Home Assistant Connection in Composer
+- **THEN** it updates every installed suite driver to its own revision when it loads
 
 ### Requirement: Release and lifecycle recovery
-Update execution SHALL retire old owned callbacks, subscriptions, timers and held outputs without duplicate control. After reload, consumers MUST recover their selections/settings and reacquire fresh state. An interrupted update MUST NOT cause an uncontrolled repeated reload loop.
+After a driver reload, consumers MUST recover their selections and settings and reacquire fresh state without duplicate control. An update that stops partway is finished by **Update Drivers**, which forces the update and installs whatever is still out of date.
 
 #### Scenario: Coordinator reloads last
-- **WHEN** its own package is installed after child packages
-- **THEN** the old update lifetime stops, the replacement reconnects using saved configuration and the operation verifies its running revision before reporting success
+- **WHEN** the template updater installs the Coordinator's own file after the child files
+- **THEN** the replacement reconnects using its saved configuration and the children keep their selections
 
 ### Requirement: Diagnostic independence
-Automatic update operation SHALL expose concise current/available version, channel, outcome and actionable error information. It MUST NOT require verbose logging or include HA credentials in update requests or reports.
+Update checks MUST NOT include HA credentials. A failed check MUST NOT interrupt device control.
 
 #### Scenario: GitHub is temporarily unreachable
-- **WHEN** a scheduled release check fails
-- **THEN** existing device control continues and the update status identifies the temporary failure without a reload
+- **WHEN** a scheduled check fails
+- **THEN** existing device control continues, and the updater's error is logged

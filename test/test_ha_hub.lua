@@ -1204,10 +1204,6 @@ do
   local unselected = operation(f, a, "install_apps", "media_player.other", { files = files })
   T.eq("an entity the player did not select is refused", unselected.failure, { kind = "unbound" })
   T.eq("neither refusal reached the Coordinator", #installs, 2)
-  local during = haFixtures.whileSuiteUpdatePending(function()
-    return operation(f, a, "install_apps", "media_player.lab", { files = files })
-  end)
-  T.eq("a saved suite update refuses an app install", { during.failure, #installs }, { { kind = "busy" }, 2 })
   local slow = operation(f, a, "install_apps", "media_player.lab", { files = files })
   clock.run(45000)
   T.eq("an install with no answer times out", slow.failure, { kind = "timeout" })
@@ -1885,7 +1881,7 @@ do
       })
     end,
     execute = function()
-      return deferred.new():reject({ kind = "suite_update_pending" })
+      return deferred.new():reject({ kind = "add_unconfirmed" })
     end,
     destroy = function() end,
   }
@@ -1943,9 +1939,9 @@ do
     "Choose a device, a room and a name, then review the devices again."
   )
   T.eq(
-    "an add during a driver update says when to try again",
+    "an add that may have happened says to check the project",
     tab("HA_ADD_APPLY", { id = "preview" }).error,
-    "A driver update is being installed. Add devices once it finishes."
+    "Check the project before trying again. The device may have been added."
   )
   T.eq("tab switching and room discovery need no other HA operation", #f.connection.sent, 1)
   page.send = original

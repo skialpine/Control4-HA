@@ -5,18 +5,12 @@
       Assemble each manual from its source, render it to HTML beside its PDF in
       <docs-dir> and write the PDF. Always regenerates.
 
-  manuals.py pdf-names
-      Print each manual's PDF file name, one per line.
-
   manuals.py check
       Exit 1 when the Installation Manual has no section for a packaged driver,
       or either manual links to a missing file, section or image.
 
   manuals.py check-pdfs <docs-dir>
       Exit 1 unless both manual PDFs are in <docs-dir> and not empty.
-
-  manuals.py release-notes <owner/repository> <tag>
-      Print the manuals section that starts the release's notes.
 
 A manual source is Markdown with these directives, each on its own line:
 
@@ -375,18 +369,6 @@ def check_pdfs(directory: Path) -> int:
     return 1 if problems else 0
 
 
-def release_notes(repository: str, tag: str) -> str:
-    """The manuals section a release's notes start with, linking that release's PDFs."""
-    base = f"https://github.com/{repository}/releases/download/{tag}"
-    quick, manual = MANUALS["quick-start.md"], MANUALS["installation-manual.md"]
-    return (
-        "## Manuals\n\n"
-        f"- [Quick Start]({base}/{quick}): from a fresh install to a first working device.\n"
-        f"- [Installation Manual]({base}/{manual}): every driver, moving from older drivers, updates and"
-        " troubleshooting.\n"
-    )
-
-
 def main(argv: list[str]) -> int:
     if argv[:1] == ["build-all"] and len(argv) in (2, 3):
         docs_dir = Path(argv[1]).resolve()
@@ -394,12 +376,6 @@ def main(argv: list[str]) -> int:
             build(
                 SOURCE_DIR / source, docs_dir / pdf, argv[2] if len(argv) == 3 else None
             )
-        return 0
-    if argv == ["pdf-names"]:
-        print("\n".join(MANUALS.values()))
-        return 0
-    if argv[:1] == ["release-notes"] and len(argv) == 3:
-        print(release_notes(argv[1], argv[2]), end="")
         return 0
     if argv == ["check"]:
         return check()

@@ -24,7 +24,7 @@ KNOWN = set(
     " AddVariable Bind c2f CancelTimer CheckMinimumVersion CopyTable f2c FileRead"
     " FileWrite GetAgentId GetDeviceBindings GetDeviceProperties GetDriverVersion GetTableSize"
     " InstallDrivers IsList ONE_HOUR ParseDeviceIdPropertyList ParseXml PersistData"
-    " RefreshNavs RegisterVariableListener reject ReloadDriverArchive RenameDevice resolve"
+    " RefreshNavs RegisterVariableListener reject RenameDevice resolve"
     " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
     " SensorValueParams SetPropertyVisible SetTimer TableDeepCopy"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"

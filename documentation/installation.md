@@ -89,9 +89,9 @@ Keep the backup until every moved driver passes its control and Programming
 checks.
 [Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers)
 
-Use the Coordinator’s **Check for driver updates** action to install a newer
-verified suite release from the selected channel. **Automatic Updates** controls
-scheduled checks and installations. [Update the drivers](updates.md)
+**Automatic Updates** on Home Assistant Connection installs each new release
+from the selected **Update Channel**, and its **Update Drivers** action updates
+at once. [Update the drivers](updates.md)
 
 ## Find where setup stopped
 

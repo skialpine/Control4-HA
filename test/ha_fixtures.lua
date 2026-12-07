@@ -262,22 +262,6 @@ function M.adapter(module, entity, opts)
   return rig
 end
 
---- Runs `fn` while a saved suite update is pending and returns its result.
---- The real check is restored even when `fn` raises.
-function M.whileSuiteUpdatePending(fn)
-  local SuiteUpdate = require("ha.release-install")
-  local pending = SuiteUpdate.pending
-  SuiteUpdate.pending = function()
-    return true
-  end
-  local ok, result = pcall(fn)
-  SuiteUpdate.pending = pending
-  if not ok then
-    error(result, 0)
-  end
-  return result
-end
-
 --- Lock Code Manager's replies as recorded from a test Home Assistant, decoded;
 --- with `entity`, the recorded front door is that lock.
 function M.lockCodeManager(entity)

@@ -261,8 +261,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 ).read_bytes():
                     raise ValueError(f"{name}: must be identical to HA.Fan.c4z")
             if name == "HA.Coordinator.c4z":
-                # Quick Setup adds the default Fan; variants exist only for updates.
-                standalone = expected - {name} - set(FAN_VARIANTS)
+                standalone = expected - {name}
                 if carried != {f"c4z/{child}" for child in standalone} or any(
                     package.read(f"c4z/{child}") != (directory / child).read_bytes()
                     for child in standalone
@@ -285,9 +284,9 @@ def check(directory=ROOT / "dist/oss/c4z"):
             if xml.findtext("model") != PACKAGE_MODELS[name]:
                 raise ValueError(f"{name}: package/model identity mismatch")
             update_controls = {
-                "Update channel",
-                "Driver update status",
-                "CheckDriverUpdates",
+                "Automatic Updates",
+                "Update Channel",
+                "Update_Drivers",
             }
             declared = {
                 item.findtext("name")
@@ -502,7 +501,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
 
 def retire_interim_outputs(directory, archive):
     """Remove stale build outputs before packaging the current sources."""
-    # The suite build regenerates these aliases from the packaged Fan.
+    # Variants come from the Fan's variants.json; drop old copies before packaging.
     for name in FAN_VARIANTS:
         (directory / name).unlink(missing_ok=True)
     for family in (

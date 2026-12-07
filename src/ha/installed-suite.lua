@@ -7,8 +7,8 @@ local M = {}
 local light, switch = ids.packages.light, ids.packages.switch
 -- The suite's packages, each once: its file, model, proxies, installer label
 -- and kind ("suite", "endpoint", a Fan "variant" or a "companion"). The
--- Coordinator comes first; an update installs it last. A variant is its
--- family's package under an original BP file name, which it names as source.
+-- Coordinator comes first. A variant is its family's package under an original
+-- BP file name.
 M.coordinator = {
   label = "Home Assistant Connection",
   file = ids.packages.coordinator.file,
@@ -21,15 +21,15 @@ M.packages = {
   { label = "Light", file = light.file, model = light.model, proxies = { ["5001"] = light.proxy }, kind = "suite" },
   { label = "Switch", file = switch.file, model = switch.model, proxies = { ["5001"] = switch.proxy }, kind = "suite" },
 }
-local function add(label, file, package, kind, source)
+local function add(label, file, package, kind)
   M.packages[#M.packages + 1] =
-    { label = label, file = file, model = package.model, proxies = package.proxies, kind = kind, source = source }
+    { label = label, file = file, model = package.model, proxies = package.proxies, kind = kind }
 end
 for _, family in ipairs(families.order) do
   local package = families[family]
   add(package.name, package.file, package, "endpoint")
   for _, variant in ipairs(package.variants or {}) do
-    add(package.name .. " (" .. variant.speeds .. "-speed)", variant.file, package, "variant", package.file)
+    add(package.name .. " (" .. variant.speeds .. "-speed)", variant.file, package, "variant")
   end
 end
 -- HA Media Apps, added from a Media Player's Device Setup.

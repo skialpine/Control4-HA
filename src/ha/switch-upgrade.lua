@@ -179,19 +179,6 @@ local function restorableBatch()
   return batch
 end
 
-function Upgrade.releaseBlocked()
-  local ok, batch = pcall(restorableBatch)
-  if not ok then
-    return true
-  end
-  for _, record in ipairs(batch and batch.records or {}) do
-    if type(record) ~= "table" or record.phase ~= PHASE.upgraded or not record.namesVerified then
-      return true
-    end
-  end
-  return false
-end
-
 function switchFlow.needsReleaseRecheck()
   return false
 end
@@ -2818,9 +2805,6 @@ function switchFlow.sameReview()
 end
 
 function Upgrade:start(token, backup, evidence, roomPlayers)
-  if require("ha.release-install"):pending() then
-    return { error = "Finish the saved driver update before starting migration." }
-  end
   local preview = self.preview
   if self.running or backup ~= true or not preview or token ~= preview.token then
     return { error = "Review the drivers and confirm your backup before starting." }

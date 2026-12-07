@@ -70,7 +70,7 @@ troubleshooting, read the Installation Manual from the same release.
 - Updating from BP Home Assistant drivers or the older Home Assistant driver
   suite: read **Moving from older drivers** in the Installation Manual before
   changing the project.
-- Keep the drivers current with **Check for driver updates** on Home Assistant
-  Connection. The Installation Manual explains the update settings.
+- Home Assistant Connection keeps the drivers current with **Automatic
+  Updates**. The Installation Manual explains the update settings.
 - If something does not work, start with **Troubleshooting** in the Installation
   Manual.

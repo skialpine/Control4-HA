@@ -1,4 +1,6 @@
 -- Independently authored suite entry point; AGPL-3.0.
+DRIVER_GITHUB_REPO = "skialpine/Control4-HA"
+
 local foundation = require("ha.foundation")
 local Connection = require("ha.connection")
 local PortDiscovery = require("ha.port-discovery")
@@ -13,6 +15,9 @@ local Commissioning = require("ha.commissioning")
 local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
 local notifications = require("ha.notifications")
+local driverFilenames = require("lib.driver-filenames")
+local githubUpdater = require("lib.github-updater")
+local updateSettings = require("lib.update-settings")
 local connection
 local hub
 local legacy
@@ -248,33 +253,6 @@ local function carryOver()
     end
   end
 end
-
-local resetReleaseCheck, startReleaseCheck = require("ha.release-check").installActions(
-  function()
-    return ready
-  end,
-  -- Migration and device setup both add drivers a suite update would not expect.
-  function()
-    return require("ha.switch-upgrade").releaseBlocked()
-      or (hub ~= nil and hub.commissioning ~= nil and hub.commissioning:busy())
-  end,
-  function()
-    local url, _, ca, client = connectionSettings()
-    local _, scheme = Connection.authority(url)
-    -- A driver update replaces the driver's own folder, so files kept there
-    -- need an installer-managed update.
-    local function inDriverFolder(file)
-      -- The pasted certificate is rewritten from driver storage on every start.
-      return type(file) == "string"
-        and file ~= ""
-        and not trust.managed(file)
-        and not file:match("^%.%./")
-        and not file:match("^/")
-    end
-    return scheme == "https"
-      and (inDriverFolder(ca) or client ~= nil and (inDriverFolder(client.cert) or inDriverFolder(client.key)))
-  end
-)
 
 local function programmingAddress()
   if conflictingSettings() then
@@ -685,10 +663,84 @@ OBC[1] = function(_, _, bIsBound, otherDeviceId)
   metrics:finish(span, "ok")
 end
 
+--- This driver's file name. GetDriverFileName is absent on some controller OS versions.
+local function ownFilename()
+  return C4.GetDriverFileName and C4:GetDriverFileName() or require("ha.identities").packages.coordinator.file
+end
+
+--- The project's Home Assistant Connections, lowest device ID first.
+local function coordinatorIds()
+  local ids = {}
+  for id in pairs(C4:GetDevicesByC4iName(ownFilename()) or {}) do
+    table.insert(ids, tointeger(id))
+  end
+  table.sort(ids)
+  return ids
+end
+
+--- Installs the drivers this Coordinator carries, which brings the project's devices that run an older one up to date.
+local function updateCarriedDrivers()
+  if Select(coordinatorIds(), 1) ~= C4:GetDeviceID() then
+    return
+  end
+  local carried = {}
+  for _, filename in ipairs(driverFilenames) do
+    if filename ~= ownFilename() then
+      table.insert(carried, { name = filename })
+    end
+  end
+  InstallDrivers(carried):next(nil, function(err)
+    log:warn("Couldn't install the drivers this Coordinator carries: %s", err)
+  end)
+end
+
+function OPC.Automatic_Updates(propertyValue)
+  log:trace("OPC.Automatic_Updates('%s')", propertyValue)
+  if ready then
+    updateSettings:share("Automatic Updates", propertyValue)
+  end
+end
+
+function OPC.Update_Channel(propertyValue)
+  log:trace("OPC.Update_Channel('%s')", propertyValue)
+  if ready then
+    updateSettings:share("Update Channel", propertyValue)
+  end
+end
+
+--- An update setting changed on another item.
+function EC.SET_UPDATE_SETTING(params)
+  log:trace("EC.SET_UPDATE_SETTING(%s)", params)
+  updateSettings:take(params)
+end
+
+-- Action: Update Drivers
+function EC.Update_Drivers()
+  log:trace("EC.Update_Drivers()")
+  log:print("Updating drivers")
+  UpdateDrivers(true)
+end
+
+--- Update the driver from the GitHub repository.
+--- @param forceUpdate? boolean Force the update even if the driver is up to date (optional).
+function UpdateDrivers(forceUpdate)
+  log:trace("UpdateDrivers(%s)", forceUpdate)
+  githubUpdater
+    :updateAll(DRIVER_GITHUB_REPO, driverFilenames, Properties["Update Channel"] == "Prerelease", forceUpdate)
+    :next(function(updatedDrivers)
+      if not IsEmpty(updatedDrivers) then
+        log:info("Updated driver(s): %s", table.concat(updatedDrivers, ","))
+      else
+        log:info("No driver updates available")
+      end
+    end, function(error)
+      log:error("An error occurred updating drivers: %s", error)
+    end)
+end
+
 function OnDriverInit()
   ready = false
   cancelPortSearch()
-  resetReleaseCheck()
   if legacy then
     legacy:destroy()
     legacy = nil
@@ -725,8 +777,7 @@ local function lateInit()
       end
     end
     ready = true
-    -- Loading the suite brings every driver under a suite file up in place.
-    require("ha.release-install").updateInPlace()
+    updateCarriedDrivers()
     UpdateProperty("Last action", "")
     SetPropertyVisible("Last action", false)
     notifications.install()
@@ -799,7 +850,13 @@ local function lateInit()
     )
     hub:announce()
     apply()
-    startReleaseCheck()
+    SetTimer("UpdateCheck", 30 * ONE_MINUTE, function()
+      -- Only the lowest-numbered item checks, worked out each time in case that item was removed
+      if Select(coordinatorIds(), 1) == C4:GetDeviceID() and toboolean(Properties["Automatic Updates"]) then
+        log:info("Checking for driver update (leader instance)")
+        UpdateDrivers()
+      end
+    end, true)
   end
 end
 
@@ -818,7 +875,6 @@ function OnDriverDestroyed()
   foundation.destroy()
   ready = false
   cancelPortSearch()
-  resetReleaseCheck()
   if legacy then
     legacy:destroy()
     legacy = nil

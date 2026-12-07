@@ -162,24 +162,22 @@
         <readonly>true</readonly>
       </property>
       <property>
-        <name>Update channel</name>
-        <type>LIST</type>
-        <default>Production</default>
-        <items><item>Production</item><item>Pre-release</item></items>
-        <tooltip>Production uses stable releases. Pre-release also includes previews.</tooltip>
-      </property>
-      <property>
         <name>Automatic Updates</name>
         <type>LIST</type>
-        <default>Off</default>
-        <items><item>Off</item><item>On</item></items>
-        <tooltip>Check for and install driver updates on a schedule. To update once, use Check for driver updates in Actions.</tooltip>
+        <items>
+          <item>Off</item>
+          <item>On</item>
+        </items>
+        <default>On</default>
       </property>
       <property>
-        <name>Driver update status</name>
-        <type>STRING</type>
-        <default>Use Actions → Check for driver updates to install available updates.</default>
-        <readonly>true</readonly>
+        <name>Update Channel</name>
+        <type>LIST</type>
+        <default>Production</default>
+        <items>
+          <item>Production</item>
+          <item>Prerelease</item>
+        </items>
       </property>
       <property>
         <name>Log Level</name>
@@ -262,7 +260,10 @@
       </command>
     </commands>
     <actions>
-      <action><name>Check for driver updates</name><command>CheckDriverUpdates</command></action>
+      <action>
+        <name>Update Drivers</name>
+        <command>Update_Drivers</command>
+      </action>
       <action><name>Print connection diagnostics to Lua</name><command>PrintDiagnostics</command></action>
       <action><name>Print linked Home Assistant IDs to Lua</name><command>PRINT_ENTITY_TABLE</command></action>
       <action><name>Print Home Assistant services to Lua</name><command>PrintServices</command></action>

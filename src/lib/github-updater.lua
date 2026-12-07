@@ -33,15 +33,6 @@ function GitHubUpdater:new()
   return instance
 end
 
---- Fetch the release list for a repository, using the caller's transfer bounds.
-function GitHubUpdater:listReleases(repo, options, page)
-  local url = "https://api.github.com/repos/" .. repo .. "/releases"
-  if page then
-    url = url .. "?page=" .. page
-  end
-  return http:get(url, DEFAULT_HEADERS, options)
-end
-
 --- Retrieve the latest release from a GitHub repository.
 --- @param repo string The GitHub repository, in the format "owner/repo".
 --- @param includePrereleases? boolean If true, includes pre-releases (optional).
@@ -52,8 +43,8 @@ function GitHubUpdater:getLatestRelease(repo, includePrereleases)
   if IsEmpty(repo) then
     return reject("repo name is required")
   end
-  return self:listReleases(repo):next(function(response)
-    -- GitHub lists by creation date, which can put an older stable release first.
+  return http:get("https://api.github.com/repos/" .. repo .. "/releases", DEFAULT_HEADERS):next(function(response)
+    -- The API lists releases by creation date, so a stable cut after a later-versioned beta comes first.
     local latest
     for _, release in pairs(response.body or {}) do
       local releaseVersion, err = version(release.tag_name)
@@ -94,29 +85,36 @@ function GitHubUpdater:getOutdatedDriverAssets(repo, driverFilenames, includePre
   if IsEmpty(driverFilenames) then
     return reject(string.format("at least one driver filename is required to check for updates"))
   end
-  local installed = {}
+  -- Determine the minimum driver version from the provided filenames; this determines if an update is needed.
+  local minDriverVersion
+  --- @type table<string, table>
+  local driverVersions = {}
   for _, driverFilename in pairs(driverFilenames) do
     local driverVersion, err = version(GetDriverVersion(driverFilename))
     if not IsEmpty(err) then
       return reject(string.format("failed to determine the current %s driver version", driverFilename))
     end
-    installed[driverFilename] = driverVersion
+    driverVersions[driverFilename] = driverVersion
+    if minDriverVersion == nil or minDriverVersion > driverVersion then
+      minDriverVersion = driverVersion
+    end
   end
 
   return self:getLatestRelease(repo, includePrereleases):next(function(latestRelease)
+    -- A forced update reinstalls the same version but never downgrades any driver.
+    if latestRelease.version < minDriverVersion or (not forceUpdate and latestRelease.version == minDriverVersion) then
+      return {}
+    end
     --- @type table[]
     local assets = {}
-    local driverFilenamesMap = {}
-    for filename, installedVersion in pairs(installed) do
-      if latestRelease.version > installedVersion or (forceUpdate and latestRelease.version == installedVersion) then
-        driverFilenamesMap[filename] = true
-      end
-    end
+    local driverFilenamesMap = TableReverse(driverFilenames)
     for _, asset in pairs(Select(latestRelease, "assets") or {}) do
       local assetName = Select(asset, "name")
       if driverFilenamesMap[assetName] ~= nil then
         driverFilenamesMap[assetName] = nil
-        table.insert(assets, asset)
+        if not (latestRelease.version < driverVersions[assetName]) then
+          table.insert(assets, asset)
+        end
       end
     end
     if not IsEmpty(driverFilenamesMap) then
@@ -130,30 +128,6 @@ function GitHubUpdater:getOutdatedDriverAssets(repo, driverFilenames, includePre
     end
     return assets
   end)
-end
-
-local function selectArchiveDirectory(dir)
-  -- Only the template's archive location needs the C4Z root alias.
-  if dir == "C4Z_ROOT" then
-    UnlockC4ZRoot()
-  end
-  return C4:FileSetDir(dir) ~= false
-end
-
---- Read an archive from the selected DriverWorks file directory.
-function GitHubUpdater:readArchive(dir, name)
-  if selectArchiveDirectory(dir) and C4:FileExists(name) then
-    return FileRead(name)
-  end
-end
-
---- Write caller-qualified bytes and confirm every byte before requesting a reload.
-function GitHubUpdater:writeArchive(dir, name, body)
-  if not selectArchiveDirectory(dir) then
-    return false
-  end
-  FileWrite(name, body, true)
-  return FileRead(name) == body
 end
 
 --- Downloads the outdated driver assets of the latest release from GitHub.

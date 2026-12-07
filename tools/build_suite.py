@@ -13,13 +13,14 @@ import sys
 import tempfile
 import zipfile
 
-from check_packages import FAN_VARIANTS, PACKAGE_NOTICES
+from check_packages import PACKAGE_NOTICES
 from package import make_zip
-from release_manifest import DRIVER_BUNDLE, NAME as RELEASE_MANIFEST, manifest
 from release_version import current, validate
 from setup_skill import setup_skill
 
 ROOT = Path(__file__).resolve().parents[1]
+# The installer ZIP: every package of the release, to import together in Composer.
+DRIVER_BUNDLE = "control4-ha-drivers.zip"
 PACKAGER_REVISION = "465ecc1cf73a85a4fdaf62fb688e9aed83e6d530"
 
 
@@ -152,10 +153,6 @@ def main():
     run("make", "package")
     for path in sorted((ROOT / "dist/oss/c4z").glob("*.c4z")):
         canonicalize(path)
-    # Each BP Fan variant updates in place from the same suite Fan package.
-    fan = ROOT / "dist/oss/c4z/HA.Fan.c4z"
-    for variant in FAN_VARIANTS:
-        copyfile(fan, fan.parent / variant)
     run(sys.executable, "tools/check_packages.py")
     data = (
         json.dumps(inventory(args.version, args.epoch), indent=2, sort_keys=True) + "\n"
@@ -165,13 +162,11 @@ def main():
     output.write_text(data)
     digest = hashlib.sha256(data.encode()).hexdigest()
     (ROOT / "dist/oss/inventory.sha256").write_text(f"{digest}  inventory.json\n")
-    release = manifest(output.parent, args.version)
     bundle = output.parent / DRIVER_BUNDLE
-    make_zip(bundle, [str(output.parent / "c4z" / name) for name in release["assets"]])
-    canonicalize(bundle)
-    (output.parent / RELEASE_MANIFEST).write_text(
-        json.dumps(release, indent=2, sort_keys=True) + "\n"
+    make_zip(
+        bundle, [str(path) for path in sorted((output.parent / "c4z").glob("*.c4z"))]
     )
+    canonicalize(bundle)
     print(f"Inventory SHA-256: {digest}")
 
 

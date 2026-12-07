@@ -5,29 +5,28 @@ Coordinator `9102878246e6fe670367d6efc3ed82db2bcc7b5c`. This is a replacement
 map for the new suite, not authorization to distribute unlicensed prototype
 code.
 
-| Prototype responsibility                                                              | Template implementation to use                                                                      | HA-specific code that remains                                                |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `light/scenes.lua` and scene/ramp handlers in `light/driver.lua`                      | `lib.light.scenes`, `.motion`, `.buttons`, `.settings`, `.oncolor`, `.groups` behind `lib.light`    | Adapter service translation and confirmed HA reports                         |
-| Light native capability/brightness/color notification helpers                         | `lib.light.proxy`, `.caps`, `.color`, `.range`                                                      | HA capability mapping and connected-target facts                             |
-| Custom event, binding, variable and condition allocation                              | `lib.events`, `lib.bindings`, `lib.values`, `lib.conditionals`                                      | Stable semantic keys and declared gesture identities                         |
-| Direct lifecycle callback dispatch in each driver                                     | `drivers-common-public.global.handlers` and `lib.utils`                                             | Retired lifetime/selection checks around HA callbacks                        |
-| Raw timer handles and repeated timer bookkeeping                                      | `drivers-common-public.global.timer`; Light-owned timers for lighting                               | HA request timeouts and bounded reconnect policy                             |
-| Coordinator `GetFile`, transfer handling and ad hoc request callbacks                 | `lib.http`, `deferred`, `lib.redact`                                                                | Authentication, origin restrictions and HA result correlation                |
-| Coordinator `module/websocket.lua` and socket framing                                 | Template-vendored `drivers-common-public.module.websocket`                                          | HA authentication/subscription protocol, membership ownership and recovery   |
-| Hand-written property updates and advanced visibility in `module/property_screen.lua` | `lib.utils.UpdateProperty`, `lib.ui.tab-properties`, `lib.ui.page`, combobox/color/pickgrid widgets | Family/capability visibility policy and one shared catalog                   |
-| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Explicit App Control Link resolution and watched target transport adapter    |
-| Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss    |
-| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `lib.companions`                                                                                    | Explicit selected-device preview, room/name decisions and rerun records      |
-| Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | One Coordinator operation, complete-manifest checks and recovery bookkeeping |
-| Prototype Python build scripts and Base loader/submodule                              | Copier Makefile, preprocessor, dependency discovery, driverpackager and package tools               | Small suite-specific integrity/inventory/release checks                      |
-| Prototype `module/json.lua`                                                           | Template `JSON.lua` with its supported strict null/array options                                    | Boundary schema checks; never lose null/object/array distinctions            |
+| Prototype responsibility                                                              | Template implementation to use                                                                      | HA-specific code that remains                                              |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `light/scenes.lua` and scene/ramp handlers in `light/driver.lua`                      | `lib.light.scenes`, `.motion`, `.buttons`, `.settings`, `.oncolor`, `.groups` behind `lib.light`    | Adapter service translation and confirmed HA reports                       |
+| Light native capability/brightness/color notification helpers                         | `lib.light.proxy`, `.caps`, `.color`, `.range`                                                      | HA capability mapping and connected-target facts                           |
+| Custom event, binding, variable and condition allocation                              | `lib.events`, `lib.bindings`, `lib.values`, `lib.conditionals`                                      | Stable semantic keys and declared gesture identities                       |
+| Direct lifecycle callback dispatch in each driver                                     | `drivers-common-public.global.handlers` and `lib.utils`                                             | Retired lifetime/selection checks around HA callbacks                      |
+| Raw timer handles and repeated timer bookkeeping                                      | `drivers-common-public.global.timer`; Light-owned timers for lighting                               | HA request timeouts and bounded reconnect policy                           |
+| Coordinator `GetFile`, transfer handling and ad hoc request callbacks                 | `lib.http`, `deferred`, `lib.redact`                                                                | Authentication, origin restrictions and HA result correlation              |
+| Coordinator `module/websocket.lua` and socket framing                                 | Template-vendored `drivers-common-public.module.websocket`                                          | HA authentication/subscription protocol, membership ownership and recovery |
+| Hand-written property updates and advanced visibility in `module/property_screen.lua` | `lib.utils.UpdateProperty`, `lib.ui.tab-properties`, `lib.ui.page`, combobox/color/pickgrid widgets | Family/capability visibility policy and one shared catalog                 |
+| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Explicit App Control Link resolution and watched target transport adapter  |
+| Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss  |
+| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `lib.companions`                                                                                    | Explicit selected-device preview, room/name decisions and rerun records    |
+| Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | None: used as delivered, wired as in Finite Labs' ESPHome driver           |
+| Prototype Python build scripts and Base loader/submodule                              | Copier Makefile, preprocessor, dependency discovery, driverpackager and package tools               | Small suite-specific integrity/inventory/release checks                    |
+| Prototype `module/json.lua`                                                           | Template `JSON.lua` with its supported strict null/array options                                    | Boundary schema checks; never lose null/object/array distinctions          |
 
 `lib.http` and WebSocket helpers supply transport mechanics, not ownership of HA
 selections or authorization to broaden queries. `lib.companions` deploys and
-binds but does not establish programming-transfer support. The updater provides
-download/reload mechanisms; suite manifests and lifecycle recovery still need
-their own tests. A generic cache cannot replace revision checks for the shared
-HA catalog.
+binds but does not establish programming-transfer support. The updater is used
+as delivered and needs no suite tests of its own. A generic cache cannot replace
+revision checks for the shared HA catalog.
 
 The Coordinator saves migration state through `lib.persist`. Its cache can
 return a pending write, and `flush` dispatches pending values without confirming
@@ -98,8 +97,6 @@ features out:
   supports, so they are a list rather than a free color.
 - **DriverCentral licensing and the Support Code** (`lib.drivercentral`,
   `lib.support-code`). The suite builds only the open-source distribution.
-- **Shared update settings** (`lib.update-settings`). Only the Coordinator
-  offers update settings, so there is no other item to keep in step.
 
 The suite uses the rest: bindings, companions, events, logging, persist, values,
 utilities, the LRU cache (retired gesture sessions), HTTP and WebSocket, the
@@ -115,12 +112,11 @@ The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
 selection while exercising the template's socket cache.
 
-The GitHub updater extension stages archives and waits for Director to accept
-each child reload. The Coordinator checks the resulting revision by calling each
-child's live UIRequest handler through the template helper. The running
-Coordinator verifies its own revision after reload. The template's OSS GitHub
-updater leaves scheduling to the calling driver. The Coordinator's Actions check
-runs on request, and Automatic Updates controls scheduled runs.
+The Coordinator uses the template's GitHub updater and update settings as
+delivered, wired as Finite Labs' ESPHome driver wires them: **Automatic
+Updates** starts `updateAll` every 30 minutes on the lowest-numbered
+Coordinator, and **Update Drivers** starts it at once. The suite's own release
+check and installer were retired on 2026-12-07.
 
 Use the template test shim, virtual clocks, Light conformance kit and existing
 library tests. Translate prototype behavioral tests into adapter/contract tests
@@ -337,9 +333,8 @@ retain the HA upgrade and teardown regressions.
 Quick Setup uses the template's `InstallDrivers` before the existing
 `addSelected` flow when the installer confirms creating a device whose file is
 missing. It keeps the suite's exact room, binding and selection readbacks.
-Installed project drivers continue through the Coordinator's release checks and
-saved update plan. The template installer and the release plan share the same
-Director reload request and acknowledgment handling.
+Installed project drivers update through the template's GitHub updater, which
+uses the same `InstallDrivers` reload handling.
 
 The template's embedded-driver setting takes source folder names, while the
 packaging recipe assumes those names are also the published archive names. The
@@ -492,10 +487,8 @@ project generator as before.
 The binding library now preserves IDs and connections across a retire and
 restore cycle. Its tests include a matching Director shim. The suite has no
 caller of the retirement API. The generic updater selects the greatest eligible
-version and refuses downgrades, with the suite's per-file eligibility and
-bounded release-list and archive hooks retained. The release-order and suite
-release tests cover those paths. The Coordinator retains its own paginated,
-manifest-verified release selection.
+version and refuses downgrades. The suite uses `lib.github-updater` and the
+update functions in `lib.utils` as delivered, with no local changes.
 
 The suite keeps its existing WebSocket fork. The upstream keepalive fix
 addresses custom timing and socket reuse, while the sole suite caller uses
@@ -512,14 +505,6 @@ old local helper; it now calls the shared one, which does the same thing. The
 Director test shim gains big-endian pack and unpack, `C4:Encode`, `C4:Decode`
 and `C4:GetGeoSettings`, which no suite code calls. The upstream test for the
 helper comes with the update.
-
-### Release list paging
-
-The release check reads GitHub's release list three releases at a time, so a
-page stays well under its 512 KiB read limit as releases grow. The template's
-`GitHubUpdater:listReleases` takes no page size, so the check sends the same
-request through `lib.http` with the updater's transfer settings. Adding a page
-size to `listReleases` upstream would let the check use it again.
 
 ### Applying the rule by driver
 
@@ -546,13 +531,6 @@ same entity before passing them to the template WebSocket transport. It uses the
 template's one-shot timers for the queue deadline. The Hub tests exercise
 feedback arriving before the service reply, independent devices, selection
 changes and timeout handling.
-
-The suite uses the pinned GitHub updater's file writer and Director reload
-request. The local extension exposes those already-used operations so the
-Coordinator can hand over the manifest-verified archive bytes and resume from
-its saved batch. The template's existing update path still downloads through the
-same library and sends companions before its own reload. Tests cover its alias,
-write readback and reload order alongside the suite's recovery tests.
 
 The generic example's live **Log Mode** and **Log Level** changes and three-hour
 expiration run in the shared foundation. The logger's level cap extension allows

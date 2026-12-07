@@ -278,8 +278,8 @@ copy current.
 
 `InstallDrivers(packages)` in `lib.utils` installs downloaded or bundled
 drivers. The Coordinator calls it for missing driver files after the installer
-confirms a Quick Setup creation. The suite updater verifies installed driver
-versions and completes its saved update plan independently.
+confirms a Quick Setup creation, and for the drivers it carries when it starts.
+Updates use the template's GitHub updater as delivered.
 
 ## Writing Tests
 

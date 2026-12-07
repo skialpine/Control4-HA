@@ -247,19 +247,13 @@ The connection's state, such as `Connected`, `Connecting...`,
 
 The installed release.
 
-##### Update channel \[ **_Production_** | Pre-release \]
+##### Automatic Updates \[ Off | **_On_** \]
 
-Which releases an update considers. While the suite has only prereleases, choose
-**Pre-release**.
+When on, the driver checks for a newer release every 30 minutes and installs it.
 
-##### Automatic Updates \[ **_Off_** | On \]
+##### Update Channel \[ **_Production_** | Prerelease \]
 
-When on, the driver checks for and installs updates shortly after you turn it on
-or the controller starts, and then daily.
-
-##### Driver update status (read-only)
-
-The progress of an update, or why a check could not finish.
+Which releases an update considers: stable releases, or previews too.
 
 #### Notification Settings
 
@@ -303,9 +297,10 @@ failed.
 
 ### Driver Actions
 
-##### Check for driver updates
+##### Update Drivers
 
-Installs a newer release from the chosen [Update channel](#update-settings).
+Installs the newest release from the chosen [Update Channel](#update-settings)
+now. Set **Log Mode** to **Print** to see the result in the **Lua** tab.
 
 ##### Connect to Home Assistant, Disconnect from Home Assistant
 
@@ -373,13 +368,13 @@ The output every suite driver connects to. Quick Setup and each driver's
 
 ## Updating the Drivers
 
-Run **Check for driver updates**, or turn on **Automatic Updates**. An update
-installs every driver of the release, checks each file before replacing
-anything, keeps the previous files, and updates Home Assistant Connection last.
-Update by hand instead when the project has more than one Home Assistant
-Connection, or when a certificate file is kept in the driver's folder: import
-Home Assistant Connection from the release first. It carries every driver of the
-release and updates each one in place when it loads.
+**Automatic Updates** installs each new release, or run **Update Drivers**. An
+update downloads every driver it needs before replacing any, and updates Home
+Assistant Connection last. Releases up to 2026120701 cannot update themselves:
+update them by hand once by importing Home Assistant Connection from the new
+release. It carries every driver of the release and updates each one in place
+when it loads. Update by hand also when a certificate file is kept in the
+driver's folder.
 
 # <span style="color:#109EFF">Documentation</span>
 

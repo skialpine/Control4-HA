@@ -63,13 +63,13 @@ for _, package in ipairs(installed.packages) do
   T.eq("each package is listed once: " .. package.file, files[package.file], nil)
   files[package.file] = true
   if package.kind == "variant" then
-    variants[#variants + 1] = { package.label, package.source }
+    variants[#variants + 1] = { package.label, package.file }
   end
 end
 T.eq("the roster starts with the Coordinator", installed.packages[1], installed.coordinator)
-T.eq("each Fan variant names its speed count and the package it installs from", variants[1], {
+T.eq("each Fan variant names its speed count and its own package", variants[1], {
   "Fans (3-speed)",
-  "HA.Fan.c4z",
+  "HA.Fan.3-speed.c4z",
 })
 
 T.finish()

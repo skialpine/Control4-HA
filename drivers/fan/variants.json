@@ -1,0 +1,10 @@
+{
+  "variants": [
+    { "suffix": "", "PACKAGE": "HA.Fan" },
+    { "suffix": "3-speed", "PACKAGE": "HA.Fan.3-speed" },
+    { "suffix": "4-speed", "PACKAGE": "HA.Fan.4-speed" },
+    { "suffix": "5-speed", "PACKAGE": "HA.Fan.5-speed" },
+    { "suffix": "6-speed", "PACKAGE": "HA.Fan.6-speed" },
+    { "suffix": "9-speed", "PACKAGE": "HA.Fan.9-speed" }
+  ]
+}
