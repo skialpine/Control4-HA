@@ -22,6 +22,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Media Player's Latency Diagnostics report times how long Device Setup takes to
+  list the project's apps.
 - Home Assistant Connection shows a Home Assistant icon in Composer instead of
   the default driver icon.
 

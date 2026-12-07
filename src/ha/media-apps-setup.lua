@@ -9,6 +9,7 @@ require("lib.utils")
 local companions = require("lib.companions")
 local launch = require("ha.media-launch")
 local log = require("lib.logging")
+local metrics = require("ha.performance").shared
 local packages = require("ha.media-app-packages")
 
 local topology = require("ha.media-topology")
@@ -63,7 +64,7 @@ function M.offer(adapter, state, rows)
 end
 
 -- What the page shows.
-function M.view(adapter)
+local function view(adapter)
   local state = adapter and adapter:confirmed()
   local rows = M.devices()
   local files = M.connected(M.switcher(), rows)
@@ -77,6 +78,18 @@ function M.view(adapter)
     room = roomName(),
     apps = apps,
   }
+end
+
+-- What the page shows. media_apps.view times the project read behind it, for
+-- the opt-in timing report.
+function M.view(adapter)
+  local span = metrics:start("media_apps.view")
+  local ok, result = pcall(view, adapter)
+  metrics:finish(span, ok and "ok" or "failed")
+  if not ok then
+    error(result, 0)
+  end
+  return result
 end
 
 -- Adds one driver to this player's room and calls back with its proxy, or nil

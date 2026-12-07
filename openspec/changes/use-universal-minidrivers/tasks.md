@@ -31,7 +31,9 @@
     one room, then three into a second room, each read back on its App input
     with `GetBindingsByDevice`.
   - Not measured: the time of the read on the larger test project, which hasn't
-    run the candidate yet.
+    run the candidate yet. Media Player's opt-in timing report now times the
+    read, with the rest of Device Setup's view, as `media_apps.view`; record it
+    there after the larger test project runs a release that has it.
 
 - [x] 1.2 On a Control4 test controller, connect one UM to HA Media Apps in one
   room and to a second switcher in another room. Select it in each room and
@@ -331,9 +333,20 @@ Universal Minidriver, and an app the project lacks is added in Composer.
   named TV on another player.
 - [x] 9.5 Tests, docs, parity rows, CHANGELOG and this change's proposal, design
   and spec deltas.
-- [ ] 9.6 Lab: update the test controller's suite and migrate a legacy Apple TV
+- [x] 9.6 Lab: update the test controller's suite and migrate a legacy Apple TV
   launcher with an Apple TV+ mini-app; the review names Control4's Apple TV
   Universal Minidriver and offers no Custom App.
+
+  Done on a Control4 controller running an installed project, after the suite
+  was updated to the 2026-12-06 release: two legacy Apple TV players, each with
+  an Apple TV+ mini-app (it opens the Apple TV's "TV" source, as Home Assistant
+  lists Apple's TV app), were migrated. Each mini-app was replaced with
+  Control4's Apple TV Universal Minidriver (`um_Apple_TV.c4z`), named Apple TV,
+  in the player's room. Readback (2026-12-06, `GetBindingsByDevice`): each
+  Universal Minidriver's App output is connected to an App input on that room's
+  HA Media Apps, and the project has no legacy Apple TV player or Apple TV+
+  mini-app left. The suite carries no Custom App (9.1), so the review had none to
+  offer.
 
 ## Workflow follow-up
 
