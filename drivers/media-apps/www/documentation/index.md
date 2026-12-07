@@ -37,14 +37,15 @@ Android TV. For a new room:
 
 When it is done, the room's connections are:
 
-| From                          | To                                    |
-| ----------------------------- | ------------------------------------- |
-| Media Player **Video output** | HA Media Apps **Player Video In**     |
-| Media Player **Audio output** | HA Media Apps **Player Audio In**     |
-| HA Media Apps **Video Out**   | TV or receiver video input            |
-| HA Media Apps **Audio Out**   | Receiver audio input                  |
-| Media Player **Room Audio**   | Room **Audio End-Point**              |
-| Each app's output             | HA Media Apps **App 1** to **App 25** |
+| From                          | To                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| Media Player **Video output** | HA Media Apps **Player Video In**                                       |
+| Media Player **Audio output** | HA Media Apps **Player Audio In**                                       |
+| HA Media Apps **Video Out**   | TV or receiver video input                                              |
+| HA Media Apps **Audio Out**   | Receiver audio input                                                    |
+| Media Player **Room Audio**   | Room **Audio End-Point**                                                |
+| Media Player **Room Audio**   | Room **Audio Volume**, only when the player is the room's volume device |
+| Each app's output             | HA Media Apps **App 1** to **App 25**                                   |
 
 If the player feeds no TV or receiver when you add apps, as in a room whose
 display has no driver, this driver's **Room Selection** becomes the room's
