@@ -108,6 +108,14 @@ T.eq("A settled shade reports the confirmed intermediate position", lastNote("ST
 sendBlind("state", "unavailable")
 T.eq("Signal loss clears the reported positions", { Variables.Position, Variables["Tilt Position"] }, { "-1", "-1" })
 T.falsy("Movement is disabled until a fresh report", ExecuteCommand("Close", {}))
+T.falsy(
+  "A position is refused while the cover is unavailable",
+  ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 })
+)
+T.falsy(
+  "An unavailable cover is not told it only opens and closes",
+  tostring(Variables["Last Command Result"]):find("go to 50%", 1, true)
+)
 sendBlind("snapshot", "closed", { supported_features = 3 })
 T.eq("Recovered simple shade refreshes the closed position", Variables.Position, "0")
 T.falsy("Recovered simple shade does not expose discrete position", lastNote("SET_HAS_LEVEL").LEVEL_DISCRETE_CONTROL)
