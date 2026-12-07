@@ -17,19 +17,13 @@ local KEY = "Presets"
 
 --- @class ThermostatPresets
 --- @field list table<string, ThermostatPresetValues> By name.
---- @field store ThermostatStore|nil
 local Presets = {}
 Presets.__index = Presets
 
 --- @return ThermostatPresets
-function Presets.new(store, accept)
+function Presets.new()
   local list = {}
-  local stored
-  if store then
-    stored = store.read()
-  else
-    stored = persist:get(KEY)
-  end
+  local stored = persist:get(KEY, {})
   if type(stored) == "table" then
     for name, fields in pairs(stored) do
       if type(name) == "string" and type(fields) == "table" then
@@ -37,7 +31,7 @@ function Presets.new(store, accept)
       end
     end
   end
-  return setmetatable({ list = list, accept = accept, store = store }, Presets)
+  return setmetatable({ list = list }, Presets)
 end
 
 --- @param name string|nil
@@ -72,9 +66,6 @@ local function parseFields(raw)
   if type(raw) ~= "string" or raw == "" then
     return {}
   end
-  if not raw:match("^%s*<preset_fields[%s>]") then
-    raw = "<preset_fields>" .. raw .. "</preset_fields>"
-  end
   local ok, xml = pcall(C4.ParseXml, C4, raw)
   if not ok or type(xml) ~= "table" or xml.ChildNodes == nil then
     return {}
@@ -95,29 +86,16 @@ end
 ---   list could not be read and the stored one stands.
 --- @return table<string, ThermostatPresetValues> before The list before.
 function Presets:replace(xmlText)
-  if type(xmlText) ~= "string" or #xmlText > 262144 then
-    return nil, self.list
-  end
   local ok, xml = pcall(C4.ParseXml, C4, xmlText or "")
   if not ok or type(xml) ~= "table" then
     log:warn("SET_PRESETS carried no readable list; the stored presets stand")
     return nil, self.list
   end
   local before, list, renames = self.list, {}, {}
-  for index, node in ipairs(xml.ChildNodes or {}) do
-    if index > 64 then
-      break
-    end
+  for _, node in pairs(xml.ChildNodes or {}) do
     local a = node.Attributes or {}
-    if type(a.name) == "string" and a.name ~= "" and #a.name <= 128 and not a.name:find("%c") then
+    if type(a.name) == "string" and a.name ~= "" then
       local fields = parseFields(a.preset_fields)
-      if self.accept then
-        for key, value in pairs(fields) do
-          if not self.accept(key, value) then
-            fields[key] = nil
-          end
-        end
-      end
       if next(fields) == nil then
         log:warn("preset %q sets no field; not stored", a.name)
       else
@@ -137,11 +115,7 @@ function Presets:replace(xmlText)
     same = same and list[name] ~= nil
   end
   if not same then
-    if self.store then
-      self.store.write(list)
-    else
-      persist:set(KEY, list)
-    end
+    persist:set(KEY, list)
   end
   return renames, before
 end

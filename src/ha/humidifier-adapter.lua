@@ -47,15 +47,10 @@ function definition.publish(control, _, kind, adapter)
     return
   end
   local device, report = humidityControl.describe(control, control.current)
-  device.feedback = { confirmedOnly = true }
-  report.kind, report.complete = "final", true
+  report.kind = "final"
   report.message = control.current ~= nil and "% Humidity" or ""
-  adapter.thermostat:declare(device, true)
+  adapter.thermostat:declare(device)
   adapter.thermostat:report(report)
-end
-
-function definition.destroy(adapter)
-  adapter.thermostat:destroy()
 end
 
 return {
@@ -67,29 +62,21 @@ return {
           owner.consumer:refreshSelected()
         end
       end,
-      forwardHumidityMode = true,
-      validateSetpoint = function(_, kind, value)
-        local control = owner:confirmed()
-        if not control or kind ~= control.role then
-          return false
-        end
-        local requested, reason = humidityControl.target(control, value)
-        return requested ~= nil or humidityControl.refuse(reason)
-      end,
       send = function(_, command)
         if command.kind ~= "state" then
-          return false
+          return
         end
-        return humidityControl.send(owner:confirmed(), command, function(action, params, nextAction)
-          return owner:command(action, params, function(result)
-            if result ~= "accepted" then
-              owner.thermostat:refused(command.id)
-            end
-            if nextAction then
-              nextAction(result)
-            end
-          end)
-        end)
+        local function refused(result)
+          if result ~= "accepted" then
+            owner.thermostat:refused(command.id)
+          end
+        end
+        local function send(action, params, onResult)
+          return owner:command(action, params, onResult)
+        end
+        if not humidityControl.send(owner:confirmed(), command, send, refused) then
+          refused()
+        end
       end,
     }, { api = Thermostat.API, customHumidityModes = true, humidityDial = true })
     return owner

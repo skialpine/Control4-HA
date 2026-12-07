@@ -215,10 +215,10 @@
     <can_preset>true</can_preset>
     <can_preset_schedule>true</can_preset_schedule>
     <scheduling>false</scheduling>
-    <current_temperature_min_c>-50</current_temperature_min_c>
-    <current_temperature_max_c>150</current_temperature_max_c>
-    <current_temperature_min_f>-58</current_temperature_min_f>
-    <current_temperature_max_f>302</current_temperature_max_f>
+    <current_temperature_min_c>-40</current_temperature_min_c>
+    <current_temperature_max_c>100</current_temperature_max_c>
+    <current_temperature_min_f>-40</current_temperature_min_f>
+    <current_temperature_max_f>212</current_temperature_max_f>
     <current_temperature_resolution_c>0.5</current_temperature_resolution_c>
     <current_temperature_resolution_f>1</current_temperature_resolution_f>
     <outdoor_temperature_resolution_c>0.5</outdoor_temperature_resolution_c>

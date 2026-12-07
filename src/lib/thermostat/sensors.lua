@@ -32,24 +32,12 @@ Sensors.__index = Sensors
 --- @param profile ThermostatCaps
 --- @param onChange fun()
 --- @return ThermostatSensors
-function Sensors.new(profile, onChange, store)
-  local self =
-    setmetatable({ profile = profile, inUse = false, told = {}, onChange = onChange, store = store }, Sensors)
+function Sensors.new(profile, onChange)
+  local self = setmetatable({ profile = profile, inUse = false, told = {}, onChange = onChange }, Sensors)
   if profile.remoteSensor then
-    local inUse
-    if store then
-      inUse = store.read()
-    else
-      inUse = persist:get(KEY_IN_USE)
-    end
-    self.inUse = inUse == true
+    self.inUse = persist:get(KEY_IN_USE, false) == true
     local r = persist:get(KEY_READING)
-    if
-      not profile.remoteUntilUnavailable
-      and type(r) == "table"
-      and Scale.finite(r.celsius)
-      and type(r.at) == "number"
-    then
+    if type(r) == "table" and Scale.finite(r.celsius) and type(r.at) == "number" then
       self.reading = { celsius = r.celsius, at = r.at }
     end
   end
@@ -122,9 +110,6 @@ function Sensors:active(device)
   if not self.profile.remoteSensor or not self.inUse or not self.reading then
     return false
   end
-  if self.profile.remoteUntilUnavailable then
-    return true
-  end
   local timeout = device and device.remote and device.remote.timeoutS or Caps.REMOTE_TIMEOUT_S
   return os.time() - self.reading.at < timeout
 end
@@ -144,11 +129,7 @@ end
 --- @param inUse boolean
 function Sensors:choose(inUse)
   self.inUse = inUse
-  if self.store then
-    self.store.write(inUse)
-  else
-    persist:set(KEY_IN_USE, inUse)
-  end
+  persist:set(KEY_IN_USE, inUse)
   log:info("the remote sensor is %s", inUse and "in use" or "not in use")
 end
 
@@ -157,14 +138,10 @@ end
 function Sensors:read(celsius)
   if celsius == nil then
     self.reading = nil
-    if not self.profile.remoteUntilUnavailable then
-      persist:delete(KEY_READING)
-    end
+    persist:delete(KEY_READING)
   else
     self.reading = { celsius = celsius, at = os.time() }
-    if not self.profile.remoteUntilUnavailable then
-      persist:set(KEY_READING, self.reading)
-    end
+    persist:set(KEY_READING, self.reading)
   end
 end
 
@@ -207,7 +184,7 @@ end
 --- @param device ThermostatDevice|nil
 function Sensors:arm(device)
   CancelTimer("Thermostat.remoteStale")
-  if self.profile.remoteUntilUnavailable or not self:active(device) then
+  if not self:active(device) then
     return
   end
   local timeout = device and device.remote and device.remote.timeoutS or Caps.REMOTE_TIMEOUT_S
