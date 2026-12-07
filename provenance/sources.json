@@ -198,7 +198,7 @@
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
           "sha256": "8b7818158a573b14f302893203834e5f5a490b8167f012318c70bad19f6faa2d",
-          "changes": "Copier 9.19.1 render at v0.10.8 with the OSS distribution, suite companions and light, ui and thermostat modules; embedded drivers list no app driver, since every app is Control4's Universal Minidriver, and list the Fan variants, so the Coordinator carries each one"
+          "changes": "Unmodified copy"
         },
         {
           "path": "LICENSE",
@@ -318,7 +318,7 @@
           "path": "tools/github-setup",
           "source_path": "template/tools/github-setup.jinja",
           "sha256": "212ef06f635eb7b617521cb7ba2f077db02fef5a288feb07fb6d8747d9b13583",
-          "changes": "Copier-rendered configuration / suite adaptation"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_secret_sends_trace.lua",
@@ -708,7 +708,7 @@
           "path": "src/lib/drivercentral.lua",
           "source_path": "template/src/lib/drivercentral.lua.jinja",
           "sha256": "6f20b2a28b6345109736ed1920b5ac4d90a8be7618160a95d4b6d0baf2c1c7cc",
-          "changes": "Copier-rendered configuration / suite adaptation"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/bindings.lua",
