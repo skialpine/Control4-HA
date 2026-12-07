@@ -485,8 +485,8 @@
         {
           "path": "test/light_contract_cases.lua",
           "source_path": "template/test/light_contract_cases.lua",
-          "sha256": "ff766c9a592254e37bcc8d5459bdcf6e84347b91382f4e62f1535acdcade74fa",
-          "changes": "Intent expectations for the LightCommand intent change; pending owner decision"
+          "sha256": "d58276237ad36b33857e5dce76ef027d2bc7da5fbfd23c945b8c2db423a9b338",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_deferred.lua",
@@ -947,8 +947,8 @@
         {
           "path": "src/lib/light/motion.lua",
           "source_path": "template/src/lib/light/motion.lua",
-          "sha256": "be36e6f92019eaec397d7b9f618e1a91a6fa5f286fa96fee2e27a8f2dfb4f77c",
-          "changes": "LightCommand intent; pending owner decision"
+          "sha256": "835277ec618698fcea488c7dd39c597537e8216183e5969670bfe7dcef2fcce1",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/color.lua",
@@ -959,7 +959,7 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "e1c57c71b13e972dee70ef441cfe43f93f476906eb3a8a6df933a725eebbe653",
+          "sha256": "0e661d9e31724d82f6e90de6ddcb56616709b9d76cb7d991dea6033c84a4c6da",
           "changes": "Annotations for the changes kept in the Light library"
         },
         {
@@ -1055,7 +1055,7 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "b75a66ab937b14790299582bcc3d8a7455f57e57403315608da56333bb2d6db5",
+          "sha256": "cf2be5f398267f83e9b2de3f3f76f519e160d48cff3f24bcc5de3959b050fc7c",
           "changes": "Pins the contract text of the kept Light types changes"
         },
         {

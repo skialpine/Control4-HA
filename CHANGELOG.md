@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Light: On with no On mode set in Control4 turns the light on at its Default On
+  Brightness (100% unless changed), rather than leaving Home Assistant to
+  restore its last brightness.
+
 ### Removed
 
 - Light: the **App Control Link** connection. The app follows the Top, Bottom or

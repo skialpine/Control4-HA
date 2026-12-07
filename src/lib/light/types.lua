@@ -134,9 +134,6 @@ Types.API = 2
 
 --- One command, carrying the full state the light is at or heading to, so no adapter keeps a base.
 --- @class LightCommand
---- @field intent "on"|"off"|"level"|nil The resolved power intent on a direct level change. "on" preserves
----   logical On for adapters whose target owns its On preset; "level" is an explicit level even when its
----   number equals an On preset. nil on color, stop, pre-on and software step commands: use their numeric facts.
 --- @field kind LightCommandKind "preOn": the 0-time on at the bottom step that opens a rated on from off; its
 ---   "change" follows in the same send. "change": go to level and color. "stop": hold where the change has got
 ---   to; level and color are the estimate.

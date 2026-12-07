@@ -647,7 +647,6 @@ function Motion:_toLevel(out, intent, choice, ms)
     kind = "change",
     on = toOn,
     level = self.level,
-    intent = kind,
     color = self.color,
     setsLevel = true,
     setsColor = colorMoves or carries or withLevel,

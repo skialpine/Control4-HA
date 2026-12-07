@@ -234,14 +234,14 @@ do
   T.eq("retired handler has no load authority", #f.calls, 3)
 end
 
-T.section("logical On keeps HA semantics and explicit numeric levels use the template's line")
+T.section("On and explicit numeric levels use the template's line")
 do
   local f = fixture("light.lamp")
   local attrs = { supported_color_modes = codec.array({ "brightness" }) }
   f.state("on", { supported_color_modes = attrs.supported_color_modes, brightness = 91 })
   f.state("off", attrs)
   f.proxy:send("ON")
-  T.eq("logical On leaves HA in charge of remembered brightness", f.rpc().service_data, codec.object({}))
+  T.eq("On sends the template's On level", f.rpc().service_data.brightness, 255)
   f.calls[1].completion:resolve({})
   T.eq("acceptance does not become confirmed feedback", f.results, { "accepted" })
   attrs.brightness = 180
@@ -675,7 +675,7 @@ do
   T.eq("capability refresh preserves the explicit mode", f.rpc().service_data.brightness, 140)
   f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 52, COMMAND = "REMOVED" })
   f.proxy:send("ON")
-  T.eq("removing the explicit mode restores plain HA On", f.rpc().service_data, codec.object({}))
+  T.eq("removing the explicit mode restores the template's On level", f.rpc().service_data.brightness, 255)
   f.done()
 end
 

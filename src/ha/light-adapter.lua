@@ -812,12 +812,6 @@ end
 
 -- Whether the proxy supplied an On level: a brightness On mode, or a Default
 -- On Brightness where the proxy offers one.
-function Adapter:_hasOnLevel()
-  local settings = self.light.settings
-  local saved = tointeger(persist:get(Settings.P_PRESET_LEVEL))
-  return settings:onModeLevel() ~= nil or (settings.profile.defaultOn == true and saved ~= nil and saved > 0)
-end
-
 function Adapter:send(command)
   local consumer, entity, device = self.consumer, self.entity, self.device
   if self.destroyed or not consumer or not entity or not device or (not command.on and not command.setsLevel) then
@@ -826,8 +820,7 @@ function Adapter:send(command)
   local parameters = codec.object({})
   local action = command.on and "turn_on" or "turn_off"
   local operation = command.on and "light.on" or "light.off"
-  -- Use the library's On level when the proxy supplied a mode or Default On Brightness.
-  if command.on and command.setsLevel and device.dims and (command.intent ~= "on" or self:_hasOnLevel()) then
+  if command.on and command.setsLevel and device.dims then
     if not inRange(command.level, 0, 1) then
       return
     end
