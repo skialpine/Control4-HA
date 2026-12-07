@@ -196,7 +196,7 @@ local function alarmCommand(owner, disarm, params)
           and bit.band(state.reported, mode[3]) ~= 0
           and string.format("Arm %s is turned off in Offer arm %s.", mode[1]:lower(), mode[1]:lower())
         or "Choose an arm mode supported by this alarm in Home Assistant."
-      values:update("Last Command Result", reason, "STRING")
+      owner:refuse(reason)
       failed(false)
       return false
     end
@@ -215,7 +215,7 @@ local function alarmCommand(owner, disarm, params)
     and not code:find("%c")
     and (not state.numericCode or code:match("^%d+$") ~= nil)
   if (requiresCode or (code ~= nil and code ~= "")) and not hasCode then
-    values:update("Last Command Result", "Enter the alarm code in Control4 and try again.", "STRING")
+    owner:refuse("Enter the alarm code in Control4 and try again.")
     failed(true)
     return false
   end
@@ -224,7 +224,7 @@ local function alarmCommand(owner, disarm, params)
       -- Home Assistant refused the code: ask the keypad for it again.
       local badCode = status == "invalid_code"
       if badCode then
-        values:update("Last Command Result", "Home Assistant rejected the alarm code. Enter the code again.", "STRING")
+        owner:refuse("Home Assistant rejected the alarm code. Enter the code again.")
       end
       failed(badCode)
     end

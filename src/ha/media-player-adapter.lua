@@ -569,13 +569,10 @@ local function install(owner)
     end
     return send(state, "select_source", { source = params.Source })
   end)
-  -- A Programming action says why when the player cannot take it.
-  local function refuse(why)
-    return owner:refuse(why)
-  end
   local function action(state, name, why, params)
+    -- A Programming action says why when the player cannot take it.
     if state and not has(state, name) then
-      return refuse(why)
+      return owner:refuse(why)
     end
     return send(state, name, params)
   end
@@ -588,7 +585,7 @@ local function install(owner)
   owner:handle(EC, "Sound_Mode", function(params)
     local state = owner:confirmed()
     if state and has(state, "select_sound_mode") and not listed(state.soundModes, params.Mode) then
-      return refuse("Choose a sound mode Home Assistant lists for this player.")
+      return owner:refuse("Choose a sound mode Home Assistant lists for this player.")
     end
     return action(state, "select_sound_mode", "This player has no sound modes.", { sound_mode = params.Mode })
   end)
@@ -602,11 +599,11 @@ local function install(owner)
   owner:handle(EC, "Join", function(params)
     local state = owner:confirmed()
     if state and not state.canGroup then
-      return refuse("This player cannot group.")
+      return owner:refuse("This player cannot group.")
     end
     local member = state and groupablePlayers()[params.Player]
     if state and not member then
-      return refuse("Choose another HA Media Player whose player can group.")
+      return owner:refuse("Choose another HA Media Player whose player can group.")
     end
     return send(state, "join", { group_members = codec.array({ member }) })
   end)

@@ -136,7 +136,8 @@ function Adapter:handle(handlers, key, handler)
 end
 
 -- A command the device can't take sends nothing and says why, so Programming
--- that asks for it is never silently ignored.
+-- that asks for it is never silently ignored. It uses no adapter state, so a
+-- module without one calls it as endpoint.refuse(nil, why).
 function Adapter:refuse(why)
   values:update("Last Command Result", why, "STRING")
   return false

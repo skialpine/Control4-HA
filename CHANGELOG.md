@@ -45,9 +45,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   times.
 - When a migration step can't check the project, the Coordinator's log now says
   why, not just the message on the migration page.
-- A Blinds driver for a cover that only opens and closes says why in Last
-  Command Result when Programming asks for a position in between, instead of
-  doing nothing without a word.
+- A Blinds driver says why in Last Command Result when Programming asks for a
+  position it can't take, instead of doing nothing without a word: the cover
+  only opens and closes, Position control is set to Open and close, or the
+  position is outside 0 to 100.
 
 ## v2026120601 - 2026-12-06
 

@@ -4,7 +4,7 @@
 -- that sets a target humidity supplies only the setpoint.
 local codec = require("ha.codec")
 local log = require("lib.logging")
-local values = require("lib.values")
+local endpoint = require("ha.endpoint-adapter")
 
 local M = {}
 local roleLabels = { humidify = "Humidify", dehumidify = "Dehumidify" }
@@ -186,9 +186,8 @@ function M.run(control, command, parameters, send)
 end
 
 function M.refuse(reason)
-  values:update("Last Command Result", reason, "STRING")
   log:warn("Humidity: %s", reason)
-  return false
+  return endpoint.refuse(nil, reason)
 end
 
 -- Translate a selected HA humidity endpoint to the native library's device and report.
