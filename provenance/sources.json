@@ -1313,8 +1313,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "725d5ea08c7fdf5d82a7cb184d8a679fe97793d97ec9306f5b37440c8947542e",
-          "changes": "Parses frames that arrived in the same read as the 101, pending upstream"
+          "sha256": "3babc372c2b8a3ad9508339c98c0b9c190a6d58a4ef6bc290c3570dde2a12ccb",
+          "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",

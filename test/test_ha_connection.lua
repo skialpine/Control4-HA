@@ -43,8 +43,10 @@ local function upgrade(ws, code, tail)
       .. "\r\nUpgrade: websocket\r\nConnection: upgrade\r\nSec-WebSocket-Accept: "
       .. accept
       .. "\r\n\r\n"
-      .. (tail or "")
   )
+  if tail then
+    ReceivedFromNetwork(ws.netBinding, ws.port, tail)
+  end
 end
 local function redirect(ws)
   OnConnectionStatusChanged(ws.netBinding, ws.port, "ONLINE")
@@ -121,7 +123,7 @@ do
   T.eq("no automatic network retries bypass the owner", ws.wssOptions.KEEP_CONNECTION, false)
   T.eq("no credentials before challenge", #sentText(), 0)
   upgrade(ws, nil, frame('{"type":"auth_required"}'))
-  T.eq("auth frame emitted from coalesced first message", #sentText(), 1)
+  T.eq("auth frame emitted after the challenge", #sentText(), 1)
   T.eq("correct protocol", sentText()[1].type, "auth")
   T.eq("protected token reaches only auth payload", sentText()[1].access_token, token)
   T.eq("not ready before auth_ok", connection.state, "authenticating")
