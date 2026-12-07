@@ -63,19 +63,20 @@
   and the 3 to 6 speed 103 packages, Blinds 102, Garage Door 101, Lock 102,
   Alarm Panel 101 and Media Player 102). The nine-speed Fan 104 and Alarm Panel
   102 have no published archive and rest on the tests and their siblings'
-  controller runs, by the maintainer's decision. Every other legacy driver has a
+  controller runs, by the maintainer's decision, as the predecessor audit now
+  records. Every other legacy driver has a
   qualified migration in 9.6 to 9.11. A legacy device the migration cannot
   carry whole stays in place: the migration holds it and says what to resolve,
   as for an alarm zone whose sensor has not migrated or a Humidifier event with
   no equivalent.
 - [x] 7.3 Use “legacy drivers” in all public instructions and installer-facing
   copy. Show the affected feature and recovery steps in every blocked preview.
-- [x] 7.4 Later: test button links on a Control4 controller with a stock
+- [ ] 7.4 Later: test button links on a Control4 controller with a stock
   Control4 keypad driver that has no hardware. Connect a keypad button to a
   suite driver's button link, press it with a keypad command, and read the
   driver's answer from the keypad's LED variables. First confirm that a keypad without hardware accepts the press.
   Found (2026-12-03): a command sent to the driver itself does not arrive on its
-  button link. Done (2026-12-06) with Control4's Configurable Keypad and no
+  button link. Run (2026-12-06) with Control4's Configurable Keypad and no
   hardware: the keypad takes buttons laid out in Composer, and a button
   connected to a Light's Toggle Button Link turned the Home Assistant light off
   and on again with each press sent to the keypad (the light's new state within
@@ -83,7 +84,8 @@
   link: its colors when the connection was made and its new state after each
   press, as the Director log shows. A keypad with no hardware has no LED
   variables and keeps the last color its hardware confirmed, so the LED itself
-  can't be read back without a real keypad.
+  can't be read back without a real keypad. Still open: reading the LED's
+  answer, which needs a keypad with hardware.
 
 ## 8. Wave four — Event, Select, Humidifier and media mini-apps
 
