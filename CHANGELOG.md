@@ -22,6 +22,17 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Light and Switch **Device Setup** no longer offer **Review an older driver**:
+  migrate an original switch with **Migrate older drivers** in Home Assistant
+  Connection's **Quick Setup**.
+- **Driver update status** calls the Coordinator Home Assistant Connection, its
+  driver name, in both the installed versions and update progress.
+- Device Setup accepts newer HA Gesture Bridge 1.x releases, which button
+  delivery already accepted.
+- Devices handle Home Assistant updates with less work on the controller: their
+  connection to Home Assistant Connection is checked when a device is set up or
+  rewired, not for every update. Original drivers sharing Home Assistant
+  Connection also get their updates with less work.
 - Quick Setup migrates an older-suite Apple TV or Android TV player that is the
   room's player, not only one that opens apps beside another player: HA Media
   Apps takes its video and room selection, the Media Player its room audio.
@@ -40,6 +51,27 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- **Check for driver updates** no longer fails with "Couldn't reach GitHub" once
+  the release list grows past what one response can hold: it reads the list a
+  few releases at a time, and a Production installation still finds the newest
+  stable release behind many prereleases.
+- An update that stops because the project's drivers or its saved files changed
+  no longer blocks Quick Setup and later updates: **Driver update status** says
+  which drivers were updated, and **Check for driver updates** starts it again.
+- Quick Setup names an older Event, Select or Humidifier driver and what to
+  review on it, instead of "review its undefined", explains every device marked
+  Needs attention, and words each reason the same way everywhere.
+- Blinds, Garage Door, Fan, Thermostat, Select and Media Player say why in Last
+  Command Result when they can't take a command: an action, position, option,
+  preset, speed or comfort setting the device doesn't offer, a Media Player app
+  it can't open, or a button that needs **Remote Entity ID**. A Light linked to
+  a Control4 light says whether each command reached it.
+- A thermostat schedule preset whose temperature Home Assistant refuses now
+  shows that refusal, and its fan and preset modes are not sent.
+- A successful Call Service on Home Assistant Connection clears an earlier
+  failure from **Last action**.
+- When Quick Setup can't copy a button switch's Button behavior or LED Behavior,
+  its row says why and which values to set in the new driver's Properties.
 - Home Assistant Connection starts faster, holding the controller for less time:
   it reads each driver's model and version once while starting instead of many
   times.

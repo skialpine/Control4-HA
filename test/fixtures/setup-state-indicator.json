@@ -30,7 +30,6 @@
       ]
     }
   ],
-  "migration_available": false,
   "selected_id": "device:dddddddddddddddddddddddddddddddd:none",
   "separate_target": true,
   "status": "Waiting for connected light",
