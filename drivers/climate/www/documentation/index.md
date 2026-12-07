@@ -79,3 +79,12 @@ names. Importing it updates an existing BP Thermostat 108 in place. The room,
 connections, Programming, schedule and settings are kept, and the saved climate
 entity remains selected. After the update, open **Device Setup** to confirm the
 selected thermostat and its current state.
+
+## Programming after an update
+
+When this driver updates, Control4 removes any **If** that tests one of the
+thermostat's built-in variables directly, such as `HVAC_MODE`. It happens with
+other thermostat drivers too, not only this one. Programming on the thermostat's
+events, its conditions such as "If the HVAC mode is Heat", and the driver's own
+variables is kept. Write such tests with the thermostat's conditions, or add
+them again after an update.
