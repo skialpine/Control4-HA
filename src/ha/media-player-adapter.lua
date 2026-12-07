@@ -157,8 +157,8 @@ local function decode(state, attrs)
   if type(attrs.shuffle) == "boolean" then
     shuffle = attrs.shuffle
   end
-  local function supported(action, list)
-    return bit.band(availableFeatures, features.bits[action]) ~= 0 and list or nil
+  local function supported(feature, list)
+    return bit.band(availableFeatures, features.bits[feature]) ~= 0 and list or nil
   end
   local sourceList, sources = textList(supported("select_source", attrs.source_list))
   local soundModes = textList(supported("select_sound_mode", attrs.sound_mode_list))
@@ -230,20 +230,20 @@ local function sendEvent(name, args, params)
 end
 
 local function dashboard(state, params)
-  local labels = {}
+  local visibleLabels = {}
   for _, button in ipairs(dashboardButtons) do
-    local key, action, label, skip = unpack(button)
+    local key, buttonAction, label, skip = unpack(button)
     if
-      has(state, action)
+      has(state, buttonAction)
       -- Skips move from where the player is, so they need its position.
       and (not skip or ((state.duration or 0) > 0 and state.position ~= nil))
       and (key ~= "PLAY" or state.state ~= "playing")
       and (key ~= "PAUSE" or state.state == "playing" or state.state == "buffering")
     then
-      labels[#labels + 1] = label
+      visibleLabels[#visibleLabels + 1] = label
     end
   end
-  sendEvent("DashboardChanged", XMLTag("Items", table.concat(labels, " ")), params)
+  sendEvent("DashboardChanged", XMLTag("Items", table.concat(visibleLabels, " ")), params)
 end
 
 -- The player's queue (ha.media-queue), set when the driver starts.
@@ -452,15 +452,15 @@ local function install(owner)
       )
     end
   end
-  local function send(state, action, params)
+  local function send(state, commandName, params)
     local target = room
     if not state then
       local declined = owner:unready()
       tellRoom(target)
       return declined
     end
-    return has(state, action)
-        and owner:command(action, params or {}, function(status, latest)
+    return has(state, commandName)
+        and owner:command(commandName, params or {}, function(status, latest)
           if latest and status ~= "accepted" then
             tellRoom(target)
           end
@@ -569,14 +569,10 @@ local function install(owner)
     end
     return send(state, "select_source", { source = params.Source })
   end)
-  -- A Programming action says why when the player cannot take it.
-  local function refuse(why)
-    values:update("Last Command Result", why, "STRING")
-    return false
-  end
-  local function action(state, name, why, params)
+  local function programmingAction(state, name, why, params)
+    -- A Programming action says why when the player cannot take it.
     if state and not has(state, name) then
-      return refuse(why)
+      return owner:refuse(why)
     end
     return send(state, name, params)
   end
@@ -584,30 +580,35 @@ local function install(owner)
     local seconds = tonumber(params.Seconds)
     local state = owner:confirmed()
     return seconds ~= nil
-      and action(state, "media_seek", "This player cannot seek.", { seek_position = within(state, seconds) })
+      and programmingAction(state, "media_seek", "This player cannot seek.", { seek_position = within(state, seconds) })
   end)
   owner:handle(EC, "Sound_Mode", function(params)
     local state = owner:confirmed()
     if state and has(state, "select_sound_mode") and not listed(state.soundModes, params.Mode) then
-      return refuse("Choose a sound mode Home Assistant lists for this player.")
+      return owner:refuse("Choose a sound mode Home Assistant lists for this player.")
     end
-    return action(state, "select_sound_mode", "This player has no sound modes.", { sound_mode = params.Mode })
+    return programmingAction(
+      state,
+      "select_sound_mode",
+      "This player has no sound modes.",
+      { sound_mode = params.Mode }
+    )
   end)
   owner:handle(GCPL, "Sound_Mode", function(parameter)
     local state = owner:confirmed()
     return parameter == "Mode" and state and state.soundModes or {}
   end)
   owner:handle(EC, "Clear_Playlist", function()
-    return action(owner:confirmed(), "clear_playlist", "This player cannot clear its playlist.")
+    return programmingAction(owner:confirmed(), "clear_playlist", "This player cannot clear its playlist.")
   end)
   owner:handle(EC, "Join", function(params)
     local state = owner:confirmed()
     if state and not state.canGroup then
-      return refuse("This player cannot group.")
+      return owner:refuse("This player cannot group.")
     end
     local member = state and groupablePlayers()[params.Player]
     if state and not member then
-      return refuse("Choose another HA Media Player whose player can group.")
+      return owner:refuse("Choose another HA Media Player whose player can group.")
     end
     return send(state, "join", { group_members = codec.array({ member }) })
   end)
@@ -620,7 +621,7 @@ local function install(owner)
     return names
   end)
   owner:handle(EC, "Unjoin", function()
-    return action(owner:confirmed(), "unjoin", "This player cannot group.")
+    return programmingAction(owner:confirmed(), "unjoin", "This player cannot group.")
   end)
   owner:handle(GCPL, "Select_Source", function(parameter)
     local state = owner:confirmed()

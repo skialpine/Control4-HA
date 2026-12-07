@@ -47,17 +47,22 @@ local function requested(input)
   if type(input) ~= "table" or not contract.catalogQuery(codec.object({ revision = input.revision })) then
     return nil
   end
-  local choices = input.choices
-  if not input.revision or type(choices) ~= "table" or #choices < 1 or #choices > MAX_BATCH then
+  local requestedChoices = input.choices
+  if
+    not input.revision
+    or type(requestedChoices) ~= "table"
+    or #requestedChoices < 1
+    or #requestedChoices > MAX_BATCH
+  then
     return nil
   end
   local result = { revision = input.revision, choices = {} }
-  for index in pairs(choices) do
-    if not contract.integer(index) or index > #choices then
+  for index in pairs(requestedChoices) do
+    if not contract.integer(index) or index > #requestedChoices then
       return nil
     end
   end
-  for _, choice in ipairs(choices) do
+  for _, choice in ipairs(requestedChoices) do
     if
       type(choice) ~= "table"
       or type(choice.choice_id) ~= "string"
@@ -670,8 +675,8 @@ function Commissioning:execute(id)
             :next(function()
               return self:_inventory()
             end)
-            :next(function(devices)
-              return self:_item(approved.choice, self:rooms(), devices, receipts())
+            :next(function(refreshedDevices)
+              return self:_item(approved.choice, self:rooms(), refreshedDevices, receipts())
             end)
         end
         return verified

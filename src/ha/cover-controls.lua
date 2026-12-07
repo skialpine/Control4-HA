@@ -192,8 +192,21 @@ function M.installNative(adapter, allowTilt)
         return M.command(adapter, axis.set, target)
       elseif target == 0 or target == 100 then
         return M.command(adapter, target == 0 and axis.close or axis.open)
+      elseif not target then
+        return adapter:refuse("Give the cover a position from 0 to 100.")
+      elseif not state then
+        return adapter:unready()
+      elseif M.has(state, axis.set) then
+        -- The cover can take a position; the installer's setting keeps it to open and close.
+        return adapter:refuse(
+          "Position control is set to Open and close, so the cover can't go to "
+            .. target
+            .. "%. Use 0 to close it or 100 to open it, or set Position control to Positional."
+        )
       end
-      return false
+      return adapter:refuse(
+        "This cover only opens and closes, so it can't go to " .. target .. "%. Use 0 to close it or 100 to open it."
+      )
     elseif command == "LEVEL_TOGGLE" or command == "TOGGLE" then
       if axis == lift then
         return M.command(adapter, "toggle")

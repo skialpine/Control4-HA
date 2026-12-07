@@ -210,10 +210,10 @@ local function carryOver()
   -- Each original field moves only into an empty shared field, so two saved
   -- connections are never merged.
   if address ~= "" and tls ~= nil and (Properties["HA Host"] or "") == "" and (Properties["HA URL"] or "") == "" then
-    local scheme, rest = address:match("^(https?)://(.*)$")
-    local host, port = (rest or address):match("^([%w%.%-]+):?(%d*)/*$")
-    if host then
-      local secure = scheme and scheme == "https" or not scheme and tls
+    local legacyScheme, rest = address:match("^(https?)://(.*)$")
+    local legacyHost, legacyPort = (rest or address):match("^([%w%.%-]+):?(%d*)/*$")
+    if legacyHost then
+      local secure = legacyScheme and legacyScheme == "https" or not legacyScheme and tls
       if secure then
         -- BP resolved its certificate files from the controller root or its own folder.
         local prefix = Properties["Directory Start Path"] == "Driver" and "./" or "../../../../"
@@ -225,8 +225,8 @@ local function carryOver()
         end
       end
       UpdateProperty("HA Protocol", secure and "HTTPS" or "HTTP")
-      UpdateProperty("HA Port", portFor(port, secure))
-      moveProperty("Home Assistant URL", "HA Host", host)
+      UpdateProperty("HA Port", portFor(legacyPort, secure))
+      moveProperty("Home Assistant URL", "HA Host", legacyHost)
     end
   end
   local token = Properties["Long Lived Access Token"] or ""
@@ -317,8 +317,8 @@ local legacyStatus = {
 }
 
 local function updatePropertyVisibility()
-  local legacy = legacySettings()
-  local legacySecure = legacy and legacyTLS() == true
+  local hasLegacySettings = legacySettings()
+  local legacySecure = hasLegacySettings and legacyTLS() == true
   local _, scheme = Connection.authority(Properties["HA URL"])
   local split = splitSettings()
   if split then
@@ -332,13 +332,13 @@ local function updatePropertyVisibility()
     end
   end
   SetPropertyVisible("HA Version", (Properties["HA Version"] or "") ~= "")
-  SetPropertyVisible("HA URL", not split and (not legacy or conflictingSettings()))
-  SetPropertyVisible("HA Token", not legacy or conflictingSettings())
+  SetPropertyVisible("HA URL", not split and (not hasLegacySettings or conflictingSettings()))
+  SetPropertyVisible("HA Token", not hasLegacySettings or conflictingSettings())
   for _, name in ipairs({ "HA Host", "HA Protocol", "HA Port" }) do
     SetPropertyVisible(name, split)
   end
   for _, name in ipairs({ "Home Assistant URL", "Long Lived Access Token", "Use SSL" }) do
-    SetPropertyVisible(name, legacy)
+    SetPropertyVisible(name, hasLegacySettings)
   end
   SetPropertyVisible("Directory Start Path", legacySecure)
   -- Certificate files are offered on every HTTPS connection. A saved path stays
@@ -352,7 +352,7 @@ local function updatePropertyVisibility()
     "Private Key Path",
   }) do
     if Properties[name] ~= nil then
-      SetPropertyVisible(name, legacySecure or not legacy and (scheme == "https" or trustPath(name) ~= nil))
+      SetPropertyVisible(name, legacySecure or not hasLegacySettings and (scheme == "https" or trustPath(name) ~= nil))
     end
   end
   for _, name in ipairs({ "Driver Version", "Log Level", "Log Mode", "Latency Diagnostics" }) do

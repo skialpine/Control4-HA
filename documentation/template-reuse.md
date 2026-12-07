@@ -435,13 +435,15 @@ disabled in the release checks. The XML remains the single source for static
 capabilities.
 
 Thermostat and Humidifier now declare their static capabilities in `driver.xml`
-and use one API 2 library instance per driver. The suite patch recognizes a
-humidity-only XML profile, keeps humidity mode lists and steps from the selected
-HA entity, and publishes only confirmed device readings. The library owns
-binding dispatch, native state, Extras, preset storage, scheduling and remote
-sensor handling. The HA adapter retains exact range write serialization and
-installer settings, including timed holds and scoped helper calls. Its option
-and preset field data retain HA names and limits.
+and use one API 2 library instance per driver. This is the template's own
+thermostat library; the suite no longer uses or carries code from the Finite
+Labs ESPHome thermostat driver. The suite patch recognizes a humidity-only XML
+profile, keeps humidity mode lists and steps from the selected HA entity, and
+publishes only confirmed device readings. The library owns binding dispatch,
+native state, Extras, preset storage, scheduling and remote sensor handling. The
+HA adapter retains exact range write serialization and installer settings,
+including timed holds and scoped helper calls. Its option and preset field data
+retain HA names and limits.
 
 Thermostat retains its declared current-temperature range of −50 to 150 °C. The
 API 2 library reads those bounds for both dynamic capabilities and current
@@ -499,6 +501,17 @@ The suite keeps its existing WebSocket fork. The upstream keepalive fix
 addresses custom timing and socket reuse, while the sole suite caller uses
 default timings and constructs a fresh socket on reconnect. The template's other
 distribution and render fixtures are tested upstream.
+
+### v0.10.8
+
+The v0.10.7 to v0.10.8 diff under `example-driver/drivers/example_light` is
+empty. The companion library's helper that shows a proxy in one room's
+Navigators moved to the shared utilities as `ShowOnlyInRoom`, so a driver module
+outside companions can use it. The suite's own exact-selected bind called the
+old local helper; it now calls the shared one, which does the same thing. The
+Director test shim gains big-endian pack and unpack, `C4:Encode`, `C4:Decode`
+and `C4:GetGeoSettings`, which no suite code calls. The upstream test for the
+helper comes with the update.
 
 ### Applying the rule by driver
 

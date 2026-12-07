@@ -159,8 +159,8 @@ function M.allowed(attrs, id, field, value)
   if not row then
     return false
   elseif field == "tracking_color" then
-    local behavior = value == "000000" and "always_off" or "always_on"
-    if not row.behaviors or not contains(row.behaviors, behavior) then
+    local trackingBehavior = value == "000000" and "always_off" or "always_on"
+    if not row.behaviors or not contains(row.behaviors, trackingBehavior) then
       return false
     end
     for _, raw in ipairs(attrs.bridge_leds) do

@@ -91,9 +91,9 @@ local function enabled(entry, allowHidden)
     and (entry.entity_category == codec.null or allowHidden and (entry.entity_category == "diagnostic" or entry.entity_category == "config"))
     and (entry[companionEligibility] == true or (type(entry.platform) == "string" and entry.platform ~= "control4"))
 end
-function M.matchesLightWrapper(entry, entity, registry)
+function M.matchesLightWrapper(entry, entityId, registry)
   local target, invert = wrapperTarget(entry)
-  return enabled(entry) == true and target ~= nil and invert == false and (target == entity or target == registry)
+  return enabled(entry) == true and target ~= nil and invert == false and (target == entityId or target == registry)
 end
 -- M.apply passes one context table to the helpers below:
 --   entries, native: M.apply's arguments (entries defaults to {});
@@ -108,7 +108,8 @@ end
 -- Returns valid, eligible, dims for a companion device choice; valid is false
 -- when the metadata is malformed and the whole list must be rejected.
 local function choiceEligibility(ctx, item, choice, id, entry)
-  local projected, eligible = ctx.projected, false
+  local projected = ctx.projected
+  local eligible
   if choice.kind ~= "switch" and choice.kind ~= "dimmer" and choice.kind ~= "remote" then
     return false
   end
@@ -447,8 +448,8 @@ end
 -- equivalence for this family.
 function M.merge(preferred, native)
   local result, owners, byId = codec.array({}), {}, {}
-  local function key(family, entity)
-    return family .. ":" .. entity
+  local function key(family, entityId)
+    return family .. ":" .. entityId
   end
   local function names(row)
     local entities = { row.source_entity_id or row.entity_id }
@@ -468,18 +469,18 @@ function M.merge(preferred, native)
     byId[item.entity_id] = item
     result[#result + 1] = item
     for _, family in ipairs(item.families) do
-      for _, entity in ipairs(names(item)) do
-        owners[key(family, entity)] = item
+      for _, entityId in ipairs(names(item)) do
+        owners[key(family, entityId)] = item
       end
     end
   end
   for _, row in ipairs(native) do
     if #row.families > 0 then
-      local entities, families = names(row), codec.array({})
+      local entities, unmatchedFamilies = names(row), codec.array({})
       for _, family in ipairs(row.families) do
         local matched
-        for _, entity in ipairs(entities) do
-          matched = owners[key(family, entity)]
+        for _, entityId in ipairs(entities) do
+          matched = owners[key(family, entityId)]
           if matched then
             break
           end
@@ -493,21 +494,21 @@ function M.merge(preferred, native)
             registryByRow[matched] = registryByRow[row]
           end
           local have = { [matched.entity_id] = true }
-          for _, entity in ipairs(names(matched)) do
-            have[entity] = true
+          for _, entityId in ipairs(names(matched)) do
+            have[entityId] = true
           end
-          for _, entity in ipairs(entities) do
-            if not have[entity] then
-              matched.entity_aliases[#matched.entity_aliases + 1] = entity
-              have[entity] = true
+          for _, entityId in ipairs(entities) do
+            if not have[entityId] then
+              matched.entity_aliases[#matched.entity_aliases + 1] = entityId
+              have[entityId] = true
             end
           end
         else
-          families[#families + 1] = family
+          unmatchedFamilies[#unmatchedFamilies + 1] = family
         end
       end
-      if #families > 0 and not byId[row.entity_id] then
-        row.families = families
+      if #unmatchedFamilies > 0 and not byId[row.entity_id] then
+        row.families = unmatchedFamilies
         result[#result + 1] = row
       end
     end

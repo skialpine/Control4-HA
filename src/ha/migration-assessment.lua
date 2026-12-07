@@ -778,8 +778,8 @@ function M.destination(sourceBinding, source, owner)
   if profile and owner and owner ~= source.id then
     for _, proxy in ipairs(source.proxies or {}) do
       if proxy.id == owner then
-        local roles = profile.proxyBindings and profile.proxyBindings[proxy.file]
-        return roles and roles[sourceBinding]
+        local proxyRoles = profile.proxyBindings and profile.proxyBindings[proxy.file]
+        return proxyRoles and proxyRoles[sourceBinding]
       end
     end
     return nil

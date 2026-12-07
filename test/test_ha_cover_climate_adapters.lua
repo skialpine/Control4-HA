@@ -28,6 +28,20 @@ T.falsy(
   "Unsupported mid-level request sends nothing",
   ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 40 })
 )
+T.eq(
+  "A cover that only opens and closes says so",
+  Variables["Last Command Result"],
+  "This cover only opens and closes, so it can't go to 40%. Use 0 to close it or 100 to open it."
+)
+T.falsy(
+  "A position outside 0 to 100 sends nothing",
+  ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 140 })
+)
+T.eq(
+  "A position outside 0 to 100 says what to give",
+  Variables["Last Command Result"],
+  "Give the cover a position from 0 to 100."
+)
 T.falsy("Unsupported stop sends nothing", ReceivedFromProxy(5001, "STOP", {}))
 T.eq("No writes yet", #rig.requests, 0)
 T.truthy("Open button runs the open service", ReceivedFromProxy(200, "DO_CLICK", {}))
@@ -108,6 +122,14 @@ T.eq("A settled shade reports the confirmed intermediate position", lastNote("ST
 sendBlind("state", "unavailable")
 T.eq("Signal loss clears the reported positions", { Variables.Position, Variables["Tilt Position"] }, { "-1", "-1" })
 T.falsy("Movement is disabled until a fresh report", ExecuteCommand("Close", {}))
+T.falsy(
+  "A position is refused while the cover is unavailable",
+  ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 })
+)
+T.falsy(
+  "An unavailable cover is not told it only opens and closes",
+  tostring(Variables["Last Command Result"]):find("go to 50%", 1, true)
+)
 sendBlind("snapshot", "closed", { supported_features = 3 })
 T.eq("Recovered simple shade refreshes the closed position", Variables.Position, "0")
 T.falsy("Recovered simple shade does not expose discrete position", lastNote("SET_HAS_LEVEL").LEVEL_DISCRETE_CONTROL)
@@ -150,6 +172,11 @@ T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL"
 T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode).CAN_STOP)
 T.eq("Position-mode edits do not repeat a native stop notification", lastNote("STOPPED"), priorStopNotice)
 T.falsy("Intermediate target is refused", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
+T.eq(
+  "The refusal names the installer's Open and close setting",
+  Variables["Last Command Result"],
+  "Position control is set to Open and close, so the cover can't go to 50%. Use 0 to close it or 100 to open it, or set Position control to Positional."
+)
 T.truthy("Full open still works", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 100 }))
 T.eq("Full open uses the open service", lastRequest().service, "open_cover")
 blind:destroy()

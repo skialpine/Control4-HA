@@ -183,15 +183,15 @@ function M.destinationIssue(cp, replacement, undo)
     end
     -- The companion's other ports are its own; only the replacement's are
     -- checked for unreviewed connections below.
-    local scope = reviewed
-    if edge.companion then
-      scope = {}
-    elseif edge.proxy then
-      proxyReviewed[device] = proxyReviewed[device] or {}
-      scope = proxyReviewed[device]
+    if not edge.companion then
+      local scope = reviewed
+      if edge.proxy then
+        proxyReviewed[device] = proxyReviewed[device] or {}
+        scope = proxyReviewed[device]
+      end
+      scope[port] = scope[port] or {}
+      scope[port][key(edge)] = true
     end
-    scope[port] = scope[port] or {}
-    scope[port][key(edge)] = true
   end
   if undo then
     return

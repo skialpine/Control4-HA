@@ -207,25 +207,25 @@ function M.install(owner, played, queue)
       parameters.media_content_id = cid
       parameters.media_content_type = source.media_content_type
     end
-    owner:read(source.read, parameters):next(function(page)
+    owner:read(source.read, parameters):next(function(response)
       if
-        type(page) ~= "table"
-        or type(page.children) ~= "table"
-        or type(page.children_total) ~= "number"
-        or type(page.start) ~= "number"
+        type(response) ~= "table"
+        or type(response.children) ~= "table"
+        or type(response.children_total) ~= "number"
+        or type(response.start) ~= "number"
       then
         return otherwise({ kind = "invalid_response" })
       end
       -- The first rows are read fresh, so the folder starts over from them.
-      if not folder or page.start == 0 then
+      if not folder or response.start == 0 then
         folder = { total = 0, children = {}, images = folder and folder.images or {} }
         folders[params.NAVID] = { key = key, folder = folder }
       end
-      folder.total = page.children_total
-      for index, item in ipairs(page.children) do
-        folder.children[page.start + index] = item
+      folder.total = response.children_total
+      for index, item in ipairs(response.children) do
+        folder.children[response.start + index] = item
       end
-      if source.read == "browse_media" and not cid and page.start == 0 then
+      if source.read == "browse_media" and not cid and response.start == 0 then
         favorites[owner.entity or ""] = favoritesIn(folder) or false
       end
       done(folder, first, math.min(last, folder.total))

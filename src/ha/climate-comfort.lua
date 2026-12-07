@@ -189,21 +189,21 @@ end
 
 function M.updateComfortLists(adapter)
   local state = adapter:helper("modeSelector")
-  local options = {}
+  local modeOptions = {}
   for _, option in ipairs(state and codec.isArray(state.attributes.options) and state.attributes.options or {}) do
     if listable(option, 255) then
-      options[#options + 1] = option
+      modeOptions[#modeOptions + 1] = option
     end
   end
   for _, name in ipairs(comfortNames) do
     local property = name .. " Mode Selection"
     local current = Properties[property]
     local list = {}
-    for index, option in ipairs(options) do
+    for index, option in ipairs(modeOptions) do
       list[index] = option
     end
     local known = false
-    for _, option in ipairs(options) do
+    for _, option in ipairs(modeOptions) do
       known = known or option == current
     end
     if listable(current, 255) and not known then

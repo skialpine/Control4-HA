@@ -42,15 +42,15 @@ end
 -- store still lacks. Nothing is written when the store already has a current
 -- file or the package is not carried, so the file itself shows whether it is
 -- ready.
-function M.stageFiles(files)
-  local packages = {}
-  for i, file in ipairs(files) do
-    packages[i] = { name = file }
+function M.stageFiles(fileNames)
+  local installRequests = {}
+  for i, file in ipairs(fileNames) do
+    installRequests[i] = { name = file }
   end
-  return InstallDrivers(packages):next(function()
+  return InstallDrivers(installRequests):next(function()
     UnlockC4ZRoot()
     local store, missing = C4:FileSetDir("C4Z_ROOT") ~= false, {}
-    for _, file in ipairs(files) do
+    for _, file in ipairs(fileNames) do
       if not (store and C4:FileExists(file) == true) then
         missing[#missing + 1] = file
       end

@@ -74,8 +74,8 @@ function M.install(current, register)
           for _, choice in ipairs(response.choices) do
             choice.existing = matches.existing[choice.id] or nil
             local pending = matches.staged[choice.id]
-            for _, family in ipairs(choice.families) do
-              if pending and family == pending.family then
+            for _, choiceFamily in ipairs(choice.families) do
+              if pending and choiceFamily == pending.family then
                 choice.resume = pending
               end
             end

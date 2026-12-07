@@ -26,6 +26,7 @@ function quickSetup() {
     document,
     window: { addEventListener() {} },
     requestAnimationFrame() {},
+    TextEncoder,
     setTimeout() {},
     clearTimeout() {},
     SwitchUpgradePage: { connect() {} },
@@ -36,12 +37,13 @@ function quickSetup() {
     },
   });
   options.onConnect();
-  function reply(online, request = sent.at(-1).params.request) {
+  function reply(online, request = sent.at(-1).params.request, state = {}) {
     options.handlers.HA_ADD_STATE({
       request,
       can_browse: online,
       rooms: [{ id: 19, name: "Room" }],
       setups: [{ id: "lighting", name: "Lighting" }],
+      ...state,
     });
   }
   return {
@@ -130,4 +132,101 @@ test("an open picker stops showing Connected on loss and resumes browsing on rec
   reply(true);
   assert.equal(document.getElementById("connection").textContent, "Connected");
   assert.equal(sent.at(-1).command, "HA_ADD_BROWSE");
+});
+
+// A change event from a row control, as the browser delivers it to the row container.
+function rowEvent(id, field, props = {}) {
+  return {
+    target: {
+      dataset: { field },
+      closest() { return { dataset: { choice: id } }; },
+      setAttribute() {},
+      ...props,
+    },
+  };
+}
+
+function lastPreview(sent) {
+  return sent.filter((message) => message.command === "HA_ADD_PREVIEW").at(-1);
+}
+
+const KITCHEN_ROOMS = [
+  { id: 21, name: "Kitchen" },
+  { id: 22, name: "Office" },
+  { id: 23, name: "Office" },
+];
+
+function roomPage(page, choices, revision = "rooms-catalog") {
+  page({ revision, cursor: 1, total: choices.length, choices });
+}
+
+test("Quick Setup places a device in the one room named after its area and asks when none or several match", () => {
+  const { document, sent, page, reply } = quickSetup();
+  reply(true, undefined, { rooms: KITCHEN_ROOMS });
+  roomPage(page, [
+    { id: "light.island", name: "Island", area: " kitchen ", family: "light", families: ["light"] },
+    { id: "light.porch", name: "Porch", area: "Porch", family: "light", families: ["light"] },
+    { id: "light.desk", name: "Desk", area: "Office", family: "light", families: ["light"] },
+  ]);
+  const rows = document.getElementById("choice-rows");
+  const review = document.getElementById("review");
+  // The unique match ignores case and spaces; the other two have no room until one is chosen.
+  rows.change(rowEvent("light.island", "checked", { checked: true }));
+  assert.equal(review.disabled, false);
+  rows.change(rowEvent("light.porch", "checked", { checked: true }));
+  assert.equal(review.disabled, true);
+  assert.equal(document.getElementById("review-blocker").textContent, "Choose a room for Porch");
+  rows.change(rowEvent("light.desk", "checked", { checked: true }));
+  assert.equal(document.getElementById("review-blocker").textContent, "Choose a room for Porch · 2 to fix");
+  // Two rooms share a name, so each is shown with its room number to tell them apart.
+  assert.match(rows.innerHTML, /Office \(room 22\)/);
+  assert.match(rows.innerHTML, /Office \(room 23\)/);
+  // The installer's choices are what the review sends, including over the matched room.
+  rows.change(rowEvent("light.porch", "room_id", { value: "22" }));
+  rows.change(rowEvent("light.desk", "room_id", { value: "23" }));
+  rows.change(rowEvent("light.island", "room_id", { value: "23" }));
+  assert.equal(review.disabled, false);
+  review.click();
+  assert.deepEqual(Array.from(lastPreview(sent).params.choices, (choice) => [choice.choice_id, choice.room_id]), [
+    ["light.island", 23],
+    ["light.porch", 22],
+    ["light.desk", 23],
+  ]);
+});
+
+test("a room choice that is cleared blocks the review again", () => {
+  const { document, page, reply } = quickSetup();
+  reply(true, undefined, { rooms: KITCHEN_ROOMS });
+  roomPage(page, [{ id: "light.island", name: "Island", area: "Kitchen", family: "light", families: ["light"] }]);
+  const rows = document.getElementById("choice-rows");
+  rows.change(rowEvent("light.island", "checked", { checked: true }));
+  assert.equal(document.getElementById("review").disabled, false);
+  rows.change(rowEvent("light.island", "room_id", { value: "" }));
+  assert.equal(document.getElementById("review").disabled, true);
+  assert.equal(document.getElementById("review-blocker").textContent, "Choose a room for Island");
+});
+
+test("selections are kept per device type and reviewed together", () => {
+  const { document, sent, page, reply } = quickSetup();
+  reply(true, undefined, {
+    rooms: KITCHEN_ROOMS,
+    setups: [{ id: "lighting", name: "Lighting" }, { id: "fan", name: "Fans" }],
+  });
+  roomPage(page, [{ id: "light.island", name: "Island", area: "Kitchen", family: "light", families: ["light"] }], "lights-1");
+  const rows = document.getElementById("choice-rows");
+  rows.change(rowEvent("light.island", "checked", { checked: true }));
+  const kind = document.getElementById("setup-kind");
+  kind.value = "fan";
+  kind.change();
+  roomPage(page, [{ id: "fan.ceiling", name: "Ceiling", area: "Kitchen", family: "fan", families: ["fan"] }], "fans-1");
+  rows.change(rowEvent("fan.ceiling", "checked", { checked: true }));
+  assert.equal(document.getElementById("selected-count").textContent, "2 selected");
+  document.getElementById("review").click();
+  const preview = lastPreview(sent).params;
+  // Each choice keeps the list it came from; the first list's revision is the batch's.
+  assert.equal(preview.revision, "lights-1");
+  assert.deepEqual(Array.from(preview.choices, (choice) => [choice.choice_id, choice.room_id, choice.revision]), [
+    ["light.island", 21, undefined],
+    ["fan.ceiling", 21, "fans-1"],
+  ]);
 });

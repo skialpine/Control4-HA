@@ -853,8 +853,8 @@ end
 --   tracing and order (each plan's position, for trace lines),
 --   staged and added (plans staged, and plans whose replacement this run added),
 --   removalStarted (once true, a failure keeps the staged replacements).
-local function stopScene(plan, reason, settings)
-  error({ scene = plan.name, reason = reason, fields = settings and differingFields(plan.saved, settings) }, 0)
+local function stopScene(plan, reason, observed)
+  error({ scene = plan.name, reason = reason, fields = observed and differingFields(plan.saved, observed) }, 0)
 end
 
 local function traceReadback(run, plan, read)

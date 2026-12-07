@@ -7,7 +7,6 @@ local EventSelection = require("ha.event-selection")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local loadCommand = require("ha.load-command")
-local operations = require("ha.operations")
 local ids = require("ha.identities")
 local initialCoordinator = require("ha.initial-coordinator")
 local persist = require("lib.persist")
@@ -897,8 +896,8 @@ function Setup:deviceView()
     state.indicators, state.indicator_signature = indicatorPrograms.pageRows(self)
   elseif config.device_id or config.gesture_entity_id then
     -- A device without a button entity reports through the load it controls.
-    local load = config.controlled_load and config.controlled_load.entity_id
-    local facts = self.consumer.readiness:view(config.gesture_entity_id or load)
+    local loadEntityId = config.controlled_load and config.controlled_load.entity_id
+    local facts = self.consumer.readiness:view(config.gesture_entity_id or loadEntityId)
     if config.gesture_entity_id and not self:usesButtons() then
       state.indicator_hint =
         "Button reporting is off. In Button controls, choose a behavior that reports button presses to see indicator settings."

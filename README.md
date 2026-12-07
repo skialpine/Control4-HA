@@ -454,6 +454,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   list the project's apps.
 - Home Assistant Connection shows a Home Assistant icon in Composer instead of
   the default driver icon.
+- The Thermostat guide says that a driver update removes Programming that tests
+  the thermostat's built-in variables directly, and how to write it so it is
+  kept.
 
 ### Fixed
 
@@ -462,6 +465,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   times.
 - When a migration step can't check the project, the Coordinator's log now says
   why, not just the message on the migration page.
+- A Blinds driver says why in Last Command Result when Programming asks for a
+  position it can't take, instead of doing nothing without a word: the cover
+  only opens and closes, Position control is set to Open and close, or the
+  position is outside 0 to 100.
 
 ## v2026120601 - 2026-12-06
 

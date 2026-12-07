@@ -543,8 +543,8 @@ function Catalog:hasVerifiedSnapshot(expectedRevision)
     and (expectedRevision == nil or self.snapshot.revision == expectedRevision)
 end
 
-function Catalog:verifiedMetadata(revision, family)
-  if self:hasVerifiedSnapshot(revision) then
+function Catalog:verifiedMetadata(expectedRevision, family)
+  if self:hasVerifiedSnapshot(expectedRevision) then
     return self:_metadata(family)
   end
 end
@@ -646,8 +646,8 @@ function Catalog:exactLoadChoice(entity, family)
   return match
 end
 
-function Catalog:legacySwitchChoice(device, event, revision)
-  if not self:hasVerifiedSnapshot() or revision ~= self.snapshot.revision then
+function Catalog:legacySwitchChoice(device, event, expectedRevision)
+  if not self:hasVerifiedSnapshot() or expectedRevision ~= self.snapshot.revision then
     return nil
   end
   local match

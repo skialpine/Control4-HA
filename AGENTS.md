@@ -178,12 +178,14 @@ what a device does, what it controls and the next useful action rather than HA
 or C4 internals. Keep technical identifiers and protocol terminology in
 Advanced.
 
-Declare native Properties before custom setup tabs in every driver. Verify the
-actual first tab and landing screen in Composer with the user. Keep the
-connection settings in Properties. Quick Setup lists devices from Home Assistant
-automatically on entry and when Device type changes. Use plain project and
-device names, show the destination Control4 room, and explain what the final
-confirmation creates. Preserve edits across search and type changes.
+Composer opens a driver on its own setup tab, before Properties, and a driver
+can't change that (Control4's own drivers open the same way). So Device Setup
+shows the selected device, its status and the next step first, and Properties
+starts with the same essentials. Verify the landing screen in Composer with the
+user. Keep the connection settings in Properties. Quick Setup lists devices from
+Home Assistant automatically on entry and when Device type changes. Use plain
+project and device names, show the destination Control4 room, and explain what
+the final confirmation creates. Preserve edits across search and type changes.
 
 Have an independent agent act as a UI reviewer for every new or changed
 user-facing element across the driver family and its Home Assistant companion.

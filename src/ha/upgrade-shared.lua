@@ -273,12 +273,12 @@ local function reply(promiseValue)
 end
 
 local function status(device, source, reservationOnly)
-  local ok, reply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", {
+  local ok, statusReply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", {
     SOURCE = tostring(source.id),
     ENTITY = source.entity,
     RESERVATION_ONLY = reservationOnly and "true" or nil,
   })
-  return ok and type(reply) == "string" and reply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
+  return ok and type(statusReply) == "string" and statusReply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
 end
 
 local function blankStage(record, device, coordinator)

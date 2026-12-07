@@ -178,11 +178,9 @@ local function control(owner, action)
       pending[status] = nil
     end
     if latest and result == "invalid_code" then
-      values:update(
-        "Last Command Result",
+      owner:refuse(
         code and "Home Assistant rejected the lock code. Check Lock Code in Properties."
-          or "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant.",
-        "STRING"
+          or "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant."
       )
     end
   end)

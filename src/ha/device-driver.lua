@@ -471,8 +471,8 @@ local function installHandlers(driver)
   -- A migration matches saved Programming to these events by name.
   UIR.HA_PROGRAMMING_EVENTS = function()
     local adapter = driver.adapter
-    local ids = adapter and adapter.programmingEvents and adapter.programmingEvents()
-    return ids and XMLTag("events", C4:Base64Encode(codec.encode(codec.object(ids)))) or nil
+    local eventIds = adapter and adapter.programmingEvents and adapter.programmingEvents()
+    return eventIds and XMLTag("events", C4:Base64Encode(codec.encode(codec.object(eventIds)))) or nil
   end
   UIR.suppressDebug.HA_SELECTION_IDENTITY = true
   UIR.HA_SELECTION_IDENTITY = function(params)
