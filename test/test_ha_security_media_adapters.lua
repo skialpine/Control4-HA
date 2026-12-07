@@ -894,6 +894,17 @@ do
     { before, #commands + 3 }
   )
 end
+do
+  -- Play (16384) only: Skip is a refusal.
+  rig.send("state", "on", { supported_features = 16384 })
+  local pending = #rig.requests
+  T.eq("Play goes to Home Assistant", ReceivedFromProxy(5001, "PLAY"), true)
+  T.eq("Skip is refused while Play waits", ReceivedFromProxy(5001, "SKIP_FWD"), false)
+  rig.results = {}
+  rig.requests[pending + 1].promise:resolve({})
+  T.eq("Play's later answer does not replace the newer refusal", rig.results, {})
+  table.remove(rig.requests, pending + 1)
+end
 -- Set volume (4) without volume step: Home Assistant still steps the volume.
 rig.send("state", "on", { supported_features = 16384 + 4 })
 T.eq("a player that only sets its volume still takes Volume Up", ReceivedFromProxy(5001, "PULSE_VOL_UP"), true)
