@@ -59,9 +59,11 @@ function M.timestamp(value)
   return string.format("%012.0f", utc + 86400) .. (fractions .. "000000000"):sub(1, 9)
 end
 
--- The bridge contract versions this suite reads.
+-- The bridge contract versions this suite reads: any 1.x. HA Gesture Bridge's
+-- gesture contract has version 1 consumers accept its additive minor versions
+-- and reject another major.
 function M.bridgeVersion(value)
-  return value == "1.0" or value == "1.1"
+  return type(value) == "string" and value:match("^1%.%d+$") ~= nil
 end
 
 function M.identity(value)

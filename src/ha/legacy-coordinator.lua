@@ -86,33 +86,51 @@ local function boundPeers(owner)
   return binding and binding.boundconsumers
 end
 
--- Every recipient parses the shared packet. An unknown recipient invalidates
--- the group. The Base logs incoming parameters before parsing when Debug Mode
--- is on, so a valid plan can temporarily be ineligible to publish.
-local function statePlan(previous, change)
-  local owner = tonumber(C4:GetDeviceID())
+-- Every peer bound to the shared output and what it is: a verified suite
+-- driver, or an original and its model. nil when an unknown recipient
+-- invalidates the group.
+local function peerTopology(owner)
   local peers = boundPeers(owner)
   if type(peers) ~= "table" then
-    return {}
+    return nil
   end
-  local selected, recipients, scopeOwners, seen, scoped, outputs = {}, {}, {}, {}, {}, {}
-  local accepted, logging = change == nil, false
-  local function select(entity, model)
-    selected[entity] = selected[entity] or {}
-    selected[entity][model] = true
-  end
+  local topology, seen, outputs = {}, {}, {}
   for _, peer in pairs(peers) do
     local device = reciprocalPeer(owner, peer)
     local model, prototype = family(device)
     if not model then
       if not verifiedSuite(owner, peer, outputs) then
-        return {}
+        return nil
       end
-      recipients[#recipients + 1] = "suite:" .. peer.deviceid
+      topology[#topology + 1] = { suite = peer.deviceid }
     elseif seen[device] then
-      return {}
+      return nil
     else
       seen[device] = true
+      topology[#topology + 1] = { device = device, model = model, prototype = prototype }
+    end
+  end
+  return topology
+end
+
+-- Every recipient parses the shared packet. The Base logs incoming parameters
+-- before parsing when Debug Mode is on, so a valid plan can temporarily be
+-- ineligible to publish. Each original's settings are read every time.
+local function statePlan(topology, previous, change)
+  if not topology then
+    return {}
+  end
+  local selected, recipients, scopeOwners, scoped = {}, {}, {}, {}
+  local accepted, logging = change == nil, false
+  local function select(entity, model)
+    selected[entity] = selected[entity] or {}
+    selected[entity][model] = true
+  end
+  for _, peer in ipairs(topology) do
+    local device, model, prototype = peer.device, peer.model, peer.prototype
+    if peer.suite then
+      recipients[#recipients + 1] = "suite:" .. peer.suite
+    else
       local properties = GetDeviceProperties(device)
       logging = logging or properties["Debug Mode"] ~= "Off"
       local entity = properties["Entity ID"]
@@ -246,8 +264,22 @@ function Legacy:destroy()
   self.destroyed = true
 end
 
-function Legacy:currentPlan(change)
-  local ok, selected, recipients, owners, scoped, logging = pcall(statePlan, self.scoped, change)
+-- The peer topology. Peers join and leave only through a binding change, which
+-- moves the epoch on, so state delivery reuses the topology read in this epoch;
+-- requests and binding changes read it again.
+function Legacy:_topology(reuse)
+  local cached = self.topology
+  if not reuse or not cached or cached.epoch ~= self.epoch then
+    cached = { epoch = self.epoch, peers = peerTopology(tonumber(C4:GetDeviceID())) }
+    self.topology = cached
+  end
+  return cached.peers
+end
+
+function Legacy:currentPlan(change, reuse)
+  local ok, selected, recipients, owners, scoped, logging = pcall(function()
+    return statePlan(self:_topology(reuse), self.scoped, change)
+  end)
   if not ok or not recipients then
     return {}, nil
   end
@@ -337,7 +369,7 @@ function Legacy:deliver(kind, state, expected)
   if self.destroyed or self.connection.state ~= "connected" then
     return
   end
-  local stamps, selected, logging = self:currentPlan()
+  local stamps, selected, logging = self:currentPlan(nil, true)
   if logging then
     -- Keep the approved watches while logging is temporarily enabled. Only a
     -- fresh plan with logging disabled may publish the next state.

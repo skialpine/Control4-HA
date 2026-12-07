@@ -4,12 +4,12 @@ local contract = require("ha.contract")
 local ids = require("ha.identities")
 local deferred = require("deferred")
 local operations = require("ha.operations")
+local protocol = require("ha.protocol-operations")
 local Readiness = require("ha.readiness")
 local lifetime = require("ha.lifetime")
 local log = require("lib.logging")
 local metrics = require("ha.performance").shared
 local Selection = require("ha.selection")
-local mediaAppPackages = require("ha.media-app-packages")
 require("lib.utils")
 local Consumer = {}
 Consumer.__index = Consumer
@@ -35,6 +35,13 @@ end
 
 function Consumer:_provider()
   return contract.provider(self.device)
+end
+
+-- Director reported a change to this driver's Coordinator binding. The bound
+-- Coordinator is read when the driver selects and again after such a change,
+-- not for every message.
+function Consumer:bindingChanged()
+  self.bindingChangedSinceRead = true
 end
 
 function Consumer:_send(op, request)
@@ -112,13 +119,17 @@ function Consumer:_current()
   if self.options.isCurrent then
     ok, current = pcall(self.options.isCurrent)
   end
-  local bindingOk, provider = pcall(self._provider, self)
+  local bindingOk, provider = true, self.provider
+  if self.bindingChangedSinceRead then
+    bindingOk, provider = pcall(self._provider, self)
+  end
   if not ok or not current or not bindingOk or (self.provider and provider ~= self.provider) then
     -- Retire before inspecting a routing payload: a delayed property callback
     -- must not let unrelated/foreign messages preserve the old held outputs.
     self:release("selection_or_binding")
     return false
   end
+  self.bindingChangedSinceRead = false
   return true
 end
 
@@ -158,6 +169,7 @@ function Consumer:select(entities)
   if not bindingOk then
     provider = nil
   end
+  self.bindingChangedSinceRead = false
   if self.provider ~= provider then
     self:release()
     self.bootFloor, self.bootRetried = 0, false
@@ -187,42 +199,19 @@ function Consumer:_retireRequests(reason)
   end
 end
 
-local function isSetupOperation(operation)
-  return operation == "catalog" or operation == "resolve" or operation == "verify_target"
-end
-
 function Consumer:request(operation, entity, arguments)
   local promise = deferred.new()
-  local browsing = operation == "catalog"
-  local resolving = operation == "resolve"
-  local verifying = operation == "verify_target"
-  local reading = operation == "read_load"
-  local installing = operation == "install_apps"
-  local dataRead = operation == "data"
-  local files = installing and mediaAppPackages.files(arguments.files)
-  local setup = isSetupOperation(operation)
+  local setup = protocol.setup(operation)
   if not self:_current() or not self.wanted or (not setup and not self.wanted[entity]) or not self.provider then
     promise:reject({ kind = "unbound" })
     return promise
   end
-  if
-    (browsing and not contract.catalogQuery(arguments))
-    or (resolving and not Selection.query(arguments))
-    or (verifying and not operations.verifyTarget(entity, arguments))
-    or (reading and not operations.readLoad(entity, arguments))
-    or (installing and not files)
-    or (dataRead and not (codec.isObject(arguments) and type(arguments.read) == "string"))
-    or (
-      not setup
-      and not reading
-      and not installing
-      and not dataRead
-      and not operations.build(operation, entity, arguments)
-    )
-  then
+  local checked = protocol.check(operation, entity, arguments)
+  if not checked then
     promise:reject({ kind = "invalid_request" })
     return promise
   end
+  local files = operation == "install_apps" and checked or nil
   self.requestSerial = self.requestSerial + 1
   local id = self.requestSerial
   local request = {
@@ -238,27 +227,23 @@ function Consumer:request(operation, entity, arguments)
       event_registry_id = arguments.event_registry_id,
       load_entity = arguments.load_entity,
       load_registry_id = arguments.load_registry_id,
-      files = files or nil,
-      known_view = browsing and arguments.known_view or nil,
+      files = files,
+      known_view = operation == "catalog" and arguments.known_view or nil,
     },
   }
   self.pending[id] = request
   if operation == "prepare" then
     self.readiness:prepare(entity, "pending")
   end
-  SetTimer(
-    self.prefix .. id,
-    (operation == "resolve" or installing) and 45000 or operation == "prepare" and 35000 or dataRead and 40000 or 15000,
-    function()
-      if self.pending[id] == request then
-        self.pending[id] = nil
-        if operation == "prepare" then
-          self.readiness:prepare(entity, "failed", "timeout")
-        end
-        promise:reject({ kind = "timeout" })
+  SetTimer(self.prefix .. id, protocol.childTimeout(operation), function()
+    if self.pending[id] == request then
+      self.pending[id] = nil
+      if operation == "prepare" then
+        self.readiness:prepare(entity, "failed", "timeout")
       end
+      promise:reject({ kind = "timeout" })
     end
-  )
+  end)
   if
     not self:_send("request", { request_id = id, operation = operation, entity_id = entity, arguments = arguments })
     and self.pending[id] == request
@@ -289,41 +274,6 @@ function Consumer:acknowledge(data)
   end
   return self:_send("acknowledge", { arguments = arguments })
 end
-
--- Failure statuses a result may report verbatim; any other failure becomes
--- invalid_response.
-local RESULT_FAILURES = {
-  rejected = true,
-  timeout = true,
-  disconnected = true,
-  busy = true,
-  invalid_response = true,
-  permission_denied = true,
-  not_found = true,
-  unavailable = true,
-  invalid_catalog = true,
-  unsupported_catalog_version = true,
-  invalid_revision_confirmation = true,
-  incomplete_catalog = true,
-  invalid_filtered_catalog = true,
-  filtered_read_failed = true,
-  read_failed = true,
-  redirect_refused = true,
-  request_failed = true,
-  catalog_unverified = true,
-  revision_changed = true,
-  invalid_cursor = true,
-  invalid_family = true,
-  invalid_endpoint_metadata = true,
-  filtered_registry_failed = true,
-  unsupported_endpoint = true,
-  indicator_unavailable = true,
-  invalid_code = true,
-  unsupported_preparation_version = true,
-  too_large = true,
-  invalid_request = true,
-  unsupported = true,
-}
 
 local function decodeWire(message)
   local span = metrics:start("consumer.decode")
@@ -513,7 +463,7 @@ function Consumer:_settleResult(request, data)
     self.readiness:prepare(data.entity_id, "prepared", nil, data.prepared.input_ready)
     request.promise:resolve({ status = "prepared", prepared = data.prepared })
   else
-    local failure = RESULT_FAILURES[data.status] and data.status or "invalid_response"
+    local failure = protocol.failure(data.status) and data.status or "invalid_response"
     if data.operation == "prepare" then
       self.readiness:prepare(data.entity_id, "failed", failure)
     end
@@ -524,11 +474,7 @@ end
 function Consumer:_receiveResult(data)
   local operation = data.operation
   local request = self.pending[data.request_id]
-  if
-    not contract.integer(data.request_id)
-    or (not isSetupOperation(operation) and operation ~= "service" and operation ~= "indicator" and operation ~= "prepare" and operation ~= "read_load" and operation ~= "install_apps" and operation ~= "data")
-    or type(data.status) ~= "string"
-  then
+  if not contract.integer(data.request_id) or not protocol.known(operation) or type(data.status) ~= "string" then
     return false
   end
   if not request then
@@ -639,7 +585,7 @@ end
 -- update readiness and reach the driver's handler.
 function Consumer:_receiveRouted(message)
   local kind, data = message.kind, message.data
-  if not self.wanted[data.entity_id] and not (kind == "result" and isSetupOperation(data.operation)) then
+  if not self.wanted[data.entity_id] and not (kind == "result" and protocol.setup(data.operation)) then
     return false
   end
   if kind == "result" then

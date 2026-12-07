@@ -525,6 +525,8 @@ do
     end)
   )
   bind(21, 11)
+  -- Director reports the binding change to the consumer.
+  a:bindingChanged()
   T.falsy(
     "changed binding immediately refuses old provider",
     at(21, function()
@@ -536,6 +538,53 @@ do
   end)
   T.eq("unbound consumer pruned", f.hub.consumers[21], nil)
   T.eq("unbound resources released", f.hub.entities, {})
+  f.close()
+end
+
+T.section("feedback reads Director bindings only when a binding changes")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  local bound, providerReads = C4.GetBoundProviderDevice, 0
+  function C4:GetBoundProviderDevice(...)
+    providerReads = providerReads + 1
+    return bound(self, ...)
+  end
+  bindingReads = {}
+  local before = #f.deliveries
+  for i = 1, 20 do
+    f.push(1, "light.lab", i % 2 == 0 and "off" or "on")
+  end
+  T.eq(
+    "a burst of 20 states reaches the consumer with no Director binding reads",
+    { #f.deliveries - before, bindingReads, providerReads },
+    { 20, {}, 0 }
+  )
+  -- The consumer moves to another Coordinator, and Director tells both ends.
+  bind(21, 11)
+  at(10, function()
+    f.hub:reconcileBindings()
+  end)
+  a:bindingChanged()
+  before = #f.deliveries
+  f.push(1, "light.lab", "on")
+  T.eq(
+    "a binding change still stops delivery from the old Coordinator",
+    { #f.deliveries - before, f.hub.consumers[21] },
+    { 0, nil }
+  )
+  T.falsy(
+    "and the consumer refuses the old Coordinator's messages",
+    at(21, function()
+      return a:receive(wire(f.deliveries[#f.deliveries].message))
+    end)
+  )
+  C4.GetBoundProviderDevice = bound
   f.close()
 end
 
@@ -658,6 +707,32 @@ do
     f.connection.reads[4].promise:resolve(state("light.lab", "off"))
   end)
   T.eq("a reply after the one-shot deadline cannot publish", #f.deliveries, before)
+  f.close()
+end
+
+T.section("the child hears the Coordinator's failure as reported and waits past its deadline")
+do
+  local protocol = require("ha.protocol-operations")
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  -- Kinds a Home Assistant state read rejects with.
+  for _, kind in ipairs({ "invalid_state", "invalid_entity", "read_failed", "not_found" }) do
+    local read = operation(f, a, "read_load", "light.lab", codec.object({}))
+    f.connection.reads[#f.connection.reads].promise:reject({ kind = kind })
+    T.eq("a read refused as " .. kind .. " reaches the child as " .. kind, read.failure, { kind = kind })
+  end
+  for _, name in ipairs(protocol.names()) do
+    local coordinator = protocol.coordinatorTimeout(name)
+    T.truthy(
+      name .. " waits on the child past the Coordinator's deadline",
+      protocol.childTimeout(name) > (coordinator or 0)
+    )
+  end
   f.close()
 end
 
@@ -1604,6 +1679,7 @@ do
   held = true
   bind(21, 11)
   at(21, function()
+    a:bindingChanged()
     a:receive(codec.object({}))
   end)
   T.eq("changed binding releases held output", held, false)

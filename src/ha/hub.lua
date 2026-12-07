@@ -3,6 +3,7 @@ local codec = require("ha.codec")
 local ids = require("ha.identities")
 local contract = require("ha.contract")
 local operations = require("ha.operations")
+local protocol = require("ha.protocol-operations")
 local indicators = require("ha.indicators")
 local lifetime = require("ha.lifetime")
 local log = require("lib.logging")
@@ -132,8 +133,11 @@ function Hub:_consumerState(state)
   end)
 end
 
+-- A consumer joins self.consumers only once Director shows it bound here, and
+-- a binding change (OBC[1], reconcileBindings) prunes one that no longer is.
+-- So delivery needs no Director read per message.
 function Hub:_emit(consumer, kind, data)
-  if not self.destroyed and self.consumers[consumer.device] == consumer and self:_owns(consumer.device) then
+  if not self.destroyed and self.consumers[consumer.device] == consumer then
     if kind == "snapshot" or kind == "state" then
       data = self:_consumerState(data)
     elseif kind == "result" and data.load_state then
@@ -681,14 +685,7 @@ function Hub:_switchService(rpc, reply, consumer, requestId)
     reply(status)
   end
   function job.start()
-    if
-      consumer
-      and (
-        not consumer.requests[key]
-        or self.consumers[consumer.device] ~= consumer
-        or (queued and not self:_owns(consumer.device))
-      )
-    then
+    if consumer and (not consumer.requests[key] or self.consumers[consumer.device] ~= consumer) then
       job.finish("retired")
       return
     end
@@ -739,7 +736,7 @@ end
 -- A Media Player asks for the HA Media Apps and Media App packages it is about
 -- to add. Only the Coordinator carries them, so it installs them here.
 function Hub:_installApps(consumer, message)
-  local files = mediaAppPackages.files(type(message.arguments) == "table" and message.arguments.files)
+  local files = protocol.check("install_apps", message.entity_id, message.arguments)
   if not freshRequest(consumer, message) or not consumer.entities[message.entity_id] or not files then
     return false
   end
@@ -783,7 +780,6 @@ function Hub:_watchedRequest(consumer, message, reply)
       and self.epoch == epoch
       and consumer.requests[key]
       and self.consumers[consumer.device] == consumer
-      and self:_owns(consumer.device)
   end
   local function finish(status, resolved, loadState)
     if not consumer.requests[key] then
@@ -798,7 +794,7 @@ function Hub:_watchedRequest(consumer, message, reply)
     metrics:finish(timing, success and "ok" or status == "timeout" and "timeout" or "failed")
     reply(status, nil, nil, resolved, loadState)
   end
-  SetTimer(self.prefix .. key, resolving and 40000 or 12000, function()
+  SetTimer(self.prefix .. key, protocol.coordinatorTimeout(message.operation), function()
     finish("timeout")
   end)
   if resolving then
@@ -972,12 +968,11 @@ function Hub:_callService(consumer, message, reply, rpc)
   end, function(request)
     id = request
     consumer.requests[id] = true
-  end, message.operation == "prepare" and 30000 or 10000, operations.timingName(rpc))
+  end, protocol.coordinatorTimeout(message.operation), operations.timingName(rpc))
 end
 
--- A read Home Assistant must answer within: a large Radio Browser folder took
--- 11 s in the lab.
-local DATA_READ_MS = 30000
+-- A read Home Assistant must answer within.
+local DATA_READ_MS = protocol.coordinatorTimeout("data")
 
 -- Why a read failed. A field this Home Assistant does not know yet means the
 -- read is unsupported there, as before 2026.12 for the queue's limit.
@@ -1139,57 +1134,30 @@ function Hub:_readFolder(consumer, read, context, deliver, reply)
   end, nil, DATA_READ_MS, "data.read")
 end
 
--- Each operation checks its arguments, then runs. Setup operations may name an
--- entity the consumer does not own yet. Any other operation is an HA service
--- call that operations.build makes from the request.
-local OPERATIONS = {
-  catalog = {
-    setup = true,
-    check = function(message)
-      return contract.catalogQuery(message.arguments)
-    end,
-    run = Hub._browseCatalog,
-  },
-  resolve = {
-    setup = true,
-    check = function(message)
-      return Selection.query(message.arguments)
-    end,
-    run = Hub._watchedRequest,
-  },
-  verify_target = {
-    setup = true,
-    check = function(message)
-      return operations.verifyTarget(message.entity_id, message.arguments)
-    end,
-    run = Hub._watchedRequest,
-  },
-  read_load = {
-    check = function(message)
-      return operations.readLoad(message.entity_id, message.arguments)
-    end,
-    run = Hub._watchedRequest,
-  },
-  data = {
-    check = function(message)
-      return dataReads.build(message.entity_id, message.arguments)
-    end,
-    run = Hub._readData,
-  },
-}
-local SERVICE_CALL = {
-  check = function(message)
-    return operations.build(message.operation, message.entity_id, message.arguments)
-  end,
-  run = Hub._callService,
+-- How the Coordinator runs each operation once protocol-operations accepts it.
+-- A data read must also name a read this Coordinator runs.
+local RUN = {
+  catalog = Hub._browseCatalog,
+  resolve = Hub._watchedRequest,
+  verify_target = Hub._watchedRequest,
+  read_load = Hub._watchedRequest,
+  data = Hub._readData,
+  service = Hub._callService,
+  indicator = Hub._callService,
+  prepare = Hub._callService,
 }
 
 function Hub:_operation(consumer, message)
   if message.operation == "install_apps" then
     return self:_installApps(consumer, message)
   end
-  local handler = OPERATIONS[message.operation] or SERVICE_CALL
-  if not freshRequest(consumer, message) or (not handler.setup and not consumer.entities[message.entity_id]) then
+  local operation, entity = message.operation, message.entity_id
+  local run = RUN[operation]
+  if
+    not run
+    or not freshRequest(consumer, message)
+    or (not protocol.setup(operation) and not consumer.entities[entity])
+  then
     return false
   end
   local function reply(status, prepared, catalog, resolved, loadState)
@@ -1204,10 +1172,13 @@ function Hub:_operation(consumer, message)
       load_state = loadState,
     })
   end
-  local checked = handler.check(message)
+  local checked = protocol.check(operation, entity, message.arguments)
+  if checked and operation == "data" then
+    checked = dataReads.build(entity, message.arguments)
+  end
   if not checked then
     -- A read the Coordinator does not run is refused at once, not left to time out.
-    if message.operation == "data" then
+    if operation == "data" then
       reply("invalid_request")
       return true
     end
@@ -1223,7 +1194,7 @@ function Hub:_operation(consumer, message)
   elseif not self.online then
     reply("disconnected")
   else
-    handler.run(self, consumer, message, reply, checked)
+    run(self, consumer, message, reply, checked)
   end
   return true
 end
@@ -1263,12 +1234,14 @@ function Hub:_acknowledge(consumer, arguments)
   return ok and sent == true
 end
 
+-- A selected consumer's binding was verified when it selected and is pruned
+-- when it changes; only another device's message needs a Director read.
 function Hub:receive(message)
   if
     self.destroyed
     or not codec.isObject(message)
     or message.version ~= ids.api
-    or not self:_owns(message.consumer)
+    or not (self.consumers[message.consumer] or self:_owns(message.consumer))
   then
     return false
   end
