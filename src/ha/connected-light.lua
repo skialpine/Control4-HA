@@ -20,6 +20,23 @@ local TRACE_LABEL = "Linked light trace"
 local POWER_COMMANDS = { ON = "ON", DYNAMIC_ON = "ON", OFF = "OFF", DYNAMIC_OFF = "OFF", TOGGLE = "TOGGLE" }
 local LEVEL_COMMANDS = { SET_LEVEL = true, RAMP_TO_LEVEL = true, SET_BRIGHTNESS_TARGET = true }
 local STOP_COMMANDS = { SET_BRIGHTNESS_STOP = "brightnessStop", SET_COLOR_STOP = "colorStop" }
+-- Why a command was not sent to the linked light: the trace's words, and the
+-- result Last Command Result explains (ha.setup-page).
+local NOT_SENT = {
+  unreachable = { "the linked light has no current state", "connected_unreachable" },
+  level = { "the requested brightness is missing or invalid", "connected_level_invalid" },
+  rate = { "the requested transition time is out of range", "connected_rate_invalid" },
+  onOff = { "the linked light supports only on and off", "connected_no_fade" },
+  ramp = { "the linked light does not support timed brightness changes", "connected_no_fade" },
+  color = { "the color request is invalid or unsupported by the linked light", "connected_color_unsupported" },
+  stop = { "the linked light does not support stopping that transition", "connected_stop_unsupported" },
+  command = { "unsupported command", "connected_not_sent" },
+  busy = { "another linked command is being sent", "connected_not_sent" },
+  selection = { "the selected connection changed", "connected_links_changed" },
+  unverified = { "the connections could not be verified", "connected_links_changed" },
+  links = { "the connections changed", "connected_links_changed" },
+  director = { "Director did not accept the command", "connected_not_sent" },
+}
 
 local function number(value, low, high)
   value = tonumber(value)
@@ -420,17 +437,17 @@ end
 function Target:_send(operation, command, parameters)
   local target = self.target
   if self.sending then
-    return false, "another linked command is being sent"
+    return false, "busy"
   end
   if not target or not samePeer(target.link, self.links[target.link.role]) then
-    return false, "the selected connection changed"
+    return false, "selection"
   end
   local readOK, live = pcall(peers, self.ownIds)
   if not readOK then
-    return false, "the connections could not be verified"
+    return false, "unverified"
   end
   if not sameLinks(self.links, live) then
-    return false, "the connections changed"
+    return false, "links"
   end
   local span = metrics:start(operation)
   self.sending = true
@@ -438,7 +455,7 @@ function Target:_send(operation, command, parameters)
   self.sending = false
   local sent = ok and result ~= false
   metrics:finish(span, sent and "accepted" or "failed")
-  return sent, not sent and "Director did not accept the command" or nil
+  return sent, not sent and "director" or nil
 end
 
 local function colorIntent(state, params)
@@ -489,7 +506,7 @@ end
 
 local function route(state, command, params, onPreset)
   if not state or not state.reachable then
-    return nil, "the linked light has no current state"
+    return nil, "unreachable"
   end
   local power = POWER_COMMANDS[command]
   if power then
@@ -497,7 +514,7 @@ local function route(state, command, params, onPreset)
   elseif LEVEL_COMMANDS[command] then
     local level = number(params.LEVEL or params.LIGHT_BRIGHTNESS_TARGET, 0, 100)
     if level == nil then
-      return nil, "the requested brightness is missing or invalid"
+      return nil, "level"
     end
     local preset, origin =
       tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ID), tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ORIGIN)
@@ -511,7 +528,7 @@ local function route(state, command, params, onPreset)
     local requestedRate = params.TIME or params.RATE
     local rate = requestedRate ~= nil and number(requestedRate, 0, state.device.fade.maxMs or 65535) or nil
     if requestedRate ~= nil and rate == nil then
-      return nil, "the requested transition time is out of range"
+      return nil, "rate"
     end
     if
       nativePreset
@@ -522,12 +539,12 @@ local function route(state, command, params, onPreset)
     end
     if not state.device.dims then
       if rate and rate > 0 then
-        return nil, "the linked light supports only on and off"
+        return nil, "onOff"
       end
       return level > 0 and "connected.on" or "connected.off", level > 0 and "ON" or "OFF"
     elseif rate and rate > 0 then
       if not state.controls.ramp then
-        return nil, "the linked light does not support timed brightness changes"
+        return nil, "ramp"
       end
       return "connected.ramp", "RAMP_TO_LEVEL", { LEVEL = level, TIME = rate }
     end
@@ -537,14 +554,14 @@ local function route(state, command, params, onPreset)
     if data then
       return "connected.color", command, data
     end
-    return nil, "the color request is invalid or unsupported by the linked light"
+    return nil, "color"
   elseif STOP_COMMANDS[command] then
     if state.controls[STOP_COMMANDS[command]] then
       return "connected.stop", command
     end
-    return nil, "the linked light does not support stopping that transition"
+    return nil, "stop"
   end
-  return nil, "unsupported command"
+  return nil, "command"
 end
 
 local function brightnessDetails(params)
@@ -553,21 +570,24 @@ local function brightnessDetails(params)
   return (level and (" %g%%"):format(level) or "") .. (rate and (" over %g ms"):format(rate) or "")
 end
 
+-- Returns whether the command was sent, the On preset it used, and, when it
+-- was not sent, the result that explains why in Last Command Result.
 function Target:command(command, params, onPreset)
   local operation, forwarded, data, preset = route(self.current, command, params, onPreset)
   local sent, reason = false, forwarded
   if operation then
     sent, reason = self:_send(operation, forwarded, data)
   end
+  local why = not sent and NOT_SENT[reason] or nil
   if self:_tracing() and Target.handlesCommand(command) then
     local request = command .. (LEVEL_COMMANDS[command] and brightnessDetails(params) or "")
     if sent then
       self:_trace(request .. " forwarded as " .. forwarded .. (data and brightnessDetails(data) or ""))
     else
-      self:_trace(request .. " not forwarded: " .. reason)
+      self:_trace(request .. " not forwarded: " .. why[1])
     end
   end
-  return sent, preset
+  return sent, preset, why and why[2]
 end
 
 function Target:traceOnColorSkipped()

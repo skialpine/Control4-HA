@@ -155,6 +155,64 @@ end
 T.falsy("Stop stays unavailable without the stop feature", ExecuteCommand("Stop", {}))
 blind:destroy()
 
+T.section("A cover command it can't take sends nothing and says why")
+blind, sendBlind = adapter("blinds", "cover.study_shade")
+-- Open and close (3) only: no stop, position or tilt.
+sendBlind("snapshot", "closed", { supported_features = 3 })
+-- Runs a command that must be refused and checks the reason it gives.
+local function refusal(label, run, why)
+  require("lib.values"):update("Last Command Result", "", "STRING")
+  T.falsy(label .. " sends nothing", run())
+  T.eq(label .. " says why", Variables["Last Command Result"], why)
+end
+local function command(name, parameters)
+  return function()
+    return ExecuteCommand(name, parameters or {})
+  end
+end
+local beforeRefusals = #rig.requests
+refusal("Stop without stop support", command("Stop"), "This cover can't stop partway. Use Open or Close instead.")
+refusal("Tilt without tilt support", command("Open Tilt"), "This cover can't tilt open. Use Open or Close instead.")
+refusal(
+  "A position on an open-and-close cover",
+  command("Set Position", { Percent = "40" }),
+  "This cover only opens and closes, so it can't go to 40%. Use Open or Close instead."
+)
+refusal(
+  "A tilt position without tilt support",
+  command("Set Tilt", { Percent = "40" }),
+  "This cover can't tilt to 40%. Use Open Tilt or Close Tilt instead."
+)
+refusal(
+  "A position outside 0 to 100",
+  command("Set Position", { Percent = "40.5" }),
+  "Give the cover a position from 0 to 100."
+)
+sendBlind("state", "opening", { supported_features = 3 })
+refusal("Toggle while the cover moves", function()
+  return ReceivedFromProxy(202, "DO_CLICK", {})
+end, "The cover is moving, so Toggle can't tell which way to go. Use Open or Close.")
+T.eq("None of the refusals sends a request", #rig.requests, beforeRefusals)
+sendBlind("state", "unavailable")
+rig.results = {}
+T.falsy("A command to an unavailable cover sends nothing", ExecuteCommand("Open", {}))
+T.eq("and says the cover is unavailable", rig.results, { "unavailable" })
+blind:destroy()
+Properties["Door status"] = "Unavailable"
+local door, sendDoor = adapter("garage", "cover.test_garage")
+sendDoor("snapshot", "closed", { device_class = "garage", supported_features = 3 })
+refusal(
+  "A door's Stop without stop support",
+  command("Stop"),
+  "This door can't stop partway. Use Open or Close instead."
+)
+refusal(
+  "A door's position out of range names the door",
+  command("Set Position", { Percent = "140" }),
+  "Give the door a position from 0 to 100."
+)
+door:destroy()
+
 T.section("Legacy cover mode and native axis settings")
 Properties["Position control"], Properties["Control method"] = "Automatic", "Automatic"
 blind, sendBlind = adapter("blinds", "cover.study_shade")
@@ -192,6 +250,11 @@ local priorMovingNotice = lastNote("MOVING")
 sendBlind("state", "opening", { supported_features = 255, current_position = 46, current_tilt_position = 70 })
 T.eq("Lift motion does not masquerade as tilt motion", lastNote("MOVING"), priorMovingNotice)
 T.falsy("Partial tilt without direction does not guess a step", ReceivedFromProxy(203, "DO_CLICK"))
+T.eq(
+  "and says to open or close it",
+  Variables["Last Command Result"],
+  "The cover stopped partway, so the button can't tell which way to move it. Use Open or Close."
+)
 T.truthy("Explicit lift Programming still controls lift", ExecuteCommand("Set Position", { Percent = "40" }))
 T.eq("Native axis choice leaves explicit lift Programming intact", lastRequest().service_data, { position = 40 })
 selectCoverProperty("Control method", "Automatic")

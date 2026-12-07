@@ -1,9 +1,9 @@
 -- Use the real driver chunks and their Coordinator connection; fake only Director's binding lookup
 -- and the Coordinator's replies to selections and HA service traffic.
 local D = require("thermostat_drivers")
-local F = require("ha_fixtures")
 local codec = require("ha.codec")
 local ids = require("ha.identities")
+local Peer = require("coordinator_peer")
 local persist = require("lib.persist")
 
 local modeName = { off = "Off", heat = "Heat", cool = "Cool", heat_cool = "Heat/Cool" }
@@ -15,10 +15,7 @@ local function rig(family, humidityRole, dual)
     name = humidityRole and ("HA " .. humidityRole) or dual and "HA Thermostat dual setpoints" or "HA Thermostat",
     settleMs = 100,
     load = function(h, initial)
-      local driver = C4:GetDeviceID()
-      local coordinator, input = driver + 1, ids.coordinatorInput(family)
-      local previousProvider, previousProperty = C4.GetBoundProviderDevice, C4.UpdateProperty
-      local previousSend = SendSecretToDevice
+      local previousProperty = C4.UpdateProperty
       local state = initial
         or {
           temperature = 20,
@@ -31,56 +28,13 @@ local function rig(family, humidityRole, dual)
           humidityMode = "Auto",
           [humidityRole or "humidify"] = 50,
         }
-      local transport, epoch, lease = true, 1, nil
-
-      local restoreBindings = F.deviceBindings(function(target)
-        if target == driver then
-          return {
-            [input] = {
-              class = ids.coordinatorClass,
-              provider = false,
-              boundprovider = {
-                bound = {
-                  deviceid = coordinator,
-                  bindingid = ids.coordinatorBinding,
-                  boundclasses = { ids.coordinatorClass },
-                },
-              },
-            },
-          }
-        elseif target == coordinator then
-          return {
-            [ids.coordinatorBinding] = {
-              class = ids.coordinatorClass,
-              provider = true,
-              boundconsumers = { { deviceid = driver, bindingid = input, boundclasses = { ids.coordinatorClass } } },
-            },
-          }
-        end
-      end)
-      function C4:GetBoundProviderDevice(target, binding)
-        if target == driver and binding == input then
-          return coordinator
-        end
-        return previousProvider(self, target, binding)
-      end
+      local transport, peer = true, nil
       function C4:UpdateProperty(name, value)
         Properties[name] = value
       end
 
       local function emit(kind, data)
-        EC.HA_SUITE_V1({
-          PAYLOAD = codec.encode({
-            version = ids.api,
-            coordinator = coordinator,
-            boot = 1,
-            epoch = epoch,
-            session = lease.session,
-            selection = lease.selection,
-            kind = kind,
-            data = data,
-          }),
-        })
+        peer.emit(kind, data)
       end
       local function readiness(snapshotted)
         emit("readiness", {
@@ -92,7 +46,7 @@ local function rig(family, humidityRole, dual)
         })
       end
       local function report()
-        if not lease or not transport then
+        if not peer.lease or not transport then
           return
         end
         local attributes, current
@@ -156,13 +110,8 @@ local function rig(family, humidityRole, dual)
         end
       end
 
-      function SendSecretToDevice(target, command, parameters)
-        if target ~= coordinator or command ~= "HA_SUITE_V1" then
-          return previousSend(target, command, parameters)
-        end
-        local data = codec.decode(parameters.PAYLOAD)
+      local function receive(data)
         if data.op == "select" then
-          lease = data
           emit("selected", codec.object({}))
           if data.entities[1] == entity then
             readiness(false)
@@ -185,15 +134,15 @@ local function rig(family, humidityRole, dual)
           })
         end
       end
+      peer = Peer.new({ input = ids.coordinatorInput(family), receive = receive })
       local restoreClock = h.clock.restore
       local destroy
       h.clock.restore = function()
         if destroy then
           destroy()
         end
-        restoreBindings()
-        C4.GetBoundProviderDevice, C4.UpdateProperty = previousProvider, previousProperty
-        SendSecretToDevice = previousSend
+        peer.restore()
+        C4.UpdateProperty = previousProperty
         restoreClock()
       end
       if not initial then
@@ -225,11 +174,11 @@ local function rig(family, humidityRole, dual)
           report()
         end,
         drop = function()
-          transport, epoch = false, epoch + 1
+          transport, peer.epoch = false, peer.epoch + 1
           readiness(false)
         end,
         back = function()
-          transport, epoch = true, epoch + 1
+          transport, peer.epoch = true, peer.epoch + 1
           readiness(false)
           report()
         end,

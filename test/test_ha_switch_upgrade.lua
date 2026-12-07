@@ -22,6 +22,7 @@ local sourceVersion, sourceMode, sourceEntity, olderPresent
 local stagedName, replacementPresent, duplicatePrepared, replacementRoom
 local keypadOwner, keypadPort, legacyPeer, unsafeRelay, extraPeer, failKeypadBind, buttonOverride
 local preparedTarget, targetReads, extraConnection, missingOriginalPort, missingReplacementBindings, legacyOwner
+local copyReply
 local physical = ("a"):rep(32)
 local endpoint = ("b"):rep(32)
 local choice = "device:" .. physical .. ":" .. endpoint
@@ -30,10 +31,18 @@ local resolved = fixtures.resolved
 local function topology()
   return { oldLink, newLink, relayOwner, relayPort, selection }
 end
+local companions = require("lib.companions")
+-- Quick Setup adds each replacement. Unless a test adds its own, Composer adds
+-- the fixture's blank replacement under the name Quick Setup asked for.
+local function addReplacement(_, need)
+  stagedName, replacementPresent = need.name, true
+  return resolved({ id = replacement })
+end
 local function fixture()
   persist:delete("HA.SwitchUpgrade.v1")
   fixtures.carryPackages(true)
-  oldLink, newLink, relayOwner, relayPort, selection = coordinator, coordinator, source, 1, "reserved"
+  companions.addSelected, companions.afterAdd = addReplacement, resolved
+  oldLink, newLink, relayOwner, relayPort, selection = coordinator, coordinator, source, 1, "blank"
   writes, programs, rejectTransfer = 0, false, false
   attachedPrograms = false
   powerPrograms, destinationOn, destinationNamedOn, destinationOff, destinationUnreadable = false, 0, 0, 0, false
@@ -46,6 +55,7 @@ local function fixture()
   preparedTarget, targetReads = entity, 0
   extraConnection, missingOriginalPort, missingReplacementBindings = false, false, false
   legacyOwner = nil
+  copyReply = "<upgrade>copied</upgrade>"
 end
 local function report()
   if retired then
@@ -267,7 +277,7 @@ end)
 function SendUIRequest(id, request, args)
   if request == "HA_SWITCH_COPY_SETTINGS" then
     assert(id == replacement and args.SOURCE == tostring(source) and selection == "blank" and newLink == coordinator)
-    return "<upgrade>copied</upgrade>"
+    return copyReply
   end
   if request == "HA_SELECTION_IDENTITY" then
     if extraPeer and id == extraPeer.id then
@@ -390,6 +400,27 @@ retired = true
 T.eq("the entry stays hidden with no legacy drivers", availability:availability(), { count = 0, pending = false })
 T.eq("checking availability makes no changes", writes, 0)
 
+T.section("only a Switch on this Coordinator that already has the device blocks the original")
+do
+  fixture()
+  selection = "matching"
+  local row = wizard():list()[1]
+  T.eq(
+    "a Switch with the original's device blocks the row",
+    { row.state, row.message },
+    { "blocked", "Another Control4 switch already controls this Home Assistant device." }
+  )
+  newLink = coordinator + 1
+  local send, asked = SendUIRequest, 0
+  SendUIRequest = function(id, request, args)
+    asked = asked + (request == "HA_SWITCH_UPGRADE_STATUS" and 1 or 0)
+    return send(id, request, args)
+  end
+  row = wizard():list()[1]
+  SendUIRequest = send
+  T.eq("a Switch on another Coordinator is not asked and does not block", { row.state, asked }, { "ready", 0 })
+end
+
 T.section("prototype modes are verified before offering a cutover")
 do
   fixture()
@@ -402,8 +433,12 @@ do
     "the message tells the installer where to check the mode or get migration instructions",
     row.message:find("Operation Mode", 1, true) ~= nil
   )
-  T.truthy("a blocked row cannot be reviewed for automatic migration", controller:review({ source }).error)
-  T.eq("control and ownership are untouched", topology(), { 42, 42, 51, 1, "reserved" })
+  T.eq(
+    "a blocked row cannot be reviewed for automatic migration",
+    controller:review({ source }).error,
+    "The selected drivers changed. Refresh the list and review them again."
+  )
+  T.eq("control and ownership are untouched", topology(), { 42, 42, 51, 1, "blank" })
   T.eq("no writes occurred", writes, 0)
 end
 fixture()
@@ -417,14 +452,18 @@ T.eq(
 )
 T.eq("only the prototype replacement owns the load and relay", topology(), { 0, 42, 261, 2, "ready" })
 
-T.section("explicit batch uses a saved replacement and verifies its exact relay")
+T.section("explicit batch adds a replacement and verifies its exact relay")
 fixture()
 local upgrade = wizard()
 T.eq("opening checks the source on this Coordinator", upgrade:list()[1].state, "ready")
 local review = upgrade:review({ source })
 T.eq("review shows the original name the new driver will use", review.rows[1].finalName, "Hall switch")
 T.eq("review reports the scope of its programming check", review.rows[1].programming, "none")
-T.truthy("backup confirmation is required", upgrade:start(review.token, false).error)
+T.eq(
+  "backup confirmation is required",
+  upgrade:start(review.token, false).error,
+  "Review the drivers and confirm your backup before starting."
+)
 T.eq("listing and review leave control intact", writes, 0)
 T.eq("one start performs and verifies the upgrade", upgrade:start(review.token, true).rows[1].state, "upgraded")
 T.eq("only the replacement owns the load and relay", topology(), { 0, 42, 261, 2, "ready" })
@@ -505,7 +544,11 @@ do
     warnings[1] and warnings[1]:find("stack traceback", 1, true) ~= nil,
   }, { 1, true, true, true })
 end
-T.truthy("cleanup review requires testing confirmation", reviewRemoval(upgrade, false).error)
+T.eq(
+  "cleanup review requires testing confirmation",
+  reviewRemoval(upgrade, false).error,
+  "Confirm testing and review scenes and programming before checking old drivers for removal."
+)
 T.eq("only the safely retired driver is offered", reviewRemoval(upgrade, true, true).rows, {
   {
     id = 51,
@@ -587,22 +630,20 @@ local savedName = codec.storedObject(codec.encode(codec.object({ name = records[
 T.eq("the staged name survives checkpoint decoding", savedName and savedName.name, ("A"):rep(104) .. " (new driver)")
 
 T.section("an unconfirmed add can only resume one exact blank replacement without another add")
-fixture()
-replacementPresent, selection, newLink = false, "blank", 0
-local companions = require("lib.companions")
-local addSelected, afterAdd = companions.addSelected, companions.afterAdd
 local adds, lateReceipt = 0, nil
-companions.addSelected = function(_, need, late)
-  adds = adds + 1
-  stagedName = need.name
-  lateReceipt = late
-  local pending = deferred.new()
-  pending:reject("native add receipt timed out")
-  return pending
+local function addTimesOut()
+  replacementPresent, selection, newLink = false, "blank", 0
+  companions.addSelected = function(_, need, late)
+    adds = adds + 1
+    stagedName = need.name
+    lateReceipt = late
+    local pending = deferred.new()
+    pending:reject("native add receipt timed out")
+    return pending
+  end
 end
-companions.afterAdd = function()
-  return resolved()
-end
+fixture()
+addTimesOut()
 upgrade = wizard()
 review = upgrade:review({ source })
 local adding = upgrade:start(review.token, true).rows[1]
@@ -621,7 +662,7 @@ newLink = coordinator
 T.eq("reopening resumes the one validated driver", wizard():resume().rows[1].state, "upgraded")
 T.eq("only one native add was requested", adds, 1)
 fixture()
-replacementPresent, selection, newLink = false, "blank", 0
+addTimesOut()
 upgrade = wizard()
 review = upgrade:review({ source })
 T.eq("another timeout awaits the Director receipt", upgrade:start(review.token, true).rows[1].state, "adding")
@@ -635,7 +676,6 @@ lateReceipt(nil)
 sourceEntity = "switch.unrelated"
 T.eq("a changed original is shown before another add", wizard():resume().rows[1].state, "attention")
 T.eq("no add or controller write after the original selection changes", { adds, writes }, { 3, 0 })
-companions.addSelected, companions.afterAdd = addSelected, afterAdd
 
 T.section("a replacement Control4 cannot load names the file and leaves the original")
 fixture()
@@ -645,16 +685,12 @@ companions.addSelected = function()
   loadAttempts = loadAttempts + 1
   return resolved(nil)
 end
-companions.afterAdd = function()
-  return resolved()
-end
 upgrade = wizard()
 review = upgrade:review({ source })
 local unloaded = upgrade:start(review.token, true).rows[1]
 T.eq("the original stays connected", { unloaded.state, writes, oldLink }, { "attention", 0, coordinator })
 T.eq("the message names the file and what to do", unloaded.message, fixtures.notLoaded("Control4.HA.Switch.c4z"))
 T.eq("the add is asked once", loadAttempts, 1)
-companions.addSelected, companions.afterAdd = addSelected, afterAdd
 
 T.section("every record's new driver is added before any original moves")
 fixture()
@@ -718,14 +754,15 @@ for mode, behavior in pairs({ bridge = "Control device and report presses", butt
     stagedName, visibleName, replacementPresent = need.name, need.name, true
     return resolved({ id = replacement })
   end
-  companions.afterAdd = function()
-    return resolved()
-  end
   local controller = wizard()
   local plan = controller:review({ source })
   T.eq("review names the exact new Button behavior", plan.rows[1].buttonBehavior, behavior)
   T.eq("preview only reads the project", { additions, writes }, { 0, 0 })
-  T.truthy("cannot create before backup confirmation", controller:start(plan.token, false).error)
+  T.eq(
+    "cannot create before backup confirmation",
+    controller:start(plan.token, false).error,
+    "Review the drivers and confirm your backup before starting."
+  )
   local created = controller:start(plan.token, true).rows[1]
   T.eq(
     "the wizard shows the actual staged name in the original room",
@@ -741,20 +778,45 @@ for mode, behavior in pairs({ bridge = "Control device and report presses", butt
 
   controller = wizard()
   T.eq("the same checkpoint resumes without another add", controller:resume().rows[1].state, "manual")
-  T.truthy("a staged original cannot be added again", controller:review({ source }).error)
+  T.eq(
+    "a staged original cannot be added again",
+    controller:review({ source }).error,
+    "The selected drivers changed. Refresh the list and review them again."
+  )
   T.eq("there is still only one created replacement", additions, 1)
-  T.truthy("naming requires the test confirmation", controller:finishNames(plan.token, source, false).error)
-  T.truthy("a stale naming confirmation is rejected", controller:finishNames("stale", source, true).error)
-  T.truthy("naming waits for an actual cutover", controller:finishNames(plan.token, source, true).error)
+  T.eq(
+    "naming requires the test confirmation",
+    controller:finishNames(plan.token, source, false).error,
+    "Choose Refresh status, then confirm you tested the new driver before naming it."
+  )
+  T.eq(
+    "a stale naming confirmation is rejected",
+    controller:finishNames("stale", source, true).error,
+    "Choose Refresh status, then confirm you tested the new driver before naming it."
+  )
+  T.eq(
+    "naming waits for the relay handoff while the original still controls the load",
+    controller:finishNames(plan.token, source, true).error,
+    "Check that the relay connections use the replacement before applying the original name."
+  )
   T.eq("both drivers retain their names", { oldName, visibleName }, { "Hall switch", "Hall switch (new driver)" })
   T.eq("a verified old relay can be moved through the wizard", created.relayMigration, "available")
-  T.truthy(
+  T.eq(
     "moving the relay requires the original to release control",
-    controller:moveManualRelays(plan.token, source, true).error
+    controller:moveManualRelays(plan.token, source, true).error,
+    "Disconnect the old driver from Home Assistant and save the device on the replacement. If a relay connects somewhere else, review it in Composer."
   )
   oldLink, selection = 0, "ready"
-  T.truthy("naming waits for the relay handoff", controller:finishNames(plan.token, source, true).error)
-  T.truthy("a stale relay request cannot move the relay", controller:moveManualRelays("stale", source).error)
+  T.eq(
+    "naming waits for the relay handoff",
+    controller:finishNames(plan.token, source, true).error,
+    "Check that the relay connections use the replacement before applying the original name."
+  )
+  T.eq(
+    "a stale relay request cannot move the relay",
+    controller:moveManualRelays("stale", source).error,
+    "Choose Refresh status, then move the relay connections."
+  )
   T.eq(
     "moves and verifies the exact saved relay",
     controller:moveManualRelays(plan.token, source, true).rows[1].relayMigration,
@@ -778,7 +840,11 @@ for mode, behavior in pairs({ bridge = "Control device and report presses", butt
   )
   T.eq("the original stays identifiable for cleanup", result.rows[1].oldDriver, "Hall switch (old driver 51)")
   T.eq("naming does not change any bindings", writes, 3)
-  T.truthy("manual naming does not waive the scene and programming check", reviewRemoval(controller, false).error)
+  T.eq(
+    "manual naming does not waive the scene and programming check",
+    reviewRemoval(controller, false).error,
+    "Confirm testing and review scenes and programming before checking old drivers for removal."
+  )
   programs = true
   T.eq(
     "removal review protects an original with remaining programming",
@@ -800,7 +866,48 @@ for mode, behavior in pairs({ bridge = "Control device and report presses", butt
     { count = 0, pending = false }
   )
 end
-companions.addSelected, companions.afterAdd = addSelected, afterAdd
+
+T.section("a button switch whose settings were not copied says why and what to set on the new driver")
+for _, case in ipairs({
+  {
+    reply = "<refused>The new driver’s Button behavior was changed to Load only, so Quick Setup left it.</refused>",
+    message = "Quick Setup could not set Button behavior on the new driver."
+      .. " The new driver’s Button behavior was changed to Load only, so Quick Setup left it."
+      .. ""
+      .. " The original stays connected.",
+  },
+  {
+    led = "Always On",
+    message = "Quick Setup could not set Button behavior or LED Behavior on the new driver. The new driver did not answer."
+      .. " The original stays connected.",
+  },
+  {
+    led = "Use Device Setting",
+    message = "Quick Setup could not set Button behavior on the new driver. The new driver did not answer."
+      .. ""
+      .. " The original stays connected.",
+  },
+}) do
+  fixture()
+  sourceVersion, sourceMode, sourceEntity = "107", "bridge", nil
+  replacementPresent, selection, newLink = false, "blank", 0
+  copyReply = case.reply
+  assess.assess = function(...)
+    local current = report(...)
+    if current then
+      current.ledBehavior = case.led
+    end
+    return current
+  end
+  local controller = wizard()
+  local staged = controller:start(controller:review({ source }).token, true).rows[1]
+  assess.assess = report
+  T.eq(
+    "the original stays connected and the row says what could not be set",
+    { staged.state, staged.copiedSettings, oldLink, staged.message },
+    { "manual", nil, coordinator, case.message }
+  )
+end
 
 T.section("review detects the connected keypad and relay before automatic button cutover")
 local originalReadState = hub.connection.readState
@@ -812,9 +919,6 @@ local function buttonCutoverCase()
   companions.addSelected = function(_, need)
     stagedName, visibleName, replacementPresent = need.name, need.name, true
     return resolved({ id = replacement })
-  end
-  companions.afterAdd = function()
-    return resolved()
   end
   local load = codec.object({
     entity_id = entity,
@@ -918,9 +1022,10 @@ do
     { outcome.state, outcome.targetToConfirm.entity, oldLink },
     { "target", entity, coordinator }
   )
-  T.truthy(
+  T.eq(
     "a stale load confirmation is refused",
-    controller:approveTarget("stale", source, outcome.targetToConfirm.key, true).error
+    controller:approveTarget("stale", source, outcome.targetToConfirm.key, true).error,
+    "Choose Refresh status, then confirm the Home Assistant load."
   )
   outcome = controller:approveTarget(plan.token, source, controller:state().rows[1].targetToConfirm.key, true).rows[1]
   T.eq("the replacement takes the verified HA selection", outcome.connectedAutomatically, true)
@@ -959,7 +1064,11 @@ do
     replacement,
     replacement,
   })
-  T.truthy("automatic transfer still requires testing before removal", reviewRemoval(controller, false).error)
+  T.eq(
+    "automatic transfer still requires testing before removal",
+    reviewRemoval(controller, false).error,
+    "Confirm testing and review scenes and programming before checking old drivers for removal."
+  )
   T.eq("testing opens the separate removal review", reviewRemoval(controller, true, true).rows[1].state, "ready")
 
   controller = buttonCutoverCase()
@@ -977,12 +1086,24 @@ do
   controller = wizard()
   T.eq("a resumed page shows the sequence only as a release recheck", controller:state().releaseChanged, true)
   local writesBeforeUpgrade = writes
-  T.truthy("a stale request cannot carry the migration forward", controller:resume("old token").error)
+  T.eq(
+    "a stale request cannot carry the migration forward",
+    controller:resume("old token").error,
+    "The saved migration could not be verified on this suite release. Check the original and replacement in Composer before continuing."
+  )
   hub.online = false
-  T.truthy("an offline controller keeps the saved recheck retryable", controller:resume(plan.token).error)
+  T.eq(
+    "an offline controller keeps the saved recheck retryable",
+    controller:resume(plan.token).error,
+    "Wait for Home Assistant to reconnect before continuing."
+  )
   hub.online = true
   extraConnection = true
-  T.truthy("a changed topology cannot carry the staged record forward", controller:resume(plan.token).error)
+  T.eq(
+    "a changed topology cannot carry the staged record forward",
+    controller:resume(plan.token).error,
+    "The saved migration could not be verified on this suite release. Check the original and replacement in Composer before continuing."
+  )
   T.eq(
     "release validation is read-only while blocked",
     { oldLink, relayOwner, writes },
@@ -1038,6 +1159,30 @@ do
     { "upgraded", revision, 1, replacement }
   )
   revision = previousRevision
+
+  controller = buttonCutoverCase()
+  hub.catalog.snapshot.gestureChoices[event] = hub.catalog.snapshot.rows[1]
+  plan = controller:review({ source })
+  local prepared, deviceOf = hub.transfer.preparedSwitch, project.device
+  hub.transfer.preparedSwitch = function(...)
+    local selected = prepared(...)
+    -- Composer moves the replacement's Coordinator connection as feedback arrives.
+    project.device = function(id)
+      local device = deviceOf(id)
+      if device and id == replacement then
+        device.provider = coordinator + 1
+      end
+      return device
+    end
+    return selected
+  end
+  outcome = controller:start(plan.token, true).rows[1]
+  project.device, hub.transfer.preparedSwitch = deviceOf, prepared
+  T.eq(
+    "a replacement whose Coordinator connection changed during feedback receives no connections",
+    { outcome.state, relayOwner, keypadOwner, outcome.connectedAutomatically },
+    { "recovery", source, source, nil }
+  )
 
   controller = buttonCutoverCase()
   hub.catalog.snapshot.gestureChoices[event] = hub.catalog.snapshot.rows[1]
@@ -1396,9 +1541,10 @@ do
   controller = buttonCutoverCase()
   plan = controller:review({ source })
   outcome = controller:start(plan.token, true).rows[1]
-  T.truthy(
+  T.eq(
     "approval for a different proposal cannot transfer the current one",
-    controller:approveTarget(plan.token, source, "old proposal", true).error
+    controller:approveTarget(plan.token, source, "old proposal", true).error,
+    "Choose Refresh status to see the current Home Assistant load."
   )
   outcome = controller:approveTarget(plan.token, source, outcome.targetToConfirm.key, false).rows[1]
   T.eq(
@@ -1408,7 +1554,6 @@ do
   )
 end
 hub.connection.readState, hub.catalog, hub._request, hub.transfer.preparedSwitch = originalReadState, nil, nil, nil
-companions.addSelected, companions.afterAdd = addSelected, afterAdd
 
 T.section("direct cutover cannot rewire an unverified relay")
 fixture()
@@ -1459,7 +1604,7 @@ programs, relayOwner, relayPort, rejectTransfer = false, replacement, 2, true
 local rechecked = wizard():resume(review.token)
 T.eq("the manual connection move does not waive programming review", rechecked.rows[1].confirmProgramming, true)
 T.eq("failed feedback triggers restoration", wizard():resume(review.token, { source }).rows[1].state, "restored")
-T.eq("restoration reconnects the original relay and Home Assistant", topology(), { 42, 0, 51, 1, "reserved" })
+T.eq("restoration reconnects the original relay and Home Assistant", topology(), { 42, 0, 51, 1, "blank" })
 
 fixture()
 extraPeer =
@@ -1545,7 +1690,7 @@ review = upgrade:review({ source })
 upgrade:start(review.token, true)
 replacementRoom = 8
 readGate:resolve(codec.object({ entity_id = entity, state = "off", attributes = codec.object({}) }))
-T.eq("a bound replacement in the wrong room cannot displace the original", topology(), { 42, 42, 51, 1, "reserved" })
+T.eq("a bound replacement in the wrong room cannot displace the original", topology(), { 42, 42, 51, 1, "blank" })
 T.eq("a changed room needs attention", upgrade:state().rows[1].state, "attention")
 T.eq("the moved replacement authorized zero writes", writes, 0)
 hub.connection.readState = readState
@@ -1577,7 +1722,11 @@ do
   controller = wizard()
   T.eq("reopening preserves the retry reason", controller:state().rows[1].message, blocked.message)
   replacementRoom = 8
-  T.truthy("a moved replacement still blocks release revalidation", controller:resume(plan.token).error)
+  T.eq(
+    "a moved replacement still blocks release revalidation",
+    controller:resume(plan.token).error,
+    "The saved migration could not be verified on this suite release. Check the original and replacement in Composer before continuing."
+  )
   replacementRoom = 7
   T.eq("revalidation leaves ownership and bindings in place", controller:resume(plan.token).rows[1].state, "attention")
   T.eq(
@@ -1671,7 +1820,11 @@ for _, interruption in ipairs({ "waiting for feedback", "both detached", "origin
   local writesBefore = writes
   upgrade = wizard()
   T.eq("reopened Quick Setup offers explicit restoration", upgrade:state().interruptedCutover, true)
-  T.truthy("a stale request cannot restore the original", upgrade:resume("stale token").error)
+  T.eq(
+    "a stale request cannot restore the original",
+    upgrade:resume("stale token").error,
+    "Choose Refresh status, then restore the original connections."
+  )
   T.eq("opening and stale actions do not change any connection", writes, writesBefore)
   local outcome = upgrade:resume(review.token)
   if interruption == "original changed" then
@@ -1685,7 +1838,7 @@ for _, interruption in ipairs({ "waiting for feedback", "both detached", "origin
     )
   else
     T.eq("verified restoration persists across reopening", wizard():state().rows[1].state, "restored")
-    T.eq("restoration works offline without reconnecting the replacement", topology(), { 42, 0, 51, 1, "reserved" })
+    T.eq("restoration works offline without reconnecting the replacement", topology(), { 42, 0, 51, 1, "blank" })
     T.check(
       "offline restoration reports connections without claiming load control",
       outcome.rows[1].message:find("connections were restored", 1, true)
@@ -1732,7 +1885,7 @@ T.eq("the failed rename leaves both existing connections and the relay in place"
   42,
   51,
   1,
-  "reserved",
+  "blank",
 })
 rejectRename = false
 local namedForProgramming = wizard():resume().rows[1]
@@ -1755,19 +1908,27 @@ local paused = upgrade:start(review.token, true).rows[1]
 T.eq("programming references park the replacement", paused.state, "review")
 T.eq("the replacement uses the original name before programming", paused.replacement, "Hall switch")
 T.eq("the still-connected source has the old-driver name", paused.oldDriver, "Hall switch (old driver 51)")
-T.eq("manual work leaves the original controlling and wired", topology(), { 42, 42, 51, 1, "reserved" })
+T.eq("manual work leaves the original controlling and wired", topology(), { 42, 42, 51, 1, "blank" })
 programs = false
 local afterRemoval = wizard():resume()
 T.eq("deleting the last old reference does not prove the replacement", afterRemoval.rows[1].state, "review")
 T.eq("the response asks the installer to confirm the manual work", afterRemoval.rows[1].confirmProgramming, true)
-T.eq("the original still controls the load before confirmation", topology(), { 42, 42, 51, 1, "reserved" })
-T.truthy("a stale page cannot confirm another saved migration", wizard():resume("old-token", { source }).error)
-T.truthy("the confirmation applies only to the named source", wizard():resume(afterRemoval.token, { source + 1 }).error)
+T.eq("the original still controls the load before confirmation", topology(), { 42, 42, 51, 1, "blank" })
+T.eq(
+  "a stale page cannot confirm another saved migration",
+  wizard():resume("old-token", { source }).error,
+  "Choose Refresh status, then confirm the programming."
+)
+T.eq(
+  "the confirmation applies only to the named source",
+  wizard():resume(afterRemoval.token, { source + 1 }).error,
+  "Choose Refresh status, then confirm the programming."
+)
 programs = true
 local changed = wizard():resume(afterRemoval.token, { source })
 T.eq("a reference restored after the check keeps the wizard paused", changed.rows[1].state, "review")
 T.eq("confirmation is unavailable while an old reference remains", changed.rows[1].confirmProgramming, nil)
-T.eq("a confirmation attempt cannot transfer a load with new old references", topology(), { 42, 42, 51, 1, "reserved" })
+T.eq("a confirmation attempt cannot transfer a load with new old references", topology(), { 42, 42, 51, 1, "blank" })
 programs = false
 T.eq("the installer can recheck after removing the reference", wizard():resume().rows[1].confirmProgramming, true)
 T.eq(
@@ -1804,7 +1965,7 @@ T.eq(
   pending[1].instruction,
   "Under Commands, select Device Specific Command → Turn On. Drag the action into Script Actions."
 )
-T.eq("the original remains connected while a move is unverified", topology(), { 42, 42, 51, 1, "reserved" })
+T.eq("the original remains connected while a move is unverified", topology(), { 42, 42, 51, 1, "blank" })
 T.eq("a missing mapped action does not ask for a manual confirmation", wizard():state().rows[1].confirmProgramming, nil)
 T.eq(
   "the message names the button that checks again",
@@ -1856,7 +2017,7 @@ for _, version in ipairs({ "106", "107" }) do
   local rollback = wizard():resume()
   local row = rollback.rows[1]
   T.eq("failed transfer restores the original connection for " .. version, row.state, "restored")
-  T.eq("only the original controls the switch after rollback", topology(), { 42, 0, 51, 1, "reserved" })
+  T.eq("only the original controls the switch after rollback", topology(), { 42, 0, 51, 1, "blank" })
   T.eq("programming edits stay on the staged replacement", { destinationNamedOn, destinationOff }, { 1, 1 })
   T.eq("the old driver is unavailable for removal", rollback.canReviewRemoval, false)
   T.check(
@@ -1879,11 +2040,7 @@ for _, version in ipairs({ "106", "107" }) do
     upgrade:start(review.token, true).rows[1].state,
     "restored"
   )
-  T.eq(
-    "original ownership returns and the relay stays in place for " .. version,
-    topology(),
-    { 42, 0, 51, 1, "reserved" }
-  )
+  T.eq("original ownership returns and the relay stays in place for " .. version, topology(), { 42, 0, 51, 1, "blank" })
 end
 
 T.section("retry may reuse a configured replacement only after releasing the original")
@@ -1917,7 +2074,7 @@ end
 upgrade = wizard()
 review = upgrade:review({ source })
 T.eq("a changed original requires manual recovery", upgrade:start(review.token, true).rows[1].state, "recovery")
-T.eq("rollback never connects the changed original or moves the relay", topology(), { 0, 42, 51, 1, "reserved" })
+T.eq("rollback never connects the changed original or moves the relay", topology(), { 0, 42, 51, 1, "blank" })
 hub.transfer.directSwitch = ordinaryTransfer
 
 T.section("a failed deferred readiness read settles through rollback")

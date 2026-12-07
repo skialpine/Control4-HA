@@ -90,8 +90,11 @@ end
 function C4:GetDeviceDisplayName(id)
   return names[id]
 end
-function C4:SendToDevice(id, command, parameters)
+local sendToDevice = C4.SendToDevice
+function C4:SendToDevice(...)
+  local id, command, parameters = ...
   requests[#requests + 1] = { id = id, command = command, parameters = parameters }
+  return sendToDevice(self, ...)
 end
 function C4:SendToProxy(id, command, parameters, kind, ...)
   if id >= 203 and id <= 205 and kind == "COMMAND" then
@@ -138,7 +141,6 @@ T.section("Linked app is independent of Home Assistant and mirrors a confirmed n
 providers[appBinding], providers[ids.targetLinks.top], providers[ids.targetLinks.bottom] = light, branch, group - 1
 setup:start()
 T.eq("no HA selection required for local app", setup:view().status, "Device connected")
-T.eq("a linked-only Light does not need an older driver review", setup:view().migration_available, false)
 T.eq("explicit target wins over independent paddle targets", setup:view().target, "Bedroom")
 T.eq("initial state is from native target", proxy.level, 0)
 T.eq("target ramp advertised", proxy.caps.ramp_level, true)
@@ -877,12 +879,22 @@ T.eq(
   latestTrace(),
   "Linked light trace | RAMP_TO_LEVEL 42% over 710 ms forwarded as RAMP_TO_LEVEL 42% over 710 ms"
 )
+T.eq(
+  "Last Command Result says the command went to the linked light",
+  Variables["Last Command Result"],
+  "Sent to the linked Control4 light."
+)
 local beforeTraceRequest = #requests
 proxy:send("SET_LEVEL", { LEVEL = "private input" })
 T.eq(
   "trace omits unvalidated values",
   latestTrace(),
   "Linked light trace | SET_LEVEL not forwarded: the requested brightness is missing or invalid"
+)
+T.eq(
+  "and Last Command Result says what to give",
+  Variables["Last Command Result"],
+  "Give the light a brightness from 0 to 100."
 )
 lookupFailures = 1
 proxy:send("DYNAMIC_ON")
@@ -891,12 +903,17 @@ T.eq(
   latestTrace(),
   "Linked light trace | DYNAMIC_ON not forwarded: the connections could not be verified"
 )
+T.eq(
+  "and Last Command Result says to check the connections",
+  Variables["Last Command Result"],
+  "The linked light's connections changed or could not be checked. Check them in Composer, then try again."
+)
 T.eq("tracing skips does not send commands", #requests, beforeTraceRequest)
 for _ = 1, 30 do
   proxy:send("DYNAMIC_ON")
 end
 T.eq("tracing stops after 25 lines while commands continue", { #traces, #requests - beforeTraceRequest }, { 25, 30 })
-T.truthy("last line explains how to start a new capture", latestTrace():find("Limit reached", 1, true))
+T.contains("last line explains how to start a new capture", latestTrace(), "Limit reached")
 setLogMode("Print")
 proxy:send("DYNAMIC_ON")
 T.eq("writing the same Log Mode again does not reset the limit", #traces, 25)

@@ -4,75 +4,33 @@ return function(family)
   local codec = require("ha.codec")
   local contract = require("ha.contract")
   local ids = require("ha.identities")
+  local Peer = require("coordinator_peer")
   local device, coordinator = C4:GetDeviceID(), 42
   local input = family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
-  local class = ids.coordinatorClass
-  function C4:GetBoundProviderDevice(id, binding)
-    return id == device and binding == input and coordinator or 0
-  end
-  function C4:GetBindingsByDevice(id)
-    if id == device then
-      return {
-        bindings = {
-          {
-            bindingid = input,
-            provider = false,
-            bindingclasses = { { class = class } },
-            boundprovider = { bound = { deviceid = coordinator, bindingid = 1, boundclasses = { class } } },
-          },
-        },
-      }
-    end
-    if id == coordinator then
-      return {
-        bindings = {
-          {
-            bindingid = 1,
-            provider = true,
-            bindingclasses = { { class = class } },
-            boundconsumers = { { deviceid = device, bindingid = input, boundclasses = { class } } },
-          },
-        },
-      }
-    end
-    return { bindings = {} }
-  end
-  local sent, failure, source, epoch = {}, nil, nil, 1
+  local sent, failure, source = {}, nil, nil
   local revision = string.rep("a", 64)
-  function C4:SendToDevice(id, command, params)
-    local record = { target = id, command = command }
-    sent[#sent + 1] = record
-    assert(id == coordinator and command == "HA_SUITE_V1")
-    local packet = codec.decode(params.PAYLOAD)
-    record.op, record.operation = packet.op, packet.operation
-    local reply = {
-      version = 1,
-      coordinator = id,
-      boot = 1,
-      epoch = epoch,
-      session = packet.session,
-      selection = packet.selection,
-      kind = "selected",
-      data = codec.object({}),
-    }
+  local peer
+  local function receive(packet)
+    sent[#sent + 1] = { op = packet.op, operation = packet.operation }
+    local kind, data = "selected", codec.object({})
     if packet.op == "request" then
       assert(packet.operation == "catalog" and packet.arguments.family == family)
       assert(packet.arguments.names_sensor == nil, "default web browse unexpectedly read a secondary sensor")
-      reply.kind = "result"
-      reply.data = { request_id = packet.request_id, operation = "catalog", status = failure or "catalog" }
+      kind = "result"
+      data = { request_id = packet.request_id, operation = "catalog", status = failure or "catalog" }
       if not failure then
         local cursor = packet.arguments.cursor or 1
         assert(cursor == 1 or (cursor == 2 and packet.arguments.revision == revision))
         local name = cursor == 1 and "Hallway" or "Kitchen"
         local view = source
-          and contract.catalogView(coordinator, 1, epoch, {
+          and contract.catalogView(coordinator, peer.boot, peer.epoch, {
             device = device,
             session = packet.session,
             selection = packet.selection,
           }, revision, family)
         if packet.arguments.known_view then
           assert(source and packet.arguments.known_view == view)
-          reply.data.catalog = {
+          data.catalog = {
             unchanged = true,
             view = view,
             family = family,
@@ -81,7 +39,7 @@ return function(family)
             source = source,
           }
         else
-          reply.data.catalog = {
+          data.catalog = {
             entities = codec.array({
               {
                 entity_id = family .. "." .. name:lower(),
@@ -103,8 +61,9 @@ return function(family)
     elseif packet.op ~= "select" then
       return
     end
-    ExecuteCommand(command, { PAYLOAD = codec.encode(reply) })
+    peer.emit(kind, data, packet)
   end
+  peer = Peer.new({ device = device, coordinator = coordinator, input = input, receive = receive })
   local answer
   function C4:SendDataToUI(command, params)
     if command == "HA_SETUP_PAGE" then
@@ -158,7 +117,7 @@ return function(family)
     assert(reopen.helper == (origin == "companion"))
   end
   local previous = first.view
-  epoch = 2
+  peer.epoch = 2
   OBC[input](input)
   local reconnected = browse("new-connection", nil, previous)
   assert(reconnected.choices[1].name == "Hallway" and reconnected.view ~= previous)

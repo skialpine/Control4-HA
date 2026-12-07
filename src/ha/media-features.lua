@@ -14,8 +14,9 @@ M.bits = {
   turn_on = 128,
   turn_off = 256,
   play_media = 512,
-  volume_up = 1024,
-  volume_down = 1024,
+  -- Home Assistant steps the volume of a player that reports either.
+  volume_up = 1028,
+  volume_down = 1028,
   select_source = 2048,
   media_stop = 4096,
   clear_playlist = 8192,

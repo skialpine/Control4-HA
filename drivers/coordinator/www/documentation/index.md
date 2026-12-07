@@ -119,8 +119,10 @@ driver stays connected.
    Home Assistant device and connections, then select **Start migration**. Read
    the return instructions and choose **Start migration** again. Quick Setup
    adds a replacement in the same room with a temporary name and copies
-   supported button and LED settings. If Composer selects the replacement, go
-   back to the Coordinator’s **Quick Setup** to continue.
+   supported button and LED settings. If it can’t, the switch’s row says why and
+   names the Button behavior and LED Behavior to set on the new driver. If
+   Composer selects the replacement, go back to the Coordinator’s **Quick
+   Setup** to continue.
 1. Follow the next step shown for that switch. If a connected device also needs
    to migrate, handle it first and choose **Check connections**. Move any listed
    programming before proceeding. Use **Tools → Detective Suite → Programming**

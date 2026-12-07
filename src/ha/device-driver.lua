@@ -314,7 +314,6 @@ local function sendSetupState(driver, state)
     "button_behavior_summary",
     "linked_settings_help",
     "app_link_available",
-    "migration_available",
   }) do
     if not driver.previous or driver.previous[field] ~= state[field] then
       changed = true
@@ -403,8 +402,9 @@ local function registerSetupCommands(driver)
   require("ha.running-version").install(function()
     return driver.setup ~= nil
   end)
-  require("ha.switch-migration").install(register, driver.family, currentSetup)
-  if driver.family == "media_player" then
+  if driver.family == "switch" then
+    require("ha.switch-replacement").install(currentSetup)
+  elseif driver.family == "media_player" then
     require("ha.media-apps-setup").install(register, currentSetup)
   end
   register("HA_SETUP_GET", "HA_SETUP_STATE", function(owner, _, done)
@@ -490,10 +490,10 @@ local function installHandlers(driver)
   end
 end
 
-local function bindingChanged(driver, id)
+local function bindingChanged(driver, id, bound)
   local setup = driver.setup
   if setup then
-    setup:bindingsChanged(id)
+    setup:bindingsChanged(id, bound)
     if
       driver.visible
       and driver.family == "light"
@@ -506,8 +506,8 @@ local function bindingChanged(driver, id)
 end
 
 local function installBindings(driver)
-  local function onBinding(id)
-    bindingChanged(driver, id)
+  local function onBinding(id, _, bound)
+    bindingChanged(driver, id, bound)
   end
   local function entityChanged()
     if driver.setup then

@@ -3,6 +3,7 @@ local T = require("testlib")
 require("c4_fixtures").virtualClock()
 local codec = require("ha.codec")
 local ids = require("ha.identities")
+local Peer = require("coordinator_peer")
 local contract = require("ha.contract")
 local persist = require("lib.persist")
 local values = require("lib.values")
@@ -10,7 +11,6 @@ local drivers = (arg[0]:match("^(.*[/])") or "") .. "../drivers/"
 local sensor, coordinator = 21, 10
 local target = "binary_sensor.lab_entry"
 local model, file = "HA Binary Sensor", "HA.Binary.Sensor.c4z"
-local input, bindingClass = 999, ids.legacyCoordinatorClass
 local chosen, lastMessage = {}, nil
 
 function C4:GetDeviceID()
@@ -35,68 +35,32 @@ end
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
-function C4:GetBoundProviderDevice(device, binding)
-  return device == sensor and binding == input and coordinator or 0
-end
+-- The sensor's own output, by model; the peer below adds its Coordinator input.
+local outputs = {
+  ["HA Binary Sensor"] = { bindingid = 1, provider = true, bindingclasses = { { class = "CONTACT_SENSOR" } } },
+  ["HA Generic Sensor"] = { bindingid = 500, provider = true, bindingclasses = { { class = "TEMPERATURE_VALUE" } } },
+}
 function C4:GetBindingsByDevice(device)
-  if device == sensor then
-    return {
-      bindings = {
-        {
-          bindingid = input,
-          provider = false,
-          bindingclasses = input == 999
-              and { { class = ids.legacyCoordinatorClass }, { class = ids.coordinatorClass } }
-            or { { class = ids.coordinatorClass } },
-          boundprovider = {
-            bound = { deviceid = coordinator, bindingid = 1, boundclasses = { bindingClass } },
-          },
-        },
-        model == "HA Binary Sensor"
-            and { bindingid = 1, provider = true, bindingclasses = { { class = "CONTACT_SENSOR" } } }
-          or model == "HA Generic Sensor" and {
-            bindingid = 500,
-            provider = true,
-            bindingclasses = { { class = "TEMPERATURE_VALUE" } },
-          }
-          or nil,
-      },
-    }
-  end
-  return {
-    bindings = {
-      {
-        bindingid = 1,
-        provider = true,
-        bindingclasses = { { class = ids.legacyCoordinatorClass }, { class = ids.coordinatorClass } },
-        boundconsumers = {
-          { deviceid = sensor, bindingid = input, boundclasses = { bindingClass } },
-        },
-      },
-    },
-  }
+  return { bindings = { device == sensor and outputs[model] or nil } }
 end
-function SendSecretToDevice(device, command, params)
-  local message = codec.decode(params.PAYLOAD)
+local function receive(message)
   lastMessage = message
   if message.op == "select" then
-    chosen[#chosen + 1] = { device = device, command = command, entities = message.entities }
+    chosen[#chosen + 1] = message.entities
   end
 end
+-- The retained legacy edge: both classes on binding 999, bound with the legacy one.
+local peer = Peer.new({
+  device = sensor,
+  coordinator = coordinator,
+  input = 999,
+  classes = { ids.legacyCoordinatorClass, ids.coordinatorClass },
+  class = ids.legacyCoordinatorClass,
+  receive = receive,
+})
 
 local function deliver(message, kind, data)
-  EC.HA_SUITE_V1({
-    PAYLOAD = codec.encode(codec.object({
-      version = ids.api,
-      kind = kind,
-      coordinator = coordinator,
-      boot = 1,
-      epoch = 1,
-      session = message.session,
-      selection = message.selection,
-      data = codec.object(data),
-    })),
-  })
+  peer.emit(kind, codec.object(data), message)
 end
 
 local function restart()
@@ -128,9 +92,9 @@ OnDriverInit()
 OnDriverLateInit()
 local Setup = require("ha.setup")
 local rebound, bindingsChanged = {}, Setup.bindingsChanged
-function Setup:bindingsChanged(id)
+function Setup:bindingsChanged(id, bound)
   rebound[#rebound + 1] = id
-  return bindingsChanged(self, id)
+  return bindingsChanged(self, id, bound)
 end
 local ok, err = pcall(function()
   OnBindingChanged(1, "CONTACT_SENSOR", true, 30, 1)
@@ -146,22 +110,18 @@ T.eq(
   { Variables.ENTITY_ID, Variables["Selected Endpoint"] },
   { target, target }
 )
-T.eq(
-  "only the saved exact target subscribes",
-  chosen[#chosen],
-  { device = coordinator, command = "HA_SUITE_V1", entities = { target } }
-)
+T.eq("only the saved exact target subscribes", chosen[#chosen], { target })
 T.eq("legacy packets are ignored", UIR.HA_LEGACY_WIRE(), "<legacy_wire>ignore-v1</legacy_wire>")
 restart()
-T.eq("reopening keeps the saved selection", chosen[#chosen].entities, { target })
+T.eq("reopening keeps the saved selection", chosen[#chosen], { target })
 
 T.section("Explicitly clearing a retained selection keeps it clear after reload")
 Properties["Manual entity ID"] = ""
 OnPropertyChanged("Manual entity ID")
-T.eq("cleared selection releases the target", chosen[#chosen].entities, {})
+T.eq("cleared selection releases the target", chosen[#chosen], {})
 T.eq("the legacy variable clears with it", Variables.ENTITY_ID, "")
 restart()
-T.eq("the old property cannot reselect after explicit clear", chosen[#chosen].entities, {})
+T.eq("the old property cannot reselect after explicit clear", chosen[#chosen], {})
 OnDriverDestroyed()
 
 T.section("Generic Sensor retains exact legacy Programming variables across an update and a cold restart")
@@ -207,7 +167,7 @@ T.eq(
   { 999, coordinator }
 )
 T.eq("old variable IDs, types, access and values are retained", readVariables(), original)
-T.eq("exact saved sensor subscribes", chosen[#chosen].entities, { target })
+T.eq("exact saved sensor subscribes", chosen[#chosen], { target })
 T.eq(
   "saved overrides remain readable",
   { Properties["Sensor Type"], Properties["Unit Fallback"] },
@@ -218,7 +178,7 @@ ShimRestartDirector()
 OnDriverInit()
 OnDriverLateInit()
 T.eq("legacy variable IDs remain stable after a cold restart", readVariables(), original)
-T.eq("the same saved sensor subscribes after a cold restart", chosen[#chosen].entities, { target })
+T.eq("the same saved sensor subscribes after a cold restart", chosen[#chosen], { target })
 OnDriverDestroyed()
 
 T.section("A Fan add reserves no target before explicit selection and restores the saved target after reload")
@@ -226,7 +186,8 @@ ShimRestartDirector()
 persist:delete("Values")
 persist:delete("HA.DeviceSelection")
 model, file, target = ids.packages.fan.model, ids.packages.fan.file, "fan.lab_ceiling"
-input, bindingClass = 1, ids.coordinatorClass
+peer.restore()
+peer = Peer.new({ device = sensor, coordinator = coordinator, receive = receive })
 Properties["Entity ID"], Properties["Manual entity ID"] = nil, ""
 chosen = {}
 assert(loadfile(drivers .. "fan/driver.lua"))()
@@ -250,10 +211,10 @@ deliver(lastMessage, "result", {
   status = "verified",
 })
 T.eq("the selected Fan is persisted", Variables["Selected Endpoint"], target)
-T.eq("only the requested Fan subscribes", chosen[#chosen].entities, { target })
+T.eq("only the requested Fan subscribes", chosen[#chosen], { target })
 local beforeReload = lastMessage
 restart()
-T.eq("the same target is offered after reload", chosen[#chosen].entities, { target })
+T.eq("the same target is offered after reload", chosen[#chosen], { target })
 local snapshot = { entity_id = target, state = "off", attributes = codec.object({ supported_features = 48 }) }
 deliver(beforeReload, "snapshot", snapshot)
 T.falsy("reload waits for a new snapshot before permitting power", ReceivedFromProxy(5001, "ON"))
@@ -284,7 +245,7 @@ deliver(
 T.eq("the Fan shows the new state", Variables["State"], "On")
 T.eq("its variable values wait for one deferred write, as every family's do", stored, {})
 OnDriverDestroyed()
-T.truthy("stopping the driver writes them", table.concat(stored, " "):find("Values", 1, true))
+T.contains("stopping the driver writes them", table.concat(stored, " "), "Values")
 PersistSetValue = persistSet
 
 T.section("Climate's Temperature input on binding 1 is not treated as its Coordinator")

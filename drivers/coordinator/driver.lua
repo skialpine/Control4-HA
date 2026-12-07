@@ -587,13 +587,26 @@ end
 
 EC.suppressDebug["Call Service"] = true
 EC.suppressDebug.Call_Service = true
+-- The Call Service failure Last action shows and the call that made it: a later
+-- call's success clears it, an older call's success finishing late does not.
+local serviceProblem, serviceCalls = nil, 0
 EC.Call_Service = function(params)
   if ready and hub then
     local current = hub
+    serviceCalls = serviceCalls + 1
+    local call = serviceCalls
     local function report(ok, problem)
-      if not ok and ready and current == hub then
+      if not ready or current ~= hub then
+        return
+      elseif not ok then
+        serviceProblem = { text = problem, call = call }
         UpdateProperty("Last action", problem)
         SetPropertyVisible("Last action", true)
+      elseif serviceProblem and serviceProblem.call < call and Properties["Last action"] == serviceProblem.text then
+        -- Only the failure goes: another action's result stays.
+        serviceProblem = nil
+        UpdateProperty("Last action", "")
+        SetPropertyVisible("Last action", false)
       end
     end
     if not pcall(current.programmedService, current, params, report) then
@@ -661,13 +674,13 @@ EC.RetrySelected = function()
     SetPropertyVisible("Last action", true)
   end
 end
-OBC[1] = function()
+OBC[1] = function(_, _, bIsBound, otherDeviceId)
   local span = metrics:start("binding.reconcile")
   if legacy then
     legacy:bindingChanged()
   end
   if hub then
-    hub:reconcileBindings()
+    hub:reconcileBindings(bIsBound == false and tonumber(otherDeviceId) or nil)
   end
   metrics:finish(span, "ok")
 end

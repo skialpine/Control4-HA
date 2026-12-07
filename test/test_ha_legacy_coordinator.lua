@@ -128,7 +128,9 @@ T.eq("one reply can serve a stable group sharing the exact entity", #replies, 1)
 T.section("A retired request has no remaining authority")
 for _, retire in ipairs({
   function()
+    -- A newly bound peer, which Director reports as a binding change.
     devices[23] = child("HA Light", "light.hall")
+    legacy:bindingChanged()
   end,
   function()
     devices[22].entity = "light.changed"
@@ -497,5 +499,62 @@ connection.state = "connected"
 connection.onState(connection.state)
 legacy:refresh()
 T.eq("reconnect does not read the released selection again", connection.reads, 1)
+
+T.section("A burst of state changes reads the peers once per binding change")
+do
+  fixture("HA Light", "light.hall")
+  devices[23] = child("HA Light", "", "SKIALPINE_HA_SUITE_V1")
+  devices[23].file, devices[23].version = "HA.Light.c4z", "20261117"
+  local builds, wireChecks, propertyReads = 0, 0, 0
+  local bindings, properties = C4.GetBindingsByDevice, GetDeviceProperties
+  function C4:GetBindingsByDevice(id)
+    builds = builds + (id == owner and 1 or 0)
+    return bindings(self, id)
+  end
+  function C4:SendUIRequest(device, command)
+    wireChecks = wireChecks + 1
+    if device == 23 and command == "HA_LEGACY_WIRE" then
+      return "<legacy_wire>ignore-v1</legacy_wire>"
+    end
+  end
+  function GetDeviceProperties(id)
+    propertyReads = propertyReads + 1
+    return properties(id)
+  end
+  request("light.hall")
+  connection.pending:resolve(state("light.hall"))
+  local entry = legacy.hub.entities["light.hall"]
+  builds, wireChecks, propertyReads = 0, 0, 0
+  local function burst()
+    for _ = 1, 10 do
+      legacy.hub:_members(entry, "state", state("light.hall"), entry.legacy)
+    end
+  end
+  burst()
+  T.eq(
+    "ten pushes publish with no peer reads but each original's settings",
+    { #replies, builds, wireChecks, propertyReads },
+    { 11, 0, 0, 10 }
+  )
+  builds, wireChecks = 0, 0
+  legacy:refresh()
+  local onePlan = { builds, wireChecks }
+  T.eq("one plan asks the suite peer once", wireChecks, 1)
+  builds, wireChecks = 0, 0
+  legacy:bindingChanged()
+  entry = legacy.hub.entities["light.hall"]
+  burst()
+  -- Director calls bindingChanged before its own bindings change, so the peers it
+  -- reads then are not kept: the burst's first delivery reads them once more.
+  T.eq(
+    "a binding change reads the peers for itself and once more for the next burst",
+    { builds, wireChecks },
+    { onePlan[1] * 2, onePlan[2] * 2 }
+  )
+  devices[22].debug = "On"
+  burst()
+  T.eq("Debug Mode on an original still mutes the next push", #replies, 21)
+  C4.GetBindingsByDevice, GetDeviceProperties = bindings, properties
+end
 clock.restore()
 T.finish()

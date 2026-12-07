@@ -5,6 +5,7 @@ local Color = require("lib.light.color")
 local Range = require("lib.light.range")
 local codec = require("ha.codec")
 local ids = require("ha.identities")
+local Peer = require("coordinator_peer")
 local persist = require("lib.persist")
 
 local function rig(name, entity, modes, rates)
@@ -13,14 +14,8 @@ local function rig(name, entity, modes, rates)
     settleMs = 1500,
     load = function(h, initial)
       h.proxy.links = ids.lightLinks
-      local c4 = C4
-      local device = c4:GetDeviceID()
-      local coordinator = device + 1
-      local previousProvider, previousBindings = c4.GetBoundProviderDevice, c4.GetBindingsByDevice
-      local previousProperty = c4.UpdateProperty
-      local previousSend = SendSecretToDevice
-      local lease
-      local transport, epoch = true, 1
+      local previousProperty = C4.UpdateProperty
+      local transport = true
       local state = initial or { on = false, level = 0.6, color = { x = 0.4, y = 0.4, mode = "xy" } }
       local motion
       local function current()
@@ -32,51 +27,12 @@ local function rig(name, entity, modes, rates)
         return { on = level > 0, level = level, color = state.color }
       end
 
-      function c4:GetBoundProviderDevice(consumer, binding)
-        if consumer == device and binding == ids.lightCoordinatorBinding then
-          return coordinator
-        end
-        return previousProvider(self, consumer, binding)
-      end
-      function c4:UpdateProperty(name, value)
+      function C4:UpdateProperty(name, value)
         Properties[name] = value
       end
-      function c4:GetBindingsByDevice(target)
-        local existing = previousBindings(self, target)
-        local bindings = (existing and existing.bindings) or {}
-        if target == device or target == coordinator then
-          bindings[#bindings + 1] = {
-            provider = target == coordinator,
-            bindingid = target == coordinator and ids.coordinatorBinding or ids.lightCoordinatorBinding,
-            bindingclasses = { { class = ids.coordinatorClass } },
-            boundprovider = target == device
-                and { bound = { deviceid = coordinator, bindingid = 1, boundclasses = { ids.coordinatorClass } } }
-              or nil,
-            boundconsumers = target == coordinator and {
-              {
-                deviceid = device,
-                bindingid = ids.lightCoordinatorBinding,
-                boundclasses = { ids.coordinatorClass },
-              },
-            } or nil,
-          }
-        end
-        return { bindings = bindings }
-      end
-
+      local peer
       local function emit(kind, data)
-        EC.HA_SUITE_V1({
-          PAYLOAD = codec.encode({
-            version = ids.api,
-            coordinator = coordinator,
-            boot = 1,
-            epoch = epoch,
-            session = lease.session,
-            selection = lease.selection,
-            kind = kind,
-            data = data,
-          }),
-        })
+        peer.emit(kind, data)
       end
       local function readiness(snapshotted)
         emit("readiness", {
@@ -102,19 +58,14 @@ local function rig(name, entity, modes, rates)
         return codec.object({ entity_id = entity, state = state.on and "on" or "off", attributes = attrs })
       end
       local function report(partial)
-        if not transport or not lease then
+        if not transport or not peer.lease then
           return
         end
         emit("state", snapshot(partial))
         readiness(true)
       end
-      function SendSecretToDevice(target, cmd, params)
-        if target ~= coordinator or cmd ~= "HA_SUITE_V1" then
-          return previousSend(target, cmd, params)
-        end
-        local data = codec.decode(params.PAYLOAD)
+      local function receive(data)
         if data.op == "select" then
-          lease = data
           emit("selected", codec.object({}))
           if data.entities[1] == entity then
             readiness(false)
@@ -177,6 +128,7 @@ local function rig(name, entity, modes, rates)
           end
         end
       end
+      peer = Peer.new({ input = ids.lightCoordinatorBinding, receive = receive })
 
       local restoreClock = h.clock.restore
       local destroy
@@ -184,9 +136,8 @@ local function rig(name, entity, modes, rates)
         if destroy then
           destroy()
         end
-        c4.GetBoundProviderDevice, c4.GetBindingsByDevice = previousProvider, previousBindings
-        c4.UpdateProperty = previousProperty
-        SendSecretToDevice = previousSend
+        peer.restore()
+        C4.UpdateProperty = previousProperty
         restoreClock()
       end
       if not initial then
@@ -217,11 +168,11 @@ local function rig(name, entity, modes, rates)
           end
         end,
         drop = function()
-          transport, epoch = false, epoch + 1
+          transport, peer.epoch = false, peer.epoch + 1
           readiness(false)
         end,
         back = function()
-          transport, epoch = true, epoch + 1
+          transport, peer.epoch = true, peer.epoch + 1
           readiness(false)
           report()
         end,

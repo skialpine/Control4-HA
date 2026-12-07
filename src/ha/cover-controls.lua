@@ -107,9 +107,73 @@ function M.offersProperty(adapter, name, allowTilt)
       and (state.tilt ~= nil or M.has(state, slats.open) or M.has(state, slats.close) or M.has(state, slats.set))
 end
 
+-- Why the cover can't take an action it does not report, by action. %s is the
+-- driver's noun for it, cover or door.
+local unsupported = {
+  open_cover = "This %s can't open. Check what it supports in Home Assistant.",
+  close_cover = "This %s can't close. Check what it supports in Home Assistant.",
+  stop_cover = "This %s can't stop partway. Use Open or Close instead.",
+  open_cover_tilt = "This %s can't tilt open. Use Open or Close instead.",
+  close_cover_tilt = "This %s can't tilt closed. Use Open or Close instead.",
+  stop_cover_tilt = "This %s can't stop tilting partway. Use Open Tilt or Close Tilt instead.",
+}
+
+local function noun(adapter)
+  return adapter.definition.noun or "cover"
+end
+
+local function outOfRange(adapter)
+  return adapter:refuse("Give the " .. noun(adapter) .. " a position from 0 to 100.")
+end
+
+-- Why a position can't be set: the cover can't, or the installer's Position
+-- control keeps it to open and close. The native editor's slider suggests 0
+-- and 100; Programming suggests Open and Close.
+local function positionRefusal(adapter, state, axis, percent, native)
+  local goal = (axis == slats and "tilt to " or "go to ") .. percent .. "%"
+  local instead = native and "Use 0 to close it or 100 to open it"
+    or axis == slats and "Use Open Tilt or Close Tilt"
+    or "Use Open or Close"
+  if M.has(state, axis.set) then
+    return adapter:refuse(
+      "Position control is set to Open and close, so the "
+        .. noun(adapter)
+        .. " can't "
+        .. goal
+        .. ". "
+        .. instead
+        .. ", or set Position control to Positional."
+    )
+  elseif axis == slats and not native then
+    return adapter:refuse("This " .. noun(adapter) .. " can't " .. goal .. ". " .. instead .. " instead.")
+  end
+  return adapter:refuse(
+    "This "
+      .. noun(adapter)
+      .. " only opens and closes, so it can't "
+      .. goal
+      .. ". "
+      .. instead
+      .. (native and "." or " instead.")
+  )
+end
+
+-- A command the cover can't take sends nothing and says why. An unknown
+-- request, such as a proxy command this module does not handle, does nothing.
 function M.command(adapter, action, value)
+  if action == nil then
+    return false
+  end
+  local positionAxis = (action == lift.set and lift) or (action == slats.set and slats) or nil
+  local percent = positionAxis and M.percent(value)
+  if positionAxis and not percent then
+    return outOfRange(adapter)
+  end
   local state = adapter:confirmed()
-  if action == "toggle" and state then
+  if not state then
+    return adapter:unready()
+  end
+  if action == "toggle" then
     if state.status == "open" then
       action = "close_cover"
     elseif state.status == "closed" then
@@ -119,16 +183,16 @@ function M.command(adapter, action, value)
     elseif adapter.definition.toggleReverses and state.status == "closing" then
       action = "open_cover"
     else
-      return false
+      return adapter:refuse(
+        "The " .. noun(adapter) .. " is moving, so Toggle can't tell which way to go. Use Open or Close."
+      )
     end
   end
-  if action == lift.set or action == slats.set then
-    local axis = action == slats.set and slats or lift
-    local percent = M.percent(value)
-    if not percent or not canSetPosition(state, axis) then
-      return false
+  if positionAxis then
+    if not canSetPosition(state, positionAxis) then
+      return positionRefusal(adapter, state, positionAxis, percent)
     end
-    local key = axis == slats and "tilt_position" or "position"
+    local key = positionAxis == slats and "tilt_position" or "position"
     return adapter:command(action, { [key] = percent })
   end
   if M.has(state, action) then
@@ -141,7 +205,9 @@ function M.command(adapter, action, value)
       return adapter:command(axis.set, { [key] = action == axis.open and 100 or 0 })
     end
   end
-  return false
+  return adapter:refuse(
+    (unsupported[action] or "This %s can't do that. Check what it supports in Home Assistant."):format(noun(adapter))
+  )
 end
 
 local function movement(state, axis)
@@ -153,7 +219,7 @@ end
 local function step(adapter, axis)
   local state = adapter:confirmed()
   if not state then
-    return false
+    return adapter:unready()
   elseif adapter.definition.toggleReverses then
     -- A door stops if it can, and otherwise acts like Toggle.
     return M.command(adapter, movement(state, axis) and M.has(state, axis.stop) and axis.stop or "toggle")
@@ -168,7 +234,10 @@ local function step(adapter, axis)
   elseif position and adapter.coverDirection then
     return M.command(adapter, adapter.coverDirection == "opening" and axis.close or axis.open)
   end
-  return false
+  -- Stopped partway with no movement seen since the driver started.
+  return adapter:refuse(
+    "The " .. noun(adapter) .. " stopped partway, so the button can't tell which way to move it. Use Open or Close."
+  )
 end
 
 local function publishCapabilities(state, axis)
@@ -193,20 +262,11 @@ function M.installNative(adapter, allowTilt)
       elseif target == 0 or target == 100 then
         return M.command(adapter, target == 0 and axis.close or axis.open)
       elseif not target then
-        return adapter:refuse("Give the cover a position from 0 to 100.")
+        return outOfRange(adapter)
       elseif not state then
         return adapter:unready()
-      elseif M.has(state, axis.set) then
-        -- The cover can take a position; the installer's setting keeps it to open and close.
-        return adapter:refuse(
-          "Position control is set to Open and close, so the cover can't go to "
-            .. target
-            .. "%. Use 0 to close it or 100 to open it, or set Position control to Positional."
-        )
       end
-      return adapter:refuse(
-        "This cover only opens and closes, so it can't go to " .. target .. "%. Use 0 to close it or 100 to open it."
-      )
+      return positionRefusal(adapter, state, axis, target, true)
     elseif command == "LEVEL_TOGGLE" or command == "TOGGLE" then
       if axis == lift then
         return M.command(adapter, "toggle")

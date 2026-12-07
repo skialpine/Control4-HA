@@ -8,7 +8,7 @@ local allowed = { [M.switcher] = true }
 M.all = { M.switcher }
 -- Each package's installer label, model and proxies, for suite updates.
 M.packages = {
-  { family = "Media apps", file = M.switcher, model = "HA Media Apps", proxies = { ["5001"] = "avswitch" } },
+  { label = "Media apps", file = M.switcher, model = "HA Media Apps", proxies = { ["5001"] = "avswitch" } },
 }
 
 -- A checked copy of a requested file list, or nil when any entry is not one

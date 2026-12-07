@@ -205,8 +205,7 @@ function Gestures:message(kind, data, evidenceReady)
     or not codec.isObject(attrs)
     or attrs.bridge_control_id ~= self.control
     or (self.device and attrs.bridge_source_device_id ~= self.device)
-    or type(attrs.bridge_contract_version) ~= "string"
-    or not attrs.bridge_contract_version:match("^1%.%d+$")
+    or not gestureContract.bridgeVersion(attrs.bridge_contract_version)
     or not gestureContract.identity(attrs.bridge_session_id)
     or (attrs.bridge_update_kind ~= "snapshot" and attrs.bridge_update_kind ~= "gesture")
   then

@@ -1026,7 +1026,7 @@ do
   )
   local unnamed = message({ entity = "sensor.gone" })
   T.contains("without a label it is the original's selected device", unnamed, "the original's selected device")
-  T.falsy("the entity ID stays out of the message", unnamed:find("sensor.gone", 1, true))
+  T.excludes("the entity ID stays out of the message", unnamed, "sensor.gone")
   T.contains(
     "a connection Quick Setup does not know is named as such",
     message({ entity = "sensor.head_temp", interfaces = false }),
@@ -2710,7 +2710,11 @@ f.wizard.batch, f.wizard.preview = nil, review
 f.wizard.list = function()
   return {}, { [f.original.id] = f.record }, revision
 end
-T.truthy("a preview cannot start without a project backup", f.wizard:start(review.token, false).error)
+T.eq(
+  "a preview cannot start without a project backup",
+  f.wizard:start(review.token, false).error,
+  "Review the drivers and confirm your backup before starting."
+)
 T.eq("an unapproved migration does not touch the original", #f.calls, 0)
 local journal
 f.wizard.save = function(self)
@@ -2719,7 +2723,11 @@ end
 f.wizard:start(review.token, true)
 T.eq("approval checkpoints the existing staged record", f.record.phase, "review")
 f.wizard.batch = codec.storedObject(journal)
-T.truthy("a stale page cannot resume the saved batch", f.wizard:resume("previous-approval").error)
+T.eq(
+  "a stale page cannot resume the saved batch",
+  f.wizard:resume("previous-approval").error,
+  "Choose Refresh status, then continue."
+)
 f.settings = settings(62, 750)
 f.wizard:resume(review.token)
 T.eq("resume reuses the saved replacement", f.wizard.batch.records[1].destination, 61)
@@ -2764,7 +2772,11 @@ do
     return { started = true }
   end
   current.source.room_id = 98
-  T.truthy("a real project change still blocks Start", scenario.wizard:start("review-fixture", true).error)
+  T.eq(
+    "a real project change still blocks Start",
+    scenario.wizard:start("review-fixture", true).error,
+    "The project changed. Review the drivers again before starting."
+  )
   current.source.room_id = approved.source.room_id
   T.truthy("equivalent saved scene settings pass Start", scenario.wizard:start("review-fixture", true).started)
   T.eq("Start retains the reviewed snapshot", approved.source.lighting, scene("0.1"))

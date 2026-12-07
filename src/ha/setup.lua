@@ -17,7 +17,6 @@ local gestureContract = require("ha.gesture-contract")
 local indicators = require("ha.indicators")
 local indicatorPrograms = require("ha.indicator-programs")
 local catalogNames = require("ha.catalog-names")
-local migration = require("ha.switch-migration")
 local foundation = require("ha.foundation")
 local log = require("lib.logging")
 local Setup = {}
@@ -644,7 +643,7 @@ function Setup:propertyChanged(original)
   end)
 end
 
-function Setup:bindingsChanged(id)
+function Setup:bindingsChanged(id, bound)
   if id == ids.coordinatorBinding or id == ids.lightCoordinatorBinding then
     initialCoordinator.remember(self.consumer.device, id)
     if self.assigningCoordinator then
@@ -660,6 +659,12 @@ function Setup:bindingsChanged(id)
   self.working = nil
   if id ~= ids.coordinatorBinding and id ~= ids.lightCoordinatorBinding then
     self:readLinks()
+  elseif bound == false then
+    -- Director runs this before its own bindings change, so selecting again
+    -- would still find the old Coordinator: let it go and say so instead.
+    self.consumer:release("binding")
+    self:render()
+    return
   end
   self:activate()
 end
@@ -985,7 +990,6 @@ end
 
 function Setup:view()
   local state = self:deviceView()
-  state.migration_available = migration.reviewAvailable(self.family, self.config ~= nil or self.linked == true)
   state.button_behavior_summary = self:buttonBehaviorSummary()
   local adapter = self.adapter
   local target = self:mode() == LOCAL and adapter and adapter.targetState and adapter:targetState()

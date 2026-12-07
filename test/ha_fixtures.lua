@@ -7,12 +7,38 @@ require("lib.utils")
 
 local M = {}
 local shimGetDevices = C4.GetDevices
+-- The shim's SendToProxy checks its arguments as a controller does.
+local shimSendToProxy = C4.SendToProxy
 -- The suite's own GetDeviceBindings, kept before any test replaces the global.
 local realGetDeviceBindings = GetDeviceBindings
 assert(
   debug.getinfo(realGetDeviceBindings, "S").source:find("lib/utils.lua", 1, true),
   "require ha_fixtures before replacing GetDeviceBindings"
 )
+
+--- `value` as the far end reads it: encoded to JSON and decoded again.
+function M.wire(value)
+  local codec = require("ha.codec")
+  return codec.decode(codec.encode(value))
+end
+
+--- Lets one test act as several drivers: C4:GetDeviceID answers `first`, and
+--- the returned at(device, fn) runs fn as `device`, then answers as before
+--- and returns fn's result, or raises its error.
+function M.devices(first)
+  local current = first
+  function C4:GetDeviceID()
+    return current
+  end
+  return function(device, fn)
+    local previous = current
+    current = device
+    local ok, result = pcall(fn)
+    current = previous
+    assert(ok, result)
+    return result
+  end
+end
 
 --- Puts every suite package in the Coordinator's own package, as a release
 --- carries them, so InstallDrivers can install any of them in the driver store.
@@ -108,8 +134,7 @@ function M.consumer(requests, ready, options)
     -- Reads a test answers at once by name, kept out of the request list.
     local answer = operation == "data" and options.answers and options.answers[arguments.read]
     if answer then
-      local codec = require("ha.codec")
-      promise:resolve(codec.decode(codec.encode(answer)))
+      promise:resolve(M.wire(answer))
       return promise
     end
     local list = type(requests) == "function" and requests() or requests
@@ -181,8 +206,10 @@ function M.adapter(module, entity, opts)
   opts = opts or {}
   local codec = require("ha.codec")
   local rig = { entity = entity, notes = {}, events = {}, requests = {}, results = {} }
-  function C4:SendToProxy(binding, command, params, direction)
+  function C4:SendToProxy(...)
+    local binding, command, params, direction = ...
     rig.notes[#rig.notes + 1] = { binding = binding, command = command, params = params, direction = direction }
+    return shimSendToProxy(self, ...)
   end
   function C4:FireEventByID(id)
     rig.events[#rig.events + 1] = id

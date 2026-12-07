@@ -16,7 +16,7 @@ The existing HA/C4 work has proved useful device selection, gestures, LEDs and l
 - Delegate native lighting to the template Light V2 library, with HA and connected-C4 adapters, scenes, color/CCT, presets, groups, gesture programming and supported indicator LEDs.
 - The installer extracts one release ZIP and selects all included suite packages together in Composer's Add or Update Driver dialog. This process also applies to later releases that introduce more driver families. The installer enables automatic updates once on the Coordinator. Later Production or Pre-release updates run without Composer or per-release approval. Apply the same release to every installed suite package in one operation and verify all installed instances before declaring success.
 - Keep HA implementation in its separate repository. Retain native operation without the optional integration; version the richer catalog/preparation boundary explicitly.
-- Deliver tested initial-family installation/migration guides and a portable AI setup skill, with complete manuals required before GA. Keep HA Marketplace acceptance and verified installation as GA gates, not blockers for the initial feedback milestone.
+- Deliver tested initial-family installation/migration guides and a portable AI setup skill, with complete manuals required before GA. Require a qualified, published HA integration release before GA; its Marketplace acceptance is the integration's own publication step and does not block suite GA (owner decision, 2026-12-06).
 - Preserve credit and provenance for bphillips09/BP, Finite Labs, Control4 and other reused sources; resolve unclear source reuse terms before distribution.
 
 ## Capabilities
@@ -33,7 +33,7 @@ The existing HA/C4 work has proved useful device selection, gestures, LEDs and l
 - `migration-assistance`: legacy inventory, migration mapping and qualified optional automation.
 - `ai-configuration-assistant`: portable, documented HA configuration and C4 installation assistance.
 - `integration-test-lab`: isolated project HA, simulated device coverage, fault injection and explicit hardware qualification limits.
-- `release-readiness`: feature qualification, licensing and HA Marketplace gates before GA.
+- `release-readiness`: feature qualification, licensing and the HA integration release gate before GA.
 
 ### Modified Capabilities
 

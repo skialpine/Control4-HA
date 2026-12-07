@@ -2,12 +2,13 @@
 -- and a refused transfer tells the installer why.
 local T = require("testlib")
 require("ha_fixtures")
+local root = require("c4_fixtures").repoRoot()
 local legacyProfile = require("ha.legacy-driver-profile")
 local shared = require("ha.upgrade-shared")
 
 T.section("Each family a legacy profile hands settings to accepts them")
 local adapters = {}
-for path in io.popen("ls drivers/*/driver.lua"):lines() do
+for path in io.popen(string.format("ls %q/drivers/*/driver.lua", root)):lines() do
   local source = io.open(path):read("*a")
   local family = source:match('install%("([%w_]+)"')
   local module = source:match('require%("(ha%.[%w%-]+%-adapter)"%)')

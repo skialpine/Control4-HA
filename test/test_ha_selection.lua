@@ -1,9 +1,6 @@
 local T = require("testlib")
-local codec = require("ha.codec")
 local Selection = require("ha.selection")
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
+local wire = require("ha_fixtures").wire
 local revision, device, registry = string.rep("a", 64), string.rep("b", 32), string.rep("c", 32)
 local native = wire({ entity_id = "light.native", domain = "light", name = "Native", attributes = {} })
 local physical = wire({

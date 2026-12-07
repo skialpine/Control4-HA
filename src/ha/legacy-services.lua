@@ -2,6 +2,7 @@
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local operations = require("ha.operations")
+local originals = require("ha.legacy-originals")
 local M = {}
 local empty = {}
 local services = {
@@ -56,52 +57,16 @@ local services = {
 }
 services.input_boolean = services.switch
 
-local families = {
-  ["HA Alarm Panel"] = { "102", "alarm_control_panel" },
-  ["HA Binary Sensor"] = { "102", "binary_sensor" },
-  ["HA Blinds"] = { "102", "cover" },
-  ["HA Fan"] = { "104", "fan" },
-  ["HA Garage Door"] = { "101", "cover" },
-  ["HA Generic Sensor"] = { "110", "sensor" },
-  ["HA Light"] = { "106", "light" },
-  ["HA Lock"] = { "102", "lock" },
-  ["HA Media Player"] = { "102", "media_player" },
-  ["HA Switch"] = { "106", "switch" },
-  ["HA Thermostat"] = { "108", "climate" },
-}
-
-local releasedFanVariants = {
-  ["HA.Fan.3-speed.c4z"] = "103",
-  ["HA.Fan.4-speed.c4z"] = "103",
-  ["HA.Fan.5-speed.c4z"] = "103",
-  ["HA.Fan.6-speed.c4z"] = "103",
-  ["HA.Fan.9-speed.c4z"] = "104",
-}
-
 function M.family(file, model, manufacturer, version)
-  local spec = families[model]
-  if not spec or manufacturer ~= "BP" then
-    return nil
-  end
-  version = tostring(version)
-  if file == model:gsub(" ", ".") .. ".c4z" then
-    if
-      version == spec[1]
-      or (model == "HA Alarm Panel" and version == "101")
-      or (model == "HA Fan" and version == "102")
-    then
-      return model
-    end
-  elseif model == "HA Fan" and releasedFanVariants[file] == version then
-    return model
-  end
+  return originals.released(file, model, manufacturer, version) and model or nil
 end
 
 local domainOf = contract.entityDomain
 
 function M.selected(model, entity)
   local domain = domainOf(entity)
-  return families[model] and (families[model][2] == domain or (model == "HA Switch" and domain == "input_boolean"))
+  local row = originals.models[model]
+  return row and (row.domain == domain or (model == "HA Switch" and domain == "input_boolean"))
 end
 
 -- A trusted original can only target its own primary or enabled auxiliary
@@ -118,7 +83,7 @@ function M.property(model, domain, service)
   if model == "HA Garage Door" and service ~= "open_cover" and service ~= "close_cover" then
     return nil
   end
-  if families[model][2] == domain or (model == "HA Switch" and domain == "input_boolean") then
+  if originals.models[model].domain == domain or (model == "HA Switch" and domain == "input_boolean") then
     return "Entity ID"
   end
 end

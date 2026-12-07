@@ -207,6 +207,9 @@ T.eq("Expiry presses the selected clear-hold button", {
   lastRequest().target.entity_id,
 }, { "button", "press", "button.hall_clear" })
 T.eq("Expiry returns the hold to Off", lastNote("HOLD_MODE_CHANGED"), { MODE = "Off" })
+rig.results = {}
+rig.requests[#rig.requests].promise:resolve({})
+T.eq("The automatic press reports nothing to Last Command Result", rig.results, {})
 local presses = #rig.requests
 T.truthy("A manual setpoint is sent", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
 T.eq(
@@ -288,8 +291,8 @@ T.eq("The preset goes to the thermostat", { lastRequest().domain, lastRequest().
   { preset_mode = "eco" },
 })
 local extras = lastNote("EXTRAS_SETUP_CHANGED").XML
-T.truthy("Navigator offers the comfort list", extras:find('command="THERMOSTAT_EXTRA_comfortSwitch"', 1, true) ~= nil)
-T.truthy("Navigator offers HA presets", extras:find('value="eco"', 1, true) ~= nil)
+T.contains("Navigator offers the comfort list", extras, 'command="THERMOSTAT_EXTRA_comfortSwitch"')
+T.contains("Navigator offers HA presets", extras, 'value="eco"')
 T.truthy(
   "The current helper option shows as Home",
   lastNote("EXTRAS_STATE_CHANGED").XML:find('id="comfortSwitch" value="Home"', 1, true) ~= nil
@@ -297,6 +300,26 @@ T.truthy(
 T.truthy("Navigator can choose Sleep", ReceivedFromProxy(5001, "EXTRAS_CHANGE_COMFORT", { value = "Sleep" }))
 T.eq("Sleep selects its option", lastRequest().service_data, { option = "Sleep" })
 T.truthy("Navigator can choose a preset", ReceivedFromProxy(5001, "SELECT_HA_PRESET_MODE", { value = "eco" }))
+local beforeUnknown = #rig.requests
+T.falsy(
+  "A name that is neither mapped nor a preset is refused",
+  ExecuteCommand("Set Comfort Setting", { Mode = "turbo" })
+)
+T.eq(
+  "and lists the thermostat's presets",
+  Variables["Last Command Result"],
+  "turbo is not a preset this thermostat offers. Choose one of: eco, comfort."
+)
+T.falsy(
+  "An unknown comfort setting is refused",
+  ReceivedFromProxy(5001, "EXTRAS_CHANGE_COMFORT", { value = "Vacation" })
+)
+T.eq(
+  "and lists the mapped settings",
+  Variables["Last Command Result"],
+  "Vacation is not a comfort setting this thermostat offers. Choose one of: Away, Home, Sleep."
+)
+T.eq("Neither refusal sends anything", #rig.requests, beforeUnknown)
 report("state", "select.hall_mode", "unavailable", selector)
 T.eq("A lost helper withdraws only its comfort names", GetCommandParamList("Set Comfort Setting", "Mode"), {
   "eco",
@@ -309,6 +332,12 @@ T.falsy(
 T.truthy(
   "The status names the affected feature",
   Properties["Comfort Status"]:find("mode selection helper is unavailable") ~= nil
+)
+T.falsy("Navigator's comfort choice is refused", ReceivedFromProxy(5001, "EXTRAS_CHANGE_COMFORT", { value = "Away" }))
+T.eq(
+  "and says the helper is unavailable",
+  Variables["Last Command Result"],
+  "The mode selection helper is unavailable. Check it in Home Assistant, then try again."
 )
 T.truthy("Setpoints still work without the helper", ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 22 }))
 T.eq("The setpoint reaches the thermostat", lastRequest().service_data, { temperature = 22 })
@@ -363,9 +392,9 @@ owner, report = thermostat({ ["Scheduling Enabled"] = "True", ["Hold Modes Enabl
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("Scheduling is advertised", lastNote("DYNAMIC_CAPABILITIES_CHANGED").CAN_PRESET_SCHEDULE, "true")
 local fields = lastNote("PRESET_FIELDS_CHANGED").XML
-T.truthy("Preset fields include the HA modes", fields:find('value="heat_cool"', 1, true) ~= nil)
-T.truthy("Preset fields include both bounds", fields:find('id="heat_setpoint_f"', 1, true) ~= nil)
-T.truthy("Preset fields include the fan", fields:find('id="fan_mode"', 1, true) ~= nil)
+T.contains("Preset fields include the HA modes", fields, 'value="heat_cool"')
+T.contains("Preset fields include both bounds", fields, 'id="heat_setpoint_f"')
+T.contains("Preset fields include the fan", fields, 'id="fan_mode"')
 T.truthy(
   "Preset fields use the thermostat's step",
   fields:find('res="0.5"', 1, true) == nil and fields:find('res="1"', 1, true) ~= nil
@@ -378,7 +407,7 @@ local presetXml = '<presets><preset name="Morning &amp; Day" preset_fields="'
   .. "&lt;field id=&quot;script&quot; value=&quot;rm&quot;/&gt;"
   .. '"/></presets>'
 T.truthy("The proxy's presets are saved", ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml }))
-T.truthy("Unknown preset fields are dropped", owner.thermostat.presets:get("Morning & Day").script == nil)
+T.eq("Unknown preset fields are dropped", owner.thermostat.presets:get("Morning & Day").script, nil)
 T.truthy("A Permanent hold blocks scheduled events", lastNote("HOLD_MODE_CHANGED").MODE ~= "Off")
 T.falsy(
   "A scheduled event during a hold is skipped",
@@ -394,6 +423,8 @@ T.eq("Mode and converted bounds go in one request", { rig.requests[1].rpc.servic
   "set_temperature",
   { hvac_mode = "heat_cool", target_temp_low = 20, target_temp_high = 25 },
 })
+T.eq("The fan mode waits for Home Assistant to accept the temperature", #rig.requests, 1)
+rig.requests[1].promise:resolve({})
 T.eq("The preset's fan mode follows", { rig.requests[2].rpc.service, rig.requests[2].rpc.service_data }, {
   "set_fan_mode",
   { fan_mode = "high" },
@@ -404,6 +435,15 @@ T.truthy(
   ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21 }) and lastNote("HOLD_MODE_CHANGED").MODE == "Off"
 )
 T.falsy("An unknown preset is refused", ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Missing" }))
+local beforeRejected = #rig.requests
+rig.results = {}
+T.truthy("The preset applies again", ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" }))
+rig.requests[beforeRejected + 1].promise:reject({ kind = "rejected" })
+for index = beforeRejected + 2, #rig.requests do
+  rig.requests[index].promise:resolve({})
+end
+T.eq("A refused temperature stops the preset", #rig.requests, beforeRejected + 1)
+T.eq("and Last Command Result keeps the refusal", rig.results, { "rejected" })
 owner:destroy()
 owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
 T.truthy("Saved presets survive a reload", owner.thermostat.presets:get("Morning & Day") ~= nil)
@@ -519,6 +559,11 @@ T.eq("The swing mode goes to the thermostat", { lastRequest().service, lastReque
 })
 local swingRequests = #rig.requests
 T.falsy("An unreported swing mode is refused", ExecuteCommand("Set Swing Mode", { Mode = "horizontal" }))
+T.eq(
+  "and lists the swing modes",
+  Variables["Last Command Result"],
+  "horizontal is not a swing mode this thermostat offers. Choose one of: off, vertical, both."
+)
 T.eq("A refused swing mode sends nothing", #rig.requests, swingRequests)
 T.contains("Navigator offers the swing list", noteXml("EXTRAS_SETUP_CHANGED"), 'command="THERMOSTAT_EXTRA_swingMode"')
 T.contains("Navigator shows the current swing mode", noteXml("EXTRAS_STATE_CHANGED"), 'id="swingMode" value="vertical"')

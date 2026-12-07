@@ -17,15 +17,24 @@ local timedHolds = { ["2 Hours"] = 2, ["4 Hours"] = 4 }
 -- Home Assistant's option lists: the service that sets each one, its schedule
 -- preset field and, where Navigator extras offer it directly, its extras list.
 -- The HVAC mode is chosen like the others but has its own preset handling.
-local hvacOption = { field = "hvac_mode", category = "hvac", action = "set_hvac_mode" }
+-- A refusal names the list by its noun.
+local hvacOption = { field = "hvac_mode", category = "hvac", action = "set_hvac_mode", noun = "mode" }
 local options = {
-  { field = "fan_mode", category = "fans", current = "fan", action = "set_fan_mode", label = "Fan Mode" },
+  {
+    field = "fan_mode",
+    category = "fans",
+    current = "fan",
+    action = "set_fan_mode",
+    label = "Fan Mode",
+    noun = "fan mode",
+  },
   {
     field = "preset_mode",
     category = "presets",
     current = "preset",
     action = "set_preset_mode",
     label = "Preset Mode",
+    noun = "preset",
     section = "Preset Modes",
     id = "presetMode",
     command = "SELECT_HA_PRESET_MODE",
@@ -36,6 +45,7 @@ local options = {
     current = "swing",
     action = "set_swing_mode",
     label = "Swing Mode",
+    noun = "swing mode",
     section = "Swing Modes",
     id = "swingMode",
     command = "SELECT_HA_SWING_MODE",
@@ -85,12 +95,28 @@ function M.optionName(value)
 end
 
 -- Request one of Home Assistant's option lists by its exact name or, case
--- insensitively, its label.
+-- insensitively, its label. A name the thermostat does not list sends nothing
+-- and says why. While Home Assistant is down the request is declined without
+-- a reason, as the thermostat's other commands are.
 function M.selectOption(adapter, field, raw)
   local option, state = optionByField[field], adapter:confirmed()
   local list = state and option and state[option.category]
-  local value = list and type(raw) == "string" and (list.allowed[raw] and raw or list.byLabel[raw:lower()])
-  return type(value) == "string" and adapter:command(option.action, { [field] = value })
+  if not list then
+    return false
+  end
+  local value = type(raw) == "string" and (list.allowed[raw] and raw or list.byLabel[raw:lower()])
+  if type(value) == "string" then
+    return adapter:command(option.action, { [field] = value })
+  elseif #list.list == 0 then
+    return adapter:refuse("This thermostat has no " .. option.noun .. "s.")
+  end
+  return adapter:refuse(
+    ("%s is not a %s this thermostat offers. Choose one of: %s."):format(
+      tostring(raw),
+      option.noun,
+      table.concat(list.list, ", ")
+    )
+  )
 end
 
 local function stored(key)
@@ -218,20 +244,43 @@ function M.updateComfortLists(adapter)
   end
 end
 
+-- Why a comfort setting can't be chosen, by M.comfort's reason.
+local comfortRefusal = {
+  off = "Set Mode States Enabled to True, then choose the helper options for Home, Away and Sleep.",
+  missing = comfortStatus.missing,
+  unavailable = "The mode selection helper is unavailable. Check it in Home Assistant, then try again.",
+  ambiguous = comfortStatus.ambiguous,
+  unmapped = comfortStatus.unmapped,
+}
+
+-- A comfort setting that can't be chosen sends nothing and says why. While
+-- Home Assistant is down the request is declined without a reason, as the
+-- thermostat's other commands are.
 function M.selectComfort(adapter, raw)
-  local comfort = M.comfort(adapter)
-  if not comfort or type(raw) ~= "string" then
+  if not adapter:confirmed() then
     return false
   end
+  local comfort, reason = M.comfort(adapter)
+  if not comfort then
+    return adapter:refuse(comfortRefusal[reason])
+  end
   local option = comfort.choices[raw]
-  if not option then
+  if not option and type(raw) == "string" then
     for name, value in pairs(comfort.choices) do
       if name:lower() == raw:lower() or value == raw then
         option = value
       end
     end
   end
-  return option ~= nil and adapter:helperCommand("modeSelector", "select_option", { option = option })
+  if not option then
+    return adapter:refuse(
+      ("%s is not a comfort setting this thermostat offers. Choose one of: %s."):format(
+        tostring(raw),
+        table.concat(comfort.list, ", ")
+      )
+    )
+  end
+  return adapter:helperCommand("modeSelector", "select_option", { option = option })
 end
 
 -- Hold modes --------------------------------------------------------------------
@@ -255,7 +304,7 @@ local function pressClear(adapter)
   if not enabled("Hold Modes Enabled") then
     return
   end
-  if not adapter:helperCommand("clearHold", "press", {}) then
+  if not adapter:helperCommand("clearHold", "press", {}, false) then
     -- Retry once the configured button reports again.
     adapter.pendingClear = select(2, adapter:helper("clearHold")) ~= nil
   else
@@ -353,7 +402,8 @@ M.remoteStore = {
 }
 
 -- Apply a stored preset as one exact temperature and mode request, then its
--- fan mode and HA preset. A schedule event is skipped while a hold applies.
+-- fan mode, HA preset and swing mode, in turn. A schedule event is skipped
+-- while a hold applies.
 function M.applyPreset(adapter, core, name, preset)
   local state = adapter:confirmed()
   if not preset or not state then
@@ -371,21 +421,32 @@ function M.applyPreset(adapter, core, name, preset)
     end
   end
   local parameters = core.presetTemperature(state, mode or state.mode, preset)
-  local sent = false
+  local steps = {}
   if parameters then
     parameters.hvac_mode = mode
     adapter.rangeIntent = nil
-    sent = adapter:command("set_temperature", parameters)
+    steps[1] = { "set_temperature", parameters }
   elseif mode then
-    sent = adapter:command("set_hvac_mode", { hvac_mode = mode })
+    steps[1] = { "set_hvac_mode", { hvac_mode = mode } }
   end
   for _, option in ipairs(options) do
     local value = preset[option.field]
     if value and state[option.category].allowed[value] then
-      sent = adapter:command(option.action, { [option.field] = value }) or sent
+      steps[#steps + 1] = { option.action, { [option.field] = value } }
     end
   end
-  return sent
+  -- Each request waits for Home Assistant to accept the one before, so Last
+  -- Command Result keeps the first refusal. A newer command ends the preset.
+  local function run(index)
+    local step = steps[index]
+    return step ~= nil
+      and adapter:command(step[1], step[2], function(result, latest)
+        if result == "accepted" and latest then
+          run(index + 1)
+        end
+      end)
+  end
+  return run(1)
 end
 
 local function listField(id, label, keys, labels)

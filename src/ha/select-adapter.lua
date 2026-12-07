@@ -72,12 +72,15 @@ function definition.install(adapter)
   end)
   adapter:handle(EC, "Set_Option", function(params)
     local state = adapter:confirmed()
-    if not offered(state, params.Option) then
-      local current = state and table.concat(state.options, ", ") or "unavailable"
-      local message = ("%s is not a current option. Current options: %s."):format(tostring(params.Option), current)
-      values:update("Last Command Result", message, "STRING")
+    if not state then
+      return adapter:unready()
+    elseif not offered(state, params.Option) then
+      local message = ("%s is not a current option. Current options: %s."):format(
+        tostring(params.Option),
+        table.concat(state.options, ", ")
+      )
       log:warn("Set Option: %s", message)
-      return false
+      return adapter:refuse(message)
     end
     return adapter:command("select_option", { option = params.Option })
   end)

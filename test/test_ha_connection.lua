@@ -171,8 +171,8 @@ do
   local before = #captured
   deliver(ws, '{"type":"event","p":"/api/x?token=0a1b2c3d4e&cache=1"}')
   local text = table.concat(captured, "\n", before + 1)
-  T.truthy("the message's kind is traced", text:find("HA message received: event", 1, true))
-  T.falsy("its content is not", text:find("0a1b2c3d4e", 1, true))
+  T.contains("the message's kind is traced", text, "HA message received: event")
+  T.excludes("its content is not", text, "0a1b2c3d4e")
   finish(connection)
   log:setLogLevel("6 - Ultra")
 end

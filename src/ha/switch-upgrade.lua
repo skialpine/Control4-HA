@@ -478,39 +478,31 @@ local function replacementStatus(record, recovery)
   return status(record.destination, record.source)
 end
 
-local function reserve(source, destination)
-  local found
+-- Why another Home Assistant Switch keeps this original from migrating, or
+-- nil. A Switch on another Coordinator selects from a different Home Assistant,
+-- so only this Coordinator's Switches count.
+local function otherReplacementIssue(source, destination)
   for raw in pairs(C4:GetDevicesByC4iName(ids.packages.switch.file) or {}) do
     local id = tonumber(raw)
     if not contract.integer(id) then
-      return nil, "An installed replacement could not be verified."
+      return "An installed replacement could not be verified."
     end
     if id ~= destination then
-      local device = project.device(id)
-      if not device then
-        return nil, "An installed replacement could not be verified."
+      if not project.device(id) then
+        return "An installed replacement could not be verified."
       end
       local provider = contract.provider(id)
-      local foreign = provider and provider ~= tonumber(C4:GetDeviceID())
-      local current = status(id, source, foreign)
-      if current == REPLACEMENT.ready or current == REPLACEMENT.matching then
-        return nil, "Another Control4 switch already controls this Home Assistant device."
-      end
-      if current == REPLACEMENT.unknown then
-        return nil, "Check the existing Home Assistant Switch drivers before migrating."
-      end
-      if current == REPLACEMENT.reserved then
-        if foreign then
-          return nil, "The prepared replacement uses a different Home Assistant connection."
+      if not provider or provider == tonumber(C4:GetDeviceID()) then
+        local current = status(id, source)
+        if current == REPLACEMENT.ready or current == REPLACEMENT.matching then
+          return "Another Control4 switch already controls this Home Assistant device."
         end
-        if found then
-          return nil, "More than one replacement already has a plan for this switch."
+        if current == REPLACEMENT.unknown then
+          return "Check the existing Home Assistant Switch drivers before migrating."
         end
-        found = id
       end
     end
   end
-  return found
 end
 
 local function unverifiedActions(reference)
@@ -1042,7 +1034,7 @@ function Upgrade:listSwitches(scan, rows, records)
           elseif not behavior and not contract.loadDomain(source.entity) then
             record.message = "Check this switch’s selected device in Composer, then refresh the list."
           elseif not behavior then
-            record.destination, record.message = reserve(source)
+            record.message = otherReplacementIssue(source)
           end
           if record.message then
             record.phase = PHASE.blocked
@@ -1060,8 +1052,7 @@ function Upgrade:listSwitches(scan, rows, records)
           else
             record.message = manualWork(source, record) and "Prepare a replacement for review" or "Ready to migrate"
           end
-          local existing = record.destination and project.device(record.destination)
-          record.name = existing and existing.name or page.cut(source.name, 105) .. " (new driver)"
+          record.name = page.cut(source.name, 105) .. " (new driver)"
         end
         records[item.id] = record
         rows[#rows + 1] = record
@@ -1262,7 +1253,6 @@ function switchFlow.rollback(self, record)
   if
     (
       replacementState ~= REPLACEMENT.blank
-      and replacementState ~= REPLACEMENT.reserved
       and replacementState ~= REPLACEMENT.matching
       and replacementState ~= REPLACEMENT.ready
     )
@@ -1842,10 +1832,7 @@ function Upgrade:prepareSwitchStage(record, device)
     local selected = status(device, source)
     local canResume = record.phase == PHASE.restored or (record.phase == PHASE.cutover and legacyLink(source.id) == 0)
     bindAfterRelease = canResume and (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready)
-    assert(
-      selected == REPLACEMENT.blank or selected == REPLACEMENT.reserved or bindAfterRelease,
-      "The replacement already has a selection."
-    )
+    assert(selected == REPLACEMENT.blank or bindAfterRelease, "The replacement already has a selection.")
     if not bindAfterRelease then
       self:bindReplacement(device, source.room_id, new.input)
     end
@@ -1939,10 +1926,8 @@ function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
   assert(sameStage(record, destination), "The replacement’s name or room changed.")
   local linked = destination.provider == self.coordinator and contract.provider(device) == self.coordinator
   local detached = bindAfterRelease and not linked and destination.provider == 0
-  local another, problem = reserve(source, device)
   assert(
-    not another
-      and not problem
+    not otherReplacementIssue(source, device)
       and (linked or detached)
       and installed.upgradeRevision(self.coordinator, device) == self.batch.revision,
     "The suite changed or another replacement is using this device."
@@ -1950,7 +1935,6 @@ function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
   assert(old == self.coordinator or (old == 0 and record.phase == PHASE.cutover), "The original connection changed.")
   assert(
     selected == REPLACEMENT.blank
-      or selected == REPLACEMENT.reserved
       or ((old == 0 or detached) and (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready)),
     "The replacement selection changed."
   )
@@ -1973,53 +1957,82 @@ function Upgrade:checkSwitchCutover(record, device, state, bindAfterRelease)
   return { old = old, selected = selected, destination = destination, detached = detached, load = load }
 end
 
--- Moves the switch's control: releases the original, selects the load on the
--- replacement, verifies its feedback and moves the reviewed connections.
-function Upgrade:cutoverSwitch(record, device, checked)
+-- Moves the switch's control to the replacement, for a load or a button-event
+-- switch alike: releases the original, binds a replacement that is not yet
+-- connected, lets step.select choose its Home Assistant device, then rechecks
+-- the project once feedback arrives and moves the reviewed connections.
+-- step.unchanged adds the family's checks of the original's current
+-- assessment, and step.ready whether the replacement reports feedback.
+function Upgrade:moveControl(record, device, step)
   local source = record.source
-  local old, selected, destination, detached, load =
-    checked.old, checked.selected, checked.destination, checked.detached, checked.load
-  record.phase, record.message = PHASE.cutover, "Connecting the new driver and checking feedback…"
+  record.phase, record.message = PHASE.cutover, step.message
   self:save()
-  if old == self.coordinator then
+  if step.old == self.coordinator then
     C4:Unbind(source.id, LEGACY_INPUT)
     assert(legacyLink(source.id) == 0, "Could not verify that the original released control.")
   end
-  if detached then
-    self:bindReplacement(device, source.room_id, destination.input)
+  if step.bindInput then
+    self:bindReplacement(device, source.room_id, step.bindInput)
   end
-  local work = (selected == REPLACEMENT.matching or selected == REPLACEMENT.ready) and self:waitReady(record)
-    or self.hub.transfer:directSwitch(device, source.entity, record.deviceName):next(function()
+  return step
+    .select()
+    :next(function()
       return self:waitReady(record)
     end)
-  return work:next(function()
-    if self.closed then
-      return
-    end
-    local beforeRelays = assess.assess(source.id)
-    local replacement = project.device(device)
-    assert(
-      sameOriginal(record, beforeRelays)
-        and expectedRelays(record, beforeRelays)
-        and not manualWork(beforeRelays, record)
-        and havePowerActions(record, device)
-        and legacyLink(source.id) == 0
-        and sameStage(record, replacement)
-        and replacement.provider == self.coordinator
-        and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
-        and status(device, source) == REPLACEMENT.ready
-        and self:checkOwnership(record, device, load),
-      "The project changed while checking feedback."
-    )
-    local changed = connectionPeerIssue(record)
-    assert(not changed, changed)
-    local moved = relays.move(record, device, false, function()
-      record.relayStarted = true
-      self:save()
+    :next(function()
+      if self.closed then
+        return
+      end
+      local current = assess.assess(source.id)
+      local replacement = project.device(device)
+      assert(
+        sameOriginal(record, current)
+          and expectedRelays(record, current)
+          and step.unchanged(current)
+          and legacyLink(source.id) == 0
+          and sameStage(record, replacement)
+          and replacement.provider == self.coordinator
+          and installed.upgradeRevision(self.coordinator, device) == self.batch.revision
+          and step.ready()
+          and self:checkOwnership(record, device, step.load, step.buttons),
+        "The project changed while checking feedback."
+      )
+      local changed = connectionPeerIssue(record)
+      assert(not changed, changed)
+      local moved = relays.move(record, device, false, function()
+        record.relayStarted = true
+        self:save()
+      end)
+      assert(not moved.error, moved.error)
+      if step.moved then
+        step.moved()
+      end
+      self:finishCutover(record)
     end)
-    assert(not moved.error, moved.error)
-    self:finishCutover(record)
-  end)
+end
+
+-- Moves a load switch's control: selects the original's load on the
+-- replacement unless it already has it.
+function Upgrade:cutoverSwitch(record, device, checked)
+  local source, selected = record.source, checked.selected
+  return self:moveControl(record, device, {
+    message = "Connecting the new driver and checking feedback…",
+    old = checked.old,
+    bindInput = checked.detached and checked.destination.input or nil,
+    load = checked.load,
+    select = function()
+      if selected == REPLACEMENT.matching or selected == REPLACEMENT.ready then
+        return reply()
+      end
+      return self.hub.transfer:directSwitch(device, source.entity, record.deviceName)
+    end,
+    unchanged = function(current)
+      return not manualWork(current, record) and havePowerActions(record, device)
+    end,
+    ready = function()
+      return status(device, source) == REPLACEMENT.ready
+    end,
+  })
 end
 
 function Upgrade:apply(record, device, reviewed)
@@ -2343,50 +2356,50 @@ function Upgrade:transferButtonDevice(record, device, config)
   end
   assert(not issue, issue)
   record.targetToConfirm = nil
-  record.phase, record.message = PHASE.cutover, "Connecting the matching Home Assistant device…"
-  self:save()
-  if old == self.coordinator then
-    C4:Unbind(record.source.id, LEGACY_INPUT)
-    assert(legacyLink(record.source.id) == 0, "Could not verify that the original released control.")
-  end
-  if new.provider == 0 then
-    self:bindReplacement(device, record.source.room_id, new.input)
-  end
-  return (current == REPLACEMENT.blank and self.hub.transfer:preparedSwitch(device, config) or reply())
-    :next(function()
-      return self:waitReady(record)
-    end)
-    :next(function()
-      if self.closed then
-        return
-      end
-      local confirmed = assess.assess(record.source.id)
-      assert(
-        sameOriginal(record, confirmed)
-          and confirmed.bindingsVerified
-          and expectedRelays(record, confirmed)
-          and not hasProgrammingWork(confirmed.programs)
-          and legacyLink(record.source.id) == 0
-          and sameStage(record, project.device(device))
-          and buttonStatus(record) == REPLACEMENT.ready
-          and self:checkOwnership(record, device, load, config),
-        "The connections changed."
-      )
-      local changed = connectionPeerIssue(record)
-      assert(not changed, changed)
-      local moved = relays.move(record, device, false, function()
-        record.relayStarted = true
-        self:save()
-      end)
-      assert(not moved.error, moved.error)
+  return self:moveControl(record, device, {
+    message = "Connecting the matching Home Assistant device…",
+    old = old,
+    bindInput = new.provider == 0 and new.input or nil,
+    load = load,
+    buttons = config,
+    select = function()
+      return current == REPLACEMENT.blank and self.hub.transfer:preparedSwitch(device, config) or reply()
+    end,
+    unchanged = function(confirmed)
+      return confirmed.bindingsVerified and not hasProgrammingWork(confirmed.programs)
+    end,
+    ready = function()
+      return buttonStatus(record) == REPLACEMENT.ready
+    end,
+    moved = function()
       record.connectedAutomatically, record.relayMigration, record.buttonSelection = true, "moved", config.key
       if load then
         local name = self.hub.catalog:loadDetails(load.entity_id)
         record.deviceName = type(name) == "string" and name:match("%S") and not name:find("%c") and page.cut(name, 160)
           or load.entity_id
       end
-      self:finishCutover(record)
-    end)
+    end,
+  })
+end
+
+-- What the installer finishes in Composer when Quick Setup could not copy the
+-- original's button settings or map its connections. refusal is the new
+-- driver's reason for not copying the settings.
+local function manualSetupMessage(record, refusal)
+  local text = {}
+  if not record.copiedSettings then
+    -- The new driver starts at Use Device Setting, so that one needs no step.
+    local led = record.source.ledBehavior ~= "Use Device Setting" and record.source.ledBehavior or nil
+    text[#text + 1] = led and "Quick Setup could not set Button behavior or LED Behavior on the new driver."
+      or "Quick Setup could not set Button behavior on the new driver."
+    text[#text + 1] = refusal
+    -- The steps below the message say what to set.
+  end
+  if not record.mappedConnections then
+    text[#text + 1] = "Check the connections marked below."
+  end
+  text[#text + 1] = "The original stays connected."
+  return table.concat(text, " ")
 end
 
 function Upgrade:applyButtons(record, device, reviewed)
@@ -2412,6 +2425,7 @@ function Upgrade:applyButtons(record, device, reviewed)
   assert(old == self.coordinator, "original_changed")
   refreshConnectionPlan(record, original)
   record.source.selectedName, record.source.ledBehavior = original.selectedName, original.ledBehavior
+  local refusal
   if not record.copiedSettings then
     assert(blankStage(record, new, self.coordinator), "The replacement already has a selection.")
     if new.provider == 0 then
@@ -2421,6 +2435,8 @@ function Upgrade:applyButtons(record, device, reviewed)
     record.copiedSettings = ok and result == "<upgrade>copied</upgrade>"
     if not record.copiedSettings then
       log:warn("Switch upgrade: settings were not copied to %s (%s)", tostring(device), tostring(result))
+      refusal = ok and type(result) == "string" and result:match("^<refused>(.+)</refused>$")
+        or "The new driver did not answer."
     end
   end
   if
@@ -2453,9 +2469,7 @@ function Upgrade:applyButtons(record, device, reviewed)
   end
   record.remainingPrograms = nil
   if not record.mappedConnections or not record.copiedSettings then
-    record.phase = PHASE.manual
-    record.message = record.mappedConnections and "Check the copied settings in Composer. The original stays connected."
-      or "Check the connections marked in the review. The original stays connected."
+    record.phase, record.message = PHASE.manual, manualSetupMessage(record, refusal)
     self:save()
     return
   end
@@ -2888,7 +2902,7 @@ function Upgrade:switchStageIssue(record, revision)
     return "replacement_identity"
   elseif replacement.provider ~= 0 and replacement.provider ~= self.coordinator then
     return "replacement_coordinator"
-  elseif replacementState ~= REPLACEMENT.blank and replacementState ~= REPLACEMENT.reserved then
+  elseif replacementState ~= REPLACEMENT.blank then
     return "replacement_selection"
   elseif installed.upgradeRevision(self.coordinator, device) ~= revision then
     return "replacement_release"

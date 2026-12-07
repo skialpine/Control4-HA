@@ -10,12 +10,10 @@ local haFixtures = require("ha_fixtures")
 local Hub = require("ha.hub")
 local Consumer = require("ha.consumer")
 local contract = require("ha.contract")
-local device, providers, peers = 10, {}, {}
+local providers, peers = {}, {}
 local inputIds, inputPeers, installed, legacyDeclarations, missingSuite = {}, {}, {}, {}, {}
 local bindingReads = {}
-function C4:GetDeviceID()
-  return device
-end
+local at = haFixtures.devices(10)
 function C4:GetBoundProviderDevice(consumer, binding)
   return binding == (inputIds[consumer] or ids.coordinatorBinding) and providers[consumer] or 0
 end
@@ -50,17 +48,7 @@ function GetDeviceBindings(id, _, role, _, class)
   end
   return {}
 end
-local function at(id, fn)
-  local before = device
-  device = id
-  local ok, result = pcall(fn)
-  device = before
-  assert(ok, result)
-  return result
-end
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
+local wire = haFixtures.wire
 local function bind(consumer, provider, class, binding)
   providers[consumer] = provider
   peers[provider] = peers[provider] or {}
@@ -525,6 +513,7 @@ do
     end)
   )
   bind(21, 11)
+  -- Director reports the binding change to the consumer.
   T.falsy(
     "changed binding immediately refuses old provider",
     at(21, function()
@@ -536,6 +525,110 @@ do
   end)
   T.eq("unbound consumer pruned", f.hub.consumers[21], nil)
   T.eq("unbound resources released", f.hub.entities, {})
+  f.close()
+end
+
+T.section("feedback checks only that the binding is still in place, not the whole binding list")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  local bound, providerReads = C4.GetBoundProviderDevice, 0
+  function C4:GetBoundProviderDevice(...)
+    providerReads = providerReads + 1
+    return bound(self, ...)
+  end
+  bindingReads = {}
+  local before = #f.deliveries
+  for i = 1, 20 do
+    f.push(1, "light.lab", i % 2 == 0 and "off" or "on")
+  end
+  T.eq(
+    "a burst of 20 states reads no binding lists, only one bound-provider check per message",
+    { #f.deliveries - before, bindingReads, providerReads },
+    { 20, {}, 20 }
+  )
+  -- The consumer moves to another Coordinator, and Director tells both ends.
+  bind(21, 11)
+  at(10, function()
+    f.hub:reconcileBindings()
+  end)
+  before = #f.deliveries
+  f.push(1, "light.lab", "on")
+  T.eq(
+    "a binding change still stops delivery from the old Coordinator",
+    { #f.deliveries - before, f.hub.consumers[21] },
+    { 0, nil }
+  )
+  T.falsy(
+    "and the consumer refuses the old Coordinator's messages",
+    at(21, function()
+      return a:receive(wire(f.deliveries[#f.deliveries].message))
+    end)
+  )
+  C4.GetBoundProviderDevice = bound
+  f.close()
+end
+
+T.section("an unbind Director reports before its own bindings catch up still cuts the device off")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "switch.lab" }))
+  end)
+  f.ack(1)
+  -- Seen on a controller: Director calls the Coordinator's binding callback while
+  -- its binding reads still show the device bound.
+  local resets = #f.deliveries
+  at(10, function()
+    f.hub:reconcileBindings(21)
+  end)
+  T.eq(
+    "the device Director reported unbound is released and not invited back",
+    { f.hub.consumers[21], #f.deliveries - resets },
+    { nil, 0 }
+  )
+  -- Director's bindings then catch up, and the child hears its own callback.
+  providers[21], inputPeers[21] = nil, nil
+  peers[10][21] = nil
+  local sent, refused = #f.connection.sent, nil
+  at(21, function()
+    a:request("service", "switch.lab", wire({ action = "turn_on", parameters = codec.object({}) }))
+      :next(nil, function(failure)
+        refused = failure.kind
+      end)
+  end)
+  T.eq(
+    "the unbound child sends no command and lets go of the Coordinator",
+    { #f.connection.sent - sent, a.provider, refused ~= nil },
+    { 0, nil, true }
+  )
+  f.close()
+end
+
+T.section("a binding removed with no callback in time is caught on the next message, at both ends")
+do
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  -- Director's bindings change after its callbacks already ran against the old ones.
+  providers[21], inputPeers[21] = nil, nil
+  peers[10][21] = nil
+  f.push(1, "light.lab", "on")
+  T.eq(
+    "the next state lets the child drop the Coordinator, which then forgets it",
+    { a.provider, f.hub.consumers[21] },
+    { nil, nil }
+  )
   f.close()
 end
 
@@ -658,6 +751,32 @@ do
     f.connection.reads[4].promise:resolve(state("light.lab", "off"))
   end)
   T.eq("a reply after the one-shot deadline cannot publish", #f.deliveries, before)
+  f.close()
+end
+
+T.section("the child hears the Coordinator's failure as reported and waits past its deadline")
+do
+  local protocol = require("ha.protocol-operations")
+  local f = fixture()
+  local a = f.consumer(21)
+  at(21, function()
+    a:select(codec.array({ "light.lab" }))
+  end)
+  f.ack(1)
+  f.connection.reads[1].promise:resolve(state("light.lab", "off"))
+  -- Kinds a Home Assistant state read rejects with.
+  for _, kind in ipairs({ "invalid_state", "invalid_entity", "read_failed", "not_found" }) do
+    local read = operation(f, a, "read_load", "light.lab", codec.object({}))
+    f.connection.reads[#f.connection.reads].promise:reject({ kind = kind })
+    T.eq("a read refused as " .. kind .. " reaches the child as " .. kind, read.failure, { kind = kind })
+  end
+  for _, name in ipairs(protocol.names()) do
+    local coordinator = protocol.coordinatorTimeout(name)
+    T.truthy(
+      name .. " waits on the child past the Coordinator's deadline",
+      protocol.childTimeout(name) > (coordinator or 0)
+    )
+  end
   f.close()
 end
 
@@ -1818,7 +1937,11 @@ do
     )
     T.eq("eligible presentation options survive filtering", filtered.choices[1].families, { "light", "switch" })
   end
-  T.truthy("unsupported device type is rejected", tab("HA_ADD_BROWSE", { setup = "other" }).error)
+  T.eq(
+    "unsupported device type is rejected",
+    tab("HA_ADD_BROWSE", { setup = "other" }).error,
+    "Choose a device, a room and a name, then review the devices again."
+  )
   T.eq(
     "an add during a driver update says when to try again",
     tab("HA_ADD_APPLY", { id = "preview" }).error,
@@ -2456,7 +2579,7 @@ do
   -- A Music Assistant queue as Home Assistant 2026.12 returned it in the lab.
   local recorded = codec.decode(assert(io.open(directory .. "fixtures/music-assistant-get-queue.json")):read("*a"))
   local function queueReply(reply)
-    local copy = codec.decode(codec.encode(reply))
+    local copy = wire(reply)
     copy.response = { ["media_player.lab"] = copy.response["media_player.lab_speaker"] }
     return copy
   end

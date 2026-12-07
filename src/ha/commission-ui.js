@@ -20,29 +20,6 @@
   var finished;
   var decisions = { add: "Create in Control4", resume: "Finish setup", keep: "Keep existing Control4 device", review: "Needs attention" };
   var outcomes = { added: "Added to Control4", resumed: "Setup finished", kept: "Already set up", not_started: "Still to add", needs_attention: "Needs attention" };
-  var reasons = {
-    multiple_matches: "More than one project device matches. In Composer, check which driver should control this Home Assistant device, then review again.",
-    unresolved_add: "An earlier attempt could not confirm this addition. Check the project and review again.",
-    different_device_or_coordinator: "This device matches another setup in the project. Check its existing setup.",
-    button_device_match: "The listed Control4 driver already uses this device’s buttons. Check its setup before adding another driver.",
-    legacy_switch_match: "An older switch driver already controls this device. Review its replacement in Migrate older drivers at the top of Quick Setup.",
-    legacy_switch_unconfirmed: "Check the older switch driver’s Home Assistant device in Properties before adding another control.",
-    legacy_light_match: "An older light driver already controls this device. Review its settings, scenes and linked controls in Migrate older drivers at the top of Quick Setup.",
-    legacy_light_unconfirmed: "Check which Home Assistant device the older light driver controls in Properties. Choose Back to edit, then uncheck this device to continue with the others.",
-    name_in_use: "The room already has a device with this name. Choose a different name.",
-    project_identity_unreadable: "Check the existing devices in the Control4 project before adding another.",
-    light_add_unverified: "Quick Setup added an older Light driver. Update it in Composer, then review again.",
-    retained_add_unverified: "Quick Setup added an older driver. Update it in Composer, then review again.",
-    add_unconfirmed: "Check the project before trying again. The device may have been added.",
-    driver_install_failed: "Couldn’t install this driver. In Composer, choose Driver → Add or Update Driver or Agent and import the matching driver from the same suite release. Then review again.",
-    add_rejected: "The controller declined to add this driver. Check that the matching driver package is installed in Composer, then review again.",
-    bind_unconfirmed: "The device was added. Check its Coordinator connection before finishing setup.",
-    configuration_unconfirmed: "The device was added. Review its setup before trying again.",
-    project_changed: "The project changed during setup. Review the devices again.",
-    preview_changed: "The project or its devices changed. Review the devices again.",
-    permission_denied: "Check the permissions for the Coordinator’s Home Assistant account.",
-    timeout: "Check the controller and Home Assistant connections, then review again.",
-  };
 
   function el(id) {
     return document.getElementById(id);
@@ -68,32 +45,9 @@
     return Object.prototype.hasOwnProperty.call(labels, family) ? labels[family] : "";
   }
 
-  function reasonText(reason) {
-    if (reasons[reason]) return reasons[reason];
-    var legacy = typeof reason === "string" && /^legacy_(.+)_(match|unconfirmed)$/.exec(reason);
-    if (legacy) {
-      var features = {
-        binary_sensor: "contact connections and Programming",
-        sensor: "units, temperature or humidity connections, and Programming",
-        fan: "speed settings, keypad connections and Programming",
-        blinds: "position mode, keypad connections and Programming",
-        garage: "door relays, limit contacts, keypad connections and Programming",
-        climate: "setpoints, mode and hold settings, and Programming",
-        lock: "lock settings, connections and Programming",
-        alarm_control_panel: "room, partition, zone and arming settings",
-        media_player: "room routing, sources and remote controls",
-      };
-      var family = familyName(legacy[1]);
-      if (!family) return "";
-      if (legacy[2] === "unconfirmed") {
-        return "In Composer, check which Home Assistant device the older " + family.toLowerCase()
-          + " driver uses in Properties. Choose Back to edit, then uncheck this device to continue with the others.";
-      }
-      return "This Home Assistant device already has an older " + family.toLowerCase()
-        + " driver. Keep it connected while you review its " + features[legacy[1]]
-        + " in Composer. Choose Back to edit, then uncheck this device to continue with the others.";
-    }
-    return "";
+  // The Coordinator words every reason; the page shows its text as given.
+  function reasonText(item) {
+    return typeof item.reason_text === "string" ? item.reason_text : "";
   }
 
   function scope(type) {
@@ -477,8 +431,7 @@
     text("review-detail", summary.join(" "));
     text("apply-status", pending ? "Applying your confirmed changes…" : "");
     el("preview-rows").innerHTML = plan.items.map(function (item) {
-      var reason = reasonText(item.reason) || (item.decision === "review"
-        ? "In Composer, check this device’s selection and connections. Choose Back to edit, then uncheck this device to continue with the others." : "");
+      var reason = reasonText(item);
       return "<li><strong>" + Kit.esc(item.name) + "</strong>" +
         (item.source_name && item.source_name !== item.name ? '<p class="setup-detail">Home Assistant device: ' +
           Kit.esc(item.source_name) + "</p>" : "") +
@@ -612,7 +565,7 @@
       text("result-detail", data.error || (data.complete ? "The selected devices are set up in Control4." :
         "Check the items below. Review the devices again to finish setting them up."));
       el("result-rows").innerHTML = (Array.isArray(data.items) ? data.items : []).map(function (item) {
-        var reason = reasonText(item.reason);
+        var reason = reasonText(item);
         return "<li><strong>" + Kit.esc(names[item.choice_id] || "Device") + "</strong><p>" +
           Kit.esc(outcomes[item.status] || "Check setup") + "</p>" + (reason ? "<p>" + Kit.esc(reason) + "</p>" : "") + "</li>";
       }).join("");

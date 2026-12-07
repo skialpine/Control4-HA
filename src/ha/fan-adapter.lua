@@ -198,12 +198,27 @@ local function options(state)
   return list
 end
 
+local CANNOT_OSCILLATE = "This fan can't oscillate."
+
+-- Why the fan can't take an option: it can't oscillate, or it has no such preset.
+local function optionRefusal(adapter, state, option)
+  if option == oscillationOn or option == oscillationOff then
+    return adapter:refuse(CANNOT_OSCILLATE)
+  elseif type(option) ~= "string" then
+    return adapter:refuse("Choose an option for this fan.")
+  elseif #state.presets == 0 then
+    return adapter:refuse("This fan has no presets.")
+  end
+  local name = option:sub(1, #presetPrefix) == presetPrefix and option:sub(#presetPrefix + 1) or option
+  return adapter:refuse(
+    ("%s is not a preset this fan offers. Choose one of: %s."):format(name, table.concat(state.presets, ", "))
+  )
+end
+
 local function setOption(adapter, option)
   local state = adapter:confirmed()
   if not state then
     return adapter:unready()
-  elseif type(option) ~= "string" then
-    return false
   end
   if state.canOscillate and (option == oscillationOn or option == oscillationOff) then
     return adapter:command("oscillate", { oscillating = option == oscillationOn })
@@ -213,7 +228,7 @@ local function setOption(adapter, option)
       return adapter:command("set_preset_mode", { preset_mode = name })
     end
   end
-  return false
+  return optionRefusal(adapter, state, option)
 end
 
 -- The top speed: a percentage fan (zero levels) has a speed per percent.
@@ -223,7 +238,7 @@ end
 
 local function setSpeed(adapter, state, speed)
   if not speed or speed < 0 or speed > topSpeed(state) or speed ~= math.floor(speed) then
-    return false
+    return adapter:refuse("Choose a fan speed from 0 to " .. topSpeed(state) .. ".")
   end
   if speed == 0 then
     return adapter:command("turn_off", {})
@@ -405,10 +420,12 @@ function definition.install(adapter)
       return adapter:unready()
     end
     local value = params.Oscillation
-    if state.canOscillate and (value == "True" or value == "False") then
-      return adapter:command("oscillate", { oscillating = value == "True" })
+    if not state.canOscillate then
+      return adapter:refuse(CANNOT_OSCILLATE)
+    elseif value ~= "True" and value ~= "False" then
+      return adapter:refuse("Choose True or False for Oscillation.")
     end
-    return false
+    return adapter:command("oscillate", { oscillating = value == "True" })
   end)
   adapter:handle(GCPL, "Set_Preset", function(parameter)
     local state = adapter:confirmed()
@@ -463,7 +480,10 @@ function definition.install(adapter)
         C4:SendToProxy(proxy, "PRESET_SPEED", { SPEED = preset }, "NOTIFY")
         return true
       end
-      return false
+      return adapter:refuse(
+        current and "Choose a preset speed from 1 to " .. topSpeed(current) .. "."
+          or "Choose a preset speed of 1 or more."
+      )
     end
     local state = adapter:confirmed()
     if command == "GET_CURRENT_STATE" then

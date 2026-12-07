@@ -20,10 +20,13 @@ local refreshed, shown = 0, {}
 function RefreshNavs()
   refreshed = refreshed + 1
 end
-function C4:SendToDevice(id, command, params)
+local sendToDevice = C4.SendToDevice
+function C4:SendToDevice(...)
+  local id, command, params = ...
   if command == "SET_DEVICE_HIDDEN_STATE" then
     shown[#shown + 1] = string.format("%d %d %s", id, params.DEVICE_ID, tostring(params.IS_HIDDEN))
   end
+  return sendToDevice(self, ...)
 end
 
 local function project()

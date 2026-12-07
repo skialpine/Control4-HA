@@ -17,6 +17,9 @@ local values = require("lib.values")
 
 local M = {}
 
+-- Why a source can't be chosen, on Navigator and in Last Command Result.
+M.SOURCE_UNAVAILABLE = "That source is not available on this player."
+
 local PROXY = 5001
 local SCREEN = "BrowseScreen"
 
@@ -450,7 +453,7 @@ function M.install(owner, played, queue)
 
   local function selectSource(state, params, args)
     if not (state and args.cid and state.sources[args.cid]) then
-      return reply(params, "", "That source is not available on this player.")
+      return reply(params, "", M.SOURCE_UNAVAILABLE)
     end
     choices = choices + 1
     local this = choices

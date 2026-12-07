@@ -19,8 +19,8 @@ end
 T.section("unsupported runtime refuses initialization with an upgrade instruction")
 foundation.init("light")
 T.eq("late init refused", foundation.lateInit(), false)
-T.check("names required OS", Properties["Driver Status"]:find("requires at least C4 OS 3.3.0", 1, true) ~= nil)
-T.check("names installed OS", Properties["Driver Status"]:find("3.2.4", 1, true) ~= nil)
+T.contains("names required OS", Properties["Driver Status"], "requires at least C4 OS 3.3.0")
+T.contains("names installed OS", Properties["Driver Status"], "3.2.4")
 
 T.section("minimum supported runtime initializes without claiming control readiness")
 runtime = "3.3.0"

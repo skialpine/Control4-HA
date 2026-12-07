@@ -139,6 +139,11 @@ end
 -- that asks for it is never silently ignored. It uses no adapter state, so a
 -- module without one calls it as endpoint.refuse(nil, why).
 function Adapter:refuse(why)
+  if self then
+    -- The refusal is now the latest result: an earlier command still waiting
+    -- on Home Assistant must not overwrite it.
+    self.commandSequence = (self.commandSequence or 0) + 1
+  end
   values:update("Last Command Result", why, "STRING")
   return false
 end
@@ -253,15 +258,27 @@ function Adapter:helper(role)
   end
 end
 
+-- Without onResult, Home Assistant's answer reaches Last Command Result as a
+-- command's does, unless a newer command has been sent since; onResult hears
+-- the result and whether it is still the latest. A background press the user
+-- didn't ask for passes false: it reports nothing and leaves the latest command
+-- as it was.
 function Adapter:helperCommand(role, action, parameters, onResult)
   local state, entity = self:helper(role)
   if self.destroyed or not state then
     return false
   end
   local generation = self.helperGeneration
+  local sequence
+  if onResult ~= false then
+    self.commandSequence = (self.commandSequence or 0) + 1
+    sequence = self.commandSequence
+  end
   return loadCommand.send(self.consumer, entity, action, parameters, function(result)
     if onResult then
-      onResult(result)
+      onResult(result, self.commandSequence == sequence)
+    elseif onResult == nil and self.onResult and self.commandSequence == sequence then
+      self.onResult(result)
     end
   end, function()
     return not self.destroyed and self.helperGeneration == generation and self.consumer:_current()
@@ -322,6 +339,7 @@ end
 -- Result: Home Assistant reports it unavailable, or the connection is down.
 -- Returns false, as a declined command does.
 function Adapter:unready()
+  self.commandSequence = (self.commandSequence or 0) + 1
   if self.onResult and not self.destroyed then
     self.onResult(self.reportedUnavailable and "unavailable" or "disconnected")
   end

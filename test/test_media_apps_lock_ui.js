@@ -14,7 +14,7 @@ test("Change device is locked while a Media Player's apps are being added", () =
       querySelector() { return null; },
       addEventListener() {},
       focus() { document.activeElement = this; },
-    }), "src/ha/setup.html", "src/ha/migration.html"),
+    }), "src/ha/setup.html"),
   };
   let options, busyChanged, adding = false;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/ha/setup.js"), "utf8"), {

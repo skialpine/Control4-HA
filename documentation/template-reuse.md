@@ -513,6 +513,14 @@ Director test shim gains big-endian pack and unpack, `C4:Encode`, `C4:Decode`
 and `C4:GetGeoSettings`, which no suite code calls. The upstream test for the
 helper comes with the update.
 
+### Release list paging
+
+The release check reads GitHub's release list three releases at a time, so a
+page stays well under its 512 KiB read limit as releases grow. The template's
+`GitHubUpdater:listReleases` takes no page size, so the check sends the same
+request through `lib.http` with the updater's transfer settings. Adding a page
+size to `listReleases` upstream would let the check use it again.
+
 ### Applying the rule by driver
 
 Light uses `example_light` as its Light V2 reference. Keep native membership,

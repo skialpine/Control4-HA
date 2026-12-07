@@ -32,7 +32,9 @@ native catalog use their own contracts.
 ## Companion and native boundaries
 
 The optional HA Gesture Bridge companion exposes the version 1
-`ha_gesture_bridge.get_devices` service. Each response includes a SHA-256
+`ha_gesture_bridge.get_devices` service. The suite accepts any 1.x contract
+version, since minor versions only add to it, and refuses another major version,
+in Device Setup and in button delivery alike. Each response includes a SHA-256
 revision, page, page count, total and unchanged flag. Subsequent pages must
 retain the same revision, counts and eligibility version. Physical
 `device_choice` IDs and native group entity IDs are picker metadata. Browsing

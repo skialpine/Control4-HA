@@ -34,7 +34,7 @@ class PackageIdentityTest(unittest.TestCase):
     def test_two_packages_with_one_file_fail_by_name(self):
         duplicate = LUA.replace(
             "\nio.write(",
-            '\nadd(ids.packages.light.file, "Copy", nil, "suite")\nio.write(',
+            '\nadd("HA.Light.c4z", "Copy", nil, "suite")\nio.write(',
         )
         with self.assertRaises(SystemExit) as raised:
             load(duplicate)

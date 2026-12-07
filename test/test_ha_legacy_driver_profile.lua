@@ -366,39 +366,6 @@ do
   })
 end
 
-T.section("The existing device review exposes additional legacy references read-only")
-do
-  require("drivers-common-public.global.lib")
-  local review
-  require("ha.switch-migration").install(function(_, _, callback)
-    review = callback
-  end, "light", function() end)
-  function C4:GetAllCodeItems()
-    return { event_mgr = {} }
-  end
-  function C4:GetProjectItems(filter)
-    if filter == "AGENTS" then
-      local state = "<State><all_scenes><AdvScene><name>Fixture scene</name><scene_id>0</scene_id>"
-        .. "<all_members><AdvSceneMember><device_id>81</device_id><all_elements /></AdvSceneMember></all_members>"
-        .. "</AdvScene></all_scenes></State>"
-      return "<systemitems><item><c4i>control4_agent_adv_lighting.c4i</c4i><state>"
-        .. XMLEncode(state)
-        .. "</state></item></systemitems>"
-    end
-    return "<systemitems />"
-  end
-  local reply
-  review({}, { action = "open" }, function(result)
-    reply = result
-  end)
-  T.eq("the explicit review lists the additional source", reply.sources[1].id, 80)
-  review({}, { action = "preview", source = 81 }, function(result)
-    reply = result
-  end)
-  T.contains("the preview names the saved scene", table.concat(reply.lines, "\n"), "Fixture scene")
-  T.falsy("read-only review cannot save a cutover", reply.can_save)
-end
-
 T.section("Migration scan waits for a verified device catalog")
 do
   local deferred = require("deferred")
@@ -445,6 +412,7 @@ do
     return online
   end)
   setupPage.commands = originalCommands
+  local listFailed = "Could not load the Home Assistant device list. Check the connection and try again."
   local reply
   local function send(params)
     reply = nil
@@ -460,7 +428,7 @@ do
   send({ action = "scan", refresh = true })
   T.eq("refresh checks Home Assistant again before scanning", { request.force, online.scanned }, { true, 1 })
   request:reject({ kind = "timeout" })
-  T.truthy("discovery failure is shown instead of an incorrect blocked driver list", reply.error)
+  T.eq("discovery failure is shown instead of an incorrect blocked driver list", reply.error, listFailed)
   T.eq("failure never scans the stale catalog", online.scanned, 1)
   local records = { { source = { origin = "Legacy HA" }, phase = "prepared" } }
   online.switchUpgrade.preview = { records = records }
@@ -476,7 +444,7 @@ do
   send({ action = "resume" })
   T.eq("legacy resume refreshes after loss of the verified snapshot", { request.force, reply }, { true })
   request:reject({ kind = "timeout" })
-  T.truthy("legacy resume reports failed recovery of its catalog", reply.error)
+  T.eq("legacy resume reports failed recovery of its catalog", reply.error, listFailed)
   send({ action = "resume" })
   online.verified = true
   request:resolve({})

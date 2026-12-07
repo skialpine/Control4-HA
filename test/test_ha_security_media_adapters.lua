@@ -678,6 +678,11 @@ T.eq("normalized volume", rig.requests[1].rpc.service_data, { volume_level = 0.4
 T.eq("invalid level rejected", ReceivedFromProxy(7000, "SET_VOLUME_LEVEL", { LEVEL = -1 }), false)
 T.eq("unsupported skip rejected", ReceivedFromProxy(5001, "SKIP_FWD"), false)
 T.eq(
+  "and Last Command Result says the player can't",
+  values:getValue("Last Command Result").value,
+  "This player cannot skip to the next track."
+)
+T.eq(
   "Select Source lists the player's sources in Home Assistant's order, without unsafe names",
   GetCommandParamList("Select Source", "Source"),
   { "Radio", "Line In" }
@@ -875,6 +880,63 @@ T.eq("loss clears active source", values:getValue("Media source").value, "")
 rig.send("snapshot", "on", { supported_features = 16384 })
 T.eq("fresh feedback restores normal control", ReceivedFromProxy(5001, "PLAY"), true)
 T.eq("warm player recovery does not add a command by itself", #rig.requests, #commands + 3)
+T.eq(
+  "leaving a player that can neither stop nor turn off asks nothing",
+  ReceivedFromProxy(5001, "DEVICE_DESELECTED"),
+  false
+)
+do
+  local before = values:getValue("Last Command Result").value
+  T.eq("nor does the room's Off", ReceivedFromProxy(5001, "OFF"), false)
+  T.eq(
+    "and neither reports a failure",
+    { values:getValue("Last Command Result").value, #rig.requests },
+    { before, #commands + 3 }
+  )
+end
+do
+  -- Play (16384) only: Skip is a refusal.
+  rig.send("state", "on", { supported_features = 16384 })
+  local pending = #rig.requests
+  T.eq("Play goes to Home Assistant", ReceivedFromProxy(5001, "PLAY"), true)
+  T.eq("Skip is refused while Play waits", ReceivedFromProxy(5001, "SKIP_FWD"), false)
+  rig.results = {}
+  rig.requests[pending + 1].promise:resolve({})
+  T.eq("Play's later answer does not replace the newer refusal", rig.results, {})
+  table.remove(rig.requests, pending + 1)
+end
+-- Set volume (4) without volume step: Home Assistant still steps the volume.
+rig.send("state", "on", { supported_features = 16384 + 4 })
+T.eq("a player that only sets its volume still takes Volume Up", ReceivedFromProxy(5001, "PULSE_VOL_UP"), true)
+T.eq("as a volume_up request", rig.requests[#rig.requests].rpc.service, "volume_up")
+table.remove(rig.requests)
+-- Mute (8) and shuffle (32768), with neither reported.
+rig.send("state", "on", { supported_features = 16384 + 8 + 32768 })
+T.eq("a mute toggle without a reported mute is refused", ReceivedFromProxy(5001, "MUTE_TOGGLE"), false)
+T.eq(
+  "and says Mute has nothing to toggle yet",
+  values:getValue("Last Command Result").value,
+  "This player has not reported whether it is muted yet, so Mute cannot toggle it. Try again in a moment."
+)
+T.eq("a shuffle toggle without a reported shuffle is refused", ReceivedFromProxy(5001, "ToggleShuffle"), false)
+T.eq(
+  "and says why",
+  values:getValue("Last Command Result").value,
+  "Home Assistant has not reported whether shuffle is on for this player, so it cannot be toggled."
+)
+T.eq("neither toggle sends anything", #rig.requests, #commands + 3)
+do
+  local log = require("lib.logging")
+  log:setLogLevel("5 - Trace")
+  log:setLogMode("Print")
+  local ok, err, output = T.capture(function()
+    ReceivedFromProxy(5001, "PLAY", { NAVID = "fixture-nav", SEARCH = "fixture-private-search" })
+  end)
+  log:setLogMode("")
+  T.truthy("a traced room command runs", ok, err)
+  T.contains("its trace names the command", output, "Room command PLAY")
+  T.excludes("but not its parameters", output, "fixture-private-search")
+end
 media:destroy()
 T.eq("destroy removes the room control handler", ReceivedFromProxy(7000, "MUTE_ON"), nil)
 
@@ -1498,7 +1560,7 @@ do
   }, { 2, 64, 6 })
   rig.requests[#rig.requests - 1].promise:resolve({})
   rig.requests[#rig.requests].promise:resolve({ [string.format("%032x", 70)] = THUMB })
-  T.truthy("and the page shows once both answer", answer().DATA:find(THUMB, 1, true))
+  T.contains("and the page shows once both answer", answer().DATA, THUMB)
 end
 before = #rig.requests
 rig.send("state", "idle", { supported_features = PLAY })
@@ -1619,7 +1681,7 @@ do
   rig.send("snapshot", "playing", playing)
   T.eq("a player without a Music Assistant queue reads none", #rig.requests - before, 0)
   T.eq("and its queue is what it plays", titles(queueEvent()), "Now playing, Morning")
-  T.truthy("marked as playing", queueEvent():find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.contains("marked as playing", queueEvent(), "<NowPlayingIndex>1</NowPlayingIndex>")
   T.eq("which cannot be chosen", queueEvent():find("default_action", 1, true), nil)
   local long = {}
   for key, value in pairs(playing) do
@@ -1627,7 +1689,7 @@ do
   end
   long.media_duration = 3725
   rig.send("state", "playing", long)
-  T.truthy("an item over an hour long shows hours", queueEvent():find("<duration>1:02:05</duration>", 1, true))
+  T.contains("an item over an hour long shows hours", queueEvent(), "<duration>1:02:05</duration>")
   media:destroy()
 
   media = adapter("ha.media-player-adapter", "media_player.fixture")
@@ -1649,7 +1711,7 @@ do
     titles(list),
     "Now playing, Morning, Up next, Open Road, Harbor, Last Call"
   )
-  T.truthy("with the playing item marked", list:find("<NowPlayingIndex>1</NowPlayingIndex>", 1, true))
+  T.contains("with the playing item marked", list, "<NowPlayingIndex>1</NowPlayingIndex>")
   T.truthy("each with its artists and length", list:find("<subtitle>Lab Quartet</subtitle>.-<duration>0:40</duration>"))
   local rows, pictured = 0, 0
   for item in list:gmatch("<item>(.-)</item>") do
@@ -1661,7 +1723,7 @@ do
     "the player's icon where an item has none",
     list:find("controller://driver/HA.Media.Player/icons/device/experience_300.png", 1, true)
   )
-  T.truthy("a public picture shows as it is", list:find("imageproxy?path=cover.jpg&amp;size=256", 1, true))
+  T.contains("a public picture shows as it is", list, "imageproxy?path=cover.jpg&amp;size=256")
   T.truthy(
     "an upcoming item plays when chosen",
     list:find("<qid>b779381cd7734c2fa1e63dfdcfe9fba7</qid><default_action>PlayQueueItem</default_action>", 1, true)
@@ -2191,6 +2253,20 @@ do
   }, {})
 end
 
+-- Moves os.time to a clock the test sets; returns the clock's setter and the
+-- function that restores the real time.
+local function fakeClock()
+  local realTime, clock = os.time, os.time()
+  os.time = function(date)
+    return date and realTime(date) or clock
+  end
+  return function(seconds)
+    clock = clock + seconds
+  end, function()
+    os.time = realTime
+  end
+end
+
 T.section("Manage Lock lists History from Home Assistant, and answers Users and Settings empty")
 lock = adapter("ha.lock-adapter", "lock.fixture")
 rig.send("snapshot", "locked")
@@ -2208,12 +2284,14 @@ end
 T.eq("History asks Home Assistant nothing until Manage Lock opens", askedFor("lock_history"), false)
 command("REQUEST_USERS")
 T.eq("Users ends its wait with no users", rig.lastNote("USERS"), "<lock_users></lock_users>")
+local _, restoreTime = fakeClock()
 command("REQUEST_HISTORY")
-local reach = os.time() - rig.lastRequest().parameters.since
-T.eq("History asks the Coordinator for the last week", {
-  rig.lastRequest().read,
-  reach >= 7 * 86400 and reach <= 7 * 86400 + 1,
-}, { "lock_history", true })
+T.eq(
+  "History asks the Coordinator for the last week",
+  { rig.lastRequest().read, os.time() - rig.lastRequest().parameters.since },
+  { "lock_history", 7 * 86400 }
+)
+restoreTime()
 rig.requests[#rig.requests].promise:resolve(codec.object({
   changes = codec.array({
     codec.object({ state = "unlocked", at = 200, by = "Keypad 1" }),
@@ -2334,20 +2412,6 @@ local function noPinShown(pins)
   end
   T.eq("no PIN reaches Control4 but in Users and the app's own reply", leaked, nil)
 end
--- Moves os.time to a clock the test sets; returns the clock's setter and the
--- function that restores the real time.
-local function fakeClock()
-  local realTime, clock = os.time, os.time()
-  os.time = function(date)
-    return date and realTime(date) or clock
-  end
-  return function(seconds)
-    clock = clock + seconds
-  end, function()
-    os.time = realTime
-  end
-end
-
 T.section("Manage Lock › Users finds a lock Lock Code Manager manages and lists its users")
 do
   Properties["User codes"] = ""

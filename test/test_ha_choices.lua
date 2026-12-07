@@ -1,9 +1,7 @@
 local T = require("testlib")
 local codec = require("ha.codec")
 local Choices = require("ha.choices")
-local function wire(value)
-  return codec.decode(codec.encode(value))
-end
+local wire = require("ha_fixtures").wire
 local function row(id, patch)
   local value = {
     entity_id = id,

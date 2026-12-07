@@ -76,6 +76,8 @@ local function echo(params, slot)
   answer.USER_ID = slot
   return answer
 end
+-- What a user change did, in Last Command Result. A refused change says why
+-- through the shared refusal instead.
 local function message(value)
   values:update("Last Command Result", value, "STRING")
 end
@@ -621,7 +623,7 @@ function M.install(owner, label)
 
   local ctx = { owner = owner, book = book }
   function ctx.refused(reason, what)
-    message(reason)
+    owner:refuse(reason)
     history.refused(reason, what)
     -- The list shows the lock's users as Home Assistant has them, and
     -- History why: the app reads History only when Manage Lock opens.

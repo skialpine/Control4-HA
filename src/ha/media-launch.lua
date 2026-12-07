@@ -160,28 +160,56 @@ function M.remoteEntity()
   end
 end
 
--- Sends one of the button map's or Room Off's remote actions. Do Nothing, an
--- action the platform does not have, or no remote sends nothing and returns
--- false.
+local platformNames = { apple_tv = "Apple TV", android_tv = "Android TV" }
+local REMOTE_UNAVAILABLE = "The player's remote is unavailable. Check it in Home Assistant, then try again."
+
+-- Whether the player's remote can take a key now; if not, says why and
+-- returns false.
+local function remoteReady(owner)
+  local remote, entity = owner:helper("remote")
+  if remote then
+    return true
+  elseif not entity then
+    owner:refuse("Enter the player's remote in Remote Entity ID to use this button.")
+  elseif not owner:confirmed() then
+    -- Home Assistant itself is out of reach.
+    owner:unready()
+  else
+    owner:refuse(REMOTE_UNAVAILABLE)
+  end
+  return false
+end
+
+-- Sends one of the button map's or Room Off's remote actions. Do Nothing
+-- sends nothing; an action the platform does not have or a remote that can't
+-- take it sends nothing and says why. Each returns false.
 function M.action(owner, name)
-  local platform = M.platform(owner)
-  local action = platform and actions[platform][name]
-  if not action then
+  if name == nil or name == "Do Nothing" or not remoteReady(owner) then
     return false
+  end
+  local platform = M.platform(owner)
+  local action = actions[platform][name]
+  if not action then
+    return owner:refuse(
+      ("The %s remote has no %s action. Choose another one in Properties."):format(
+        platformNames[platform],
+        (tostring(name):gsub("_", " "))
+      )
+    )
   end
   local key, hold = unpack(action)
   return owner:helperCommand("remote", "send_command", { command = key, hold_secs = hold })
 end
 
 -- Sends a navigation or mapped button through the player's remote. Returns
--- false when there is no remote or the button has no action.
+-- false, saying why, when there is no remote to take it, and false when the
+-- button has no action.
 function M.navigate(owner, command)
   if M.buttons[command] then
     return M.action(owner, Properties[M.buttons[command]])
   end
-  local platform = M.platform(owner)
-  local key = platform and keys[platform][command]
-  return key ~= nil and owner:helperCommand("remote", "send_command", { command = key }) or false
+  local key = keys.apple_tv[command] and remoteReady(owner) and keys[M.platform(owner)][command]
+  return key and owner:helperCommand("remote", "send_command", { command = key }) or false
 end
 
 -- Whether a room control is a remote key or a mapped button.
@@ -202,7 +230,7 @@ end
 M.listed = listed
 
 -- How the app opens on this player now: a source to select, or an app ID for
--- the platform. Returns nil when the player offers neither.
+-- the platform. Returns nil and why when the player offers neither.
 function M.plan(owner, state, request)
   local app = catalog.find(request.name)
   local source = listed(state, request.name, app)
@@ -211,18 +239,28 @@ function M.plan(owner, state, request)
   end
   local platform = M.platform(owner)
   if not platform then
-    return nil
+    return nil, REMOTE_UNAVAILABLE
   end
   local id = request[platform] or (app and app[platform])
   if type(id) ~= "string" or id == "" then
-    return nil
+    return nil,
+      ("%s is not one of this player's sources, and there is no %s app ID to open it. Choose another app."):format(
+        request.name,
+        platformNames[platform]
+      )
   end
-  if platform == "android_tv" and owner:helper("remote") then
+  local remote, remoteEntity = owner:helper("remote")
+  if platform == "android_tv" and remote then
     return { helper = "remote", action = "turn_on", parameters = { activity = id } }
   end
   if features.has(state, "play_media") then
     return { action = "play_media", parameters = { media_content_type = "app", media_content_id = id } }
+  elseif platform == "android_tv" and remoteEntity then
+    return nil, REMOTE_UNAVAILABLE
+  elseif platform == "android_tv" then
+    return nil, "Enter the player's remote in Remote Entity ID so it can open " .. request.name .. "."
   end
+  return nil, "This player cannot open apps. Choose one of its sources instead."
 end
 
 -- Whether the player is off or in standby, so it needs waking.
@@ -282,17 +320,22 @@ function M.launch(owner, request)
   if not state then
     return owner:unready()
   elseif type(request.name) ~= "string" or request.name == "" then
-    return false
+    return owner:refuse("Choose an app to open.")
   end
-  if not M.plan(owner, state, request) then
-    return false
+  local planned, why = M.plan(owner, state, request)
+  if not planned then
+    return owner:refuse(why)
   end
   local entity = owner.entity
   return M.wake(owner, function()
     local current = owner.entity == entity and owner:confirmed()
-    local plan = current and M.plan(owner, current, request)
-    if not plan then
+    if not current then
+      -- Another player was chosen, or the player was lost, while it woke.
       return false
+    end
+    local plan, reason = M.plan(owner, current, request)
+    if not plan then
+      return owner:refuse(reason)
     end
     if plan.helper then
       return owner:helperCommand(plan.helper, plan.action, plan.parameters)

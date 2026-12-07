@@ -270,15 +270,15 @@ do
     end, function(failure)
       result.failure = failure.kind
     end)
-    T.truthy("the initial index selects the first 512 IDs", posted.body.template:find("ids[0:512]", 1, true))
+    T.contains("the initial index selects the first 512 IDs", posted.body.template, "ids[0:512]")
     posted.promise:resolve({
       body = codec.encode({ ids = first, total = 513, revision = revision, rows = rows(1, 128) }),
     })
     for offset = 129, 385, 128 do
-      T.truthy("the exact page starts at the next ID", posted.body.template:find(all[offset], 1, true))
+      T.contains("the exact page starts at the next ID", posted.body.template, all[offset])
       posted.promise:resolve({ body = codec.encode(rows(offset, offset + 127)) })
     end
-    T.truthy("the next index skips the first 512 IDs", posted.body.template:find("ids[512:1024]", 1, true))
+    T.contains("the next index skips the first 512 IDs", posted.body.template, "ids[512:1024]")
     posted.promise:resolve({
       body = codec.encode({
         ids = codec.array({ all[513] }),

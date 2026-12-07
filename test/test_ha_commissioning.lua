@@ -20,9 +20,10 @@ local selected, addCount, configuration, failConfiguration, changeRevision, refu
 local legacy, suiteVariableType
 local revision, rows = firstRevision, {}
 local gestureChoices
-local catalog = {}
+local catalog, catalogReads = {}, 0
 function catalog:refresh(force)
   assert(force, "Quick Setup must recheck native eligibility before adding or binding devices")
+  catalogReads = catalogReads + 1
   local work = deferred.new()
   work:resolve({ revision = revision })
   return work
@@ -498,6 +499,35 @@ T.eq("bound exact add can resume", preview.items[1].decision, "resume")
 failConfiguration = false
 T.eq("resume waits for exact configuration receipt", await(commissioning:execute(preview.id)).value.complete, true)
 T.eq("interruption still only added one driver", addCount, 1)
+
+T.section("Finishing setup reuses the check before it; only a new driver reads the catalog again")
+do
+  commissioning = start()
+  failConfiguration = true
+  for _, choice in ipairs({ A, B }) do
+    preview = await(commissioning:preview(request(choice))).value
+    operation = await(commissioning:execute(preview.id))
+    ShimAnswerAdds()
+    T.eq("an interrupted add leaves a driver to finish", operation.value.items[1].reason, "timeout")
+  end
+  failConfiguration = false
+  endpoint("switch.c", "switch", "Lamp")
+  local C = { choice_id = "switch.c", family = "switch", room_id = 10 }
+  preview = await(commissioning:preview(request(A, B, C))).value
+  T.eq(
+    "two drivers finish setup and one is added",
+    { preview.items[1].decision, preview.items[2].decision, preview.items[3].decision },
+    { "resume", "resume", "add" }
+  )
+  catalogReads = 0
+  operation = await(commissioning:execute(preview.id))
+  ShimAnswerAdds()
+  clock.run(5000)
+  T.eq("the batch completes", operation.value and operation.value.complete, true)
+  -- One read before the batch, one before each later device, and one after
+  -- the add, before its new driver is bound.
+  T.eq("each catalog read is needed once", catalogReads, 4)
+end
 
 T.section("A deleted driver from an interrupted add can be recreated without duplicating a hidden driver")
 for _, choice in ipairs({ A, B }) do
@@ -1399,5 +1429,115 @@ T.eq(
   lateGarage("cover.side_garage", "Side Garage", { selected = "cover.other_garage" }),
   { { "Home Assistant Garage Door", 10 } }
 )
+
+T.section("Every reason Quick Setup can give reaches the page as text")
+do
+  local quickSetupPage = require("ha.commission-page")
+  local contract = require("ha.contract")
+  local generic = require("ha.setup-page").explain(nil)
+  local root = (arg[0]:match("^(.*[/])") or "") .. "../src/ha/"
+  local codes = {}
+  local notReasons = { add = true, keep = true, resume = true, review = true, string = true, table = true }
+  -- A reason is a quoted code on a line that reports one. Decisions, type
+  -- checks and family names there are not reasons, and each
+  -- "legacy_" .. family .. "_match" is listed below.
+  for file, markers in pairs({
+    ["commissioning.lua"] = { "attention%(", "failure%(", 'return nil, "' },
+    ["commissioning-project.lua"] = { 'return "review"', 'return "resume"' },
+    ["commission-transfer.lua"] = { 'finish%(job, "', 'kind = "' },
+    ["selection.lua"] = { "fail%(" },
+  }) do
+    local source = assert(io.open(root .. file))
+    for line in source:lines() do
+      for _, marker in ipairs(markers) do
+        for code in (line:find(marker) and line or ""):gmatch('"([%l_]+)"') do
+          if not notReasons[code] and not contract.family(code) and not code:match("^_") and not code:match("_$") then
+            codes[code] = true
+          end
+        end
+      end
+    end
+    source:close()
+  end
+  -- failureKind's own default.
+  codes.project_unavailable = true
+  T.truthy(
+    "the scan finds the item reasons",
+    codes.receipt_limit and codes.target_changed and codes.recovered_candidate
+  )
+  local legacyFamilies = { light = true, switch = true }
+  local profiles = require("ha.legacy-driver-profile")
+  for file in profiles.files():gmatch("[^,]+") do
+    local profile = profiles.byFile(file)
+    legacyFamilies[profile.family] = true
+    for family in pairs(profile.variants or {}) do
+      legacyFamilies[family] = true
+    end
+  end
+  for family in pairs(legacyFamilies) do
+    codes["legacy_" .. family .. "_match"] = true
+    codes["legacy_" .. family .. "_unconfirmed"] = true
+  end
+  local missing = {}
+  for code in pairs(codes) do
+    if quickSetupPage.reasonText(code) == generic then
+      missing[#missing + 1] = code
+    end
+  end
+  table.sort(missing)
+  T.eq("every reason has its own text", missing, {})
+  T.eq("an older Event, Select or Humidifier driver is named and what to review is listed", {
+    quickSetupPage.reasonText("legacy_event_match"),
+    quickSetupPage.reasonText("legacy_select_match"),
+    quickSetupPage.reasonText("legacy_humidifier_unconfirmed"),
+  }, {
+    "This Home Assistant device already has an older event driver. Keep it connected while you review its "
+      .. "event types and Programming in Composer. Choose Back to edit, then uncheck this device to continue with the others.",
+    "This Home Assistant device already has an older select driver. Keep it connected while you review its "
+      .. "options and Programming in Composer. Choose Back to edit, then uncheck this device to continue with the others.",
+    "In Composer, check which Home Assistant device the older humidifier or dehumidifier driver uses in "
+      .. "Properties. Choose Back to edit, then uncheck this device to continue with the others.",
+  })
+
+  local handlers, replies = {}, {}
+  local owner = {
+    commissioning = {
+      preview = function()
+        return deferred.new():resolve({
+          id = "plan",
+          items = {
+            { choice_id = "event.door", decision = "review", reason = "legacy_event_match" },
+            { choice_id = "light.a", decision = "add" },
+          },
+        })
+      end,
+      execute = function()
+        return deferred.new():resolve({
+          complete = false,
+          items = { { choice_id = "light.a", status = "needs_attention", reason = "target_changed" } },
+        })
+      end,
+    },
+  }
+  quickSetupPage.install(function()
+    return owner
+  end, function(command, _, handler)
+    handlers[command] = handler
+  end)
+  for _, command in ipairs({ "HA_ADD_PREVIEW", "HA_ADD_APPLY" }) do
+    handlers[command](owner, { id = "plan" }, function(response)
+      replies[command] = response
+    end)
+  end
+  T.eq("a review row carries its reason's text and a row without a reason carries none", {
+    replies.HA_ADD_PREVIEW.items[1].reason_text,
+    replies.HA_ADD_PREVIEW.items[2].reason_text,
+  }, { quickSetupPage.reasonText("legacy_event_match"), nil })
+  T.eq(
+    "a result row carries its reason's text",
+    replies.HA_ADD_APPLY.items[1].reason_text,
+    quickSetupPage.reasonText("target_changed")
+  )
+end
 
 T.finish()

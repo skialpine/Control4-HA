@@ -178,7 +178,7 @@ Keep canonical manuals in the C4 repository, with versioned links to the separat
 
 The portable product skill lives separately from generated development/OpenSpec skills. It references those manuals, declares supported assistant/HA connector setup and inspects the target before acting. It can configure supported HA components within authorization and guide exact C4 steps; it cannot claim to perform a Composer task without a supported connected mechanism. Test its fresh/existing/failure/installer-handoff scenarios in the lab.
 
-Marketplace acceptance is a later GA gate, not a prerequisite for the initial feedback prerelease. The separate HA workstream must pass current validation, publish its qualified release, submit for catalog inclusion, obtain acceptance and verify fresh listing-based installation/update in the lab. A repository link or pending submission is not an accepted listing. External review timing cannot be guaranteed. Record the actual release compatibility pair and deliver complete manuals before GA.
+Suite GA needs a qualified, published HA integration release, installed from its repository, and the actual release compatibility pair recorded, with complete manuals. The owner decided on 2026-12-06 that Marketplace acceptance does not block suite GA: the integration has had extensive lab testing, and external review timing cannot be guaranteed. The separate HA workstream still passes current validation, submits for catalog inclusion and verifies listing-based installation in the lab when accepted; until then the installation guide points to the repository.
 
 ### 10. Follow-up family roadmap after feedback
 
@@ -206,7 +206,7 @@ Published feature announcements for legacy drivers inform feature selection. Sel
 - **Production contamination** -> Verify distinct HA identity/credentials, reject unintended test targets and require explicit separate C4 test authorization.
 - **Existing project references** → Compare saved identity and behavior before and after each upgrade and after restoring the backup.
 - **Unclear upstream reuse rights** -> Inventory provenance, obtain permission or independently author replacements before public copied-code distribution; retain all required notices.
-- **Two repository releases and external catalog timing** -> Version contracts, qualify the exact pair, track separate HA deliverables and keep Marketplace acceptance as a visible GA gate.
+- **Two repository releases and external catalog timing** -> Version contracts, qualify the exact pair, track separate HA deliverables and track Marketplace acceptance as the integration's own publication step, outside the suite GA gate.
 - **Scope expansion before feedback** -> Stop after the three initial drivers and lab/handoff; put other families and unproven migration automation in follow-up changes.
 
 ## Migration Plan

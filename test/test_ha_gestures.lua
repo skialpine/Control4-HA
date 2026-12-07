@@ -328,6 +328,26 @@ do
   T.eq("one Programming event fires", #fired, before + 1)
 end
 
+T.section("setup and delivery read the same HA Gesture Bridge contract versions")
+do
+  -- Version 1 consumers accept the bridge's additive minor versions and refuse another major.
+  for _, case in ipairs({ { "1.0", true }, { "1.1", true }, { "1.2", true }, { "2.0", false }, { "1", false } }) do
+    local version, supported = case[1], case[2]
+    local source = { bridge_contract_version = version, bridge_source_device_id = device, bridge_control_id = control }
+    local delivery = Gestures.new(options)
+    delivery:bind({ gesture_entity_id = entity, control_id = control, device_id = device })
+    local snapshot, live = frame(30, 30, "four", "press_2"), frame(31, 31, "five", "press_2")
+    snapshot.attributes.bridge_contract_version = version
+    live.attributes.bridge_contract_version = version
+    delivery:message("snapshot", snapshot, false)
+    T.eq(
+      "version " .. version .. " is read by setup and by delivery alike",
+      { formatter.matchesSource(source, device, control), delivery:message("state", live, true) },
+      { supported, supported }
+    )
+  end
+end
+
 T.section("HA revision parsing normalizes timezone and rejects malformed dates")
 T.eq(
   "offsets compare against the same UTC revision",
