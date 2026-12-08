@@ -231,6 +231,15 @@ owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("The old preset is read into the library", owner.thermostat.presets:get("Night"), { heat_setpoint_c = "19" })
 T.eq("and moved, not copied", persist:get("HA.Thermostat.Presets"), nil)
+-- A schedule the library keeps, with its one event twelve hours away so no boundary falls during the test.
+local away = os.date("*t", os.time() + 12 * 3600)
+ReceivedFromProxy(5001, "SET_EVENTS", {
+  XML = ('<events><event preset="Night" weekday="%d" hour="%d" minute="%d"/></events>'):format(
+    away.wday - 1,
+    away.hour,
+    away.min
+  ),
+})
 ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" })
 T.eq("Start a two-hour hold", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
 ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Night" })

@@ -22,6 +22,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- A thermostat with Scheduling Enabled off no longer applies a scheduled preset,
+  and turning scheduling off releases an Until Next hold.
 - Updating the Coordinator puts this release's copy of every driver it carries
   in the controller's driver store, including drivers no device uses yet. Those
   files used to stay at whichever release first put them there.

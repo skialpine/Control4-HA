@@ -68,6 +68,10 @@ Types.API = 2
 ---   one driver.xml declares. Default none.
 --- @field customFanModes boolean|nil A device may offer fan modes beyond driver.xml's fan_modes, each under its own
 ---   name.
+--- @field customHumidityModes boolean|nil A device may offer humidity modes beyond driver.xml's humidity_modes, each
+---   under its own name. Without has_humidity True it does nothing.
+--- @field humidityOnDial boolean|nil A humidity-only proxy shows its current humidity on Navigator's temperature dial:
+---   the proxy holds it as its temperature, tagged in the project's scale. Ignored, and logged, on any other proxy.
 --- @field holds ThermostatHolds|nil "device": the hold is a device aspect, reported and commanded like a mode.
 ---   "library": the library raises and releases holds over the proxy's preset schedule, which needs
 ---   can_preset_schedule. Default "device".
@@ -135,16 +139,16 @@ Types.API = 2
 --- @field ranges table<ThermostatSetpointKind, ThermostatRange>|nil The setpoint range of each kind the model has,
 ---   in Celsius. Default the surface's.
 --- @field step number|nil The device's setpoint step, Celsius. Default 0.5.
---- @field reportScale "C"|"F"|nil The proxy is told readings and setpoints unrounded in this unit. Default the
----   display scale, rounded to its resolution.
+--- @field reportScale "C"|"F"|nil The proxy is told readings and setpoints in this unit, to two decimals rather
+---   than the display's resolution. Default the display scale, rounded to its resolution.
 --- @field temperatureStep number|nil The step of its temperature readings, Celsius. Default 0.5.
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
 --- @field hvacModes string[]|nil Its HVAC modes, from the surface's. Default the surface's.
 --- @field fanModes string[]|nil From the surface's, or any with customFanModes. Default the surface's; {} for none.
 --- @field holdModes string[]|nil From the surface's, "device" holds only. Default the surface's.
---- @field humidityModes string[]|nil Any; the surface's is only the list the proxy starts with. Default the
----   surface's; {} for none.
+--- @field humidityModes string[]|nil From the surface's, or any with customHumidityModes. Default the surface's; {}
+---   for none.
 --- @field humidity ThermostatHumidity|nil Default none.
 --- @field humidityRanges table<ThermostatHumidityKind, ThermostatRange>|nil Percent. Default 0 to 100.
 --- @field outdoor boolean|nil It reports an outdoor temperature. Default false.

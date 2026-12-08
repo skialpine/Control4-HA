@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "04995439591bb53532fbe9d1f11d8ae39bdcc56c",
+      "revision": "5bc1ee3a000bebc7cd9604f300638c5431bbc78c",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "e9001fc84f27a9dd3fea83a80249d849341ba4366aa22701050717d8c1a3f60c",
+          "sha256": "78f774bda922f1971522b93fd36671d54df3e359db7e7b24883599fda391d14a",
           "changes": "Unmodified copy"
         },
         {
@@ -215,8 +215,8 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "187a75d4deeb4ab2f11ea7739c0d98a92ce8d6f453c803327cd52508634ef9d2",
-          "changes": "Unmodified copy"
+          "sha256": "ea79c0dfbf2cf30da2a6e1514a2aa83b8363c6223af321ca155267102dac78fa",
+          "changes": "Documents the humidity-only proxy and its opt-ins; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": ".gitignore",
@@ -654,7 +654,7 @@
           "path": "src/lib/ui/tab-properties.lua",
           "source_path": "template/src/lib/ui/tab-properties.lua",
           "sha256": "a2907be0174525ad3cb18880c31daa275ae184e8094eec88bd9fe23fa619df7d",
-          "changes": "Documents the choice_labels a driver may add; pending upstream in finitelabs/control4-driver-template#312"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/ui/variables.js",
@@ -683,8 +683,8 @@
         {
           "path": "src/lib/ui/page.js",
           "source_path": "template/src/lib/ui/page.js",
-          "sha256": "77ae2fbb43b8e8cfe367c8b0c235b6f02b6ad83076684e442a44b347737e5344",
-          "changes": "Properties card sections, labels, choice labels, read-only values as text, an apply button and an after-render hook; a push during an edit redraws once the field is left, and a refusal shows in place; pending upstream in finitelabs/control4-driver-template#312"
+          "sha256": "8d1ba4ca48b07e75d195d2b4f6278303a6ad2744a652449f446cc7294adc4443",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/ui/collapse.js",
@@ -732,7 +732,7 @@
           "path": "src/lib/ui/style.css",
           "source_path": "template/src/lib/ui/style.css",
           "sha256": "f1a6a09f0a5462b83c39595c66577fb77836f6594a4c1796b299d9d3d96211a6",
-          "changes": "Styles for the properties card's apply button and read-only values; pending upstream in finitelabs/control4-driver-template#312"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/ui/page.lua",
@@ -935,14 +935,14 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "4e945e0ec8f19b601628998ad3a6ad8a5fbf448e7f3bbfa8dd2adc8e03f77825",
-          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314. A device that doesn't run the schedule applies none of its presets; pending upstream in finitelabs/control4-driver-template#315"
+          "sha256": "ca091b5b2ef6c0e18fd7cb29ffb41995920244b02cfe1e92a324b7b6b242116e",
+          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
           "source_path": "template/src/lib/thermostat/caps.lua",
-          "sha256": "763f39d80711503e89f13d10f82e96badd3bb47193d30c6dd9a67e6dfead007d",
-          "changes": "Humidity-only proxy from driver.xml, the device's own humidity modes and step, and its reporting unit; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
+          "sha256": "1a3fc467fab2c72d637bcdb3e28fa8e3f750fbf2c489a9e755b8c7b0841a3ba9",
+          "changes": "Humidity-only proxy from driver.xml, the opt-in humidity dial and humidity modes, and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/display.lua",
@@ -959,7 +959,7 @@
         {
           "path": "src/lib/thermostat/events.lua",
           "source_path": "template/src/lib/thermostat/events.lua",
-          "sha256": "337580da2eaa6abe90bb95d85bcd39c781d5a9de284299f8c42600c60502cf37",
+          "sha256": "36cf9d211a59d29faf713cf265dc45f2af772aaed75ce2c2a9c49f2ea6b18c95",
           "changes": "Unmodified copy"
         },
         {
@@ -989,14 +989,14 @@
         {
           "path": "src/lib/thermostat/presets.lua",
           "source_path": "template/src/lib/thermostat/presets.lua",
-          "sha256": "1fda026595c56c87dcf4767f02ab4099971fa2936fabd2d5bfb45b9a2b623f68",
-          "changes": "Unmodified copy"
+          "sha256": "3938cf92331bcca093c957ef27d388f449b1d34e6db442a4c657341091cbe8b1",
+          "changes": "Preset humidity on the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/proxy.lua",
           "source_path": "template/src/lib/thermostat/proxy.lua",
-          "sha256": "ab7027660ae3cdad416c3a06a46878a3c7e55e0c61b791955c3a18fb86f442db",
-          "changes": "Humidity-only proxy with humidity on the opening dial, and readings in the device's own unit; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
+          "sha256": "135be6fb530fa462d0e9c1996ef2a8040f63c14e5b54bd7f83d6ee446d1664ad",
+          "changes": "Humidity-only proxy, with the opt-in humidity dial; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/scale.lua",
@@ -1013,14 +1013,14 @@
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "24d9bcf652ebc02b282fd055be9299f810d7083953d592b0c7f90d8dc3532e11",
-          "changes": "Annotations for the changes kept in the Thermostat library; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
+          "sha256": "33f3088a5377c7fd1376ad8465166d23844bc43aa8c9147d691f90c59638677b",
+          "changes": "Annotations for the humidity-only proxy, the humidity dial and humidity modes opt-ins, and the humidity step; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "test/thermostat_conformance.lua",
           "source_path": "template/test/thermostat_conformance.lua",
-          "sha256": "5452927eba25b02ab32d2631f2b005b0af9a7365e7a3f13a49375393345d6025",
-          "changes": "Cases for the humidity-only proxy and native unit changes; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
+          "sha256": "78f4e7e984e6e13e655e12e189772bbb984dcdf9e14b86c5caa040d7b8ccbb0e",
+          "changes": "Cases for the humidity-only proxy and the humidity step; pending upstream in finitelabs/control4-driver-template#314"
         },
         {
           "path": "test/thermostat_drivers.lua",
