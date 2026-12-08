@@ -18,19 +18,19 @@ LUA = r"""
 local suite = require("ha.installed-suite")
 local codec = require("ha.codec")
 local rows = {}
-local function add(file, model, proxies, kind)
+local function add(file, model, proxies, kind, speeds)
   assert(not rows[file], "two packages share the file " .. tostring(file))
-  rows[file] = { model = model, proxies = proxies or {}, kind = kind }
+  rows[file] = { model = model, proxies = proxies or {}, kind = kind, speeds = speeds }
 end
 for _, package in ipairs(suite.packages) do
-  add(package.file, package.model, package.proxies, package.kind)
+  add(package.file, package.model, package.proxies, package.kind, package.speeds)
 end
 io.write("@@IDENTITIES@@", codec.encode(rows))
 """
 
 
 def load(lua=LUA):
-    """Return {file: {"model", "proxies", "kind"}} for every suite package."""
+    """Return {file: {"model", "proxies", "kind", "speeds"?}} for every suite package."""
     path = f"{ROOT}/src/?.lua;{ROOT}/vendor/?.lua;{ROOT}/test/?.lua;;"
     result = subprocess.run(
         ["luajit", "-e", "require('c4_shim')", "-e", lua],

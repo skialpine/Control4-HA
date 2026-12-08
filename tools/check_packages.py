@@ -257,6 +257,8 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 for member in names
                 if member.startswith("c4z/") and not member.endswith("/")
             }
+            if name in FAN_SPEEDS:
+                check_fan_speeds(name, package)
             if name in FAN_VARIANTS:
                 check_fan_variant(name, package, directory / "HA.Fan.c4z")
             if name == "HA.Coordinator.c4z":
@@ -504,18 +506,14 @@ FAN_SPEEDS = {
 }
 
 
-def check_fan_variant(name, package, fan):
-    """A variant is the suite Fan with its own speed count and names in driver.xml."""
-    with zipfile.ZipFile(fan) as base:
-        members = sorted(set(package.namelist()) | set(base.namelist()))
-        for member in members:
-            if member != "driver.xml" and (
-                member not in package.namelist()
-                or member not in base.namelist()
-                or package.read(member) != base.read(member)
-            ):
-                raise ValueError(f"{name}: {member} must match HA.Fan.c4z")
+def check_fan_speeds(name, package):
+    """A Fan package declares the speeds variants.json gives it, the count Quick Setup picks it by."""
     row = FAN_SPEEDS[name]
+    if str(IDENTITIES[name].get("speeds")) != row["SPEEDS"]:
+        raise ValueError(
+            f"{name}: ha.endpoint-families gives {IDENTITIES[name].get('speeds')} speeds, "
+            f"variants.json {row['SPEEDS']}"
+        )
     xml = ET.fromstring(package.read("driver.xml"))
     declared = (
         xml.findtext("name"),
@@ -525,6 +523,19 @@ def check_fan_variant(name, package, fan):
     wanted = (f"HA Fan ({row['SPEEDS']} Speed)", row["SPEEDS"], row["SPEED_NAMES"])
     if declared != wanted:
         raise ValueError(f"{name}: driver.xml declares {declared}, not {wanted}")
+
+
+def check_fan_variant(name, package, fan):
+    """A variant is the suite Fan apart from driver.xml, which check_fan_speeds checks."""
+    with zipfile.ZipFile(fan) as base:
+        members = sorted(set(package.namelist()) | set(base.namelist()))
+        for member in members:
+            if member != "driver.xml" and (
+                member not in package.namelist()
+                or member not in base.namelist()
+                or package.read(member) != base.read(member)
+            ):
+                raise ValueError(f"{name}: {member} must match HA.Fan.c4z")
 
 
 def retire_interim_outputs(directory, archive):

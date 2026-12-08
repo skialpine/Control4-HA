@@ -30,11 +30,11 @@ through **Oscillation state** and **Fan preset**.
 
 Under **Properties**, **Speed thresholds** can set the highest percentage of
 each speed except the top one, such as `15,30,45,60,75` for six speeds; leave it
-blank for even steps. The on/off package has no speeds to divide, so it hides
-this setting. **Power on speed** chooses whether turning the fan on resumes the
-previous speed or starts at the preset chosen on the fan control. **Toggle and
-button speed** chooses whether Toggle and the On Button Link use the Power on
-speed or start at full speed.
+blank for even steps. **Power on speed** chooses whether turning the fan on
+resumes the previous speed or starts at the preset chosen on the fan control.
+**Toggle and button speed** chooses whether Toggle and the On Button Link use
+the Power on speed or start at full speed. The on/off package has one speed, so
+it hides these three settings.
 
 **Cycle Up Button Link** and **Cycle Down Button Link** step the fan one speed
 up or down; stepping down from the lowest speed turns it off. **Cycle Button

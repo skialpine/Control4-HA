@@ -21,15 +21,16 @@ M.packages = {
   { label = "Light", file = light.file, model = light.model, proxies = { ["5001"] = light.proxy }, kind = "suite" },
   { label = "Switch", file = switch.file, model = switch.model, proxies = { ["5001"] = switch.proxy }, kind = "suite" },
 }
-local function add(label, file, package, kind)
+-- A Fan package also carries the speed count it declares.
+local function add(label, file, package, kind, speeds)
   M.packages[#M.packages + 1] =
-    { label = label, file = file, model = package.model, proxies = package.proxies, kind = kind }
+    { label = label, file = file, model = package.model, proxies = package.proxies, kind = kind, speeds = speeds }
 end
 for _, family in ipairs(families.order) do
   local package = families[family]
-  add(package.name, package.file, package, "endpoint")
+  add(package.name, package.file, package, "endpoint", package.speeds)
   for _, variant in ipairs(package.variants or {}) do
-    add(package.name .. " (" .. variant.speeds .. "-speed)", variant.file, package, "variant")
+    add(package.name .. " (" .. variant.speeds .. "-speed)", variant.file, package, "variant", variant.speeds)
   end
 end
 -- HA Media Apps, added from a Media Player's Device Setup.

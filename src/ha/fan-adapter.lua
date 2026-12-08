@@ -1,4 +1,4 @@
--- Native fan control based on the capabilities and speed reported by Home Assistant.
+-- Native fan control: the speed count this package declares, the state Home Assistant reports.
 require("lib.utils")
 local bit = require("bit")
 local contract = require("ha.contract")
@@ -54,10 +54,10 @@ local function speeds()
   return declaredSpeeds
 end
 
--- Speed thresholds divide two or more speeds; a one-speed package hides them.
-definition.managedProperties = { "Speed thresholds" }
-function definition.offersProperty(_, name)
-  return name == "Speed thresholds" and speeds() >= 2
+-- The speed settings choose among two or more speeds; the on/off package hides them.
+definition.managedProperties = { "Speed thresholds", "Power on speed", "Toggle and button speed" }
+function definition.offersProperty()
+  return speeds() >= 2
 end
 
 -- Optional installer thresholds: the highest percentage of each speed below
@@ -390,8 +390,9 @@ function definition.install(adapter)
       elseif not state.on then
         return powerAction(adapter, power.ON)
       end
+      -- A power-only fan has no speed to step up to, whatever the package declares.
       local speed = shownSpeed(state)
-      if speed < speeds() then
+      if not state.onOff and speed < speeds() then
         return setSpeed(adapter, state, speed + 1)
       end
       return adapter:command(power.OFF, {})
