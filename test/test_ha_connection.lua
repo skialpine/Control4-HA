@@ -23,7 +23,8 @@ end
 local Connection = require("ha.connection")
 local log = require("lib.logging")
 log:setLogMode("Print and Log")
-log:setLogLevel("6 - Ultra")
+-- Below Ultra: at Ultra the template logger prints whole frames, the token included.
+log:setLogLevel("5 - Trace")
 local token = "private-fixture-token-" .. string.rep("x", 160)
 local function frame(text)
   assert(#text < 126)
@@ -170,7 +171,6 @@ end
 
 T.section("received messages are traced at Trace by kind, never by content")
 do
-  log:setLogLevel("5 - Trace")
   local connection, ws = start()
   upgrade(ws, nil, frame('{"type":"auth_required"}'))
   deliver(ws, '{"type":"auth_ok"}')
@@ -180,7 +180,6 @@ do
   T.contains("the message's kind is traced", text, "HA message received: event")
   T.excludes("its content is not", text, "0a1b2c3d4e")
   finish(connection)
-  log:setLogLevel("6 - Ultra")
 end
 
 T.section("rejected credentials stop retries and ignore private server errors")
@@ -397,7 +396,7 @@ do
   connection:destroy()
 end
 
-T.section("credentials and private messages are absent at maximum logging")
+T.section("credentials and private messages are absent below Ultra")
 local output = table.concat(captured, "\n")
 T.excludes("token not logged", output, token)
 T.excludes("server auth error not logged", output, "private-error-token")

@@ -506,6 +506,13 @@ Light uses `example_light` as its Light V2 reference. Keep native membership,
 presets, settings and reads in the Light library. A connected target needs the
 resolved commands and confirmed feedback for the load it owns.
 
+The Light library sets the proxy's and the links' `ReceivedFromProxy` handlers
+and offers no hook ahead of them. In connected mode the target owns its On
+presets and level, so the Light adapter wraps those handlers: it takes button
+echoes, effects and the connected-mode proxy and link commands first, and passes
+every other command to the library's handler unchanged. A pre-dispatch hook in
+the library would replace the wrapper.
+
 The template includes a generic example and `example_light`. Switch uses the
 shared lifecycle, Device Setup, HA command handling and the template's value and
 event libraries. Its adapter supplies native on/off, relay and experience-button

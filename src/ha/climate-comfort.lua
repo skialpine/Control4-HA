@@ -6,7 +6,6 @@ require("drivers-common-public.global.timer")
 local codec = require("ha.codec")
 local contract = require("ha.contract")
 local persist = require("lib.persist")
-local log = require("lib.logging")
 
 local M = {}
 local HOLD_KEY, PRESETS_KEY, SENSOR_KEY = "HA.Thermostat.Hold", "HA.Thermostat.Presets", "HA.Thermostat.RemoteSensor"
@@ -411,8 +410,7 @@ function M.applyPreset(adapter, core, command, onResult)
     return false
   end
   if M.held(adapter) then
-    log:info("Thermostat preset %s skipped during a hold", command.preset)
-    return false
+    return adapter:refuse("A hold is in effect. Set Hold to Off to apply a preset.")
   end
   local sets, fields = command.sets, command.fields or {}
   local mode = sets.hvacMode and state.hvac.byLabel[command.hvacMode:lower()] or nil
