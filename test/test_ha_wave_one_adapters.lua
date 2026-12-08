@@ -681,6 +681,7 @@ T.check(
 T.eq("a percentage maps to the speed whose boundary covers it", rig.notes[#rig.notes].params.SPEED, 4)
 report("state", "on", { supported_features = 49, percentage_step = 100 / 3, percentage = 40 })
 T.eq("and follows a new report", rig.notes[#rig.notes].params.SPEED, 3)
+T.truthy("it shows Speed thresholds", rig.owner.definition.offersProperty(rig.owner, "Speed thresholds"))
 
 T.section("Only a BP predecessor is seeded")
 freshFan(6, "")
@@ -698,6 +699,10 @@ T.check(
 )
 T.falsy("a second speed is refused", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2" }))
 T.eq("and names the one speed", value("Last Command Result"), "Choose a fan speed from 0 to 1.")
+T.falsy(
+  "and hides Speed thresholds, which one speed doesn't use",
+  rig.owner.definition.offersProperty(rig.owner, "Speed thresholds")
+)
 ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "1" })
 T.eq("speed 1 turns the fan on", rig.requests[#rig.requests].arguments.action, "turn_on")
 

@@ -54,6 +54,12 @@ local function speeds()
   return declaredSpeeds
 end
 
+-- Speed thresholds divide two or more speeds; a one-speed package hides them.
+definition.managedProperties = { "Speed thresholds" }
+function definition.offersProperty(_, name)
+  return name == "Speed thresholds" and speeds() >= 2
+end
+
 -- Optional installer thresholds: the highest percentage of each speed below
 -- the top one, as the legacy fan drivers saved them. Blank uses even steps.
 local function thresholds(count)

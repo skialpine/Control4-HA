@@ -258,11 +258,7 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 if member.startswith("c4z/") and not member.endswith("/")
             }
             if name in FAN_VARIANTS:
-                # A variant is byte-for-byte the suite Fan under its BP file name.
-                if (directory / name).read_bytes() != (
-                    directory / "HA.Fan.c4z"
-                ).read_bytes():
-                    raise ValueError(f"{name}: must be identical to HA.Fan.c4z")
+                check_fan_variant(name, package, directory / "HA.Fan.c4z")
             if name == "HA.Coordinator.c4z":
                 standalone = expected - {name}
                 if carried != {f"c4z/{child}" for child in standalone} or any(
@@ -500,6 +496,35 @@ def check(directory=ROOT / "dist/oss/c4z"):
     print(
         "Built Light preserves native presets, click and hold rates, and linked keypad colors across reload."
     )
+
+
+FAN_SPEEDS = {
+    f"{row['PACKAGE']}.c4z": row
+    for row in json.loads((ROOT / "drivers/fan/variants.json").read_text())["variants"]
+}
+
+
+def check_fan_variant(name, package, fan):
+    """A variant is the suite Fan with its own speed count and names in driver.xml."""
+    with zipfile.ZipFile(fan) as base:
+        members = sorted(set(package.namelist()) | set(base.namelist()))
+        for member in members:
+            if member != "driver.xml" and (
+                member not in package.namelist()
+                or member not in base.namelist()
+                or package.read(member) != base.read(member)
+            ):
+                raise ValueError(f"{name}: {member} must match HA.Fan.c4z")
+    row = FAN_SPEEDS[name]
+    xml = ET.fromstring(package.read("driver.xml"))
+    declared = (
+        xml.findtext("name"),
+        xml.findtext(".//discrete_levels"),
+        xml.findtext(".//speed_names"),
+    )
+    wanted = (f"HA Fan ({row['SPEEDS']} Speed)", row["SPEEDS"], row["SPEED_NAMES"])
+    if declared != wanted:
+        raise ValueError(f"{name}: driver.xml declares {declared}, not {wanted}")
 
 
 def retire_interim_outputs(directory, archive):
