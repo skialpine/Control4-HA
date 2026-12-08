@@ -6,6 +6,12 @@ their callers. If changes follow the audit, re-audit the affected paths before
 committing. Apply this rule to implementation, test, documentation and planning
 commits alike.
 
+An audit or review covers the suite's own code, tests and documentation, not the
+template copies `provenance/sources.json` records. Those are the template's
+code, reviewed upstream, and trusted unless a test, log, report or lab run shows
+a bug in one. For a copy, check only its provenance: it exists, its hash
+matches, and its `changes` text follows the rule under Shared driver behavior.
+
 Maintainability is a review criterion with the same weight as correctness. Fix
 anything that raises the cost of the next change: duplicated logic or fixtures,
 two mechanisms for one job, functions too long to review as a unit, lists of the
