@@ -264,6 +264,7 @@ report("state", "unavailable")
 T.eq("an unavailable sensor says so, as the legacy sensor did", value("STATUS_SENSOR_STATE"), "unavailable")
 
 T.section("Fan power and nine discrete speeds use native commands and confirmed feedback")
+ShimSetCapabilities({ discrete_levels = "9" })
 begin("ha.fan-adapter", "fan.workshop")
 metrics:setEnabled(true)
 T.eq("fan has no control authority before the snapshot", ReceivedFromProxy(5001, "ON"), false)
@@ -276,13 +277,24 @@ T.eq("and each says why in Last Command Result", rig.results, { "disconnected", 
 rig.results = earlier
 report("snapshot", "on", { supported_features = 48 })
 T.eq(
-  "one speed presents native power without a percentage",
-  { rig.notes[4].params.SPEED, value("Speed Reported") },
+  "a fan without speed control shows speed 1 without a percentage",
+  { rig.notes[#rig.notes].params.SPEED, value("Speed Reported") },
   { 1, false }
 )
 T.check(
-  "native fan setup reports one speed",
-  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>1</speeds_count>", 1, true)
+  "native fan setup reports the package's nine speeds",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>9</speeds_count>", 1, true)
+)
+T.eq(
+  "no runtime speed count is sent, which the fan proxy ignores",
+  (function()
+    for _, note in ipairs(rig.notes) do
+      if note.command == "DYNAMIC_CAPABILITIES_CHANGED" then
+        return note
+      end
+    end
+  end)(),
+  nil
 )
 ReceivedFromProxy(200, "DO_CLICK")
 ReceivedFromProxy(201, "BUTTON_ACTION", { ACTION = "2" })
@@ -552,27 +564,28 @@ T.eq("a fresh reading recovers the selected sensor", { rig.notes[11].command, ri
   18,
 })
 
-T.section("Fan percentage control rejects invalid requests and restores authority after reselection")
+T.section("Fan speed control rejects invalid requests and restores authority after reselection")
+ShimSetCapabilities({ discrete_levels = "6" })
 begin("ha.fan-adapter", "fan.workshop")
 local speedFeature = { supported_features = 49, percentage_step = 1, percentage = 42 }
 report("snapshot", "on", speedFeature)
 T.check(
-  "a continuous fan advertises percentage capability",
-  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>0</speeds_count>", 1, true)
+  "a fan with a fine percentage scale shows the package's six speeds",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
 )
 T.eq(
-  "the native query reports the current percentage",
+  "the native query reports the speed covering the percentage",
   ReceivedFromProxy(5001, "GET_STATE"),
-  "<fan_state><current_speed>42</current_speed></fan_state>"
+  "<fan_state><current_speed>3</current_speed></fan_state>"
 )
 T.eq("fractional and excessive speed are refused without dispatch", {
-  ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "42.5" }),
-  ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 101 }),
+  ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2.5" }),
+  ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 7 }),
   #rig.requests,
 }, { false, false, 0 })
-T.truthy("a valid native percentage is accepted for dispatch", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 37 }))
-T.eq("the native percentage passes through as an exact HA service parameter", rig.requests[1].arguments.parameters, {
-  percentage = 37,
+T.truthy("a valid native speed is accepted for dispatch", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 2 }))
+T.eq("the speed passes as its Home Assistant percentage", rig.requests[1].arguments.parameters, {
+  percentage = 33,
 })
 rig.requests[1].promise:reject({ kind = "rejected" })
 T.eq("a rejected command leaves confirmed feedback intact", { rig.results, value("Speed Percent") }, {
@@ -600,8 +613,8 @@ T.eq("changing the selection invalidates pending results and feedback", {
 }, { { "rejected", "timeout", "disconnected" }, false, false })
 report("snapshot", "off", { supported_features = 48 })
 T.truthy("power-only fan is ready for the first command", TestCondition("IS_AVAILABLE"))
-ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 1 })
-T.eq("one native position controls only power on the replacement target", {
+ReceivedFromProxy(5001, "SET_SPEED", { SPEED = 3 })
+T.eq("any speed only turns on a fan without speed control", {
   rig.requests[4].target,
   rig.requests[4].arguments.action,
   rig.requests[4].arguments.parameters,
@@ -614,27 +627,21 @@ T.eq("fresh acceptance stays separate from the replacement's confirmed off state
 rig.owner:destroy()
 T.section("A BP Fan variant keeps its speed count and full-speed buttons after an in-place update")
 local persist = require("lib.persist")
-local packageFile = "HA.Fan.3-speed.c4z"
-local driverFileName, updateProperty = C4.GetDriverFileName, C4.UpdateProperty
-function C4:GetDriverFileName()
-  return packageFile
-end
+local updateProperty = C4.UpdateProperty
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
-local function freshFan(file, entityId)
-  packageFile = file
+-- A fan on the package declaring `speeds`, first started with `entityId` saved.
+local function freshFan(speeds, entityId)
+  ShimSetCapabilities({ discrete_levels = tostring(speeds) })
   persist:delete("HA.Fan.SpeedsSeeded")
-  Properties["Speeds"], Properties["Toggle and button speed"] = "Automatic", "Power on speed"
+  Properties["Toggle and button speed"] = "Power on speed"
   Properties["Power on speed"], Properties["Speed thresholds"] = "Previous speed", ""
   Properties["Entity ID"] = entityId or ""
   begin("ha.fan-adapter", "fan.porch")
 end
-freshFan("HA.Fan.3-speed.c4z", "fan.porch")
-T.eq("the 3-speed variant fixes three speeds and full-speed buttons", {
-  Properties["Speeds"],
-  Properties["Toggle and button speed"],
-}, { "3", "Full speed" })
+freshFan(3, "fan.porch")
+T.eq("an updated BP fan keeps full-speed buttons", Properties["Toggle and button speed"], "Full speed")
 report("snapshot", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 66 })
 T.check(
   "the native setup keeps the variant's three speeds",
@@ -664,79 +671,75 @@ T.eq(
 ReceivedFromProxy(5001, "ON")
 T.eq("the proxy On still lets Home Assistant resume", rig.requests[#rig.requests].arguments.action, "turn_on")
 
-T.section("Changing Speeds republishes the native speed count without a new report")
-report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 66 })
-Properties["Speeds"] = "Automatic"
-OnPropertyChanged("Speeds")
+T.section("The default package shows six speeds whatever Home Assistant reports")
+freshFan(6, "fan.porch")
+report("snapshot", "on", { supported_features = 49, percentage_step = 100 / 3, percentage = 66 })
 T.check(
-  "Automatic returns to the count Home Assistant reports",
+  "the native setup reports six speeds",
   ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>6</speeds_count>", 1, true)
 )
-T.eq("the current speed is recounted", rig.notes[#rig.notes].params.SPEED, 4)
-do
-  local refreshed = 0
-  rig.owner.propertiesChanged = function()
-    refreshed = refreshed + 1
-  end
-  T.falsy(
-    "Speed thresholds is not offered while Speeds is Automatic",
-    rig.owner.definition.offersProperty(rig.owner, "Speed thresholds")
-  )
-  Properties["Speeds"] = "6"
-  OnPropertyChanged("Speeds")
-  T.truthy(
-    "a fixed speed count offers Speed thresholds",
-    rig.owner.definition.offersProperty(rig.owner, "Speed thresholds")
-  )
-  T.truthy("and changing Speeds refreshes which settings show", refreshed > 0)
-  T.eq("Speed thresholds is a managed setting", rig.owner.definition.managedProperties, { "Speed thresholds" })
-  Properties["Speeds"] = "Automatic"
-  OnPropertyChanged("Speeds")
-  rig.owner.propertiesChanged = nil
-end
-report("state", "on", { supported_features = 49, percentage_step = 100 / 6, percentage = 40 })
-T.eq("a percentage maps to the speed whose boundary covers it", rig.notes[#rig.notes].params.SPEED, 3)
+T.eq("a percentage maps to the speed whose boundary covers it", rig.notes[#rig.notes].params.SPEED, 4)
+report("state", "on", { supported_features = 49, percentage_step = 100 / 3, percentage = 40 })
+T.eq("and follows a new report", rig.notes[#rig.notes].params.SPEED, 3)
+T.eq("it shows the speed settings", {
+  rig.owner.definition.offersProperty(rig.owner, "Speed thresholds"),
+  rig.owner.definition.offersProperty(rig.owner, "Power on speed"),
+  rig.owner.definition.offersProperty(rig.owner, "Toggle and button speed"),
+}, { true, true, true })
 
 T.section("Only a BP predecessor is seeded")
-freshFan("HA.Fan.c4z", "fan.porch")
-T.eq("the default BP Fan keeps its six speeds", Properties["Speeds"], "6")
-freshFan("HA.Fan.c4z", "")
-T.eq("a new suite Fan stays automatic", { Properties["Speeds"], Properties["Toggle and button speed"] }, {
-  "Automatic",
-  "Power on speed",
-})
-Properties["Speeds"] = "4"
+freshFan(6, "")
+T.eq("a new suite Fan keeps the Power on speed buttons", Properties["Toggle and button speed"], "Power on speed")
+Properties["Entity ID"] = "fan.porch"
 begin("ha.fan-adapter", "fan.porch")
-T.eq("seeding runs once and keeps the installer's later choice", Properties["Speeds"], "4")
-T.section("A percentage fan cycles, presets and powers on by the percent")
-freshFan("HA.Fan.c4z", "")
+T.eq("seeding runs once, on the first start", Properties["Toggle and button speed"], "Power on speed")
+
+T.section("An on/off package shows power only")
+freshFan(1, "")
+report("snapshot", "on", { supported_features = 48 })
+T.check(
+  "the native setup reports one speed",
+  ReceivedFromProxy(5001, "GET_SETUP"):find("<speeds_count>1</speeds_count>", 1, true)
+)
+T.falsy("a second speed is refused", ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "2" }))
+T.eq("and names the one speed", value("Last Command Result"), "Choose a fan speed from 0 to 1.")
+T.eq("and hides the speed settings, which one speed doesn't use", {
+  rig.owner.definition.offersProperty(rig.owner, "Speed thresholds"),
+  rig.owner.definition.offersProperty(rig.owner, "Power on speed"),
+  rig.owner.definition.offersProperty(rig.owner, "Toggle and button speed"),
+}, { false, false, false })
+ReceivedFromProxy(5001, "SET_SPEED", { SPEED = "1" })
+T.eq("speed 1 turns the fan on", rig.requests[#rig.requests].arguments.action, "turn_on")
+
+T.section("A fan with a fine percentage scale cycles and presets by the package's speeds")
+freshFan(6, "")
 local continuous = { supported_features = 49, percentage_step = 1, percentage = 47 }
 report("snapshot", "on", continuous)
 ReceivedFromProxy(203, "DO_CLICK")
-T.eq("Cycle Up raises it one percent", rig.requests[#rig.requests].arguments.parameters.percentage, 48)
+T.eq("Cycle Up raises it one speed", rig.requests[#rig.requests].arguments.parameters.percentage, 66)
 ReceivedFromProxy(204, "DO_CLICK")
-T.eq("Cycle Down lowers it one percent", rig.requests[#rig.requests].arguments.parameters.percentage, 46)
+T.eq("Cycle Down lowers it one speed", rig.requests[#rig.requests].arguments.parameters.percentage, 33)
 ReceivedFromProxy(205, "DO_CLICK")
 T.eq(
   "the Cycle Button steps a running fan up instead of turning it off",
   rig.requests[#rig.requests].arguments.parameters,
   {
-    percentage = 48,
+    percentage = 66,
   }
 )
-T.truthy("a preset percentage can be designated", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "65" }))
-T.falsy("a preset above 100 is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "101" }))
-T.eq("and names the preset speeds", value("Last Command Result"), "Choose a preset speed from 1 to 100.")
+T.truthy("a preset speed can be designated", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "5" }))
+T.falsy("a preset above the top speed is refused", ReceivedFromProxy(5001, "DESIGNATE_PRESET", { PRESET = "7" }))
+T.eq("and names the preset speeds", value("Last Command Result"), "Choose a preset speed from 1 to 6.")
 report("state", "off", { supported_features = 49, percentage_step = 1, percentage = 0 })
 Properties["Power on speed"] = "Preset speed"
 ReceivedFromProxy(5001, "ON")
-T.eq("Preset speed starts at the preset percentage", rig.requests[#rig.requests].arguments.parameters.percentage, 65)
+T.eq("Preset speed starts at the preset's percentage", rig.requests[#rig.requests].arguments.parameters.percentage, 83)
 Properties["Power on speed"] = "Previous speed"
 persist:delete("HA.Fan.PresetSpeed")
 
 T.section("Legacy fan thresholds, preset power-on, cycle links and Programming commands")
-freshFan("HA.Fan.c4z", "")
-Properties["Speeds"], Properties["Speed thresholds"] = "6", "15,30,45,60,75"
+freshFan(6, "")
+Properties["Speed thresholds"] = "15,30,45,60,75"
 local legacy =
   { supported_features = 59, percentage = 40, oscillating = false, preset_modes = codec.array({ "breeze", "sleep" }) }
 report("snapshot", "on", legacy)
@@ -802,8 +805,15 @@ ExecuteCommand("Set Preset", { Preset = "sleep" })
 T.eq("Set Preset sends the chosen preset", rig.requests[#rig.requests].arguments.parameters.preset_mode, "sleep")
 T.falsy("an unknown preset sends nothing", ExecuteCommand("Set Preset", { Preset = "turbo" }))
 Properties["Power on speed"], Properties["Speed thresholds"] = nil, nil
+T.section("Cycle turns a running power-only fan off on a package with more speeds")
+freshFan(6, "fan.porch")
+report("snapshot", "on", { supported_features = 48 })
+ReceivedFromProxy(205, "DO_CLICK")
+T.eq("the click turns it off", rig.requests[#rig.requests].arguments.action, "turn_off")
+
 rig.owner:destroy()
-C4.GetDriverFileName, C4.UpdateProperty = driverFileName, updateProperty
-Properties["Speeds"], Properties["Toggle and button speed"], Properties["Entity ID"] = nil, nil, nil
+C4.UpdateProperty = updateProperty
+Properties["Toggle and button speed"], Properties["Entity ID"] = nil, nil
+ShimSetCapabilities({})
 
 T.finish()

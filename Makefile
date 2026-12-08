@@ -311,6 +311,12 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 		[ -d "build/$$build/drivers/fan" ] || { echo "embedded_drivers names fan, which $$build has no driver folder for"; exit 1; }; \
 		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan/driver.c4zproj") || exit 1; \
 		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_1-speed" ] || { echo "embedded_drivers names fan_1-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_1-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_2-speed" ] || { echo "embedded_drivers names fan_2-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_2-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
 		[ -d "build/$$build/drivers/fan_3-speed" ] || { echo "embedded_drivers names fan_3-speed, which $$build has no driver folder for"; exit 1; }; \
 		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_3-speed/driver.c4zproj") || exit 1; \
 		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \

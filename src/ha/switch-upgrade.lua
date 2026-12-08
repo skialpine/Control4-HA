@@ -8,6 +8,7 @@ local gesture = require("ha.gesture-contract")
 local deferred = require("deferred")
 local families = require("ha.endpoint-families")
 local ids = require("ha.identities")
+local legacyProfile = require("ha.legacy-driver-profile")
 local installed = require("ha.installed-suite")
 local lighting = require("ha.migration-lighting")
 local log = require("lib.logging")
@@ -1099,11 +1100,18 @@ function Upgrade:review(selected, evidence)
   return { token = token, rows = rows }
 end
 
+-- The package file a record's replacement runs: a legacy fan's declares its
+-- speed count.
+local function replacementFile(record)
+  local profile = legacyProfile.forSource(record.source)
+  return families.packageFile(ids.packages[record.source.family], profile and profile.speeds)
+end
+
 local function preparedInRoom(record)
   local matches = {}
   for _, device in ipairs(project.inventory()) do
     if
-      device.file == ids.packages[record.source.family].file
+      device.file == replacementFile(record)
       and device.room_id == record.source.room_id
       and type(device.name) == "string"
       and device.name:lower() == record.name:lower()
@@ -1208,14 +1216,14 @@ function Upgrade:destination(record)
   end
   return project
     .addNamed({
-      file = ids.packages[record.source.family].file,
+      file = replacementFile(record),
       room = record.source.room_id,
       name = record.name,
     }, remember)
     :next(function(added)
       remember(added)
       if not record.destination then
-        error({ driverLoad = ids.packages[record.source.family].file }, 0)
+        error({ driverLoad = replacementFile(record) }, 0)
       end
       return companions:afterAdd():next(function()
         return record.destination
@@ -2508,9 +2516,9 @@ end
 function Upgrade:installDrivers(records)
   local needed, missing, seen = {}, {}, {}
   for _, record in ipairs(records) do
-    local package = adds(record) and ids.packages[record.source.family]
-    if package and not seen[package.file] then
-      needed[#needed + 1], seen[package.file] = package.file, true
+    local file = adds(record) and replacementFile(record)
+    if file and not seen[file] then
+      needed[#needed + 1], seen[file] = file, true
     end
   end
   if #needed == 0 then
@@ -2537,9 +2545,9 @@ end
 -- waiting for the installer there is a review, not a failed stage. Resolves
 -- the replacement device.
 function Upgrade:stageRecord(record, missing)
-  local package = adds(record) and ids.packages[record.source.family]
-  if package and missing[package.file] then
-    error({ missingDrivers = { package.file } }, 0)
+  local file = adds(record) and replacementFile(record)
+  if file and missing[file] then
+    error({ missingDrivers = { file } }, 0)
   end
   local flow = flowOf(record)
   local needs = flow.checkDrivers(self, record)

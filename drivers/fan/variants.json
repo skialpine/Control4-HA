@@ -1,10 +1,12 @@
 {
   "variants": [
-    { "suffix": "", "PACKAGE": "HA.Fan" },
-    { "suffix": "3-speed", "PACKAGE": "HA.Fan.3-speed" },
-    { "suffix": "4-speed", "PACKAGE": "HA.Fan.4-speed" },
-    { "suffix": "5-speed", "PACKAGE": "HA.Fan.5-speed" },
-    { "suffix": "6-speed", "PACKAGE": "HA.Fan.6-speed" },
-    { "suffix": "9-speed", "PACKAGE": "HA.Fan.9-speed" }
+    { "suffix": "", "PACKAGE": "HA.Fan", "SPEEDS": "6", "SPEED_NAMES": "1,2,3,4,5,6" },
+    { "suffix": "1-speed", "PACKAGE": "HA.Fan.1-speed", "SPEEDS": "1", "SPEED_NAMES": "On" },
+    { "suffix": "2-speed", "PACKAGE": "HA.Fan.2-speed", "SPEEDS": "2", "SPEED_NAMES": "Low,High" },
+    { "suffix": "3-speed", "PACKAGE": "HA.Fan.3-speed", "SPEEDS": "3", "SPEED_NAMES": "Low,Medium,High" },
+    { "suffix": "4-speed", "PACKAGE": "HA.Fan.4-speed", "SPEEDS": "4", "SPEED_NAMES": "Low,Medium Low,Medium High,High" },
+    { "suffix": "5-speed", "PACKAGE": "HA.Fan.5-speed", "SPEEDS": "5", "SPEED_NAMES": "Low,Low Medium,Medium,Medium High,High" },
+    { "suffix": "6-speed", "PACKAGE": "HA.Fan.6-speed", "SPEEDS": "6", "SPEED_NAMES": "1,2,3,4,5,6" },
+    { "suffix": "9-speed", "PACKAGE": "HA.Fan.9-speed", "SPEEDS": "9", "SPEED_NAMES": "1,2,3,4,5,6,7,8,9" }
   ]
 }

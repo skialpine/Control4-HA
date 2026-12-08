@@ -67,9 +67,50 @@ for _, package in ipairs(installed.packages) do
   end
 end
 T.eq("the roster starts with the Coordinator", installed.packages[1], installed.coordinator)
-T.eq("each Fan variant names its speed count and its own package", variants[1], {
+T.eq("each Fan variant names its speed count and its own package", variants[3], {
   "Fans (3-speed)",
   "HA.Fan.3-speed.c4z",
 })
+T.eq("the on/off and 2-speed packages come first", { variants[1][2], variants[2][2] }, {
+  "HA.Fan.1-speed.c4z",
+  "HA.Fan.2-speed.c4z",
+})
+
+T.section("A new fan takes the package declaring Home Assistant's speed count")
+local families = require("ha.endpoint-families")
+local fan = families.fan
+local function fileFor(attributes)
+  return families.packageFile(fan, families.fanSpeeds(attributes))
+end
+T.eq("speeds come from the percentage step", {
+  fileFor({ supported_features = 1, percentage_step = 100 / 3 }),
+  fileFor({ supported_features = 49, percentage_step = 25 }),
+  fileFor({ supported_features = 49, percentage_step = 100 / 9 }),
+}, { "HA.Fan.3-speed.c4z", "HA.Fan.4-speed.c4z", "HA.Fan.9-speed.c4z" })
+T.eq("a fan without speed control takes the on/off package", fileFor({ supported_features = 48 }), "HA.Fan.1-speed.c4z")
+T.eq("six speeds, a fine scale or a count without a package take the default", {
+  fileFor({ supported_features = 49, percentage_step = 100 / 6 }),
+  fileFor({ supported_features = 49, percentage_step = 1 }),
+  fileFor({ supported_features = 49, percentage_step = 100 / 7 }),
+  fileFor({}),
+}, { "HA.Fan.c4z", "HA.Fan.c4z", "HA.Fan.c4z", "HA.Fan.c4z" })
+T.eq(
+  "a family without variants keeps its one file",
+  families.packageFile(families.blinds, families.fanSpeeds({ supported_features = 48 })),
+  families.blinds.file
+)
+local legacyProfile = require("ha.legacy-driver-profile")
+local identity = require("ha.legacy-identity")
+for speeds = 2, 6 do
+  local profile = legacyProfile.forSource({
+    origin = require("ha.migration-states").origin.legacy,
+    file = identity.file(("fan_%d_speed"):format(speeds)),
+  })
+  T.eq(
+    ("a legacy %d-speed fan migrates to its own package"):format(speeds),
+    families.packageFile(fan, profile and profile.speeds),
+    speeds == 6 and "HA.Fan.c4z" or ("HA.Fan.%d-speed.c4z"):format(speeds)
+  )
+end
 
 T.finish()

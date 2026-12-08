@@ -26,7 +26,7 @@ Assistant.
 | Temperature, humidity or other reading | Home Assistant Sensor        | HA Generic Sensor      |
 | Thermostat                             | Home Assistant Thermostat    | HA Thermostat          |
 | Humidifier or dehumidifier             | Home Assistant Humidifier    | HA Humidifier          |
-| Fan                                    | Home Assistant Fan           | HA Fan (2 to 9 speeds) |
+| Fan                                    | Home Assistant Fan           | HA Fan (1 to 9 speeds) |
 | Blind, shade or cover                  | Home Assistant Blinds        | HA Blinds              |
 | Garage door                            | Home Assistant Garage Door   | HA Garage Door         |
 | Lock                                   | Home Assistant Lock          | HA Lock                |

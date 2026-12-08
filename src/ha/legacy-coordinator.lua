@@ -4,6 +4,7 @@ local contract = require("ha.contract")
 local services = require("ha.legacy-services")
 local stateProjection = require("ha.legacy-state")
 local ids = require("ha.identities")
+local families = require("ha.endpoint-families")
 local deviceData = require("ha.device-data")
 
 local Legacy = {}
@@ -57,6 +58,16 @@ local function family(device)
   return services.family(row.driverFileName, model, manufacturer, version)
 end
 
+-- Whether a driver file is the package's, its Fan speed variants included.
+local function runsPackage(package, file)
+  for _, packageFile in ipairs(families.packageFiles(package)) do
+    if packageFile == file then
+      return true
+    end
+  end
+  return false
+end
+
 local function verifiedSuite(owner, peer, outputs)
   local device = tonumber(peer.deviceid)
   if not contract.integer(device) or contract.provider(device, outputs) ~= owner then
@@ -66,7 +77,12 @@ local function verifiedSuite(owner, peer, outputs)
   local row = rows[device] or rows[tostring(device)]
   local model = deviceData.get(device, "model")
   for packageFamily, package in pairs(ids.packages) do
-    if packageFamily ~= "coordinator" and row and row.driverFileName == package.file and model == package.model then
+    if
+      packageFamily ~= "coordinator"
+      and row
+      and runsPackage(package, row.driverFileName)
+      and model == package.model
+    then
       return SendUIRequest(device, "HA_LEGACY_WIRE", {}) == "<legacy_wire>ignore-v1</legacy_wire>"
     end
   end

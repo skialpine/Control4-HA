@@ -29,11 +29,18 @@ function M.file(family)
   return package and package.file
 end
 
--- Installs the family's package when Director lacks it or the project runs an
--- older version. Director then updates every device using that file in place,
+-- The package file a new device of the family runs: a fan's declares the
+-- speed count Home Assistant reports.
+function M.fileFor(family, attributes)
+  local package = contract.family(family) and ids.packages[family]
+  return package and families.packageFile(package, families.fanSpeeds(attributes or {}))
+end
+
+-- Installs a package file when Director lacks it or the project runs an older
+-- version. Director then updates every device using that file in place,
 -- original BP drivers included, before the new device is added.
-function M.stagePackage(family)
-  return M.stageFiles({ M.file(family) }):next(function(missing)
+function M.stagePackage(file)
+  return M.stageFiles({ file }):next(function(missing)
     return #missing == 0
   end)
 end

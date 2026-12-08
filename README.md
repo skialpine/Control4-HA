@@ -103,7 +103,7 @@ If these drivers help you, you can support the project:
 | Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor      | A reading with its unit, and variables for Programming           |
 | Thermostat                             | `climate`                | HA Thermostat          | A thermostat with modes, setpoints, presets, schedules and holds |
 | Humidifier or dehumidifier             | `humidifier`             | HA Humidifier          | A humidity control with its modes and target                     |
-| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds) | A fan with on/off and its speeds                                 |
+| Fan                                    | `fan`                    | HA Fan (1 to 9 speeds) | A fan with on/off and its speeds                                 |
 | Blind, shade or cover                  | `cover`                  | HA Blinds              | A blind with open, close, level and, where reported, tilt        |
 | Garage door                            | `cover` (garage)         | HA Garage Door         | Relay and contact connections for a garage door controller       |
 | Lock                                   | `lock`                   | HA Lock                | A lock with lock, unlock and jam reporting                       |
@@ -441,6 +441,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Thermostat: a preset can set a humidity target or humidity mode when the
   thermostat controls humidity, its own or a linked humidifier's.
+- Fan: on/off and 2-speed packages, beside the 3-, 4-, 5-, 6- and 9-speed ones.
+  Quick Setup picks the package with the speed count Home Assistant reports, or
+  the on/off package for a fan without speed control.
 
 ### Changed
 
@@ -463,8 +466,19 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Light: a dimmer whose Home Assistant light has no transitions fades over the
   Control4 rate in steps, up to four a second, rather than changing at once.
 
+- Fan: each package has a fixed speed count and names, as the predecessor fan
+  drivers did; Composer lists it as **HA Fan (N Speed)**. The default package
+  has six speeds. A predecessor 2- to 6-speed fan migrates to the package with
+  its count.
+
+- Composer lists the device drivers under the categories Control4's own drivers
+  use, such as Security, Sensors, Motorization, Comfort, Utility and
+  Audio/Video, in place of Other, Fan and Experience Button.
+
 ### Removed
 
+- Fan: the **Speeds** property. A fan changes speed count by changing to the
+  package with that count.
 - The `control4-ha-setup.zip` release download. Copy the setup skill from the
   repository at the release's tag instead.
 - Light: in connected mode, Advanced Lighting Scenes and load groups no longer
