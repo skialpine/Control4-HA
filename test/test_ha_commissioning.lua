@@ -1313,13 +1313,18 @@ do
   T.eq("failed archive write reports the same action", result.items[1].reason, "driver_install_failed")
   T.eq("a failed archive write leaves no add or staged file", { addCount, ShimFiles("C4Z_ROOT")[fanFile] }, { 0 })
 
-  ShimFiles("C4Z_ROOT")[fanFile] = "Manually imported fan archive"
+  -- No device runs the file yet, so its version can't be read: a copy that differs from the carried one is the
+  -- earlier release an update left behind, and the device must not be added from it.
+  ShimFiles("C4Z_ROOT")[fanFile] = "Earlier release fan archive"
   plan = assert(await(commissioning:preview(draft)).value)
   local operation = await(commissioning:execute(plan.id))
+  T.eq("an unused file that differs is replaced by the carried copy, then the device is added", {
+    ShimFiles("C4Z_ROOT")[fanFile],
+    addCount,
+  }, { "Bundled fan archive", 1 })
   ShimAnswerAdds()
   clock.run(5000)
   T.eq("retry configures the requested endpoint", selected[operation.value.items[1].device_id], "fan.lab")
-  T.eq("the manually imported archive is preserved", ShimFiles("C4Z_ROOT")[fanFile], "Manually imported fan archive")
 end
 
 T.section("Garage without a display proxy receives the requested name after AddDevice")

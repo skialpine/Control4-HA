@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Quick Setup adds a device from the driver this Coordinator carries. A driver
+  file no device used could stay at the earlier release after an update, and a
+  device added from it ran that release until the next update.
+
 ## v2026120801 - 2026-12-08
 
 ### Added
