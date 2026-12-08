@@ -158,8 +158,8 @@ profiles[identity.file("sensor")] = {
   domains = { sensor = true },
 }
 
--- The legacy 2-6 speed fans pin their speed count, thresholds and power-on
--- behavior on the suite Fan.
+-- The legacy 2-6 speed fans keep their thresholds and power-on behavior on the
+-- suite Fan package with their speed count.
 local powerStates = { ["Previous State"] = "Previous speed", Preset = "Preset speed" }
 local function fanSettings(count)
   return function(properties)
@@ -180,9 +180,7 @@ local function fanSettings(count)
       local name = ("Speed %d Threshold (1-100)"):format(speed)
       original[name] = properties[name]
     end
-    return { Speeds = tostring(count), ["Speed thresholds"] = table.concat(tops, ","), ["Power on speed"] = power },
-      true,
-      original
+    return { ["Speed thresholds"] = table.concat(tops, ","), ["Power on speed"] = power }, true, original
   end
 end
 for count = 2, 6 do
@@ -204,6 +202,7 @@ for count = 2, 6 do
     },
     events = { [1] = 1002 },
     domains = { fan = true },
+    speeds = count,
     settings = fanSettings(count),
   }
 end

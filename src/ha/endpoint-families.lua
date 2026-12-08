@@ -72,25 +72,62 @@ for family, identity in pairs({
   package.file, package.model = unpack(identity)
   package.retainsLegacyInput = true
 end
--- BP shipped one Fan package per speed count. Each variant is the same suite
--- driver under the original file name, so its devices update in place and
--- keep the speed count their Programming was written for.
+-- The fan proxy takes its speed count only from driver.xml, so BP shipped one
+-- Fan package per count (the default has six). Each variant is the suite Fan
+-- under the original file name, so BP devices update in place and keep the
+-- count their Programming was written for. The on/off and two-speed
+-- packages, which BP did not ship, take fans without speed control and the
+-- two-speed legacy fans.
 M.fan.speeds = 6
 M.fan.variants = {
+  { file = "HA.Fan.1-speed.c4z", speeds = 1 },
+  { file = "HA.Fan.2-speed.c4z", speeds = 2 },
   { file = "HA.Fan.3-speed.c4z", speeds = 3 },
   { file = "HA.Fan.4-speed.c4z", speeds = 4 },
   { file = "HA.Fan.5-speed.c4z", speeds = 5 },
   { file = "HA.Fan.6-speed.c4z", speeds = 6 },
   { file = "HA.Fan.9-speed.c4z", speeds = 9 },
 }
--- Every package file of a family, the default first.
-function M.files(family)
-  local package = M[family]
+-- Every file of a package, the default first.
+function M.packageFiles(package)
   local files = { package.file }
   for _, variant in ipairs(package.variants or {}) do
     files[#files + 1] = variant.file
   end
   return files
+end
+-- Every package file of a family, the default first.
+function M.files(family)
+  return M.packageFiles(M[family])
+end
+-- The file a new device of this package runs: the variant declaring the given
+-- speed count, otherwise the default.
+function M.packageFile(package, speeds)
+  if speeds ~= package.speeds then
+    for _, variant in ipairs(package.variants or {}) do
+      if variant.speeds == speeds then
+        return variant.file
+      end
+    end
+  end
+  return package.file
+end
+-- The speed count Home Assistant reports for a fan: one without speed
+-- control, otherwise 100 / percentage_step when that is a whole count of 2 to 9.
+function M.fanSpeeds(attributes)
+  local features, step = attributes.supported_features, attributes.percentage_step
+  if type(features) ~= "number" then
+    return nil
+  elseif bit.band(features, 1) == 0 then
+    return 1
+  elseif type(step) ~= "number" or step <= 0 then
+    return nil
+  end
+  local count = 100 / step
+  local rounded = math.floor(count + 0.5)
+  if rounded >= 2 and rounded <= 9 and math.abs(count - rounded) < 0.01 then
+    return rounded
+  end
 end
 -- Installer messages about one driver of a family. A driver with no family is
 -- an original BP Switch, the only predecessor whose rows do not name one.

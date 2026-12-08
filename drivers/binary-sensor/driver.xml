@@ -12,7 +12,7 @@
   <modified />
   <minimum_os_version>3.3.0</minimum_os_version>
   <composer_categories>
-    <category>Other</category>
+    <category>Sensors</category>
   </composer_categories>
   <conditionals>
     <conditional>

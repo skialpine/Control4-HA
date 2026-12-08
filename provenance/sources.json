@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "8b7818158a573b14f302893203834e5f5a490b8167f012318c70bad19f6faa2d",
+          "sha256": "4c39dcd7161513c4a636939416e2f223006efbbe2df7a1e3b852c38b3469b120",
           "changes": "Unmodified copy"
         },
         {

@@ -70,8 +70,13 @@ local function consumerInput(id)
     return ids.lightCoordinatorBinding
   end
   for _, package in pairs(ids.packages) do
-    if package.retainsLegacyInput and package.file == file then
-      return ids.lightCoordinatorBinding
+    if package.retainsLegacyInput then
+      -- A Fan's speed variants are the same driver with the same connections.
+      for _, packageFile in ipairs(require("ha.endpoint-families").packageFiles(package)) do
+        if packageFile == file then
+          return ids.lightCoordinatorBinding
+        end
+      end
     end
   end
   return ids.coordinatorBinding
@@ -1163,7 +1168,8 @@ T.falsy("the Light accepted the verified binary selection", binaryLoad.error)
 T.section("A mixed-family draft checks and uses each catalog independently")
 do
   start()
-  local fanFile = ids.packages.fan.file
+  -- A three-speed fan takes the package that declares three speeds.
+  local fanFile = "HA.Fan.3-speed.c4z"
   model[fanFile] = ids.packages.fan.model
   local store = ShimFiles("C4Z_ROOT")
   local carried = "Bundled fan archive"
@@ -1171,6 +1177,7 @@ do
   local fanRevision = secondRevision
   local scoped = {}
   endpoint("fan.lab", "fan", "Lab Fan")
+  rows["fan.lab"].attributes = codec.object({ supported_features = 49, percentage_step = 100 / 3 })
   function scoped:refresh()
     return deferred.new():resolve({ revision = fanRevision })
   end
@@ -1212,6 +1219,7 @@ do
     { fan.room_id, fan.provider, fan.selected },
     { 11, me, "fan.lab" }
   )
+  T.eq("fan runs the three-speed package", fan.file, fanFile)
 end
 
 T.section("A mixed project commissions and reopens every endpoint family")
