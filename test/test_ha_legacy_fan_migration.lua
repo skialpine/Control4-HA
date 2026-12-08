@@ -43,11 +43,11 @@ T.eq("Cycle Up and Cycle Down land on the suite links", {
   assessment.destination(91, fan).new,
   assessment.destination(92, fan).new,
 }, { 203, 204 })
-T.eq("its speed count, thresholds and power-on behavior carry over", fan.settings, {
-  Speeds = "6",
+T.eq("its thresholds and power-on behavior carry over", fan.settings, {
   ["Speed thresholds"] = "15,30,45,60,75",
   ["Power on speed"] = "Preset speed",
 })
+T.eq("it moves to the suite Fan package with its six speeds", legacyProfile.forSource(fan).speeds, 6)
 T.eq("its unavailable event maps to the suite event", legacyProfile.forSource(fan).events[1], 1002)
 
 T.section("Settings without a verified equivalent keep the original")
@@ -84,7 +84,7 @@ T.section("The suite Fan stages the reviewed settings")
 function C4:UpdateProperty(name, value)
   Properties[name] = value
 end
-Properties["Speeds"], Properties["Speed thresholds"], Properties["Power on speed"] = "Automatic", "", "Previous speed"
+Properties["Speed thresholds"], Properties["Power on speed"] = "", "Previous speed"
 local adapter = require("ha.fan-adapter").new()
 local staged
 adapter.stageMigrationSettings("fan.porch", fan.settings, function(applied)
@@ -108,6 +108,6 @@ adapter.stageMigrationSettings("fan.porch", { ["Speed thresholds"] = "15;30" }, 
 end)
 T.eq("a malformed threshold list is refused", refused, false)
 adapter:destroy()
-Properties["Speeds"], Properties["Speed thresholds"], Properties["Power on speed"] = nil, nil, nil
+Properties["Speed thresholds"], Properties["Power on speed"] = nil, nil
 
 T.finish()

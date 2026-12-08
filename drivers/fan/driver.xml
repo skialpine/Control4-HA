@@ -1,5 +1,5 @@
 <devicedata>
-  <name>HA Fan</name>
+  <name>HA Fan (__SPEEDS__ Speed)</name>
   <version />
   <manufacturer>SkiAlpine Labs</manufacturer>
   <model>HA Fan</model>
@@ -11,7 +11,7 @@
   <modified />
   <minimum_os_version>3.3.0</minimum_os_version>
   <composer_categories>
-    <category>Fan</category>
+    <category>Comfort</category>
   </composer_categories>
   <conditionals>
     <conditional>
@@ -43,23 +43,6 @@
         <attributes>1</attributes>
       </property>
       <property>
-        <name>Speeds</name>
-        <type>LIST</type>
-        <default>Automatic</default>
-        <items>
-          <item>Automatic</item>
-          <item>2</item>
-          <item>3</item>
-          <item>4</item>
-          <item>5</item>
-          <item>6</item>
-          <item>7</item>
-          <item>8</item>
-          <item>9</item>
-        </items>
-        <description>Automatic uses the speed count Home Assistant reports. A fixed count keeps saved speed Programming on the same percentages.</description>
-      </property>
-      <property>
         <name>Toggle and button speed</name>
         <type>LIST</type>
         <default>Power on speed</default>
@@ -83,7 +66,7 @@
         <name>Speed thresholds</name>
         <type>STRING</type>
         <default />
-        <description>With a fixed Speeds count, the highest percentage of each speed except the top one, separated by commas, such as 15,30,45,60,75 for six speeds. Leave blank for even steps.</description>
+        <description>The highest percentage of each speed except the top one, separated by commas, such as 15,30,45,60,75 for six speeds. Leave blank for even steps.</description>
         <attributes>1</attributes>
       </property>
       <property>
@@ -149,7 +132,8 @@
     </actions>
   </config>
   <capabilities>
-    <discrete_levels>1</discrete_levels>
+    <discrete_levels>__SPEEDS__</discrete_levels>
+    <speed_names>__SPEED_NAMES__</speed_names>
     <can_reverse>false</can_reverse>
     <can_set_preset>true</can_set_preset>
   </capabilities>

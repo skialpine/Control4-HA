@@ -43,6 +43,9 @@ local projection = [=[
 {% elif modes is iterable and modes is not string and modes is not mapping %}
 {% set attrs = dict(attrs, supported_color_modes=modes|list) %}
 {% endif %}
+{% if item.domain == 'fan' %}
+{% set attrs = dict(attrs, percentage_step=item.attributes.get('percentage_step')) %}
+{% endif %}
 {% set owner = config_entry_id(item.entity_id) %}
 {% set device = device_id(item.entity_id) %}
 {% set policy = namespace(exported=owner and config_entry_attr(owner, 'domain') == 'control4') %}

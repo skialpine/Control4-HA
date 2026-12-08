@@ -294,6 +294,7 @@ function Commissioning:_item(choice, rooms, devices, saved)
     room_id = choice.room_id,
     room_name = roomName,
     family = choice.family,
+    file = project.fileFor(choice.family, row.attributes),
   }
   for key in pairs(keys) do
     if saved[key] then
@@ -429,6 +430,7 @@ local function sameSelection(approved, actual)
     and approved.legacy_gesture == actual.legacy_gesture
     and approved.receipt_key == actual.receipt_key
     and approved.room_name == actual.room_name
+    and approved.file == actual.file
     and codec.encode(approved.keys) == codec.encode(actual.keys)
 end
 
@@ -526,7 +528,7 @@ function Commissioning:_deploy(item, operation, revision)
   local need = {
     binding = ids.coordinatorBinding,
     class = ids.coordinatorClass,
-    file = project.file(item.family),
+    file = item.file,
     name = item.name,
     room = item.room_id,
   }
@@ -695,7 +697,7 @@ function Commissioning:execute(id)
             end
             if item.decision == "add" then
               local install = metrics:start("commissioning.package_install")
-              return project.stagePackage(item.family):next(function(ready)
+              return project.stagePackage(item.file):next(function(ready)
                 metrics:finish(install, ready and "ok" or "failed")
                 if self.destroyed then
                   return attention("retired")

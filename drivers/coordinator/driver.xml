@@ -16,7 +16,7 @@
   <large image_source="c4z">icons/composer-coordinator-32.gif</large>
   <minimum_os_version>3.3.0</minimum_os_version>
   <composer_categories>
-    <category>Other</category>
+    <category>Utility</category>
   </composer_categories>
   <conditionals />
   <events>

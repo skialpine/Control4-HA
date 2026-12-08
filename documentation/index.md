@@ -103,7 +103,7 @@ If these drivers help you, you can support the project:
 | Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor      | A reading with its unit, and variables for Programming           |
 | Thermostat                             | `climate`                | HA Thermostat          | A thermostat with modes, setpoints, presets, schedules and holds |
 | Humidifier or dehumidifier             | `humidifier`             | HA Humidifier          | A humidity control with its modes and target                     |
-| Fan                                    | `fan`                    | HA Fan (2 to 9 speeds) | A fan with on/off and its speeds                                 |
+| Fan                                    | `fan`                    | HA Fan (1 to 9 speeds) | A fan with on/off and its speeds                                 |
 | Blind, shade or cover                  | `cover`                  | HA Blinds              | A blind with open, close, level and, where reported, tilt        |
 | Garage door                            | `cover` (garage)         | HA Garage Door         | Relay and contact connections for a garage door controller       |
 | Lock                                   | `lock`                   | HA Lock                | A lock with lock, unlock and jam reporting                       |
