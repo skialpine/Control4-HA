@@ -235,6 +235,11 @@ ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" })
 T.eq("Start a two-hour hold", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
 ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Night" })
 T.eq("A held schedule event is skipped", #rig.requests, 0)
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Night" })
+T.eq("A preset chosen during the hold sends nothing and says why", {
+  #rig.requests,
+  Variables["Last Command Result"],
+}, { 0, "A hold is in effect. Set Hold to Off to apply a preset." })
 clock.run(7200001)
 T.eq("Expiry does not replay the skipped event", #rig.requests, 0)
 ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Night" })
@@ -699,6 +704,10 @@ report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_a
 T.eq("A dropped action shows idle, not still heating", lastNote("HVAC_STATE_CHANGED"), { STATE = "Idle" })
 report("state", "climate.hall", "off", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
 T.eq("Turning off without an action shows off", lastNote("HVAC_STATE_CHANGED"), { STATE = "Off" })
+report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
+OnVariableChanged("FORCED_STATE")
+report("state", "climate.hall", "off", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))
+T.eq("Turning off clears a forced state when no action is reported", lastNote("HVAC_STATE_CHANGED"), { STATE = "Off" })
 report("state", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "heating" }))
 owner:lost("climate.hall")
 report("snapshot", "climate.hall", "heat", climate({ target_temp_step = 0.1, hvac_action = "unexpected" }))

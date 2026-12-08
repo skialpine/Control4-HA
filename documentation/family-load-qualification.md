@@ -71,8 +71,8 @@ from Control4. The native request sends brightness 140 of 255. A scene targeting
 40% sends the scene's separate target. A group targeting 25% sends 64 of 255.
 When the dimmer advertises transitions, its top button hold can ramp from 25%
 toward full and a release sends an immediate estimated replacement target. With
-an unrated backend, a level target is immediate and release sends no synthetic
-stop.
+an unrated backend, the library walks a level change over the Control4 rate in
+steps, four a second, and a release ends the walk.
 
 The template conformance tests cover preset choices, held-off color across a
 restart, Min/Max On and group membership, a multi-step scene, rated button and

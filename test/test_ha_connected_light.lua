@@ -176,7 +176,7 @@ proxy:send("DYNAMIC_OFF")
 T.eq("HA loss cannot disable the app route", last().command, "OFF")
 T.eq("Off request leaves native confirmation authoritative", proxy.level, 23)
 
-T.section("Explicit level, ramp, group and color commands are delegated exactly")
+T.section("Explicit level, ramp and color commands are delegated exactly")
 proxy:send("SET_BRIGHTNESS_TARGET", { LIGHT_BRIGHTNESS_TARGET = 37, RATE = 0 })
 T.eq("explicit slider level stays exact", last(), { id = light, command = "SET_LEVEL", parameters = { LEVEL = 37 } })
 proxy:send("RAMP_TO_LEVEL", { LEVEL = 74, TIME = 820 })
