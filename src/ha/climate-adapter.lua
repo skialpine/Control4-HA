@@ -336,6 +336,11 @@ local REMOTE_TIMEOUT_S = 2147483
 
 local extraOptions = { comfortSwitch = "comfort", presetMode = "preset_mode", swingMode = "swing_mode" }
 
+-- The HVAC state Home Assistant's report shows: its action, or Off or Idle by the mode when it reports none.
+local function reportedState(state)
+  return state.action or (state.mode == "off" and "Off" or "Idle")
+end
+
 local function publishOptions(adapter, state)
   comfort.updateComfortLists(adapter)
   if Properties["Comfort Status"] ~= nil then
@@ -394,7 +399,7 @@ local function publishOptions(adapter, state)
   report.heat = range and celsius(state.low) or nil
   report.cool = range and celsius(state.high) or nil
   report.hvacMode = state.label
-  report.hvacState = adapter.forcedState or state.action or (state.mode == "off" and "Off" or "Idle")
+  report.hvacState = adapter.forcedState or reportedState(state)
   local fan = comfort.current(state, "fans", "fan")
   report.fanMode = fan ~= "" and fan or nil
   report.holdMode = adapter.hold.mode
@@ -528,7 +533,7 @@ local function install(adapter)
   end
   values:setCallback("FORCED_STATE", function(value)
     -- BP Thermostat let Programming override the displayed HVAC state until
-    -- Home Assistant reports another action.
+    -- the state Home Assistant's report shows changes.
     if type(value) == "string" and value ~= "" and #value <= 32 then
       adapter.forcedState = value
       refresh(adapter)
@@ -544,7 +549,7 @@ local function publish(state, previous, kind, adapter)
   if kind == "lost" then
     C4:FireEventByID(1002)
   end
-  if not state or (previous and state.action ~= previous.action) then
+  if not state or (previous and reportedState(state) ~= reportedState(previous)) then
     adapter.forcedState = nil
   end
   local intent = adapter.rangeIntent
