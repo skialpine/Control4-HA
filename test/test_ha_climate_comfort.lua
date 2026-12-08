@@ -871,5 +871,31 @@ do
   owner:destroy()
 end
 
+T.section("With Scheduling Enabled False the schedule applies no preset, and one chosen by hand still applies")
+owner, report = thermostat({ ["Scheduling Enabled"] = "False" })
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+local date, requests = os.date, #rig.requests
+local due = os.time() + 60
+local boundary = date("*t", due)
+ReceivedFromProxy(5001, "SET_EVENTS", {
+  XML = ('<events><event preset="Morning &amp; Day" weekday="%d" hour="%d" minute="%d"/></events>'):format(
+    boundary.wday - 1,
+    boundary.hour,
+    boundary.min
+  ),
+})
+ReceivedFromProxy(5001, "SET_EVENT", { PRESET = "Morning & Day" })
+T.eq("A schedule event sends nothing", #rig.requests, requests)
+os.date = function(format)
+  return date(format, due)
+end
+clock.run(60000)
+os.date = date
+T.eq("nor does a boundary", #rig.requests, requests)
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Morning & Day" })
+T.truthy("A preset chosen by hand applies", #rig.requests > requests)
+owner:destroy()
+
 T.eq("No timer errors", clock.errors, {})
 T.finish()

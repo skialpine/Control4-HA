@@ -935,8 +935,8 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "3946f904d240ca2d2c3c478d9c86fc251cf0a85a5b235500ddf2af776f4dec7b",
-          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "4e945e0ec8f19b601628998ad3a6ad8a5fbf448e7f3bbfa8dd2adc8e03f77825",
+          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314. A device that doesn't run the schedule applies none of its presets; pending upstream in finitelabs/control4-driver-template#315"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
