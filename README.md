@@ -437,6 +437,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120801 - 2026-12-08
+
 ### Added
 
 - Thermostat: a preset can set a humidity target or humidity mode when the
