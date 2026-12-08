@@ -12,6 +12,7 @@ require("lib.utils")
 local log = require("lib.logging")
 local companions = require("ha.selected-companions")
 local deviceData = require("ha.device-data")
+local carried = require("ha.carried-drivers")
 
 local M = {}
 local light, interimLight, switch = ids.packages.light, ids.packages.interimLight, ids.packages.switch
@@ -36,9 +37,10 @@ function M.fileFor(family, attributes)
   return package and families.packageFile(package, families.fanSpeeds(attributes or {}))
 end
 
--- Installs a package file when Director lacks it or the project runs an older
--- version. Director then updates every device using that file in place,
--- original BP drivers included, before the new device is added.
+-- Installs a package file when Director lacks it, the project runs an older
+-- version, or no device runs it and the store's copy differs from the carried
+-- one. Director then updates every device using that file in place, original
+-- BP drivers included, before the new device is added.
 function M.stagePackage(file)
   return M.stageFiles({ file }):next(function(missing)
     return #missing == 0
@@ -46,15 +48,11 @@ function M.stagePackage(file)
 end
 
 -- Installs each file the same way, and resolves with the files the driver
--- store still lacks. Nothing is written when the store already has a current
+-- store still lacks. Nothing is written when the store already has the current
 -- file or the package is not carried, so the file itself shows whether it is
 -- ready.
 function M.stageFiles(fileNames)
-  local installRequests = {}
-  for i, file in ipairs(fileNames) do
-    installRequests[i] = { name = file }
-  end
-  return InstallDrivers(installRequests):next(function()
+  return carried.install(fileNames):next(function()
     UnlockC4ZRoot()
     local store, missing = C4:FileSetDir("C4Z_ROOT") ~= false, {}
     for _, file in ipairs(fileNames) do
