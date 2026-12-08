@@ -67,7 +67,7 @@ def boot_companion(lua, xml):
         for p in xml.findall("config/properties/property")
     }
     setup = (
-        "require('c4_shim')\n"
+        "require('ha_shim')\n"
         f"Properties = {{{','.join(f'[{json.dumps(k)}]={json.dumps(v)}' for k, v in properties.items())}}}\n"
         "local sent = {}\n"
         "function C4:SendToDevice(_, command) sent[#sent + 1] = command end\n"
@@ -113,11 +113,14 @@ def boot(lua, xml, version, *, exercise_controls=True, legacy_proxy=None):
         )
 
     setup = f"""
-require('c4_shim')
+require('ha_shim')
 Properties = {table(properties)}
 ShimSetCapabilities({table({child.tag: child.text or "" for child in xml.findall("capabilities/*")})})
 local legacyProxy = {json.dumps(legacy_proxy) if legacy_proxy else "nil"}
-if legacyProxy then C4.GetCapabilityById = nil end
+if legacyProxy then
+  C4.GetCapabilityById = nil
+  function C4:GetCapability(name) return ShimCapabilities()[name] end
+end
 local config = {table(config)}
 function C4:GetDriverConfigInfo(key) return config[key] end
 function C4:GetVersionInfo() return {{version={json.dumps(version)}}} end

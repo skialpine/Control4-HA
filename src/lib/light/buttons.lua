@@ -292,10 +292,9 @@ end
 --- @param up boolean
 --- @param rateMs integer|nil The group's hold rate for the whole range; nil takes the light's own.
 --- @param view LightView
---- @param nativeLevel integer|nil A delegated target already reports its native percent.
 --- @return LightIntent
-function Buttons:groupHold(up, rateMs, view, nativeLevel)
-  return self:_hold(up, rateMs or self.settings:holdRate(up), view, "proxy", nativeLevel)
+function Buttons:groupHold(up, rateMs, view)
+  return self:_hold(up, rateMs or self.settings:holdRate(up), view, "proxy")
 end
 
 --- A hold ramp to full or off over `rateMs` for the whole range, scaled by the distance left.
@@ -303,10 +302,9 @@ end
 --- @param rateMs integer
 --- @param view LightView
 --- @param source LightSource
---- @param nativeLevel integer|nil
 --- @return LightIntent
-function Buttons:_hold(up, rateMs, view, source, nativeLevel)
-  local level = nativeLevel or self:_at(view)
+function Buttons:_hold(up, rateMs, view, source)
+  local level = self:_at(view)
   local distance = up and (100 - level) or level
   return {
     kind = "level",
@@ -317,12 +315,9 @@ function Buttons:_hold(up, rateMs, view, source, nativeLevel)
   }
 end
 
---- Another source moved the light. Retire the whole press, including a
---- pending hold gate, so the earlier input cannot resume after the override.
+--- Another source moved the light: a hold or a scene ramp it replaced no longer runs, so a release stops
+--- nothing. A press still in its gate keeps waiting, as the button is still down.
 function Buttons:cancel()
-  if self.press then
-    self:_endPress()
-  end
   self.ramping = false
 end
 

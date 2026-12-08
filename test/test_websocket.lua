@@ -3,6 +3,9 @@
 --   2. Send(s, opcode), additive, default 0x81
 --   3. Host header omits the default port
 --   4. delete(onComplete), with a second delete() chaining its callback
+--   9. a reconnect starts the missed-pong count over
+--  10. a reconnect drops bytes left from the old connection
+--  11. a ping leaves an unanswered ping's deadline in place
 --
 -- And for upstream fixes the fork carried before upstream took them: the zero-padded
 -- 64-bit length (v17), the pong echo and the split frame header (v18). It also checks
@@ -14,6 +17,7 @@
 --   ./test/run_test.sh test_websocket.lua
 
 local T = require("testlib")
+local F = require("c4_fixtures")
 
 --------------------------------------------------------------------------------
 -- C4 surface
@@ -310,90 +314,6 @@ do
   T.check("and none once it has run", timersFor() == 0, timersFor())
 end
 
-T.section("HTTP upgrade and the first WebSocket message may share a TCP read")
-do
-  resetBindings()
-  local ws = WebSocket:new("ws://upgrade.example.com/api/websocket")
-  ws.key = "upgrade-test"
-  local accept = C4:Hash("SHA1", ws.key .. "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", { return_encoding = "BASE64" })
-  local order = {}
-  ws:SetEstablishedFunction(function()
-    order[#order + 1] = "established"
-  end)
-  ws:SetProcessMessageFunction(function(_, message)
-    order[#order + 1] = message
-  end)
-  local headers = "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " .. accept .. "\r\n\r\n"
-  local message = '{"type":"auth_required"}'
-  ws:ParsePacket("HTTP/1.1 101 Switching Protocols" .. headers .. string.char(0x81, #message) .. message)
-  T.eq("upgrade callback precedes the buffered message", order, { "established", message })
-  simulateClose(ws)
-
-  local redirected = WebSocket:new("ws://redirect.example.com/api/websocket")
-  redirected.key = ws.key
-  redirected:ParsePacket("HTTP/1.1 302 Found" .. headers .. string.char(0x81, #message) .. message)
-  T.check("a redirect cannot establish a WebSocket", not redirected.running)
-  simulateClose(redirected)
-
-  local malformed = WebSocket:new("ws://malformed.example.com/api/websocket")
-  malformed.key = ws.key
-  local ok = pcall(
-    malformed.ParsePacket,
-    malformed,
-    "HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: " .. accept .. "\r\n\r\n"
-  )
-  T.check("incomplete upgrade headers are rejected without throwing", ok and not malformed.running)
-  simulateClose(malformed)
-end
-
-T.section("failed close operations cannot leave a live socket or erase its replacement")
-do
-  resetBindings()
-  local ws = WebSocket:new("ws://failed-close.example.com/ws")
-  ws:ConnectionChanged("ONLINE")
-  ws:Ping()
-  local realSend, realCancel, realSet = ws.sendToNetwork, CancelTimer, SetTimer
-  ws.sendToNetwork = function()
-    error("private close failure")
-  end
-  CancelTimer = function(name)
-    if name == ws.timerPrefix .. "Ping" then
-      error("timer cancellation failed")
-    end
-    return realCancel(name)
-  end
-  local closing
-  SetTimer = function(name, delay, callback, repeating)
-    if name == ws.timerPrefix .. "Closing" then
-      closing = callback
-      return nil
-    end
-    return realSet(name, delay, callback, repeating)
-  end
-  local completed = 0
-  local ok = pcall(ws.delete, ws, function()
-    completed = completed + 1
-  end)
-  CancelTimer, SetTimer = realCancel, realSet
-  T.truthy("failed send and cancellation do not skip deletion", ok)
-  T.eq("failed timer allocation completes deletion immediately", completed, 1)
-  T.eq("retired socket is offline even after a failed send", ws.connected, false)
-  T.eq("other timer cancellation still ran", Timer[ws.timerPrefix .. "PongResponse"], nil)
-  local replacement = WebSocket:new("ws://failed-close.example.com/ws")
-  local receive, status = RFN[replacement.netBinding], OCS[replacement.netBinding]
-  ShimResetSentFrames()
-  ws:Ping()
-  closing()
-  T.eq("obsolete callbacks cannot send", #sentFrames, 0)
-  T.eq("obsolete close cannot remove replacement registry", WebSocket.Sockets[replacement.netBinding], replacement)
-  T.eq("obsolete close cannot clear replacement receive callback", RFN[replacement.netBinding], receive)
-  T.eq("obsolete close cannot clear replacement status callback", OCS[replacement.netBinding], status)
-  T.eq("completion runs once", completed, 1)
-  ws.sendToNetwork = realSend
-  realCancel(ws.timerPrefix .. "Ping")
-  simulateClose(replacement)
-end
-
 --------------------------------------------------------------------------------
 T.section("A pong echoes the ping's payload (v18)")
 --------------------------------------------------------------------------------
@@ -544,6 +464,100 @@ do
   ws:Ping()
   ws:ParsePacket(string.char(0x8A, 0x00))
   T.check("a pong resets the count", ws.missedPongs == 0, ws.missedPongs)
+  ws:ConnectionChanged("OFFLINE")
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A reconnect starts the missed-pong count over")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local clock = F.virtualClock()
+  local ws = WebSocket:new("wss://keepalive-reconnect.example.com/ws", nil, nil, { missedPongsTrigger = 2 })
+  local closes = 0
+  function ws:Close()
+    closes = closes + 1
+  end
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(40 * ONE_SECOND)
+  T.check("the first connection misses one pong of two", ws.missedPongs == 1 and closes == 0, ws.missedPongs)
+
+  ws:ConnectionChanged("OFFLINE")
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(40 * ONE_SECOND)
+  T.check("the next connection's first miss leaves it open", closes == 0 and ws.missedPongs == 1, ws.missedPongs)
+
+  ws:ConnectionChanged("OFFLINE")
+  clock.restore()
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A ping does not push back the deadline of an unanswered one")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local clock = F.virtualClock()
+  local start = clock.now()
+  -- A wait longer than the interval: the second ping goes out before the first's deadline.
+  local ws =
+    WebSocket:new("wss://keepalive-long-wait.example.com/ws", nil, nil, { pingInterval = 15, pongResponseTimeout = 20 })
+  local closedAt
+  function ws:Close()
+    closedAt = closedAt or (clock.now() - start) / ONE_SECOND
+  end
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  clock.run(120 * ONE_SECOND)
+  T.check("a silent connection closes 20 s after the first ping", closedAt == 35, closedAt)
+
+  -- Answered after the second ping goes out: the pong clears the first ping's deadline.
+  closedAt = nil
+  ws:ConnectionChanged("OFFLINE")
+  ws:ConnectionChanged("ONLINE")
+  ws.running = true
+  start = clock.now()
+  clock.run(32 * ONE_SECOND)
+  ws:ParsePacket(string.char(0x8A, 0x00))
+  clock.run(28 * ONE_SECOND)
+  T.check("a late pong keeps it open", closedAt == nil and ws.missedPongs == 0, closedAt)
+  clock.run(10 * ONE_SECOND)
+  T.check("and the next ping gets a deadline of its own", closedAt == 65, closedAt)
+
+  ws:ConnectionChanged("OFFLINE")
+  clock.restore()
+  simulateClose(ws)
+end
+
+--------------------------------------------------------------------------------
+T.section("A reconnect drops bytes left from the old connection")
+--------------------------------------------------------------------------------
+do
+  resetBindings()
+  local ws = WebSocket:new("wss://keepalive-leftover.example.com/ws", nil, nil, { sendPings = false })
+  local function handshake()
+    local accept = C4:Hash("SHA1", ws.key .. "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", { return_encoding = "BASE64" })
+    return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+      .. "Sec-WebSocket-Accept: "
+      .. accept
+      .. "\r\n\r\n"
+  end
+  local got
+  ws:SetProcessMessageFunction(function(_, data)
+    got = data
+  end)
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake())
+  -- A 32-byte text frame cut off after 7 bytes that hold a blank line.
+  ws:ParsePacket(string.char(0x81, 0x20) .. "a\r\n\r\nb")
+  ws:ConnectionChanged("OFFLINE")
+  ws:ConnectionChanged("ONLINE")
+  ws:ParsePacket(handshake())
+  ws:ParsePacket(string.char(0x81, 0x02) .. "hi")
+  T.check("the new connection's first message arrives whole", ws.running and got == "hi", got)
   ws:ConnectionChanged("OFFLINE")
   simulateClose(ws)
 end

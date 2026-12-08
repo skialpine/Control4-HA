@@ -211,13 +211,23 @@ function M.describe(control, current)
   return fields, report
 end
 
-function M.send(control, command, send)
+-- Send a native thermostat command's humidity change. onResult hears Home
+-- Assistant's answer to each request it makes.
+function M.send(control, command, send, onResult)
+  local function sendWith(action, parameters, nextAction)
+    return send(action, parameters, function(result)
+      onResult(result)
+      if nextAction then
+        nextAction(result)
+      end
+    end)
+  end
   local role = control and control.role
   if role and command.sets[role] then
-    return M.run(control, "SET_SETPOINT_" .. role:upper(), { SETPOINT = command[role] }, send)
+    return M.run(control, "SET_SETPOINT_" .. role:upper(), { SETPOINT = command[role] }, sendWith)
   end
   if command.sets.humidityMode then
-    return M.run(control, "SET_MODE_HUMIDITY", { MODE = command.humidityMode }, send)
+    return M.run(control, "SET_MODE_HUMIDITY", { MODE = command.humidityMode }, sendWith)
   end
   return false
 end

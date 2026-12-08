@@ -142,14 +142,6 @@ function Display:_resolve()
   end)
 end
 
-function Display:stop()
-  CancelTimer("Thermostat.scale")
-  if self.listening then
-    UnregisterVariableListener(self.listening, SCALE_VARIABLE)
-    self.listening = nil
-  end
-end
-
 --- Listen to the proxy's SCALE variable, once per proxy device.
 --- @private
 function Display:_listen()

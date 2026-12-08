@@ -159,7 +159,6 @@ function Scope:proveRoutes(routes, active, done)
           connect_timeout = 5,
           maxBytes = 512,
           privateRequest = true,
-          rejectRedirects = true,
           rawBody = true,
           cookies_enable = false,
           ssl_verify_host = true,

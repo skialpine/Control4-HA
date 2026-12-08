@@ -81,7 +81,6 @@ for _, status in ipairs({
   "invalid_filtered_catalog",
   "filtered_read_failed",
   "read_failed",
-  "redirect_refused",
   "request_failed",
   "catalog_unverified",
   "revision_changed",

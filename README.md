@@ -201,8 +201,8 @@ What the connection is doing, or what to check when it can't connect, such as
 
 ##### HA Host
 
-The host name or IPv4 address of Home Assistant. Home Assistant must answer at
-that address: the driver does not follow redirects.
+The host name or IPv4 address of Home Assistant. Use the address Home Assistant
+answers at itself, not one that redirects to it.
 
 ##### HA Protocol \[ **_HTTP_** | HTTPS \]
 
@@ -276,15 +276,17 @@ Whether the chosen notifications can be delivered, or what to fix.
 
 #### Diagnostic Settings
 
-##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace \]
+##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace | 6 - Ultra \]
 
-How much the driver logs. Choose **5 - Trace** for detailed diagnostics.
+How much the driver logs. Choose **5 - Trace** for detailed diagnostics. **6 -
+Ultra** with Print also prints whole Home Assistant requests and messages, the
+access token included; use it only to troubleshoot, then turn it back down.
 
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
 Where logs go: **Print** for the Lua tab, **Log** for the controller log.
-Logging turns off after three hours. Logs never include the access token or the
-contents of Home Assistant messages.
+Logging turns off after three hours. Below **6 - Ultra**, logs never include the
+access token or the contents of Home Assistant messages.
 
 ##### Latency Diagnostics \[ **_Off_** | On \]
 
@@ -434,6 +436,39 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Added
+
+- Thermostat: a preset can set a humidity target or humidity mode when the
+  thermostat controls humidity, its own or a linked humidifier's.
+
+### Changed
+
+- Every driver offers Log Level **6 - Ultra**, as the template does. With Print,
+  Ultra prints whole Home Assistant requests and messages, the access token
+  included. Lower levels never include them.
+
+- Thermostat: with Hold Modes Enabled and Scheduling Enabled both False, the
+  hold list offers Off as well as Permanent. Off means no hold; the next manual
+  change sets Permanent again.
+
+- Light: On with no On mode set in Control4 turns the light on at its Default On
+  Brightness (100% unless changed), rather than leaving Home Assistant to
+  restore its last brightness.
+
+- Light: a dimmer whose Home Assistant light has no transitions fades over the
+  Control4 rate in steps, up to four a second, rather than changing at once.
+
+### Removed
+
+- Light: in connected mode, Advanced Lighting Scenes and load groups no longer
+  pass through the Light driver to its connected light or group. Add the
+  connected light or group to the scene or load group instead. The app tile,
+  programming commands and the paddles still control it.
+- Light: the **App Control Link** connection. The app follows the Top, Bottom or
+  Toggle Control Link, as before when no App Control Link was connected; choose
+  one under **Light controlled by the app** when the paddles control different
+  lights.
 
 ## v2026120705 - 2026-12-07
 

@@ -960,15 +960,6 @@ do
   )
   setProperty("App Control Link", "Bottom")
   T.eq("the prototype's explicit Bottom choice selects only that button's target", view().target, "Hall Light")
-  bindTarget(ids.targetLinks.app, 32, ids.lightLinks.toggle)
-  T.eq("explicit App Control Link wins", view().target, "Kitchen Light")
-  T.eq(
-    "Advanced omits the selector while a dedicated app link controls the target",
-    advanced()["App Control Link"],
-    nil
-  )
-  bindTarget(ids.targetLinks.app, nil, ids.lightLinks.toggle)
-  T.eq("removing the dedicated link restores the explicit Bottom choice", view().target, "Hall Light")
   bindTarget(ids.targetLinks.top, 31, ids.lightLinks.top)
   T.eq(
     "deduplication keeps the saved role as the representative of its device",
@@ -1133,6 +1124,10 @@ for _, familyName in ipairs({ "light", "switch" }) do
     checkService("toggle")
   end
   update("off")
+  if familyName == "light" then
+    -- An Off pushed while the On's window is open is checked with one read (feedback.refresh).
+    c:completeRead(helper, "off", attrs)
+  end
   T.eq("the helper's pushed state confirms Off", feedback(), off)
   update("on")
   checkService("turn_off")
@@ -1452,8 +1447,9 @@ for _, familyName in ipairs({ "light", "switch" }) do
   T.eq("positive late callbacks cannot replace the committed device", persist:get(saved, nil, true), originalRecord)
 
   c.sent = {}
+  local reads = #c.reads
   resolve(alternative, "replace-verified")
-  T.eq("the valid preparation sends no extra HA verification", #c.reads, 0)
+  T.eq("the valid preparation sends no extra HA verification", #c.reads, reads)
   T.eq("successful verification completes the request", pickResult("replace-verified").error, nil)
   T.eq("a verified picker replacement becomes the only active route", selected[#selected], { replacement })
   T.eq("the replacement is persisted", codec.decode(persist:get(saved, nil, true)).key, alternative.entity_id)
@@ -2559,7 +2555,7 @@ do
   c:completeRead(group.entity_id, "on")
   T.eq("refresh reads fresh selected state without a new subscription", levels[#levels], 100)
   c:reply("get_devices", result({ group }, true))
-  require("c4_fixtures").coldStoredObject(saved)
+  F.coldStoredObject(saved)
   restart()
   T.eq(
     "native object cold read restores the exact selected group",

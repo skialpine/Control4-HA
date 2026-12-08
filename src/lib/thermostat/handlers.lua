@@ -177,19 +177,23 @@ local function onProxy(thermostat, strCommand, tParams)
     log:debug("%s is not supported; ignored", strCommand)
     return
   elseif strCommand == "SET_SCALE" then
-    return thermostat:scale(tParams.SCALE)
+    thermostat:scale(tParams.SCALE)
+    return
   elseif strCommand == "SET_REMOTE_SENSOR" then
-    return thermostat:remote(toboolean(tParams.IN_USE))
+    thermostat:remote(toboolean(tParams.IN_USE))
+    return
   elseif strCommand == "SET_PRESETS" then
-    return thermostat:presetList(tParams.XML)
+    thermostat:presetList(tParams.XML)
+    return
   elseif strCommand == "SET_EVENTS" then
     thermostat:eventList(tParams.XML)
     return
   elseif strCommand == "SET_EVENT" then
-    return thermostat:event(tParams.PRESET or tParams.NAME)
+    thermostat:event(tParams.PRESET)
+    return
   elseif strCommand == "SET_PRESET" then
     if thermostat.online then
-      return thermostat:preset(tParams.NAME)
+      thermostat:preset(tParams.NAME)
     else
       log:debug("SET_PRESET refused: the thermostat is not connected")
       thermostat:retell("preset")
@@ -205,74 +209,42 @@ local function onProxy(thermostat, strCommand, tParams)
     return
   end
   if strCommand:sub(1, #Extras.PREFIX) == Extras.PREFIX then
-    return thermostat:extra(strCommand:sub(#Extras.PREFIX + 1), tParams)
+    thermostat:extra(strCommand:sub(#Extras.PREFIX + 1), tParams)
+    return
   end
   local kind, step, aspect = SETPOINT[strCommand], STEP[strCommand], MODE[strCommand]
   if not (kind or step or aspect) then
-    if thermostat.adapter.legacyExtra then
-      local handled = thermostat.adapter:legacyExtra(strCommand, tParams)
-      if handled ~= nil then
-        return handled
-      end
-    end
     log:trace("%s is not a thermostat command; dropped", strCommand)
     return
   end
   if not thermostat.online then
-    if aspect == "holdMode" and thermostat.adapter.setHold then
-      return thermostat:mode(aspect, Holds.name(tParams.MODE))
-    end
     log:debug("%s refused: the thermostat is not connected", strCommand)
     thermostat:retell(kind or (step and step[1]) or aspect)
     return
   end
   if kind then
     local value
-    local prepared = false
     if kind == "humidify" or kind == "dehumidify" then
       value = tonumber(tParams.SETPOINT)
       value = Scale.finite(value) and value or nil
     else
-      local adapter = thermostat.adapter
-      if adapter.setpointInput then
-        value = adapter:setpointInput(kind, tParams)
-        prepared = true
-      else
-        value = Handlers.celsius(tParams, thermostat:displayScale())
-      end
+      value = Handlers.celsius(tParams, thermostat:displayScale())
     end
     if value == nil then
       log:warn("%s has no setpoint; ignored", strCommand)
       thermostat:retell(kind)
       return
     end
-    return thermostat:setpoint(kind, value, prepared)
+    thermostat:setpoint(kind, value)
   elseif step then
-    return thermostat:step(step[1], step[2])
+    thermostat:step(step[1], step[2])
   else
     local mode = tParams.MODE
     if aspect == "holdMode" then
       mode = Holds.name(mode)
     end
-    return thermostat:mode(aspect, mode)
+    thermostat:mode(aspect, mode)
   end
-end
-
-local function validSensorReading(value)
-  return Scale.finite(value) and value > -200 and value < 500
-end
-
-local function readingCelsius(params)
-  params = params or {}
-  local c = tonumber(params.CELSIUS)
-  local f = tonumber(params.FAHRENHEIT)
-  if validSensorReading(c) then
-    return c
-  elseif validSensorReading(f) then
-    return Scale.f2c(f)
-  end
-  local reading = CelsiusFromParams(params, "CELSIUS")
-  return validSensorReading(reading) and reading or nil
 end
 
 --- Own the thermostat's proxy binding, its outputs and its remote sensor. A thermostat that driver.xml leaves
@@ -280,16 +252,13 @@ end
 --- @param thermostat Thermostat
 function Handlers.register(thermostat)
   local given = thermostat.given
-  local owned = { [RFP] = {}, [OBC] = {} }
-  thermostat.handlers = owned
   RFP[given.proxy] = function(idBinding, strCommand, tParams, _args)
     log:trace("RFP[%s] %s %s", idBinding, strCommand, tParams)
     if not thermostat:_load() then
       return
     end
-    return onProxy(thermostat, strCommand, tParams or {})
+    onProxy(thermostat, strCommand, tParams or {})
   end
-  owned[RFP][given.proxy] = RFP[given.proxy]
   for _, id in pairs(given.outputs or {}) do
     RFP[id] = function(idBinding, strCommand, _tParams, _args)
       log:trace("RFP[%s] %s", idBinding, strCommand)
@@ -297,7 +266,6 @@ function Handlers.register(thermostat)
         thermostat:asked(idBinding)
       end
     end
-    owned[RFP][id] = RFP[id]
   end
   local remote = given.remoteSensor
   if remote then
@@ -308,29 +276,15 @@ function Handlers.register(thermostat)
       elseif strCommand == "VALUE_UNAVAILABLE" then
         thermostat:remoteReading(nil)
       elseif strCommand == "VALUE_INITIALIZE" or strCommand == "VALUE_INITIALIZED" or strCommand == "VALUE_CHANGED" then
-        local c = readingCelsius(tParams)
+        local c = CelsiusFromParams(tParams or {}, "CELSIUS")
         if c ~= nil then
           thermostat:remoteReading(c)
         end
       end
     end
     OBC[remote] = function(_idBinding, _strClass, bIsBound)
-      if thermostat:_load() then
+      if not bIsBound and thermostat:_load() then
         thermostat:remoteReading(nil)
-        if bIsBound then
-          thermostat:_askRemote()
-        end
-      end
-    end
-    owned[RFP][remote], owned[OBC][remote] = RFP[remote], OBC[remote]
-  end
-end
-
-function Handlers.unregister(thermostat)
-  for handlers, owned in pairs(thermostat.handlers) do
-    for binding, handler in pairs(owned) do
-      if handlers[binding] == handler then
-        handlers[binding] = nil
       end
     end
   end

@@ -201,8 +201,8 @@ What the connection is doing, or what to check when it can't connect, such as
 
 ##### HA Host
 
-The host name or IPv4 address of Home Assistant. Home Assistant must answer at
-that address: the driver does not follow redirects.
+The host name or IPv4 address of Home Assistant. Use the address Home Assistant
+answers at itself, not one that redirects to it.
 
 ##### HA Protocol \[ **_HTTP_** | HTTPS \]
 
@@ -276,15 +276,17 @@ Whether the chosen notifications can be delivered, or what to fix.
 
 #### Diagnostic Settings
 
-##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace \]
+##### Log Level \[ 0 - Fatal | 1 - Error | 2 - Warning | **_3 - Info_** | 4 - Debug | 5 - Trace | 6 - Ultra \]
 
-How much the driver logs. Choose **5 - Trace** for detailed diagnostics.
+How much the driver logs. Choose **5 - Trace** for detailed diagnostics. **6 -
+Ultra** with Print also prints whole Home Assistant requests and messages, the
+access token included; use it only to troubleshoot, then turn it back down.
 
 ##### Log Mode \[ **_Off_** | Print | Log | Print and Log \]
 
 Where logs go: **Print** for the Lua tab, **Log** for the controller log.
-Logging turns off after three hours. Logs never include the access token or the
-contents of Home Assistant messages.
+Logging turns off after three hours. Below **6 - Ultra**, logs never include the
+access token or the contents of Home Assistant messages.
 
 ##### Latency Diagnostics \[ **_Off_** | On \]
 

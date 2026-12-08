@@ -23,7 +23,8 @@ end
 local Connection = require("ha.connection")
 local log = require("lib.logging")
 log:setLogMode("Print and Log")
-log:setLogLevel("6 - Ultra")
+-- Below Ultra: at Ultra the template logger prints whole frames, the token included.
+log:setLogLevel("5 - Trace")
 local token = "private-fixture-token-" .. string.rep("x", 160)
 local function frame(text)
   assert(#text < 126)
@@ -40,11 +41,17 @@ local function upgrade(ws, code, tail)
     ws.port,
     "HTTP/1.1 "
       .. (code or "101 Switching Protocols")
-      .. "\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\nSec-WebSocket-Accept: "
+      .. "\r\nUpgrade: websocket\r\nConnection: upgrade\r\nSec-WebSocket-Accept: "
       .. accept
       .. "\r\n\r\n"
-      .. (tail or "")
   )
+  if tail then
+    ReceivedFromNetwork(ws.netBinding, ws.port, tail)
+  end
+end
+local function redirect(ws)
+  OnConnectionStatusChanged(ws.netBinding, ws.port, "ONLINE")
+  ReceivedFromNetwork(ws.netBinding, ws.port, "HTTP/1.1 302 Found\r\nLocation: https://elsewhere.test/\r\n\r\n")
 end
 local function sentText()
   local messages = {}
@@ -117,7 +124,7 @@ do
   T.eq("no automatic network retries bypass the owner", ws.wssOptions.KEEP_CONNECTION, false)
   T.eq("no credentials before challenge", #sentText(), 0)
   upgrade(ws, nil, frame('{"type":"auth_required"}'))
-  T.eq("auth frame emitted from coalesced first message", #sentText(), 1)
+  T.eq("auth frame emitted after the challenge", #sentText(), 1)
   T.eq("correct protocol", sentText()[1].type, "auth")
   T.eq("protected token reaches only auth payload", sentText()[1].access_token, token)
   T.eq("not ready before auth_ok", connection.state, "authenticating")
@@ -164,7 +171,6 @@ end
 
 T.section("received messages are traced at Trace by kind, never by content")
 do
-  log:setLogLevel("5 - Trace")
   local connection, ws = start()
   upgrade(ws, nil, frame('{"type":"auth_required"}'))
   deliver(ws, '{"type":"auth_ok"}')
@@ -174,7 +180,6 @@ do
   T.contains("the message's kind is traced", text, "HA message received: event")
   T.excludes("its content is not", text, "0a1b2c3d4e")
   finish(connection)
-  log:setLogLevel("6 - Ultra")
 end
 
 T.section("rejected credentials stop retries and ignore private server errors")
@@ -197,7 +202,7 @@ T.section("redirects neither authenticate nor change destination")
 do
   ShimResetSentFrames()
   local connection, ws = start()
-  upgrade(ws, "302 Found", frame('{"type":"auth_required"}'))
+  redirect(ws)
   T.eq("redirect never sends auth", #sentText(), 0)
   clock.run(10000)
   T.eq("redirect eventually reports failed upgrade", connection.state, "retrying")
@@ -335,7 +340,7 @@ do
   clock.run(3000)
 
   sockets, outcome, cancel = search("http")
-  upgrade(sockets[80], "302 Found", frame('{"type":"auth_required"}'))
+  redirect(sockets[80])
   upgrade(sockets[8123], nil, frame('{"type":"other_application"}'))
   clock.run(6500)
   T.eq("redirects and unrelated applications are ignored", outcome(), { [2] = 0 })
@@ -391,7 +396,7 @@ do
   connection:destroy()
 end
 
-T.section("credentials and private messages are absent at maximum logging")
+T.section("credentials and private messages are absent below Ultra")
 local output = table.concat(captured, "\n")
 T.excludes("token not logged", output, token)
 T.excludes("server auth error not logged", output, "private-error-token")

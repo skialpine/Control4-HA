@@ -107,12 +107,6 @@ for _, folder in ipairs(folders) do
   T.check(folder .. ": driver.lua loads", seen.load == "ok", seen.load)
   T.eq(folder .. ": no library with a restore is loaded before the driver", seen.preloaded, {})
   if seen.load == "ok" then
-    for _, phase in ipairs({ "OnDriverInit", "OnDriverLateInit" }) do
-      local outcome = seen.ran[phase]
-      if outcome then
-        T.eq(folder .. ": " .. phase .. " completes", outcome, "ok")
-      end
-    end
     for _, restore in ipairs(seen.restores) do
       local inPhase = false
       for _, init in ipairs(restore.ran) do

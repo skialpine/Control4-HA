@@ -1,6 +1,5 @@
 -- Adapt confirmed HA state and bounded HA commands to the template Light engine.
 local Light = require("lib.light")
-local LightHandlers = require("lib.light.handlers")
 local Color = require("lib.light.color")
 local Range = require("lib.light.range")
 local bit = require("bit")
@@ -10,14 +9,15 @@ local codec = require("ha.codec")
 local contract = require("ha.contract")
 local ids = require("ha.identities")
 local commandSender = require("ha.load-command")
-local metrics = require("ha.performance").shared
 local Connected = require("ha.connected-light")
 local ColorLinks = require("ha.light-color-links")
 local Buttons = require("lib.light.buttons")
 local Picks = require("lib.light.picks")
 local Effects = require("ha.light-effects")
 local OnColor = require("lib.light.oncolor")
+local Settings = require("lib.light.settings")
 local persist = require("lib.persist")
+local log = require("lib.logging")
 
 local Adapter = {}
 Adapter.__index = Adapter
@@ -25,7 +25,11 @@ Adapter.stageMigrationSettings = compatibility.stageMigration
 Adapter.verifyMigrationSettings = compatibility.sameStoredMigration
 
 local STEPS, TRANSITION = 255, 32
-local BP_SCENE_RETIREMENTS = "HA.Light.BPSceneRetirements"
+-- Set once the predecessor's saved scenes have been pushed to the library.
+local LEGACY_SCENES_REPLAYED = "HA.Light.LegacyScenesReplayed"
+-- BP Light keeps each scene under ALS:<scene id>, with no index. Director
+-- numbers Advanced Lighting scenes from 0, so the replay reads this many IDs.
+local BP_SCENE_IDS = 1024
 local buttonRoles = { [Buttons.TOP] = "top", [Buttons.BOTTOM] = "bottom", [Buttons.TOGGLE] = "toggle" }
 local appLinkRoles = { Top = "top", Bottom = "bottom", Toggle = "toggle" }
 local linkActions = { DO_PUSH = "press", DO_CLICK = "click", DO_RELEASE = "release" }
@@ -62,11 +66,12 @@ local function deviceFacts(entity, attrs, overrides)
     color = color,
     cct = cct and (compatibility.range(overrides.range) or compatibility.nativeRange(attrs)) or nil,
     colorWhileOff = "hold",
-    fade = transition and { kind = "device", retimes = true } or {
-      kind = "own",
-      own = { onMs = 0, offMs = 0, changeMs = 0 },
-    },
-    feedback = { shows = "position", refresh = "deadline" },
+    -- A light without transitions fades in steps the library walks, four a second.
+    fade = transition and { kind = "device", retimes = true }
+      or dims and { kind = "walk", stepMs = 250 }
+      or { kind = "own", own = { onMs = 0, offMs = 0, changeMs = 0 } },
+    -- A light without transitions is at each step at once, so it reports the step it was sent.
+    feedback = { shows = (transition or not dims) and "position" or "target", refresh = true },
     levelSteps = STEPS,
   },
     color and (overrides.format or (rgb and "RGB" or "XY")) or nil,
@@ -149,10 +154,30 @@ function Adapter.new()
     color = true,
     cct = true,
   })
-  -- The library's own proxy handler: a link's color command takes the same
-  -- path as the Control4 app's.
+  -- Commands this driver owns are taken ahead of the library: a Home
+  -- Assistant effect, and in connected mode the linked light's commands and
+  -- the paddles. The rest go to the library's own handlers. A link's color
+  -- command, the original device-level programming commands and the
+  -- predecessor's saved scenes take the same path as the Control4 app's.
+  local libraryProxy = RFP[ids.proxy]
+  self.proxyCommand = function(binding, command, params, args)
+    params = params or {}
+    if not self:_takeFirst(binding, command, params) then
+      return libraryProxy(binding, command, params, args)
+    end
+  end
+  RFP[ids.proxy] = self.proxyCommand
+  for _, id in pairs(ids.lightLinks) do
+    local libraryLink = RFP[id]
+    RFP[id] = function(binding, command, params, args)
+      params = params or {}
+      if not self:_takeFirst(binding, command, params) then
+        return libraryLink(binding, command, params, args)
+      end
+    end
+  end
   self.colorLinks = ColorLinks.new(self.light, function(command, params)
-    RFP[ids.proxy](ids.proxy, command, params)
+    self.proxyCommand(ids.proxy, command, params)
   end)
   self.colorHandlers = {}
   for _, id in pairs(ids.lightColorLinks) do
@@ -172,16 +197,65 @@ function Adapter:start()
   end
   -- The original device-level programming commands use the same dispatch as
   -- Navigator, including target selection, scene cancellation and On presets.
-  local handlers = self.light.ownedHandlers
-  local proxyCommand = handlers.rfp[ids.proxy]
   for savedName, command in pairs({ Turn_On = "ON", Turn_Off = "OFF", Toggle = "TOGGLE" }) do
-    local function run()
-      proxyCommand(ids.proxy, command, {})
+    EC[savedName] = function()
+      self.proxyCommand(ids.proxy, command, {})
     end
-    handlers.ec[savedName] = run
-    EC[savedName] = run
   end
   self.light:start()
+  self:_replayLegacyScenes()
+end
+
+local function bpSceneLevel(key)
+  -- BP 106 stored the parsed ELEMENTS node and used its first level or brightness.
+  local nodes = Select(C4:PersistGetValue("ALS:" .. key, false), "ChildNodes")
+  if type(nodes) ~= "table" then
+    return nil
+  end
+  for _, node in ipairs(nodes) do
+    local name = Select(node, "Name")
+    if name == "level" or name == "brightness" then
+      local level = tonumber(node.Value)
+      return inRange(level, 0, 100) and level or nil
+    end
+  end
+end
+
+-- Push the predecessor's saved scenes (prototype PersistData.LightScenes and
+-- BP ALS:<id> rows) through the library's PUSH_SCENE once, so Director's
+-- saved scenes play without another push. The original rows stay for rollback.
+function Adapter:_replayLegacyScenes()
+  if persist:get(LEGACY_SCENES_REPLAYED) then
+    return
+  end
+  local pushed = 0
+  local function push(key, xml, flash, ignore)
+    self.proxyCommand(ids.proxy, "PUSH_SCENE", {
+      SCENE_ID = key,
+      ELEMENTS = xml,
+      FLASH = tostring(flash == true),
+      IGNORE_RAMP = tostring(ignore == true),
+    })
+    pushed = pushed + 1
+  end
+  local prototype = type(PersistData) == "table" and PersistData.LightScenes
+  prototype = type(prototype) == "table" and prototype or {}
+  for key, scene in pairs(prototype) do
+    if type(scene) == "table" and type(scene.xml) == "string" then
+      push(tostring(key), scene.xml, scene.flash, scene.ignore)
+    end
+  end
+  for id = 0, BP_SCENE_IDS - 1 do
+    local key = tostring(id)
+    local level = prototype[key] == nil and bpSceneLevel(key)
+    if level then
+      push(key, "<element><level>" .. tostring(level) .. "</level></element>")
+    end
+  end
+  if pushed > 0 then
+    log:info("Light: pushed %d scene(s) saved by the previous driver", pushed)
+  end
+  persist:set(LEGACY_SCENES_REPLAYED, true)
 end
 
 function Adapter:_clearEffects()
@@ -343,7 +417,6 @@ function Adapter:destroy()
   end
   self.connected:destroy()
   self.consumer, self.entity, self.onResult, self.reported = nil, nil, nil, nil
-  self.light:destroy()
 end
 
 function Adapter:message(kind, data, reportKind)
@@ -441,9 +514,6 @@ end
 
 function Adapter:appLinkChoices()
   local links = self.connected.links
-  if links.app then
-    return
-  end
   local selected = Properties["App Control Link"]
   local selectedRole = appLinkRoles[selected]
   local selectedLink = links[selectedRole]
@@ -535,163 +605,18 @@ function Adapter:releaseGesture(buttonId)
   end
 end
 
-local function bpSceneLevel(key)
-  -- BP 106 stored the parsed ELEMENTS node and used its first level or brightness.
-  local nodes = Select(C4:PersistGetValue("ALS:" .. key, false), "ChildNodes")
-  if type(nodes) ~= "table" then
-    return nil
-  end
-  for _, node in ipairs(nodes) do
-    local name = Select(node, "Name")
-    if name == "level" or name == "brightness" then
-      local level = tonumber(node.Value)
-      return inRange(level, 0, 100) and level or nil
-    end
-  end
-end
-
-local function bpSceneRetirements()
-  local retired = persist:get(BP_SCENE_RETIREMENTS, {})
-  return type(retired) == "table" and retired or {}
-end
-
-function Adapter:legacyScene(key)
-  local scenes = type(PersistData) == "table" and PersistData.LightScenes
-  if type(scenes) == "table" and scenes[key] ~= nil then
-    return scenes[key]
-  end
-  local retired = bpSceneRetirements()
-  if retired.all or retired[key] then
-    return nil
-  end
-  local level = bpSceneLevel(key)
-  if level ~= nil then
-    return { xml = "<element><level>" .. tostring(level) .. "</level></element>" }
-  end
-end
-
-function Adapter:forgetLegacyScene(key)
-  local scenes = type(PersistData) == "table" and PersistData.LightScenes
-  if type(scenes) == "table" then
-    if key then
-      scenes[key] = nil
-    else
-      PersistData.LightScenes = nil
-    end
-  end
-  -- Retire only on scene removal. Keep the original rows available for rollback.
-  if not key then
-    persist:set(BP_SCENE_RETIREMENTS, { all = true })
-  elseif bpSceneLevel(key) ~= nil then
-    local retired = bpSceneRetirements()
-    if not retired.all and not retired[key] then
-      retired[key] = true
-      persist:set(BP_SCENE_RETIREMENTS, retired)
-    end
-  end
-end
-
-local function sceneColorParams(intent)
+-- SET_COLOR_TARGET parameters for a color the linked light is sent.
+local function colorParams(color, rate)
   return {
-    LIGHT_COLOR_TARGET_X = intent.color.x,
-    LIGHT_COLOR_TARGET_Y = intent.color.y,
-    LIGHT_COLOR_TARGET_MODE = intent.color.mode == Color.CCT and 1 or 0,
-    LIGHT_COLOR_TARGET_RATE = intent.sceneColorRate,
+    LIGHT_COLOR_TARGET_X = color.x,
+    LIGHT_COLOR_TARGET_Y = color.y,
+    LIGHT_COLOR_TARGET_MODE = color.mode == Color.CCT and 1 or 0,
+    LIGHT_COLOR_TARGET_RATE = rate,
   }
-end
-
-function Adapter:validateScene(intent)
-  if self.connected.enabled then
-    return self.connected:state().ready and (not intent.color or self.connected:canSetColor(sceneColorParams(intent)))
-  end
-  local device = self.device
-  return device ~= nil and (not intent.color or device.color or (intent.color.mode == Color.CCT and device.cct ~= nil))
-end
-
-function Adapter:softwareSceneLevel(interactive)
-  if self.connected.enabled then
-    local state = self.connected:state()
-    if
-      state.ready
-      and state.device.dims
-      and (not state.controls.ramp or interactive and not state.controls.brightnessStop)
-    then
-      return state.report.on and state.report.level * 100 or 0
-    end
-  elseif self.device and self.device.dims and self.reported and not self.transition then
-    return self.reported.on and self.reported.level * 100 or 0
-  end
-end
-
-function Adapter:delegateScene(intent)
-  if not self.connected.enabled then
-    return false
-  end
-  local state = self.connected:state()
-  if not state.ready then
-    self.light.scenes:reset()
-    return true
-  end
-  if intent.kind == "stop" then
-    self.connected:command("SET_BRIGHTNESS_STOP", {})
-    return true
-  end
-  local generation = self.light.scenes.generation
-  local sent = true
-  local colorParams = intent.color and sceneColorParams(intent)
-  if colorParams and (not intent.ramp or self.connected:canSetColor(colorParams)) then
-    sent = self.connected:command("SET_COLOR_TARGET", colorParams)
-  end
-  if generation ~= self.light.scenes.generation then
-    return true
-  end
-  if sent and intent.level ~= nil then
-    local rate = state.controls.ramp and math.min(intent.sceneLevelRate or intent.rateMs, state.device.fade.maxMs) or 0
-    sent = self.connected:command("SET_LEVEL", { LEVEL = intent.level, TIME = rate })
-  end
-  if not sent and generation == self.light.scenes.generation then
-    self.light.scenes:reset()
-  end
-  return true
 end
 
 function Adapter:isButtonEcho(command)
   return self.publishingButton and (command == "BUTTON_ACTION" or linkActions[command] ~= nil)
-end
-
--- The library resolves group membership and parses group intent. The app
--- target owns motion, including its brightness range and supported rates.
-function Adapter:delegateGroup(intent, groupId)
-  if not self.connected.enabled then
-    return false
-  end
-  if self.connected:isAppTarget(groupId) then
-    return true
-  end
-  local state = self.connected:state()
-  if not state.ready then
-    return true
-  end
-  self.light.scenes:reset()
-  self.connectedPicks:reset()
-  local target = self.connected.target
-  if intent.color then
-    local params = sceneColorParams(intent)
-    params.LIGHT_COLOR_TARGET_RATE = intent.rateMs
-    self.connected:command("SET_COLOR_TARGET", params)
-  end
-  if self.connected.target ~= target then
-    return true
-  end
-  if intent.kind == "off" then
-    self.connected:command("OFF", {})
-  elseif intent.kind == "stopLevel" then
-    self.connected:command("SET_BRIGHTNESS_STOP", {})
-  elseif intent.kind == "level" then
-    local rate = state.controls.ramp and math.min(intent.rateMs or 0, state.device.fade.maxMs) or 0
-    self.connected:command("SET_LEVEL", { LEVEL = intent.level, TIME = rate })
-  end
-  return true
 end
 
 -- Last Command Result for a command to the linked Control4 light: sent, or
@@ -702,9 +627,13 @@ function Adapter:_connectedResult(sent, why)
   end
 end
 
--- Native settings, group membership and queries have already been dispatched
--- by the library. Only intercept commands with a known connected route.
-function Adapter:delegate(binding, command, params)
+-- Whether this driver takes a proxy or link command ahead of the library: its
+-- own button echo, a Home Assistant effect, and in connected mode the linked
+-- light's commands and the paddles. Everything else is the library's.
+function Adapter:_takeFirst(binding, command, params)
+  if self:isButtonEcho(command) then
+    return true
+  end
   if binding == ids.proxy and command == "SELECT_LIGHT_EFFECT" then
     local name = params.value
     if self.effects and self.effects.allowed[name] then
@@ -713,15 +642,11 @@ function Adapter:delegate(binding, command, params)
     return true
   end
   if not self.connected.enabled then
-    if binding == ids.proxy and (command == "SET_COLOR_TARGET" or command == "SET_COLOR_STOP") then
-      -- A manual color override stops a suite scene's later steps.
-      self.light.scenes:reset()
-    end
     return false
   end
   if binding ~= ids.proxy then
     for role, id in pairs(ids.lightLinks) do
-      if id == binding then
+      if id == binding and linkActions[command] ~= nil then
         self:_button(role, linkActions[command], "link:" .. role)
         return true
       end
@@ -729,7 +654,6 @@ function Adapter:delegate(binding, command, params)
     return false
   end
   if command == "SYNCHRONIZE" then
-    self.light.proxy:resay({ "level", "color" }, true)
     self:refresh()
     self.light:ask("GET_CONNECTED_STATE", {}, binding)
     return true
@@ -747,7 +671,8 @@ function Adapter:delegate(binding, command, params)
   self.light.scenes:reset()
   if command == "SET_BRIGHTNESS_TARGET" then
     self.connectedPicks:reset()
-    local sent, preset, why = self.connected:command(command, params, self.light.settings:brightnessPresetId())
+    local onPreset = tointeger(persist:get(Settings.P_BRIGHTNESS_ON_MODE_PRESET))
+    local sent, preset, why = self.connected:command(command, params, onPreset)
     self:_connectedResult(sent, why)
     if sent and preset then
       self.connectedPicks:noted({ kind = "on", presetId = preset }, { on = false })
@@ -764,14 +689,14 @@ function Adapter:delegate(binding, command, params)
       }, self.connectedPicks:forOn(), self.light.settings:forOn())
     self.connectedPicks:reset()
     if not follow then
-      if colorPreset then
-        local color, fromPreset = LightHandlers.targetColor(self.light, params, colorPreset, colorPresetOrigin)
-        if fromPreset and color then
-          params = sceneColorParams({
-            color = color,
-            sceneColorRate = params.LIGHT_COLOR_TARGET_RATE or params.LIGHT_COLOR_TARGET_COLOR_RATE or params.RATE,
-          })
-        end
+      -- A preset this Light stores, sent with no color of its own, goes to
+      -- the linked light as the preset's color.
+      local named = params.LIGHT_COLOR_TARGET_X
+        or tonumber(params.LIGHT_COLOR_TARGET_COLOR_CORRELATED_TEMPERATURE or 0) > 0
+      local color = colorPreset and not named and self.light.settings:colorPreset(colorPreset, colorPresetOrigin)
+      if color then
+        params =
+          colorParams(color, params.LIGHT_COLOR_TARGET_RATE or params.LIGHT_COLOR_TARGET_COLOR_RATE or params.RATE)
       end
       local sent, _, why = self.connected:command(command, params)
       self:_connectedResult(sent, why)
@@ -780,41 +705,6 @@ function Adapter:delegate(binding, command, params)
     end
   end
   return true
-end
-
-local proxyOperations = {
-  TOGGLE = "light.toggle",
-  SET_PRESET_LEVEL = "light.preset",
-  SET_BRIGHTNESS_ON_MODE = "light.preset",
-  UPDATE_BRIGHTNESS_ON_MODE = "light.preset",
-  UPDATE_BRIGHTNESS_PRESET = "light.preset",
-  UPDATE_COLOR_ON_MODE = "light.preset",
-  UPDATE_COLOR_PRESET = "light.preset",
-  JOIN_GROUP = "light.group",
-  LEAVE_GROUP = "light.group",
-  GROUP_SET_LEVEL = "light.group",
-  GROUP_START_RAMP = "light.group",
-  GROUP_STOP_RAMP = "light.group",
-  LIGHT_GROUP_JOIN = "light.group",
-  LIGHT_GROUP_LEAVE = "light.group",
-  LIGHT_GROUP_COMMAND = "light.group",
-}
-
-local function observe(metric)
-  local span = metric and metrics:start(metric)
-  if span then
-    return function()
-      metrics:finish(span, "ok")
-    end
-  end
-end
-
-function Adapter:observeProxy(command)
-  return observe(LightHandlers.isSceneCommand(command) and "light.scene" or proxyOperations[command])
-end
-
-function Adapter:observeSceneStep()
-  return observe("light.scene_step")
 end
 
 local function colorParameters(device, format, color, parameters)
@@ -848,21 +738,20 @@ local function colorParameters(device, format, color, parameters)
   end
 end
 
+-- Send the library's command to Home Assistant.
 function Adapter:send(command)
   local consumer, entity, device = self.consumer, self.entity, self.device
   if self.destroyed or not consumer or not entity or not device or (not command.on and not command.setsLevel) then
+    if self.connected.enabled and not self.destroyed then
+      -- Connected mode takes its own commands first; what reaches here is a scene or load group's.
+      log:warn("Light: not sent in connected mode; add the connected light to the scene or load group instead")
+    end
     return
   end
   local parameters = codec.object({})
   local action = command.on and "turn_on" or "turn_off"
   local operation = command.on and "light.on" or "light.off"
-  -- Use the library's On level when the proxy supplied a mode or Default On Brightness.
-  if
-    command.on
-    and command.setsLevel
-    and device.dims
-    and (command.intent ~= "on" or self.light.settings:hasConfiguredOnLevel())
-  then
+  if command.on and command.setsLevel and device.dims then
     if not inRange(command.level, 0, 1) then
       return
     end

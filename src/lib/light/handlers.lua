@@ -77,7 +77,6 @@ local FAMILY = {
 
 -- The membership commands a load group sends.
 local MEMBERSHIP = { JOIN_GROUP = true, LEAVE_GROUP = true, SET_GROUP_SYNC = true }
-local GROUP_MOTION = { GROUP_SET_LEVEL = true, GROUP_RAMP_TO_LEVEL = true, GROUP_STOP_RAMP = true }
 
 -- What a group driver built on lib.light.group sends a member.
 local GROUP_DRIVER = { LIGHT_GROUP_JOIN = true, LIGHT_GROUP_LEAVE = true, LIGHT_GROUP_COMMAND = true }
@@ -171,11 +170,6 @@ do
   table.sort(Handlers.COMMANDS)
 end
 
---- Whether a native command belongs to Advanced Lighting Scenes.
-function Handlers.isSceneCommand(command)
-  return FAMILY[command] == "scenes"
-end
-
 --- A C4 level param, rounded and held to 0-100.
 --- @param value string|number|nil
 --- @return integer
@@ -189,8 +183,7 @@ end
 --- @param presetId integer|nil
 --- @param presetOrigin integer|nil
 --- @return LightColor|nil
---- @return boolean|nil fromPreset
-function Handlers.targetColor(light, tParams, presetId, presetOrigin)
+local function targetColor(light, tParams, presetId, presetOrigin)
   local kelvin = tonumber(Select(tParams, "LIGHT_COLOR_TARGET_COLOR_CORRELATED_TEMPERATURE"))
   if kelvin and kelvin > 0 then
     local x, y = Color.kelvinToXY(kelvin)
@@ -208,7 +201,7 @@ function Handlers.targetColor(light, tParams, presetId, presetOrigin)
     return color
   end
   if presetId ~= nil then
-    return light.settings:colorPreset(presetId, presetOrigin), true
+    return light.settings:colorPreset(presetId, presetOrigin)
   end
   return nil
 end
@@ -249,7 +242,7 @@ local function intent(light, strCommand, tParams)
   elseif strCommand == "SET_COLOR_TARGET" then
     local presetId = tointeger(Select(tParams, "LIGHT_COLOR_TARGET_PRESET_ID"))
     local presetOrigin = tointeger(Select(tParams, "LIGHT_COLOR_TARGET_PRESET_ORIGIN"))
-    local color = Handlers.targetColor(light, tParams, presetId, presetOrigin)
+    local color = targetColor(light, tParams, presetId, presetOrigin)
     if not color then
       log:warn("SET_COLOR_TARGET names no color: %s", tParams)
       return nil
@@ -315,18 +308,11 @@ local function offers(light, family)
   return light.profile[family] == true
 end
 
-local function buttonEcho(light, command)
-  return light.adapter.isButtonEcho and light.adapter:isButtonEcho(command)
-end
-
 --- One command on the proxy binding.
 --- @param light Light
 --- @param strCommand string
 --- @param tParams table<string, string>
 local function onProxy(light, strCommand, tParams)
-  if buttonEcho(light, strCommand) then
-    return
-  end
   if not offers(light, FAMILY[strCommand]) then
     log:debug("%s dropped: the light does not offer %s", strCommand, FAMILY[strCommand])
     return
@@ -349,28 +335,18 @@ local function onProxy(light, strCommand, tParams)
       return
     end
   end
-  if IGNORED[strCommand] then
-    return
-  elseif SETTINGS[strCommand] then
-    light:setting(strCommand, tParams)
-    return
-  elseif ASKS[strCommand] then
-    light:ask(strCommand, tParams, light.profile.proxy)
-    return
-  end
-  if
-    not SCENE_OPS[strCommand]
-    and light.adapter.delegate
-    and light.adapter:delegate(light.profile.proxy, strCommand, tParams)
-  then
-    return
-  end
   if DEVICE[strCommand] and not light.online then
     log:debug("%s dropped: no state from the device yet", strCommand)
     return
   end
-  if SCENE_OPS[strCommand] then
+  if IGNORED[strCommand] then
+    return
+  elseif SCENE_OPS[strCommand] then
     light:scene(SCENE_OPS[strCommand], tParams)
+  elseif SETTINGS[strCommand] then
+    light:setting(strCommand, tParams)
+  elseif ASKS[strCommand] then
+    light:ask(strCommand, tParams, light.profile.proxy)
   elseif strCommand == "BUTTON_ACTION" then
     local button = tointeger(Select(tParams, "BUTTON_ID"))
     local action = tointeger(Select(tParams, "ACTION"))
@@ -378,26 +354,15 @@ local function onProxy(light, strCommand, tParams)
       light:button(button, action, true)
     end
   elseif strCommand == "GROUP_START_RAMP" then
-    light:groupHold(
-      toboolean(Select(tParams, "RAMP_UP")),
-      tointeger(Select(tParams, "RATE")),
-      tointeger(Select(tParams, "GROUP_ID"))
-    )
+    light:groupHold(toboolean(Select(tParams, "RAMP_UP")), tointeger(Select(tParams, "RATE")))
   elseif strCommand == "LIGHT_GROUP_COMMAND" then
     local taken = decided(tParams)
     if taken then
-      light:take(taken, tointeger(Select(tParams, "GROUP_ID")))
+      light:take(taken)
     end
   else
     local motion = intent(light, strCommand, tParams)
     if motion then
-      if
-        GROUP_MOTION[strCommand]
-        and light.adapter.delegateGroup
-        and light.adapter:delegateGroup(motion, tointeger(Select(tParams, "GROUP_ID")))
-      then
-        return
-      end
       light:command(motion)
     elseif not DEVICE[strCommand] then
       log:trace("%s is not a light command: dropped", strCommand)
@@ -405,29 +370,17 @@ local function onProxy(light, strCommand, tParams)
   end
 end
 
--- Optional passive host instrumentation around a native entry point.
-local function observed(light, command, dispatch, ...)
-  local adapter = light.adapter
-  local finish = adapter.observeProxy and adapter:observeProxy(command)
-  dispatch(light, ...)
-  if finish then
-    finish()
-  end
-end
-
---- Own the light's proxy binding and Button Links.
+--- Own the light's proxy binding and its links. A light that driver.xml leaves no proxy surface for takes nothing
+--- on them.
 --- @param light Light
 function Handlers.register(light)
   local given = light.given
-  light.ownedHandlers = { rfp = {}, ec = {} }
   RFP[given.proxy] = function(idBinding, strCommand, tParams, _args)
-    if light.destroyed or not light:_load() then
-      return
-    end
     log:trace("RFP[%s] %s %s", idBinding, strCommand, tParams)
-    observed(light, strCommand, onProxy, strCommand, tParams or {})
+    if light:_load() then
+      onProxy(light, strCommand, tParams or {})
+    end
   end
-  light.ownedHandlers.rfp[given.proxy] = RFP[given.proxy]
   local links = given.links
   if not links then
     return
@@ -435,12 +388,6 @@ function Handlers.register(light)
   for _, button in ipairs(Buttons.ALL) do
     local id = Buttons.link(links, button)
     RFP[id] = function(idBinding, strCommand, tParams, _args)
-      if light.destroyed then
-        return
-      end
-      if buttonEcho(light, strCommand) then
-        return
-      end
       log:trace("RFP[%s] %s", idBinding, strCommand)
       if not light:_load() then
         return
@@ -460,33 +407,13 @@ function Handlers.register(light)
       then
         return
       end
-      if light.adapter.delegate and light.adapter:delegate(idBinding, strCommand, tParams or {}) then
-        return
-      end
       if not light.online then
         log:debug("%s dropped: no state from the device yet", strCommand)
         return
       end
       light:button(button, action, false)
     end
-    light.ownedHandlers.rfp[id] = RFP[id]
   end
-end
-
---- Remove only handlers this light still owns, preserving a replacement's registrations.
-function Handlers.unregister(light)
-  local owned = light.ownedHandlers or { rfp = {}, ec = {} }
-  for id, fn in pairs(owned.rfp) do
-    if RFP[id] == fn then
-      RFP[id] = nil
-    end
-  end
-  for command, fn in pairs(owned.ec) do
-    if EC[command] == fn then
-      EC[command] = nil
-    end
-  end
-  light.ownedHandlers = nil
 end
 
 --- Own the group driver commands of a light with load groups.
@@ -494,12 +421,8 @@ end
 function Handlers.groupDriver(light)
   for command in pairs(GROUP_DRIVER) do
     EC[command] = function(tParams)
-      if light.destroyed then
-        return
-      end
-      observed(light, command, onProxy, command, tParams or {})
+      onProxy(light, command, tParams or {})
     end
-    light.ownedHandlers.ec[command] = EC[command]
   end
 end
 

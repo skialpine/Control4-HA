@@ -14,8 +14,6 @@
 --- Commands reach the adapter only while online, except an action on the driver's own Extras sections. A report
 --- before start, or one made inside send or refresh, waits and is taken in order once the library is free.
 
-require("drivers-common-public.global.timer")
-
 local log = require("lib.logging")
 local Types = require("lib.thermostat.types")
 local Caps = require("lib.thermostat.caps")
@@ -176,9 +174,7 @@ end
 --- leave no thermostat to run: it then takes nothing. The handlers call it before each command.
 --- @return boolean
 function Thermostat:_load()
-  if self.destroyed then
-    return false
-  elseif self.profile then
+  if self.profile then
     return true
   elseif self.broken then
     return false
@@ -195,9 +191,7 @@ function Thermostat:_load()
   end
   self.profile = checked
   if checked.presets then
-    self.presets = Presets.new(self.adapter.presetStore, self.adapter.acceptPresetField and function(key, value)
-      return self.adapter:acceptPresetField(key, value)
-    end)
+    self.presets = Presets.new()
   end
   if checked.schedule == "entries" then
     self.schedule = Entries.new(function()
@@ -208,12 +202,6 @@ function Thermostat:_load()
     self.events = Events.new(checked.holds == "library", {
       apply = function(name)
         return self:_apply(name)
-      end,
-      allowed = self.adapter.allowScheduledPreset and function()
-        return self.adapter:allowScheduledPreset()
-      end,
-      automaticAllowed = function()
-        return self.device ~= nil and self.device.schedule
       end,
       matches = function(name)
         return self:_matches(name)
@@ -231,9 +219,8 @@ function Thermostat:_load()
   end
   self.sensors = Sensors.new(checked, function()
     self:_followUp({})
-  end, self.adapter.remoteStore)
+  end)
   self.proxy = ThermostatProxy.new(checked)
-  self.sections = Extras.compose(checked.extras, nil)
   return true
 end
 
@@ -251,9 +238,6 @@ function Thermostat:start()
   self.proxy:offline()
   if not self.profile.humidityOnly then
     self.display:start()
-    if self.profile.remoteSensor and self.sensors.inUse then
-      self:_askRemote()
-    end
   end
   self:_followUp({})
   self:_refresh()
@@ -261,35 +245,20 @@ end
 
 --- The facts of the connection: before its first report, and on any change.
 --- @param device ThermostatDevice
-function Thermostat:declare(device, withReport)
+function Thermostat:declare(device)
   if not self:_load() then
-    return
-  end
-  -- A whole report comes with a fresh, immutable snapshot of the device facts.
-  if withReport and Caps.same(device, self.declaredFacts) then
     return
   end
   local checked, errors = Caps.device(device, self.profile)
   for _, err in ipairs(errors) do
     log:error("Thermostat:declare: %s", err)
   end
-  if not checked then
-    return
-  end
-  self.declaredFacts = withReport and device or nil
-  if Caps.same(checked, self.device) then
+  if not checked or Caps.same(checked, self.device) then
     return
   end
   self.device = checked
-  if self.events then
-    self.events:updateTimer()
-  end
-  self.deviceCaps = Caps.dynamic(checked, self.profile)
-  self.sections = Extras.compose(self.profile.extras, checked)
-  self.extraDocs = nil
-  self.presetFieldsXml = checked.presets and (checked.presetFieldsXml or Presets.fieldsXml(checked)) or nil
   self.ledger:declare(checked)
-  if self.online and not withReport then
+  if self.online then
     self:_followUp({})
   end
 end
@@ -313,21 +282,17 @@ end
 local function checked(report, profile)
   local out = { kind = report.kind }
   for key, r in pairs(NUMBERS) do
-    local v = (not profile.humidityOnly or key == "humidity" or HUMIDITY_KINDS[key]) and report[key] or nil
+    local v = report[key]
     if v ~= nil then
-      local lo, hi = r[1], r[2]
-      if key == "temperature" then
-        lo, hi = profile.currentRange.min, profile.currentRange.max
-      end
-      if Scale.finite(v) and v >= lo and v <= hi then
+      if Scale.finite(v) and v >= r[1] and v <= r[2] then
         out[key] = v
       else
-        log:error("Thermostat:report: %s %s is not a number from %s to %s; dropped", key, tostring(v), lo, hi)
+        log:error("Thermostat:report: %s %s is not a number from %s to %s; dropped", key, tostring(v), r[1], r[2])
       end
     end
   end
   for _, key in ipairs(NAMES) do
-    local v = (not profile.humidityOnly or key == "humidityMode" or key == "humidityState") and report[key] or nil
+    local v = report[key]
     if v ~= nil then
       if type(v) == "string" and v ~= "" then
         out[key] = v
@@ -390,14 +355,6 @@ function Thermostat:report(report)
     return
   end
   local r = checked(report, self.profile)
-  if r.hvacState ~= nil and r.hvacState ~= self.readings.hvacState then
-    self.actionOverride = nil
-  end
-  if report.complete == true then
-    self.readings = {}
-    self.ledger.reported = {}
-    self.extraState, self.extraHidden, self.fields = {}, {}, {}
-  end
   self.ledger:heard(r)
   for _, key in ipairs(READINGS) do
     if r[key] ~= nil then
@@ -526,7 +483,6 @@ function Thermostat:lost()
     return
   end
   self.online = false
-  self.appliedPreset, self.actionOverride = nil, nil
   self.ledger:reset()
   self.sensors:reset()
   if self.schedule then
@@ -534,32 +490,6 @@ function Thermostat:lost()
   end
   self.proxy:offline()
   self.sensors:lost()
-end
-
---- Retire the instance and only the handlers it still owns.
-function Thermostat:destroy()
-  if self.destroyed then
-    return
-  end
-  self.destroyed, self.online, self.started = true, false, false
-  self.waiting = {}
-  Handlers.unregister(self)
-  self.display:stop()
-  self.ledger:reset()
-  if self.sensors then
-    self.sensors:reset()
-  end
-  if self.schedule then
-    self.schedule:reset()
-  end
-  if self.events then
-    CancelTimer("Thermostat.boundary")
-  end
-  for index = #Thermostat.made, 1, -1 do
-    if Thermostat.made[index] == self then
-      table.remove(Thermostat.made, index)
-    end
-  end
 end
 
 --- Reset Driver: the windows end, the proxy is told the thermostat is not connected until the next report,
@@ -595,31 +525,16 @@ function Thermostat:scale(s)
     return
   end
   local before = self.display.letter
-  if not self.display:set(s) then
-    return false
-  end
-  if self.display.letter == before then
+  if self.display:set(s) and self.display.letter == before then
     self:_followUp({}, { SCALE_CHANGED = true })
   end
-  return true
 end
 
 --- SET_REMOTE_SENSOR.
 --- @param inUse boolean
-function Thermostat:_askRemote()
-  C4:SendToProxy(self.profile.remoteSensor, "GET_SENSOR_VALUE", {})
-end
-
 function Thermostat:remote(inUse)
-  if not self.profile.remoteSensor then
-    return false
-  end
   self.sensors:choose(inUse)
-  self:_followUp({}, { REMOTE_SENSOR_CHANGED = true })
-  if inUse then
-    self:_askRemote()
-  end
-  return true
+  self:_followUp({})
 end
 
 --- A reading from the remote sensor binding; nil when it is unavailable or unbound.
@@ -727,19 +642,14 @@ end
 --- A setpoint command: the kind the device has, as the device takes it.
 --- @param kind ThermostatSetpointKind|ThermostatHumidityKind
 --- @param value number Celsius, or percent for a humidity setpoint.
---- @param prepared boolean|nil The adapter has validated and normalized the wire temperature.
-function Thermostat:setpoint(kind, value, prepared)
-  if self.adapter.validateSetpoint and not self.adapter:validateSetpoint(kind, value) then
-    return false
-  end
+function Thermostat:setpoint(kind, value)
   local k = HUMIDITY_KINDS[kind] and kind or self:_kind(kind)
   if not k or not Caps.hasKind(self.device, k) then
     log:debug("the device has no %s setpoint; ignored", kind)
     self:retell(kind)
     return
   end
-  local changes = { [k] = value }
-  return self:_change(prepared and changes or self:_target(changes))
+  self:_change(self:_target({ [k] = value }))
 end
 
 --- One step of a setpoint: the next value on the device's step that the proxy shows differently, so each
@@ -756,8 +666,8 @@ function Thermostat:step(kind, dir)
   end
   if HUMIDITY_KINDS[k] then
     local range = self.device.humidityRanges[k]
-    local value = math.max(range.min, math.min(range.max, base + dir * self.device.humidity.step))
-    return self:setpoint(k, value)
+    self:setpoint(k, math.max(range.min, math.min(range.max, base + dir * self.device.humidity.step)))
+    return
   end
   local d = self.device
   local D = self:displayScale()
@@ -768,31 +678,13 @@ function Thermostat:step(kind, dir)
   repeat
     c = c + dir * d.step
   until Scale.shown(c, D, res) ~= from or c < r.min or c > r.max
-  return self:setpoint(k, c)
+  self:setpoint(k, c)
 end
 
 --- A mode: one the device offers.
 --- @param aspect "hvacMode"|"fanMode"|"holdMode"|"humidityMode"
 --- @param mode string|nil
-function Thermostat:holdStatus(mode, modes)
-  if not self:_load() then
-    return
-  end
-  self.localHold = { mode = mode, modes = modes }
-  self:_followUp({}, { HOLD_MODE_CHANGED = true })
-end
-
-function Thermostat:showAction(action)
-  if self:_load() then
-    self.actionOverride = action
-    self:_followUp({}, { HVAC_STATE_CHANGED = true })
-  end
-end
-
 function Thermostat:mode(aspect, mode)
-  if aspect == "holdMode" and self.adapter.setHold then
-    return self.adapter:setHold(mode)
-  end
   if aspect == "holdMode" and self.profile.holds == "library" then
     local taken = self.events ~= nil and mode ~= nil and self.events:setHold(mode)
     if not taken then
@@ -801,19 +693,11 @@ function Thermostat:mode(aspect, mode)
     self:_followUp({}, { HOLD_MODE_CHANGED = true })
     return
   end
-  if aspect == "humidityMode" and self.adapter.forwardHumidityMode then
-    return self:_change({ humidityMode = mode or "" })
-  end
   local list = self.device[MODE_LISTS[aspect]]
-  if self.adapter.modeLabel then
-    mode = self.adapter:modeLabel(aspect, mode)
-  end
   local known = false
   for _, m in ipairs(list or {}) do
-    if m == mode or (type(mode) == "string" and m:lower() == mode:lower()) then
-      mode = m
+    if m == mode then
       known = true
-      break
     end
   end
   if not known then
@@ -821,7 +705,7 @@ function Thermostat:mode(aspect, mode)
     self:retell(aspect)
     return
   end
-  return self:_change({ [aspect] = mode })
+  self:_change({ [aspect] = mode })
 end
 
 --- An action on an Extras object: one of the driver's own goes to the adapter connected or not, one of the
@@ -840,9 +724,10 @@ function Thermostat:extra(id, tParams)
   end
   local cmd = { id = self:_id(), kind = "extra", extra = Extras.action(id, tParams) }
   if self.online then
-    return self:_followUp({ cmd })
+    self:_followUp({ cmd })
+  else
+    self:_sendNow(cmd)
   end
-  return self:_sendNow(cmd)
 end
 
 --- Edits from the schedule editor: shown at once, and sent as one command with the entries that changed.
@@ -869,26 +754,17 @@ function Thermostat:presetList(xmlText)
   end
   local active = self.events and self.events:active()
   local renames, before = self.presets:replace(xmlText)
-  if renames and self.appliedPreset then
-    local name = renames[self.appliedPreset] or self.appliedPreset
-    self.appliedPreset = self.presets:get(name) and name or nil
-  end
   if renames and self.events then
     local was = before[active] and Presets.signature(before[active])
     local now = Presets.signature(self.presets:get(renames[active] or active))
-    -- A driver-owned preset policy decides when an edit may change the device.
-    self.events:presetsReplaced(renames, self.adapter.applyPreset == nil and was ~= nil and now ~= was)
+    self.events:presetsReplaced(renames, was ~= nil and now ~= was)
   end
   self:_followUp({})
-  return renames ~= nil
 end
 
 --- SET_PRESET: a preset chosen by hand; an empty name returns to the schedule.
 --- @param name string|nil
 function Thermostat:preset(name)
-  if self.adapter.applyPreset then
-    return self:_apply(name)
-  end
   if self.events then
     self.events:choose(name)
   elseif name and name ~= "" then
@@ -909,9 +785,8 @@ end
 --- @param name string|nil
 function Thermostat:event(name)
   if self.events then
-    local applied = self.events:event(name)
+    self.events:event(name)
     self:_followUp({})
-    return applied
   end
 end
 
@@ -936,16 +811,7 @@ function Thermostat:_apply(name)
     log:warn("preset %s can't be applied now", tostring(name))
     return false
   end
-  local fields = self.presets:get(name)
-  if self.adapter.applyPreset then
-    if not self.adapter:applyPreset(name, fields) then
-      return false
-    end
-    self.appliedPreset = name
-    self:_followUp({})
-    return true
-  end
-  local changes, own = Presets.changes(fields, self.device)
+  local changes, own = Presets.changes(self.presets:get(name), self.device)
   local target = self:_target(changes)
   if next(target) == nil and next(own) == nil then
     log:warn("preset %s sets nothing this device has", name)
@@ -1071,10 +937,8 @@ function Thermostat:_change(changes, preset, fields)
     end
   end
   for aspect, v in pairs(changes) do
-    if not self.device.feedback.confirmedOnly then
-      force[ThermostatProxy.ASPECT_NOTIFY[aspect]] = true
-    end
-    if self.device.feedback.confirmedOnly or not self.ledger:agrees(aspect, v, self.ledger:shown(aspect)) then
+    force[ThermostatProxy.ASPECT_NOTIFY[aspect]] = true
+    if not self.ledger:agrees(aspect, v, self.ledger:shown(aspect)) then
       cmd[aspect] = v
       cmd.sets[aspect] = true
     end
@@ -1088,7 +952,7 @@ function Thermostat:_change(changes, preset, fields)
     return
   end
   cmd.id = self:_id()
-  return self:_followUp({ cmd }, force)
+  self:_followUp({ cmd }, force)
 end
 
 --- The view the proxy is told.
@@ -1098,65 +962,36 @@ function Thermostat:_view()
   local d = self.device
   local values = {}
   for _, aspect in ipairs(Ledger.ASPECTS) do
-    if d and d.feedback.confirmedOnly then
-      values[aspect] = self.ledger.reported[aspect]
-    else
-      values[aspect] = self.ledger:shown(aspect)
-    end
+    values[aspect] = self.ledger:shown(aspect)
   end
-  if self.localHold then
-    values.holdMode = self.localHold.mode
-  elseif not self.profile.humidityOnly and self.profile.holds == "device" and values.holdMode == nil then
+  if not self.profile.humidityOnly and self.profile.holds == "device" and values.holdMode == nil then
     values.holdMode = Holds.OFF
   elseif self.profile.holds == "library" then
     values.holdMode = self.events and self.events:holdMode() or Holds.OFF
   end
   local presets = d and d.presets and self.presets ~= nil
   local r = self.readings
-  local docs = self.extraDocs
-  if
-    #self.sections > 0
-    and (not docs or not Caps.same(self.extraState, docs.values) or not Caps.same(self.extraHidden, docs.hidden))
-  then
-    local values, hidden = {}, {}
-    for id, value in pairs(self.extraState) do
-      values[id] = value
-    end
-    for id, value in pairs(self.extraHidden) do
-      hidden[id] = value
-    end
-    docs = {
-      values = values,
-      hidden = hidden,
-      setup = Extras.setup(self.sections, values, hidden),
-      state = Extras.state(self.sections, values, hidden),
-    }
-    self.extraDocs = docs
-  end
+  local sections = Extras.compose(self.profile.extras, d)
   return {
     online = self.online,
     scale = self.display:values(),
     tellScale = not self.profile.humidityOnly and self.display.letter ~= nil,
     device = d,
-    caps = self.deviceCaps,
-    holdModes = self.localHold and self.localHold.modes or (not self.profile.humidityOnly and d and Caps.holdModes(
-      d,
-      self.profile,
-      self.events ~= nil and self.events:any()
-    ) or nil),
-    presetFields = self.presetFieldsXml,
+    caps = d and Caps.dynamic(d, self.profile),
+    holdModes = d and Caps.holdModes(d, self.profile, self.events ~= nil and self.events:any()),
+    presetFields = presets and Presets.fieldsXml(d) or nil,
     entries = d and d.schedule and self.schedule and self.schedule:shown() or nil,
-    preset = presets and (self.appliedPreset or self:_matched() or "None") or nil,
+    preset = presets and (self:_matched() or "None") or nil,
     values = values,
     temperature = self.sensors:shown(d, r.temperature),
     outdoor = r.outdoor,
     humidity = r.humidity,
-    hvacState = self.actionOverride or r.hvacState,
+    hvacState = r.hvacState,
     fanState = r.fanState,
     humidityState = r.humidityState,
-    remoteInUse = self.profile.remoteSensor and self.sensors.inUse,
-    extrasSetup = docs and docs.setup,
-    extrasState = docs and docs.state,
+    remoteInUse = self.profile.remoteSensor and self.sensors.inUse or nil,
+    extrasSetup = Extras.setup(sections, self.extraState, self.extraHidden),
+    extrasState = Extras.state(sections, self.extraState, self.extraHidden),
     message = self.message,
   }
 end
@@ -1164,11 +999,10 @@ end
 --- @private
 --- @param cmd ThermostatCommand
 function Thermostat:_send(cmd)
-  local ok, result = pcall(self.adapter.send, self.adapter, cmd)
+  local ok, err = pcall(self.adapter.send, self.adapter, cmd)
   if not ok then
-    log:error("Thermostat: adapter:send raised: %s", tostring(result))
+    log:error("Thermostat: adapter:send raised: %s", tostring(err))
   end
-  return ok and result ~= false
 end
 
 --- The one follow-up, always in this order: each command to the adapter and into the Ledger, the remote
@@ -1179,22 +1013,14 @@ end
 --- @param cmds ThermostatCommand[]
 --- @param force table<string, boolean>|nil Notifies told even unchanged.
 function Thermostat:_followUp(cmds, force)
-  if self.destroyed then
-    return false
-  end
   self.inside = true
-  local sent = false
   if self.online then
     -- Recorded before it is sent, so a refusal made inside send finds its windows.
     for _, cmd in ipairs(cmds) do
-      if cmd.kind == "state" and not self.device.feedback.confirmedOnly then
+      if cmd.kind == "state" then
         self.ledger:sent(cmd)
       end
-      if self:_send(cmd) then
-        sent = true
-      elseif cmd.kind == "state" then
-        self.ledger:refused(cmd.id)
-      end
+      self:_send(cmd)
     end
     local d = self.device
     local due = self.sensors:due(d)
@@ -1214,7 +1040,6 @@ function Thermostat:_followUp(cmds, force)
   end
   self.inside = false
   self:_takeWaiting()
-  return sent
 end
 
 --- Resend the newest command while the device has not confirmed it.
@@ -1232,12 +1057,11 @@ end
 function Thermostat:_sendNow(cmd)
   local was = self.inside
   self.inside = true
-  local sent = self:_send(cmd)
+  self:_send(cmd)
   self.inside = was
   if not was then
     self:_takeWaiting()
   end
-  return sent
 end
 
 --- Something the proxy shows changed: told now, or once the library is free.

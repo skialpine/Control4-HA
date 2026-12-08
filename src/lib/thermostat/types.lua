@@ -65,7 +65,6 @@ Types.API = 2
 ---   it. Default none.
 --- @field setpoints ThermostatSetpoints[]|nil Further setpoint models a device of this driver may declare, beyond the
 ---   one driver.xml declares. Default none.
---- @field remoteUntilUnavailable boolean|nil A bound sensor stays current until it disconnects or reports unavailable.
 --- @field customHumidityModes boolean|nil A device may offer humidity modes beyond its XML list.
 --- @field humidityDial boolean|nil Mirror current humidity into the opening dial for a humidity-only proxy.
 ---   The native proxy also exposes that mirrored reading through its temperature variables.
@@ -105,7 +104,6 @@ Types.API = 2
 --- @class ThermostatFeedback
 --- @field waitMs integer|nil How long a commanded value is shown before a report that disagrees is taken. Default
 ---   5000.
---- @field confirmedOnly boolean|nil Only reports update the displayed values. Default false.
 --- @field retryMs integer|nil Resend a command this often while its value is unconfirmed. Default never.
 
 --- One Extras object, as the proxy shows it.
@@ -139,12 +137,10 @@ Types.API = 2
 --- @field ranges table<ThermostatSetpointKind, ThermostatRange>|nil The setpoint range of each kind the model has,
 ---   in Celsius. Default the surface's.
 --- @field step number|nil The device's setpoint step, Celsius. Default 0.5.
---- @field temperature boolean|nil Whether this device has a current temperature reading. Default true.
 --- @field reportScale "C"|"F"|nil Send unrounded readings in this unit. Default proxy display scale.
 --- @field temperatureResolution ThermostatResolution|nil Separate native reading increments. Default temperatureStep.
 --- @field setpointResolution ThermostatResolution|nil Separate native setpoint increments. Default step.
 --- @field setpointOrigin number|nil Anchor setpoint steps here in Celsius. Default zero.
---- @field presetFieldsXml string|nil Preserved native preset layout for an existing driver. Default generate it.
 --- @field temperatureStep number|nil The step of its temperature readings, Celsius. Default 0.5.
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
@@ -182,7 +178,6 @@ Types.API = 2
 --- One device state. A partial report is taken aspect by aspect: one that fails its check is dropped with an
 --- error and the rest still apply.
 --- @class ThermostatReport : ThermostatValues
---- @field complete boolean|nil Replace readings and confirmed aspects absent from the report. Default false.
 --- @field kind ThermostatReportKind "push": unasked, or a re-push that may predate the newest command. "final":
 ---   the device's settled answer, which ends every window it carries.
 --- @field temperature number|nil The room temperature.
@@ -242,10 +237,6 @@ Types.API = 2
 -- The adapter
 -----------------------------------------------------------------------------------------------------
 
---- @class ThermostatStore
---- @field read fun(): any
---- @field write fun(value: any)
-
 --- The driver's adapter: a plain class with both methods. Thermostat.new raises if one is missing.
 ---
 --- An adapter holds transport state only: queues, the request in flight, the wire form it last sent and
@@ -254,20 +245,6 @@ Types.API = 2
 --- @field send fun(self: ThermostatAdapter, cmd: ThermostatCommand) Put one command on the wire. It must not raise:
 ---   one it cannot deliver is logged and dropped, or refused with thermostat:refused(cmd.id), here or later.
 ---   Called only while online, except an "extra" command on an object of the profile's own sections.
---- @field presetStore ThermostatStore|nil Keep presets in a driver-owned persisted format.
---- @field acceptPresetField (fun(self: ThermostatAdapter, key: string, value: string): boolean)|nil Filter legacy fields.
---- @field remoteStore ThermostatStore|nil Keep the remote selection in a driver-owned persisted format.
---- @field setHold (fun(self: ThermostatAdapter, mode: string): boolean)|nil Apply a device-specific hold.
---- @field allowScheduledPreset (fun(self: ThermostatAdapter): boolean)|nil Check a driver-owned hold before a schedule.
---- @field applyPreset (fun(self: ThermostatAdapter, name: string, fields: table): boolean)|nil Apply a preserved preset.
---- @field modeLabel (fun(self: ThermostatAdapter, aspect: string, mode: string|nil): string|nil)|nil Resolve old mode names.
---- @field forwardHumidityMode boolean|nil Let the adapter validate humidity mode commands and legacy aliases.
---- @field setpointInput (fun(self: ThermostatAdapter, kind: string, params: table): number|nil)|nil Read a setpoint
----   in Celsius, validated and normalized using the installed driver's wire conventions.
---- @field legacyExtra (fun(self: ThermostatAdapter, command: string, params: table): boolean|nil)|nil Take an old
----   Extras command, or return nil when it belongs to no advertised object.
---- @field validateSetpoint (fun(self: ThermostatAdapter, kind: string, value: number): boolean)|nil Validate a raw
----   request before normalization. Default accept.
 --- @field refresh fun(self: ThermostatAdapter) Ask for the whole state, which comes back through
 ---   thermostat:report. Called once by start and by reset.
 
@@ -290,8 +267,7 @@ Types.API = 2
 --   From OnDriverLateInit. Tells the proxy the display scale and that the thermostat is not connected, and
 --   asks refresh() once. Reports given before it are taken then, in order.
 --
--- thermostat:declare(device, withReport)
---   withReport defers output to the report immediately following immutable device facts.
+-- thermostat:declare(device)
 --   Each connection, before its first report, and on any change. The same facts do nothing.
 --
 -- thermostat:report(report)
@@ -349,7 +325,6 @@ Types.API = 2
 --- @field setpoints ThermostatSetpoints[] can_heat, can_cool and has_single_setpoint's model first, then the
 ---   profile's.
 --- @field ranges table<ThermostatSetpointKind, ThermostatRange> setpoint_{heat,cool,single}_{min,max}_c.
---- @field currentRange ThermostatRange current_temperature_{min,max}_c.
 --- @field hvacModes string[] hvac_modes.
 --- @field hvacStates string[] hvac_states.
 --- @field fanModes string[]|nil fan_modes.

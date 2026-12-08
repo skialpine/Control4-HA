@@ -28,8 +28,6 @@ for _, raw in ipairs({
   local ok = pcall(codec.decode, raw)
   T.eq("invalid strict input rejected", ok, false)
 end
-T.section("template's permissive mode recovers four-byte escaped Unicode")
-local permissive = require("JSON"):new({ strictParsing = false })
-T.eq("four-byte unknown escape follows permissive contract", permissive:decode('"\\😀"'), "😀")
-T.eq("strict mode still rejects same escape", pcall(codec.decode, '"\\😀"'), false)
+T.section("strict mode rejects an unknown escape")
+T.eq("strict mode rejects a four-byte escape", pcall(codec.decode, '"\\😀"'), false)
 T.finish()

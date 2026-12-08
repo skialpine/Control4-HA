@@ -6,11 +6,12 @@ on/off controls. When a supported color is chosen while the light is off, the
 next On applies that color.
 
 Native HA loads use Control4's Light controls for presets, On modes, groups and
-scenes. A basic On uses the light's remembered brightness until you choose a
-Control4 brightness On mode. Rates are available when the HA light reports
-transition support. Releasing a hold on that light sends an estimated
-replacement level. The device may finish an already accepted transition if it
-cannot interrupt it.
+scenes. A basic On uses the Light's Default On Brightness (100% unless changed)
+until you choose a Control4 brightness On mode. A light that reports transition
+support fades over the rate itself; the Light steps any other dimmer through the
+fade four times a second. Releasing a hold on a light with transitions sends an
+estimated replacement level. The device may finish an already accepted
+transition if it cannot interrupt it.
 
 To drive white temperature or hue from a keypad button, connect it to one of the
 White Temperature or Hue links in **Connections**. A tap on **Cooler** or

@@ -195,15 +195,14 @@ next start. Paths are relative to the driver's folder; files kept in that folder
 are replaced by a driver update. Use HTTPS when possible. Use HTTP only on a
 trusted network.
 
-Home Assistant must accept connections at its usual address; the driver does not
-follow redirects. Use a host name or IPv4 address, not an IPv6 address. If Home
-Assistant rejects the token, the driver stops trying until you enter a new one.
-Other connection failures are retried, at least every thirty seconds. **Retry
-linked device connections** asks every linked driver to check its connection
-again; **Last action** in Properties shows whether the request was sent. Open a
-linked driver's **Device Setup** tab to check its status. **Print timing summary
-to Lua** writes timing measurements to the Lua tab and the Latency Report
-variable.
+Use the address Home Assistant answers at itself, not one that redirects to it.
+Use a host name or IPv4 address, not an IPv6 address. If Home Assistant rejects
+the token, the driver stops trying until you enter a new one. Other connection
+failures are retried, at least every thirty seconds. **Retry linked device
+connections** asks every linked driver to check its connection again; **Last
+action** in Properties shows whether the request was sent. Open a linked
+driver's **Device Setup** tab to check its status. **Print timing summary to
+Lua** writes timing measurements to the Lua tab and the Latency Report variable.
 
 For troubleshooting, open **Actions**. **Print connection diagnostics to Lua**
 shows connection status, pending requests, subscription and device counts.
@@ -212,8 +211,8 @@ drivers. Use the **Lua** tab to read either report.
 
 For detailed Coordinator diagnostics, select **5 - Trace** under **Log Level**
 in **Properties**. Set **Log Mode** to **Print** for the **Lua** tab, **Log**
-for the controller log, or **Print and Log** for both. Logs never include the
-access token or the contents of Home Assistant messages, but can include names
-from the project. Logging turns off after three hours.
+for the controller log, or **Print and Log** for both. Below **6 - Ultra**, logs
+never include the access token or the contents of Home Assistant messages, but
+can include names from the project. Logging turns off after three hours.
 
 Source and notices: <https://github.com/skialpine/Control4-HA>.

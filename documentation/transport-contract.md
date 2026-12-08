@@ -55,9 +55,8 @@ On the exact path, each selected entity has one scoped HA state-trigger
 subscription. Its successful acknowledgment starts one coalesced exact REST read
 at `/api/states/<entity>`. Additional consumers reuse both resources and their
 confirmed snapshot. The read uses template HTTP with TLS verification, private
-request logging, a body limit, a deadline and explicit redirect refusal. No
-all-state fallback or healthy state polling occurs. Trigger subscription
-permissions follow HA's documented
+request logging, a body limit and a deadline. No all-state fallback or healthy
+state polling occurs. Trigger subscription permissions follow HA's documented
 [WebSocket API](https://contributors.home-assistant.io/core/internals/websocket-api/#subscribe-to-a-trigger);
 subscription refusal remains a separate failure from authentication.
 

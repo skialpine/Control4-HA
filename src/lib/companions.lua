@@ -45,7 +45,6 @@ local PERSIST_KEY = "Companions"
 -- Between one add and the next, so Director keeps up.
 local ADD_SPACING_MS = 5000
 local ADD_TIMEOUT_MS = 30000
-local selectedSerial = 0
 
 --- @return Companions
 function Companions:new()
@@ -157,47 +156,27 @@ end
 --- @param need CompanionNeed
 --- @return Deferred<{ id: integer, proxy: integer|nil }|nil, string> added Nil when the controller could not add the
 --- file; rejected when it never answered.
-local function add(need, selected)
-  local d, settled, timedOut = deferred.new(), false, false
-  local timer = selected and selected.timer or "Companions.Add." .. tostring(need.binding)
+local function add(need)
+  local d, settled = deferred.new(), false
+  local timer = "Companions.Add." .. tostring(need.binding)
   SetTimer(timer, ADD_TIMEOUT_MS, function()
-    settled, timedOut = true, true
+    settled = true
     d:reject(string.format("no answer to adding %s in %d s", need.file, ADD_TIMEOUT_MS / 1000))
   end)
   log:info("Companions: adding %s as %s in room %s", need.file, need.name, roomOf(need))
-  local function onAdded(deviceId, info)
-    deviceId = selected and tonumber(deviceId) or tointeger(deviceId)
-    if selected and (deviceId == nil or deviceId < 0 or deviceId >= 2147483648 or deviceId ~= math.floor(deviceId)) then
-      if not settled then
-        settled = true
-        CancelTimer(timer)
-        d:reject("invalid add receipt")
-      end
-      return
-    end
+  C4:AddDevice(need.file, roomOf(need), need.name, function(deviceId, info)
+    deviceId = tointeger(deviceId)
     local added
     if deviceId and deviceId ~= 0 then
-      added = { id = deviceId }
-      if not selected then
-        local proxy
-        for _, node in pairs(type(info) == "table" and info.ChildNodes or {}) do
-          if node.Name == "proxy" then
-            proxy = tointeger(node.Value)
-          end
+      local proxy
+      for _, node in pairs(type(info) == "table" and info.ChildNodes or {}) do
+        if node.Name == "proxy" then
+          proxy = tointeger(node.Value)
         end
-        added.proxy = proxy or proxyOf(deviceId)
       end
+      added = { id = deviceId, proxy = proxy or proxyOf(deviceId) }
     end
     if settled then
-      if selected then
-        -- Shared bindings cannot establish which endpoint owns a late add.
-        -- Return its receipt to the caller without binding or showing it.
-        if timedOut then
-          timedOut = false
-          selected.late(added)
-        end
-        return
-      end
       -- Counted as failed, it is still this binding's: it is given the binding now when that is still free.
       if added then
         log:warn("Companions: %s was added as %s after its timeout", need.file, deviceId)
@@ -214,50 +193,8 @@ local function add(need, selected)
       log:warn("Companions: the controller could not add %s: %s", need.file, type(info) == "table" and info.Value or "")
     end
     d:resolve(added)
-  end
-  if selected then
-    local ok = pcall(C4.AddDevice, C4, need.file, roomOf(need), need.name, onAdded)
-    if not ok and not settled then
-      settled, timedOut = true, true
-      CancelTimer(timer)
-      d:reject("add request could not be confirmed")
-    end
-  else
-    C4:AddDevice(need.file, roomOf(need), need.name, onAdded)
-  end
+  end)
   return d
-end
-
---- Adds one explicitly tracked companion. The caller owns its identity and
---- handles the receipt before requesting a link or starting another add.
---- @param need CompanionNeed
---- @param late fun(added: { id: integer }|nil)
-function Companions:addSelected(need, late)
-  selectedSerial = selectedSerial + 1
-  return add(need, { late = late, timer = "Companions.Selected." .. selectedSerial })
-end
-
---- Binds an exact selected companion, even when the provider has other peers.
---- The caller validates the candidate and supplies exact post-bind readback.
---- @param need CompanionNeed
---- @param deviceId integer
---- @param verify fun(): boolean
---- @param new boolean
-function Companions:bindSelected(need, deviceId, verify, new)
-  Bind(tointeger(C4:GetDeviceID()), need.binding, deviceId, need.consumer, need.class)
-  if not verify() then
-    return false
-  end
-  if new then
-    ShowOnlyInRoom(proxyOf(deviceId) or deviceId, roomOf(need))
-  end
-  RefreshNavs()
-  return true
-end
-
---- Wait before asking Director to add another companion.
-function Companions:afterAdd()
-  return delay(ADD_SPACING_MS)
 end
 
 --- Gives each need's binding a companion, one need at a time. Each companion's driver file is installed first with

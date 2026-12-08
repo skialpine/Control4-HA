@@ -51,7 +51,6 @@ local PROFILE_BOOLEANS = {
   customHumidityModes = true,
   humidityOnly = true,
   humidityDial = true,
-  remoteUntilUnavailable = true,
 }
 local PROFILE_LISTS = {
   hvacModes = true,
@@ -69,7 +68,6 @@ local PROFILE_FIELDS = {
   remoteSensor = true,
   setpoints = true,
   ranges = true,
-  currentRange = true,
   schedule = true,
   scheduleDefault = true,
   holds = true,
@@ -81,7 +79,6 @@ local DEVICE_FIELDS = {
   ranges = true,
   step = true,
   temperatureStep = true,
-  temperature = true,
   reportScale = true,
   temperatureResolution = true,
   setpointResolution = true,
@@ -98,7 +95,6 @@ local DEVICE_FIELDS = {
   schedule = true,
   remote = true,
   presetFields = true,
-  presetFieldsXml = true,
   extras = true,
   feedback = true,
 }
@@ -320,13 +316,6 @@ function Caps.profile(p)
   end
   --- @type ThermostatCaps
   local out = { api = p.api, proxy = Caps.PROXY, holds = "device" }
-  out.currentRange = range(p.currentRange)
-  if not out.currentRange then
-    if p.currentRange ~= nil then
-      errors[#errors + 1] = "profile.currentRange must have ordered, finite Celsius bounds"
-    end
-    out.currentRange = { min = Caps.TEMPERATURE_MIN, max = Caps.TEMPERATURE_MAX }
-  end
   for k in pairs(PROFILE_BOOLEANS) do
     out[k] = p[k] == true
   end
@@ -363,9 +352,6 @@ function Caps.profile(p)
     end
   end
   out.extras = false
-  if p.customHumidityModes ~= nil and type(p.customHumidityModes) ~= "boolean" then
-    errors[#errors + 1] = "profile.customHumidityModes must be true or false"
-  end
   if type(p.extras) == "boolean" then
     out.extras = p.extras
   elseif type(p.extras) == "table" then
@@ -492,7 +478,6 @@ local GIVEN_FIELDS = {
   customFanModes = true,
   customHumidityModes = true,
   humidityDial = true,
-  remoteUntilUnavailable = true,
 }
 
 --- The profile fields driver.xml holds, each by the capability that holds it.
@@ -504,7 +489,6 @@ local IN_DRIVER_XML = {
   schedule = "can_preset_schedule or scheduling",
   scheduleDefault = "schedule_default",
   ranges = "setpoint_heat_min_c, setpoint_heat_max_c and the cool and single ones",
-  currentRange = "current_temperature_min_c and current_temperature_max_c",
   hvacModes = "hvac_modes",
   hvacStates = "hvac_states",
   fanModes = "fan_modes",
@@ -699,10 +683,6 @@ function Caps.fromDriverXml(given, read)
     p.setpoints = nil
     errors[#errors + 1] = "driver.xml's can_heat, can_cool and has_single_setpoint are all False: it names no setpoint"
   end
-  p.currentRange = {
-    min = tonumber(read("current_temperature_min_c")),
-    max = tonumber(read("current_temperature_max_c")),
-  }
   p.ranges = {}
   for _, kind in ipairs({ "heat", "cool", "single" }) do
     local lo = tonumber(read("setpoint_" .. kind .. "_min_c"))
@@ -890,7 +870,6 @@ function Caps.device(d, profile)
       string.format("setpoints %q is not one of the profile's; taken as %q", tostring(d.setpoints), out.setpoints)
   end
   out.step = step(errors, d.step, "step", Caps.STEP)
-  out.temperature = d.temperature ~= false
   out.reportScale = (d.reportScale == "F" or d.reportScale == "C") and d.reportScale or nil
   out.setpointOrigin = Scale.finite(d.setpointOrigin) and d.setpointOrigin or nil
   for _, name in ipairs({ "temperatureResolution", "setpointResolution" }) do
@@ -1041,14 +1020,12 @@ function Caps.device(d, profile)
       out.extras = extras(errors, d.extras, "", taken)
     end
   end
-  out.presetFieldsXml = type(d.presetFieldsXml) == "string" and d.presetFieldsXml or nil
   out.feedback = { waitMs = Caps.WAIT_MS }
   if d.feedback ~= nil then
     if type(d.feedback) ~= "table" then
       errors[#errors + 1] = "feedback must be { waitMs, retryMs }; ignored"
     else
-      unknown(errors, "feedback.", d.feedback, { waitMs = true, retryMs = true, confirmedOnly = true })
-      out.feedback.confirmedOnly = d.feedback.confirmedOnly == true
+      unknown(errors, "feedback.", d.feedback, { waitMs = true, retryMs = true })
       if d.feedback.waitMs ~= nil then
         if whole(d.feedback.waitMs) then
           out.feedback.waitMs = d.feedback.waitMs
@@ -1173,7 +1150,7 @@ end
 function Caps.expected(profile)
   local canHeat, canCool, canAuto, single = Caps.model(profile.setpoints[1], profile.hvacModes)
   local res = Scale.resolution(Caps.STEP)
-  local t = Caps.bounds(profile.currentRange, res)
+  local t = Caps.bounds({ min = Caps.TEMPERATURE_MIN, max = Caps.TEMPERATURE_MAX }, res)
   local rows = {}
   --- @param key string
   --- @param value string|number
@@ -1252,8 +1229,7 @@ function Caps.dynamic(device, profile)
     CAN_AUTO = canAuto,
     HAS_SINGLE_SETPOINT = single,
     CAN_CHANGE_SCALE = not profile.humidityOnly,
-    HAS_TEMPERATURE = profile.humidityOnly and profile.humidityDial and hasHumidity
-      or (not profile.humidityOnly and device.temperature ~= false),
+    HAS_TEMPERATURE = not profile.humidityOnly or (profile.humidityDial and hasHumidity),
     HAS_OUTDOOR_TEMPERATURE = device.outdoor,
     HAS_HUMIDITY = hasHumidity,
     CAN_HUMIDIFY = humidityKinds.humidify == true,
@@ -1264,10 +1240,10 @@ function Caps.dynamic(device, profile)
     HAS_SCHEDULE = profile.schedule == "entries" and device.schedule,
     TEMPERATURE_RESOLUTION_C = tres.c,
     TEMPERATURE_RESOLUTION_F = tres.f,
-    TEMPERATURE_MIN_C = profile.currentRange.min,
-    TEMPERATURE_MAX_C = profile.currentRange.max,
-    TEMPERATURE_MIN_F = Scale.c2f(profile.currentRange.min),
-    TEMPERATURE_MAX_F = Scale.c2f(profile.currentRange.max),
+    TEMPERATURE_MIN_C = Caps.TEMPERATURE_MIN,
+    TEMPERATURE_MAX_C = Caps.TEMPERATURE_MAX,
+    TEMPERATURE_MIN_F = Scale.c2f(Caps.TEMPERATURE_MIN),
+    TEMPERATURE_MAX_F = Scale.c2f(Caps.TEMPERATURE_MAX),
   }
   if device.outdoor then
     caps.OUTDOOR_TEMPERATURE_RESOLUTION_C = tres.c

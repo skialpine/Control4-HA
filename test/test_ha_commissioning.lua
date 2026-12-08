@@ -262,7 +262,7 @@ T.eq(
   lightFile
 )
 T.eq("replay requires a new preview", await(commissioning:execute(preview.id)).error, "preview_required")
-require("c4_fixtures").coldStoredObject("HA.Commissioning")
+haFixtures.coldStoredObject("HA.Commissioning")
 commissioning = Commissioning.new(catalog, configure)
 preview = await(commissioning:preview(request(A, B))).value
 T.eq(
@@ -453,7 +453,7 @@ setProjectDevices({
   [11] = { deviceName = "Office", driverFileName = "roomdevice.c4i" },
   [20] = { deviceName = "Hall Pendant", driverFileName = "Control4.HA.Light.c4z", roomId = 11 },
 })
-fixtures.coldStoredObject("HA.Commissioning")
+haFixtures.coldStoredObject("HA.Commissioning")
 commissioning = Commissioning.new(catalog, configure)
 completed, staged = commissioning:existingChoices({ cursor = 1, revision = revision, entities = { rows[A.choice_id] } })
 T.eq("lost callbacks still show the unfinished row", completed, {})
@@ -583,7 +583,7 @@ T.eq("the timed-out configure keeps an incomplete receipt", { operation.value.it
   "added",
 })
 selected[receipt.device_id] = stagedChoice.choice_id
-fixtures.coldStoredObject("HA.Commissioning")
+haFixtures.coldStoredObject("HA.Commissioning")
 commissioning = Commissioning.new(catalog, configure)
 local stagePage = { cursor = 1, revision = revision, entities = { rows[A.choice_id] } }
 completed, staged = commissioning:existingChoices(stagePage)

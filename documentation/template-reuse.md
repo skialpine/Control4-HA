@@ -15,18 +15,19 @@ code.
 | Coordinator `GetFile`, transfer handling and ad hoc request callbacks                 | `lib.http`, `deferred`, `lib.redact`                                                                | Authentication, origin restrictions and HA result correlation              |
 | Coordinator `module/websocket.lua` and socket framing                                 | Template-vendored `drivers-common-public.module.websocket`                                          | HA authentication/subscription protocol, membership ownership and recovery |
 | Hand-written property updates and advanced visibility in `module/property_screen.lua` | `lib.utils.UpdateProperty`, `lib.ui.tab-properties`, `lib.ui.page`, combobox/color/pickgrid widgets | Family/capability visibility policy and one shared catalog                 |
-| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Explicit App Control Link resolution and watched target transport adapter  |
+| `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Paddle-link target resolution and watched target transport adapter         |
 | Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss  |
-| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `lib.companions`                                                                                    | Explicit selected-device preview, room/name decisions and rerun records    |
+| Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `ha.selected-companions` on the template's binding helpers                                          | Explicit selected-device preview, room/name decisions and rerun records    |
 | Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | None: used as delivered, wired as in Finite Labs' ESPHome driver           |
 | Prototype Python build scripts and Base loader/submodule                              | Copier Makefile, preprocessor, dependency discovery, driverpackager and package tools               | Small suite-specific integrity/inventory/release checks                    |
 | Prototype `module/json.lua`                                                           | Template `JSON.lua` with its supported strict null/array options                                    | Boundary schema checks; never lose null/object/array distinctions          |
 
 `lib.http` and WebSocket helpers supply transport mechanics, not ownership of HA
-selections or authorization to broaden queries. `lib.companions` deploys and
-binds but does not establish programming-transfer support. The updater is used
-as delivered and needs no suite tests of its own. A generic cache cannot replace
-revision checks for the shared HA catalog.
+selections or authorization to broaden queries. `ha.selected-companions` deploys
+and binds through the template's binding helpers but does not establish
+programming-transfer support. The updater is used as delivered and needs no
+suite tests of its own. A generic cache cannot replace revision checks for the
+shared HA catalog.
 
 The Coordinator saves migration state through `lib.persist`. Its cache can
 return a pending write, and `flush` dispatches pending values without confirming
@@ -134,7 +135,7 @@ property renderer accepts optional `choice_labels` to display the resolved
 target's name while preserving the value used by the property's normal save
 handler. Light and Switch use this for Button behavior.
 
-Director can keep the package name when `lib.companions` adds a Garage Door with
+Director can keep the package name when Quick Setup adds a Garage Door with
 relay and contact bindings. Quick Setup uses the template `RenameDevice` helper
 on the exact new instance if it still shows that name, then verifies the name
 and the room through its normal project readback.
@@ -221,9 +222,10 @@ The pinned `example_light` and Light Group profiles both enable `defaultOn` and
 Composer screen showed a Default On Brightness spinner where Light Group showed
 Preset and Previous Level choices. Revision 2026-11-18 adds the template's
 `defaultOn` profile option. The package verifier requires the native On mode and
-default-on capabilities. The adapter test confirms that an ordinary HA On with
-remembered brightness and an unset Control4 mode still leaves brightness to Home
-Assistant. Explicit On presets have their own test.
+default-on capabilities. Since 2026-12-07 an ordinary On with no Control4 On
+mode set takes the template's Default On Brightness, 100% unless changed, rather
+than leaving brightness to Home Assistant. Explicit On presets have their own
+test.
 
 The controller reported both brightness mode flags enabled and supplied a
 Previous On preset for a fresh test copy of the same driver. Its existing
@@ -237,15 +239,14 @@ a controller reboot, and Composer showed both controls on the existing Light.
 Both published driver sources use the template's same brightness notification
 path. They also use the same two inputs for preset edits. A single
 `SET_PRESET_LEVEL` packet updated the Default On fallback and left the active
-preset level stale until the proxy's follow-up `UPDATE_BRIGHTNESS_PRESET`. Keep
-those values in sync in the shared settings library. The regression exercises
-both edit commands, ordinary On and the preservation of a different On mode. The
-controller's complete native command sequence already includes the follow-up.
+preset level stale until the proxy's follow-up `UPDATE_BRIGHTNESS_PRESET`. The
+controller's complete native command sequence includes the follow-up, so since
+2026-12-07 the suite takes the template's settings as delivered.
 
 An upgraded Light can expose Default On Brightness without a named On mode. The
 template already chooses its saved fallback level in that case. The HA adapter
 now passes that level through when the proxy supplied it. An On with no usable
-proxy value still leaves the remembered level to Home Assistant.
+proxy value takes the template's Default On Brightness.
 
 The stock `example_light` on OS 3.4.3 reported a target of 65535 while fading to
 its 55% Default On preset. The upstream fix in `0f02a91` sends the numeric
@@ -286,7 +287,7 @@ changes arrive through the template libraries and tests.
 - PR #245 keeps the live brightness preset removal fix and adds cleanup when
   startup setup names a preset that is absent. It also checks the preset origin
   before resolving a stored device color. The suite uses that same lookup for
-  App Control Links. Tests cover Default On after restart and ID reuse,
+  connected lights. Tests cover Default On after restart and ID reuse,
   coordinate-only and preset color routing, and Color Agent ID collisions in
   direct and linked modes.
 - PR #243 declares the restore phase for bindings, events and values and tests
@@ -331,10 +332,10 @@ upstream `test_websocket.lua` cases cover empty, split and interleaved pings and
 retain the HA upgrade and teardown regressions.
 
 Quick Setup uses the template's `InstallDrivers` before the existing
-`addSelected` flow when the installer confirms creating a device whose file is
-missing. It keeps the suite's exact room, binding and selection readbacks.
-Installed project drivers update through the template's GitHub updater, which
-uses the same `InstallDrivers` reload handling.
+`addSelected` flow in `ha.selected-companions` when the installer confirms
+creating a device whose file is missing. It keeps the suite's exact room,
+binding and selection readbacks. Installed project drivers update through the
+template's GitHub updater, which uses the same `InstallDrivers` reload handling.
 
 The template's embedded-driver setting takes source folder names, while the
 packaging recipe assumes those names are also the published archive names. The
@@ -361,25 +362,19 @@ the package check and copy in the simulator.
 
 ### Member cleanup after a missed leave
 
-The shared `lib.light.groups` checks saved group IDs against Director's device
-registry when routing commands or sending new feedback. It skips missing groups
-and clears their saved membership after two lookups at least one second apart. A
-lookup that cannot see the member itself keeps saved memberships and any prior
-observation that a group was missing. It leaves previously unobserved
-memberships eligible for routing. The connected Light regression covers built-in
-Load Groups and Light Group, including an incomplete lookup after a group goes
-missing, a group that reappears and an overlapping group that remains active.
+Withdrawn on 2026-12-07. The suite had changed its copy of `lib.light.groups` to
+check saved group IDs against Director's device registry and clear a group
+deleted without `LEAVE_GROUP`. The copy is now the template's as delivered. A
+member keeps the saved membership until the group sends `LEAVE_GROUP`, as in the
+template.
 
 ### Native brightness and color rate readback
 
-The controller returned a 750 ms default brightness rate and a separate 0 ms
-color rate for the lab dimmer. The template's setup reader applied both fields
-as shared-rate edits, so the color field overwrote the brightness default. The
-suite now restores both reported fields independently and uses the available
-rate for both defaults when the reply has only one. The existing command
-handlers still apply explicit shared-rate edits. The adapter regression
-exercises a brightness ramp with no supplied rate and checks the resulting
-0.75-second Home Assistant transition.
+Withdrawn on 2026-12-07. The controller returned a 750 ms default brightness
+rate and a separate 0 ms color rate for the lab dimmer. The template's setup
+reader applies both fields as shared-rate edits, so the color field overwrites
+the brightness default. The suite had changed its copy of `lib.light.settings`
+to keep the two apart. The copy now reads the setup as the template does.
 
 ### v0.9.127 (selective)
 
@@ -423,11 +418,10 @@ now bundles the runtime capability reader and no longer generates capability
 blocks during the build.
 [Finite Labs PR 278](https://github.com/finitelabs/control4-driver-template/pull/278)
 
-On supported Director versions that lack `GetCapabilityById`, the reader uses
-the same declarations embedded from the package's XML at build time. Built
-Light, Thermostat and Humidifier packages start with the capability query
-disabled in the release checks. The XML remains the single source for static
-capabilities.
+Some supported Director versions, OS 3.4.3 among them, lack `GetCapabilityById`.
+There the reader asks `GetCapability`, which returns the same values from the
+driver's own XML. Built Light, Thermostat and Humidifier packages start without
+`GetCapabilityById` in the release checks. This change is pending upstream.
 
 Thermostat and Humidifier now declare their static capabilities in `driver.xml`
 and use one API 2 library instance per driver. This is the template's own
@@ -512,6 +506,13 @@ Light uses `example_light` as its Light V2 reference. Keep native membership,
 presets, settings and reads in the Light library. A connected target needs the
 resolved commands and confirmed feedback for the load it owns.
 
+The Light library sets the proxy's and the links' `ReceivedFromProxy` handlers
+and offers no hook ahead of them. In connected mode the target owns its On
+presets and level, so the Light adapter wraps those handlers: it takes button
+echoes, effects and the connected-mode proxy and link commands first, and passes
+every other command to the library's handler unchanged. A pre-dispatch hook in
+the library would replace the wrapper.
+
 The template includes a generic example and `example_light`. Switch uses the
 shared lifecycle, Device Setup, HA command handling and the template's value and
 event libraries. Its adapter supplies native on/off, relay and experience-button
@@ -533,20 +534,20 @@ feedback arriving before the service reply, independent devices, selection
 changes and timeout handling.
 
 The generic example's live **Log Mode** and **Log Level** changes and three-hour
-expiration run in the shared foundation. The logger's level cap extension allows
-**Trace** for the Coordinator while keeping the template's Ultra packet dumps
-disabled. The template logger reports Coordinator connection changes. Light and
-Switch use its **Debug** level for bounded button-event diagnostics. Light also
-reports linked Control4 commands and feedback at this level. **Log Mode**
-replaces the old **Debug Print** and **Debug Mode** settings. The one-time
-diagnostics actions can be run from **Actions**.
+expiration run in the shared foundation. The drivers offer the template logger's
+levels as delivered, Ultra and its packet dumps included. The template logger
+reports Coordinator connection changes. Light and Switch use its **Debug** level
+for bounded button-event diagnostics. Light also reports linked Control4
+commands and feedback at this level. **Log Mode** replaces the old **Debug
+Print** and **Debug Mode** settings. The one-time diagnostics actions can be run
+from **Actions**.
 
 The Light example uses the library's refresh hook and reports a matching
-snapshot as final. The Home Assistant adapter uses the same hook, with the local
-`feedback.refresh = "deadline"` extension because normal HA reports are pushed.
-The ledger waits until the expected transition has landed before requesting a
-read. The adapter uses the Coordinator's existing exact-load read and correlates
-the result to the current command.
+snapshot as final. The Home Assistant adapter uses the same hook with the
+template's `feedback.refresh = true`, since a read is one exact-load request.
+The ledger asks for a read when feedback is missing at a change's deadline or
+contradicts a command in flight. The adapter uses the Coordinator's existing
+exact-load read and correlates the result to the current command.
 
 ## Additional Home Assistant families
 
@@ -565,13 +566,16 @@ the standard Home Assistant API without depending on an extension.
 
 ## Thermostat and Humidifier
 
-ThermostatV2 owns the native proxy, confirmed feedback, and the preset schedule
-timer. The timer follows the current device scheduling capability. A rejected
-preset does not replay when the installer edits it.
+The template's thermostat library owns the native proxy, its feedback, presets,
+the preset schedule and the remote sensor. The Climate adapter takes each
+library command in `send` and requests it from Home Assistant: a preset arrives
+as one command with its fields, a hold as the device's own hold mode, and a
+request Home Assistant declines goes back through `thermostat:refused`. The
+commands of earlier Navigator extras are the driver's own command handlers.
+Saved presets and the remote sensor choice from earlier revisions move once to
+the library's own keys.
 
-The HA adapters use two narrow command extensions. `setpointInput` supplies a
-temperature already validated against the selected entity's limits and optional
-step, so the proxy can keep its display step without rounding exact requests.
-`forwardHumidityMode` lets both drivers preserve legacy mode aliases and report
-refusals through the shared HA humidity handler while Navigator shows the
-current choices. The climate and humidity suites exercise both paths.
+Four changes to the library copies remain, pending upstream: the humidity-only
+proxy the Humidifier driver needs, a device's own humidity modes and humidity
+step, readings and setpoints in the device's own unit and resolution, and a
+display scale that follows the project until the proxy reports one.

@@ -56,6 +56,10 @@ def _cache_token(identity, token):
     if directory.is_symlink():
         raise RuntimeError("Lab credential directory must not be a symbolic link")
     directory.chmod(0o700)
+    # The cache keeps itself out of Git, whatever the repository ignores.
+    ignore = directory.parent / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n")
     fd, temporary = tempfile.mkstemp(prefix=".token-", dir=directory)
     try:
         with os.fdopen(fd, "w") as cached:

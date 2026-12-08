@@ -509,7 +509,7 @@ T.eq(
 local miniApps = require("ha.migration-mini-apps")
 local catalog = require("ha.media-app-catalog")
 local project = require("ha.commissioning-project")
-local companions = require("lib.companions")
+local companions = require("ha.selected-companions")
 local BEDROOM, DEN = 3, 4
 local appProperties, appVariables, umProxies = {}, {}, {}
 local legacyCustom = identity.file("media_player_miniapp_custom")

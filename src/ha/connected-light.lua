@@ -13,13 +13,15 @@ Target.__index = Target
 local CLASS = "BUTTON_LINK"
 local POWER, LEVEL, COLOR, CAPS = 1000, 1001, 1200, 6661
 local VARIABLES = { POWER, LEVEL, COLOR, CAPS }
-local ROLES = { "app", "top", "toggle", "bottom" }
+local ROLES = { "top", "toggle", "bottom" }
 local RETRY_TIMER = "HA.Connected.Target"
 local RELEASE_RETRIES = 3
 local TRACE_LABEL = "Linked light trace"
 local POWER_COMMANDS = { ON = "ON", DYNAMIC_ON = "ON", OFF = "OFF", DYNAMIC_OFF = "OFF", TOGGLE = "TOGGLE" }
 local LEVEL_COMMANDS = { SET_LEVEL = true, RAMP_TO_LEVEL = true, SET_BRIGHTNESS_TARGET = true }
 local STOP_COMMANDS = { SET_BRIGHTNESS_STOP = "brightnessStop", SET_COLOR_STOP = "colorStop" }
+-- The proxy's fixed device brightness presets: Default On and Off.
+local DEFAULT_ON_PRESET_ID, OFF_PRESET_ID = 1, 2
 -- Why a command was not sent to the linked light: the trace's words, and the
 -- result Last Command Result explains (ha.setup-page).
 local NOT_SENT = {
@@ -317,7 +319,7 @@ function Target:refresh(resolveLinks)
   end
   if resolveLinks then
     local ownIds, target, ambiguous = self.ownIds or ownProxySet(), nil, false
-    local chosen = self.links.app or self.links[self.preferredAppRole]
+    local chosen = self.links[self.preferredAppRole]
     if chosen then
       target, ambiguous = resolve(chosen, ownIds)
     elseif not self.preferredAppRole then
@@ -407,7 +409,6 @@ function Target:state()
     ramp = ramps,
     brightnessStop = dims and boolean(caps.supports_brightness_stop) == true,
     colorStop = reportedColor ~= nil and boolean(caps.supports_color_stop) == true,
-    colorRateBehavior = number(caps.color_rate_behavior, 0, 2) or 0,
     colorRateMax = number(caps.color_rate_max, 0, 999999) or 0,
     colorRateMin = number(caps.color_rate_min, 0, 999999) or 0,
   }
@@ -426,7 +427,6 @@ function Target:state()
       fade = ramps and { kind = "device", maxMs = maxMs }
         or { kind = "own", own = { onMs = 0, offMs = 0, changeMs = 0 } },
       feedback = { shows = "position", refresh = false },
-      targetControls = controls,
     },
     report = ready
         and { kind = "push", on = on, level = dims and (on and level / 100 or 0) or nil, color = reportedColor }
@@ -488,10 +488,6 @@ local function colorIntent(state, params)
   return data
 end
 
-function Target:canSetColor(params)
-  return self.current and colorIntent(self.current, params) ~= nil
-end
-
 function Target.handlesCommand(command)
   return POWER_COMMANDS[command] ~= nil
     or LEVEL_COMMANDS[command] == true
@@ -520,7 +516,7 @@ local function route(state, command, params, onPreset)
       tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ID), tonumber(params.LIGHT_BRIGHTNESS_TARGET_PRESET_ORIGIN)
     local nativePreset = command == "SET_BRIGHTNESS_TARGET"
       and (origin == nil or origin == Settings.PRESET_ORIGIN_DEVICE)
-    if nativePreset and level == 0 and preset == Settings.OFF_PRESET_ID then
+    if nativePreset and level == 0 and preset == OFF_PRESET_ID then
       -- Director can translate Navigator Off into a preset with the source's ramp rate.
       -- The linked light owns its Off transition, just as it owns the On preset.
       return "connected.off", "OFF"
@@ -533,7 +529,7 @@ local function route(state, command, params, onPreset)
     if
       nativePreset
       and level > 0
-      and (preset == (onPreset or Settings.DEFAULT_ON_PRESET_ID) or preset == Settings.PREVIOUS_ON_PRESET_ID)
+      and (preset == (onPreset or DEFAULT_ON_PRESET_ID) or preset == Settings.PREVIOUS_ON_PRESET_ID)
     then
       return "connected.on", "ON", nil, preset
     end
@@ -649,12 +645,12 @@ end
 -- Feedback uses the selected paddle, which may control a different light than the app.
 function Target:feedbackLink(role)
   local link = self.links[role]
-  return self.enabled and role ~= "app" and link and currentPeer(link, self.ownIds) and link or nil
+  return self.enabled and link and currentPeer(link, self.ownIds) and link or nil
 end
 
 function Target:button(role, action, buttonId)
   local link = self.links[role]
-  if not self.enabled or not link or role == "app" then
+  if not self.enabled or not link then
     return false
   end
   local held = self.held[role]

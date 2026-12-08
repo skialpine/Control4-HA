@@ -18,7 +18,7 @@ local identities = {
   lightCoordinatorBinding = 999,
   proxy = 5001,
   relay = 2,
-  targetLinks = { app = 310, top = 203, bottom = 204, toggle = 205 },
+  targetLinks = { top = 203, bottom = 204, toggle = 205 },
   lightLinks = { top = 200, bottom = 201, toggle = 202 },
   -- The legacy HA Light's White temperature and Hue links, under their own IDs.
   lightColorLinks = { whiteOff = 82, hueOff = 83, whiteOn = 87, hueOn = 88, whiteToggle = 92, hueToggle = 93 },

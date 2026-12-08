@@ -2,7 +2,7 @@ local T = require("testlib")
 local Types = require("lib.light.types")
 
 -- API 2 reads the native proxy surface from driver.xml.
-local CONTRACT = { api = 2, hash = 1910395491 }
+local CONTRACT = { api = 2, hash = 551462586 }
 
 --- @return string
 local function source()

@@ -18,6 +18,11 @@ user action reaches. Decline an edge condition that users are unlikely to hit,
 even a real one, with a one-line reason on its thread or in the audit report. At
 most, add a log line for it. Never add machinery only to close a review thread.
 
+Don't go looking for corner cases. Change code, add a test or file upstream only
+for a problem a user, a lab run, a log or a report has shown. A case you reason
+your way to, with no such evidence, adds complexity the suite can't justify:
+leave it out, and don't list it for later.
+
 You own every bug you find. You are the only agent on this repository, so there
 is no one else to leave a bug for. Resolve each one in the current work, whether
 a lab run, a test, an audit or a review found it. Fix every bug a user can be
@@ -29,6 +34,13 @@ never that reason. For a bug in the Finite Labs template's code, file an issue
 or a pull request against the template rather than changing the template code
 here.
 
+File an upstream issue only for a bug that changes behavior, that an installer
+or user will hit, or that logs repeatedly during normal operation. Report a
+harmless one-off to the owner instead.
+
+Workflows may use the latest release of a GitHub Action. Do not report an
+unpinned action as a finding.
+
 # Pull request merge
 
 A ruleset on `main` blocks a merge until every review thread is resolved and the
@@ -36,7 +48,13 @@ A ruleset on `main` blocks a merge until every review thread is resolved and the
 judges one worthwhile, with inline review comments. Its **Codex Review Summary**
 comment on the pull request shows each review's status and commit, and Codex
 reacts with 👀 while a review runs and 👍 when all reviews finish with no
-findings.
+findings. Do not post `@codex review` unless the owner asks for it.
+
+Add a small fix or an `AGENTS.md` change to the open pull request rather than
+opening another. When applying an OpenSpec change, work through every task you
+can on the same branch, and open the pull request only when you are blocked on
+the owner or out of doable tasks. Propose a separate pull request only for a
+change that is unrelated and large, and ask first.
 
 Check each comment against the current head, then fix it or reply with the
 reason it does not apply or is not worth its cost (see Commit review), and only
@@ -64,6 +82,26 @@ After every merge, clean up stale branches. GitHub deletes a merged pull
 request's head branch; delete the local branch too, remove any worktree and
 branch made for the work (including agents' worktrees), and run
 `git fetch --prune`. Keep a branch that is still open in a pull request.
+
+# Working with the owner
+
+When the owner approves an item, do it, or put it on the task list, at once.
+Before saying an item waits on the owner, search the conversation for their
+answer. Never describe a change found in history as the owner's decision unless
+they said so; say where it came from and ask.
+
+Once an approach has worked, never offer "accept the failure" or "document it as
+a limit" as a choice. Offer the working fix or variants of it.
+
+Delete leftovers you have verified already shipped (an old draft, a stale
+branch) without keeping a patch or copy.
+
+Get to the root cause before changing behavior. Before diagnosing or changing
+Control4 proxy or driver behavior, read the relevant Snap One DriverWorks
+documentation (the `snap-one/docs-driverworks*` repositories, including the
+proxy's protocol reference) in full. Form a hypothesis from the documented
+contract, then run one targeted experiment. Do not ship a workaround without a
+documented root cause.
 
 # Release notes
 
@@ -95,10 +133,13 @@ Never commit environment or technique specifics. In particular, do not include:
 controller instance names or labels (write "a Control4 controller", not a named
 or numbered controller); lab infrastructure or tooling names; internal
 hostnames, IP or MAC addresses; development build or revision numbers tied to
-lab runs; or any private development tooling or access method. Genericize
-qualification evidence before committing. Because this branch is pushed to a
-public remote, make each commit clean as written — never commit content you
-intend to remove in a later commit, since it remains visible in history.
+lab runs; or any private development tooling or access method. Dates are the
+accepted way to name lab qualification runs (for example "Revision 2026-11-20
+qualification, run 4"). Call the Home Assistant Community Store "the Home
+Assistant marketplace", not HACS. Genericize qualification evidence before
+committing. Because this branch is pushed to a public remote, make each commit
+clean as written — never commit content you intend to remove in a later commit,
+since it remains visible in history.
 
 # Shared driver behavior
 
@@ -110,22 +151,35 @@ through its supported contract. Leave native proxy dispatch, state, settings and
 groups with the library where it owns them. Keep driver entry points to
 family-specific adapters and wiring.
 
+Never edit a file that `provenance/sources.json` records as a template copy:
+`src/lib`, the template's tests and tools, the vendored modules, the Makefile
+and the files Copier renders. Copier-rendered files change only through the
+Copier answers. Take every template update as delivered: replace each copy with
+the new version, and never carry a local change forward onto it. A provenance
+entry records a copy; it never approves a change to one. Every copy's `changes`
+reads `Unmodified copy`, apart from Copier's rendering of the project's answers
+and a change the owner approved as pending upstream. Such a change names its
+upstream pull request in its `changes` text, and the copy is taken as delivered
+once that request merges or closes. Restore any other changed copy you find.
+
 Use template-provided functionality as delivered. Never replace, wrap, extend or
 "upgrade" a capability the template already provides (updates, settings,
-transport, deployment and the like) unless the owner asks for it. A missing
-feature or a template defect goes to the owner first, and then upstream as an
-issue. For example, a suite updater layered over the template's GitHub updater
-added a lot of code the suite did not need, and bugs the template did not have.
-When you retire a suite layer over a template capability, compare every template
-copy it touched with the template itself and restore the template's copy. A
-provenance entry whose `changes` is not `Unmodified copy` marks a changed copy.
+transport, deployment and the like) unless the owner asks for it. When the suite
+needs something the template lacks, build it in suite code (`src/ha`, the
+drivers) through the template's public API, or take it to the owner first and
+then upstream as an issue or pull request. A template defect goes to the owner,
+then upstream. For example, a suite updater layered over the template's GitHub
+updater added a lot of code the suite did not need, and bugs the template did
+not have.
 
 Keep common HA transport, setup, migration and lifecycle behavior in shared
-`src/ha` modules. Search for existing helpers before adding one. If the template
-cannot express a needed behavior and the owner approves, use a narrow adapter or
-library extension and document the gap. In review, identify duplicate
-implementations and code that bypasses a library's normal entry point. Remove
-the duplication or record the compatibility requirement that justifies it.
+`src/ha` modules. Behavior more than one driver needs lives in one shared
+module, and its fix lands there once; keep `drivers/*/driver.lua` thin. Search
+for existing helpers before adding one. If the template cannot express a needed
+behavior, use a narrow suite-side adapter, never a change to a template copy,
+and document the gap. In review, identify duplicate implementations and code
+that bypasses a library's normal entry point. Remove the duplication or record
+the compatibility requirement that justifies it.
 
 For every template update, review the old-to-new diff under
 `example-driver/drivers/example_light` and import applicable fixes into the
@@ -149,12 +203,35 @@ device, such as a different proxy type, and record that reason. Package
 independence is not a reason to replace a device; the goal is the smoothest
 customer path from the predecessor.
 
+Every predecessor moves to the suite by an in-place update or a guided Quick
+Setup migration, never by a by-hand replacement where the installer re-creates
+connections or Programming. A predecessor without one is a gap to implement, not
+a limit to document.
+
+Match a predecessor's functionality (what triggers a feature, which settings
+control it, which commands and parameters it uses), never its user-facing
+wording. Write notifications, descriptions and documentation in the project's
+own words. Property names that migration must recognize are data and may be
+read.
+
 # Legacy migration
 
 Legacy-driver/project migration must start only from an explicit user-requested
 action. Startup, discovery, binding changes and routine updates must not
 initiate it. Automated staging or transfer steps may run within that requested
 operation, with its preview, validation and rollback requirements.
+
+A migration step never silently leaves a setting empty. Derive the value from
+the project's wiring where you can. Otherwise make it a required choice in the
+review before migration starts. The result states what was set, read back from
+the device, or why nothing was.
+
+Test a migration or add path from the state a real project is in: the family's
+package absent from the driver store, or present but not registered with
+Director. A failure must show an actionable message naming its cause. When a
+test fails, gather evidence of what is on the controller and find the root cause
+before writing recovery code or removing anything. Never offer a workaround,
+such as a manual import, in place of a fix.
 
 # Latency qualification
 

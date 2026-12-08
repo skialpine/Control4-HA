@@ -416,10 +416,9 @@ both measurements unless independently instrumented.
 The suite retains targeted deliveries rather than broad state broadcasts. Its
 existing template `UpdateProperty` helper already skips unchanged text; use it
 instead of adding a second display cache, while preserving forced native
-synchronization. The single existing Finite Labs/Friedl JSON codec now also
-retains the prototype's bounded ASCII spans and permissive four-byte escape fix.
-No parallel parser was added. Strict UTF-8/escape/tail and typed-container tests
-qualify that adaptation.
+synchronization. The suite uses the template's Friedl JSON codec as delivered,
+in strict mode. No parallel parser was added. Strict UTF-8, escape, tail and
+typed-container tests cover it.
 
 ## Passive runtime collector
 
@@ -608,12 +607,6 @@ wall-clock intervals to infer a network delay.
 Native qualification must use the exact packages and representative controls,
 including concurrent consumers and idle counters. Keep outliers and distinguish
 cold/warm paths; never claim an improvement from one overlapping small run.
-
-The codec benchmark records three alternating before/after CPU rounds of 2,000
-decodes per workload, with source hashes and runtime version. Its synthetic
-service result, gesture metadata and catalog page contain no household data.
-These workstation CPU numbers justify the narrow string-span change but do not
-replace native Director or physical latency measurements.
 
 ### Quick Setup scale benchmark
 
