@@ -307,7 +307,13 @@ local function presetTemperature(state, mode, command)
     end
     return nil
   end
-  local chosen = single or (mode == "heat" and heat) or (mode == "cool" and cool) or nil
+  -- Outside a range, the target is the heat setpoint in Heat, the cool one in Cool, and either in another mode,
+  -- where both show it.
+  local chosen = single
+    or (mode == "heat" and heat)
+    or (mode == "cool" and cool)
+    or (mode ~= "heat" and mode ~= "cool" and (heat or cool))
+    or nil
   if state.canSingle and chosen then
     return { temperature = chosen }
   end
@@ -348,11 +354,15 @@ local function publishOptions(adapter, state)
   local function celsius(value)
     return unit and value and convert(value, unit, "C") or nil
   end
-  device.setpoints = range and "dual" or "single"
+  -- A thermostat that can hold a range declares heat and cool setpoints in every mode, so a preset edited in any
+  -- mode carries both. Outside a range, Home Assistant's single target is the heat setpoint in Heat, the cool one in
+  -- Cool, and both in any other mode.
+  local dual = unit and state.canRange
+  device.setpoints = dual and "dual" or "single"
   device.ranges = {}
   if unit and state.minimum and state.maximum then
     local limits = { min = celsius(state.minimum), max = celsius(state.maximum) }
-    if range then
+    if dual then
       device.ranges.heat, device.ranges.cool = limits, limits
     else
       device.ranges.single = limits
@@ -376,9 +386,9 @@ local function publishOptions(adapter, state)
   device.extras, report.extras = comfort.extras(adapter, state)
   report.kind = "final"
   report.temperature = celsius(state.temperature)
-  report.single = not range and celsius(single) or nil
-  report.heat = range and celsius(state.low) or nil
-  report.cool = range and celsius(state.high) or nil
+  report.single = not dual and celsius(single) or nil
+  report.heat = range and celsius(state.low) or dual and state.mode ~= "cool" and celsius(single) or nil
+  report.cool = range and celsius(state.high) or dual and state.mode ~= "heat" and celsius(single) or nil
   report.hvacMode = state.label
   report.hvacState = adapter.forcedState or reportedState(state)
   local fan = comfort.current(state, "fans", "fan")
@@ -470,7 +480,9 @@ local function sendState(adapter, command, onResult)
   local sent
   if usesRange(state) then
     sent = setRangePoint(adapter, state, kind, value, onResult)
-  elseif kind == "single" and state.single then
+  elseif kind ~= "single" and (state.mode == "heat" or state.mode == "cool") and kind ~= state.mode then
+    return adapter:refuse(("In %s, Home Assistant takes only the %s setpoint."):format(state.label, state.mode))
+  elseif state.single then
     sent = adapter:command("set_temperature", { temperature = value }, onResult)
   end
   if sent then

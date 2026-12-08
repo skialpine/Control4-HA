@@ -533,10 +533,14 @@ attrs.current_temperature, attrs.min_temp, attrs.max_temp, attrs.target_temp_ste
 sendClimate("snapshot", "heat", attrs)
 T.eq("Recovery marks the native thermostat online", lastNote("CONNECTION"), { CONNECTED = "true" })
 T.eq("A Fahrenheit device leaves the display scale alone", lastNote("SCALE_CHANGED"), { SCALE = "C" })
-T.eq("The native proxy receives the single setpoint in Fahrenheit", lastNote("SINGLE_SETPOINT_CHANGED"), {
-  SETPOINT = "68",
-  SCALE = "F",
-})
+T.eq(
+  "In Heat, the native proxy receives the target as the heat setpoint in Fahrenheit",
+  lastNote("HEAT_SETPOINT_CHANGED"),
+  {
+    SETPOINT = "68",
+    SCALE = "F",
+  }
+)
 T.eq("Recovered comfort settings use HA's reported options", GetCommandParamList("Set Comfort Setting", "Mode"), {
   "home",
   "eco",
@@ -571,14 +575,14 @@ T.truthy(
 sendClimate("snapshot", "heat_cool", attrs)
 local limits = lastNote("DYNAMIC_CAPABILITIES_CHANGED")
 T.eq("the custom limits narrow the range Control4 offers", {
-  limits.SINGLE_SETPOINT_MIN_C,
-  limits.SINGLE_SETPOINT_MAX_C,
+  limits.HEAT_SETPOINT_MIN_C,
+  limits.HEAT_SETPOINT_MAX_C,
 }, { "16", "26" })
 Properties["Custom setpoint maximum"] = "40"
 sendClimate("state", "heat_cool", attrs)
 T.eq(
   "a custom maximum never widens Home Assistant's range",
-  lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MAX_C,
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").HEAT_SETPOINT_MAX_C,
   "30"
 )
 Properties["Custom setpoint limits"] = "Off"
@@ -596,7 +600,7 @@ climate.propertiesChanged = nil
 sendClimate("state", "heat_cool", attrs)
 T.eq(
   "turning the limits off restores Home Assistant's range",
-  lastNote("DYNAMIC_CAPABILITIES_CHANGED").SINGLE_SETPOINT_MIN_C,
+  lastNote("DYNAMIC_CAPABILITIES_CHANGED").HEAT_SETPOINT_MIN_C,
   "10"
 )
 rig.events = {}

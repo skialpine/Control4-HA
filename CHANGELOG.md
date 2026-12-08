@@ -30,6 +30,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Thermostat: a thermostat that can hold a Heat/Cool range has heat and cool
+  setpoints in every mode, so a preset edited in any mode keeps both bounds.
+  Home Assistant's single target is the heat setpoint in Heat, the cool setpoint
+  in Cool, and both in another mode, such as Auto.
+
 - Each release attaches `Control4-HA.zip` with every driver and PDF in place of
   `control4-ha-drivers.zip`.
 
