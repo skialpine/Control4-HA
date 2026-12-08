@@ -12,8 +12,8 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from datetime import date
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 from package import (  # noqa: E402
@@ -24,9 +24,8 @@ from package import (  # noqa: E402
     check_size,
     check_sort_order,
     check_version,
-    embedded_drivers,
+    next_tag,
     tag_version,
-    xml_set,
 )
 
 ENCRYPTED_XML = '<devicedata><config><script encryption="2" file="driver.lua" jit="1"/></config></devicedata>'
@@ -77,21 +76,6 @@ class C4zFilenameTest(InTempDir):
                 project.write_text(f'<Driver type="{package_type}" name="{name}"/>')
                 with self.assertRaises(SystemExit):
                     c4z_filename(project)
-
-
-class EmbeddedDriversTest(InTempDir):
-    def test_uses_the_current_configured_roster(self):
-        answers = Path(".copier-answers.yml")
-        answers.write_text("embedded_drivers: 'coordinator:light,fan hub:sensor'\n")
-        self.assertEqual(embedded_drivers(answers), "coordinator:light,fan hub:sensor")
-        answers.write_text("embedded_drivers: coordinator:fan\n")
-        self.assertEqual(embedded_drivers(answers), "coordinator:fan")
-
-    def test_rejects_invalid_driver_paths(self):
-        answers = Path(".copier-answers.yml")
-        answers.write_text("embedded_drivers: coordinator:../outside\n")
-        with self.assertRaises(SystemExit):
-            embedded_drivers(answers)
 
 
 class CheckEncryptedTest(InTempDir):
@@ -270,14 +254,87 @@ class CheckLicenseTest(InTempDir):
 
 
 class TagVersionTest(InTempDir):
-    def test_legacy_cli_uses_project_version_rules(self):
-        with patch("release_version.current", return_value="2026111801"):
-            self.assertEqual(
-                self._run(tag_version, "v2026111801-rc1")[:2],
-                (0, "DRIVER_VERSION=2026111801\n"),
-            )
-            for wrong in ("v20261118", "v2026111802", "v2026111801+local"):
-                self.assertEqual(self._run(tag_version, wrong)[0], 1)
+    def test_a_numbered_tag_gives_its_number(self):
+        self.assertEqual(
+            self._run(tag_version, "v2026110102")[:2],
+            (0, "DRIVER_VERSION=2026110102\n"),
+        )
+
+    def test_a_suffixed_tag_gives_its_number(self):
+        self.assertEqual(
+            self._run(tag_version, "v2026091801-rc1")[:2],
+            (0, "DRIVER_VERSION=2026091801\n"),
+        )
+
+    def test_a_tag_that_is_not_a_numbered_date_fails(self):
+        for tag in (
+            "2026110102",
+            "v20261101",
+            "v20261101-rc1",
+            "v202611010",
+            "v20261101021",
+            "v2026130102",
+            "v2026110002",
+            "v2026113202",
+            "v2026110102-",
+            "v2026110102rc1",
+            "release-v2026110102",
+        ):
+            with self.subTest(tag=tag):
+                code, out, err = self._run(tag_version, tag)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("is not vYYYYMMDDRR", err)
+
+
+class NextTagTest(InTempDir):
+    TODAY = date(2026, 12, 7)
+
+    def test_the_first_release_on_a_date_is_01(self):
+        tags = ["v2026120402", "v20261130", "not-a-tag"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY)[:2], (0, "v2026120701\n")
+        )
+
+    def test_a_later_release_on_the_date_is_one_past_the_highest(self):
+        tags = ["v2026120701", "v2026120702-rc1", "v2026120402"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY)[:2], (0, "v2026120703\n")
+        )
+
+    def test_a_tag_dated_after_today_is_passed(self):
+        tags = ["v2026120801"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY)[:2], (0, "v2026120802\n")
+        )
+
+    def test_a_pre_release_takes_the_next_number_and_rc1(self):
+        tags = ["v2026120402"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v2026120701-rc1\n")
+        )
+
+    def test_each_pre_release_takes_a_new_number_and_the_next_rc(self):
+        tags = ["v2026120402", "v2026120701-rc1", "v2026120702-rc2"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v2026120703-rc3\n")
+        )
+
+    def test_the_final_takes_a_number_past_its_pre_releases(self):
+        tags = ["v2026120701-rc1", "v2026120702-rc2"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY)[:2], (0, "v2026120703\n")
+        )
+
+    def test_a_final_starts_the_rc_count_again(self):
+        tags = ["v2026120701-rc1", "v2026120702"]
+        self.assertEqual(
+            self._run(next_tag, tags, self.TODAY, True)[:2], (0, "v2026120703-rc1\n")
+        )
+
+    def test_revision_99_is_left_to_ordinary_builds(self):
+        code, out, err = self._run(next_tag, ["v2026120798"], self.TODAY)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("revision 99", err)
 
 
 class CheckPdfsTest(InTempDir):
@@ -322,50 +379,31 @@ def version_xml(version):
     return f"<devicedata><version>{version}</version></devicedata>"
 
 
-class XmlSetTest(InTempDir):
-    def test_invalid_release_version_leaves_xml_unchanged(self):
-        driver = Path("driver.xml")
-        original = version_xml("2026110101")
-        driver.write_text(original)
-        with self.assertRaises(ValueError):
-            xml_set(driver, "version", "9")
-        self.assertEqual(driver.read_text(), original)
-        xml_set(driver, "version", "2026110201")
-        self.assertEqual(driver.read_text(), version_xml("2026110201"))
-
-
 class CheckVersionTest(InTempDir):
-    def test_matching_invalid_version_is_rejected(self):
-        self._package("oss", {"driver.xml": version_xml("9")})
-        with self.assertRaises(ValueError):
-            check_version("oss", "9")
-
     def test_every_package_at_the_version_passes(self):
-        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("2026110101")}, "b.c4z")
-        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 0)
+        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("20261101")}, "b.c4z")
+        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 0)
 
     def test_a_package_at_another_version_fails(self):
-        self._package("oss", {"driver.xml": version_xml("2026110101")}, "a.c4z")
-        self._package("oss", {"driver.xml": version_xml("2026103101")}, "b.c4z")
-        code, _, err = self._run(check_version, "oss", "2026110101")
+        self._package("oss", {"driver.xml": version_xml("20261101")}, "a.c4z")
+        self._package("oss", {"driver.xml": version_xml("20261031")}, "b.c4z")
+        code, _, err = self._run(check_version, "oss", "20261101")
         self.assertEqual(code, 1)
-        self.assertIn(
-            "b.c4z has driver version '2026103101', expected '2026110101'", err
-        )
+        self.assertIn("b.c4z has driver version '20261031', expected '20261101'", err)
         self.assertNotIn("a.c4z", err)
 
     def test_a_package_with_no_version_fails(self):
         self._package("oss", {"driver.xml": "<devicedata><version/></devicedata>"})
-        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
 
     def test_a_package_with_no_driver_xml_fails(self):
         self._package("oss", {"driver.lua": "print(1)"})
-        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
 
     def test_no_package_fails(self):
         (Path("dist") / "oss" / "c4z").mkdir(parents=True)
-        self.assertEqual(self._run(check_version, "oss", "2026110101")[0], 1)
+        self.assertEqual(self._run(check_version, "oss", "20261101")[0], 1)
 
 
 class CheckSortOrderTest(InTempDir):

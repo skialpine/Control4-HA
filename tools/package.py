@@ -8,9 +8,6 @@ Subcommands:
   package.py c4z-filename <driver.c4zproj>
       Print the packed archive filename declared in the project.
 
-  package.py embedded-drivers <.copier-answers.yml>
-      Print the configured host:child,child entries for the packaging loop.
-
   package.py xml-set <driver.xml> <version|modified> <value>
       Set /devicedata/<version|modified> text in place, preserving the rest of
       the file byte-for-byte. (replaces: xmlstarlet edit --inplace)
@@ -34,8 +31,17 @@ Subcommands:
       LICENSE and no text file that names the AGPL.
 
   package.py tag-version <tag>
-      Print the YYYYMMDDRR revision from a release tag matching VERSION,
-      for CI's $GITHUB_ENV. Exit 1 on any other tag.
+      Print DRIVER_VERSION=YYYYMMDDRR from a vYYYYMMDDRR or vYYYYMMDDRR-suffix
+      tag, for CI's $GITHUB_ENV. Exit 1 on any other tag.
+
+  package.py next-tag [--pre-release]
+      Read the repo's tags, one a line, and print the next release tag: today's
+      vYYYYMMDD01, or one past the highest tag when that is today or later.
+      Revision 99 is an ordinary build's, so a 99th release on a date is
+      refused.
+      The updater orders by the number alone, so every tag, pre-release or not,
+      takes a new one. With --pre-release the tag ends -rcN, N counting the
+      pre-releases since the last final.
 
   package.py check-pdfs <build>
       Exit 1 unless dist/<build>/docs holds at least one PDF.
@@ -57,10 +63,9 @@ Subcommands:
 import re
 import sys
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 from xml.etree import ElementTree
-
-import release_version
 
 
 def xml_get_name(xml_path: Path) -> None:
@@ -83,27 +88,7 @@ def c4z_filename(project: Path) -> str:
     return f"{name}.c4z"
 
 
-def embedded_drivers(answers: Path) -> str:
-    # Copier records this answer as a top-level scalar of space-separated groups.
-    match = re.search(r"^embedded_drivers:[ \t]*(.*)$", answers.read_text(), re.M)
-    if not match:
-        return ""
-    inline = match[1].strip()
-    if inline.startswith(("'", '"')) and inline.endswith(inline[0]):
-        inline = inline[1:-1]
-    slug = r"[A-Za-z0-9_-]+"
-    pairs = inline.split()
-    if any(not re.fullmatch(rf"{slug}:{slug}(?:,{slug})*", pair) for pair in pairs):
-        raise SystemExit(f"invalid embedded_drivers in {answers}")
-    hosts = [pair.split(":", 1)[0] for pair in pairs]
-    if len(hosts) != len(set(hosts)):
-        raise SystemExit(f"duplicate embedded_drivers host in {answers}")
-    return " ".join(pairs)
-
-
 def xml_set(xml_path: Path, tag: str, value: str) -> None:
-    if tag == "version":
-        release_version.validate(value)
     if tag not in ("version", "modified"):
         raise SystemExit(f"xml-set only supports version|modified, got {tag!r}")
     text = xml_path.read_text(encoding="utf-8")
@@ -248,17 +233,45 @@ def check_license(build: str) -> int:
 
 
 TAG_VERSION = re.compile(
-    r"v([0-9]{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))(?:-.+)?"
+    r"v([0-9]{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{2})(?:-.+)?"
 )
 
 
 def tag_version(tag: str) -> int:
-    try:
-        revision = release_version.tag_version(tag, release_version.current())
-    except (ValueError, OSError) as exc:
-        print(str(exc), file=sys.stderr)
+    match = TAG_VERSION.fullmatch(tag)
+    if not match:
+        print(
+            f"Error: tag {tag} is not vYYYYMMDDRR or vYYYYMMDDRR-suffix, so it cannot give the driver version",
+            file=sys.stderr,
+        )
         return 1
-    print(f"DRIVER_VERSION={revision}")
+    print(f"DRIVER_VERSION={match.group(1)}")
+    print(f"Stamping driver version {match.group(1)} from tag {tag}", file=sys.stderr)
+    return 0
+
+
+def next_tag(tags: list[str], today: date, pre_release: bool = False) -> int:
+    parsed = [
+        (int(m.group(1)), "-" in tag)
+        for tag, m in zip(tags, map(TAG_VERSION.fullmatch, tags))
+        if m
+    ]
+    taken = [number for number, _ in parsed]
+    version = int(today.strftime("%Y%m%d") + "01")
+    if taken and max(taken) >= version:
+        version = max(taken) + 1
+        if version % 100 == 99:
+            print(
+                f"Error: v{version - 1} is the last release its date can take, as revision 99 is an ordinary build's",
+                file=sys.stderr,
+            )
+            return 1
+    if pre_release:
+        final = max((number for number, pre in parsed if not pre), default=0)
+        candidates = sum(1 for number, pre in parsed if pre and number > final)
+        print(f"v{version}-rc{candidates + 1}")
+    else:
+        print(f"v{version}")
     return 0
 
 
@@ -285,11 +298,7 @@ def check_size(build: str) -> int:
     for problem in problems:
         print(f"Error: {problem}", file=sys.stderr)
     if problems:
-        print(
-            "Compress the package's PNGs losslessly, for example with"
-            " oxipng -o max --strip safe, or leave unused files out of it.",
-            file=sys.stderr,
-        )
+        print("make images compresses the committed PNGs.", file=sys.stderr)
         return 1
     return 0
 
@@ -304,7 +313,6 @@ def c4z_version(c4z: Path) -> str:
 
 
 def check_version(build: str, version: str) -> int:
-    release_version.validate(version)
     packages = sorted((Path("dist") / build / "c4z").glob("*.c4z"))
     if not packages:
         print(f"Error: dist/{build}/c4z has no package to check", file=sys.stderr)
@@ -366,8 +374,6 @@ def main() -> int:
         xml_get_name(Path(rest[0]).resolve())
     elif cmd == "c4z-filename" and len(rest) == 1:
         print(c4z_filename(Path(rest[0])))
-    elif cmd == "embedded-drivers" and len(rest) == 1:
-        print(embedded_drivers(Path(rest[0])))
     elif cmd == "xml-set" and len(rest) == 3:
         xml_set(Path(rest[0]).resolve(), rest[1], rest[2])
     elif cmd == "zip" and len(rest) >= 2:
@@ -378,6 +384,10 @@ def main() -> int:
         return check_license(rest[0])
     elif cmd == "tag-version" and len(rest) == 1:
         return tag_version(rest[0])
+    elif cmd == "next-tag" and rest in ([], ["--pre-release"]):
+        return next_tag(
+            sys.stdin.read().split(), date.today(), rest == ["--pre-release"]
+        )
     elif cmd == "check-pdfs" and len(rest) == 1:
         return check_pdfs(rest[0])
     elif cmd == "check-size" and len(rest) == 1:

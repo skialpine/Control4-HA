@@ -1,8 +1,8 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
 
 // The Apps card with a minimal document: each element is created on first
 // use, and keeps the handlers the card adds so a test can fire them. The app
@@ -57,7 +57,7 @@ function card(hooks = {}) {
     Kit: { esc: (value) => String(value), sendCommand: hooks.sendCommand || (() => {}) },
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, "../src/ha/media-apps-ui.js"), "utf8") +
+    fs.readFileSync(path.join(import.meta.dirname, "../src/ha/media-apps-ui.js"), "utf8") +
       "\nthis.apps = installMediaApps(function () { return 'read'; });",
     context,
   );

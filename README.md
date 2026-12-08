@@ -444,6 +444,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Releases are numbered `vYYYYMMDDRR`, and each release attaches
+  `Control4-HA.zip` with every driver and PDF in place of
+  `control4-ha-drivers.zip`.
+
 - Every driver offers Log Level **6 - Ultra**, as the template does. With Print,
   Ultra prints whole Home Assistant requests and messages, the access token
   included. Lower levels never include them.
@@ -461,6 +465,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Removed
 
+- The `control4-ha-setup.zip` release download. Copy the setup skill from the
+  repository at the release's tag instead.
 - Light: in connected mode, Advanced Lighting Scenes and load groups no longer
   pass through the Light driver to its connected light or group. Add the
   connected light or group to the scene or load group instead. The app tile,

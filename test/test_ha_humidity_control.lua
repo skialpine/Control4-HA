@@ -189,10 +189,13 @@ do
   local count = #rig.requests
   ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" })
   T.eq("A mode it does not offer sends nothing", #rig.requests, count)
-  T.eq("The mirrored dial does not enable scale or HVAC controls", {
-    rig.lastNote("SCALE_CHANGED"),
-    rig.lastNote("ALLOWED_HVAC_MODES_CHANGED"),
-  }, {})
+  -- The proxy is told the scale the mirrored humidity is tagged with, so it is shown as it is, unconverted.
+  T.eq(
+    "The mirrored dial's scale matches its humidity's tag",
+    rig.lastNote("SCALE_CHANGED").SCALE,
+    rig.lastNote("TEMPERATURE_CHANGED").SCALE
+  )
+  T.eq("The mirrored dial does not enable HVAC controls", rig.lastNote("ALLOWED_HVAC_MODES_CHANGED"), nil)
   local notes = #rig.notes
   rig.send("state", "on", dehumidifier.attributes)
   T.eq("An unchanged report sends nothing", #rig.notes, notes)

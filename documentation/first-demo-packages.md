@@ -1,31 +1,10 @@
 # First-demo package comparison
 
-Run the offline archive check after building the three candidate packages. It
-uses the exact archive names, version and SHA-256 hashes in the build inventory
-and verifies the inventory's own digest. Unlisted archives are ignored. The
-normal development build and verification targets remain available.
-
-```sh
-make suite-verify-first-demo FIRST_DEMO_BASELINES=/path/to/references
-```
-
-The target checks the committed VERSION by default. Set DRIVER_VERSION
-explicitly when inspecting an older build. The script writes a JSON report. Exit
-status 0 means the archive checks passed. Status 1 means the report contains
-blockers. Status 2 means an input is missing, malformed or different from its
-pinned digest. An archive pass still requires the runtime and native evidence in
-the first-demo plan.
-
-To compare files outside the development build, supply all three paths. The
-comparator reports the SHA-256 of each explicitly selected file. Pass
-`--version` to require a particular version for all three.
-
-```sh
-python3 tools/check_first_demo.py --version <revision> \
-  --coordinator /path/to/HA.Coordinator.c4z \
-  --light /path/to/HA.Light.c4z \
-  --switch /path/to/Control4.HA.Switch.c4z
-```
+This is the record of the first-demo qualification, which compared the candidate
+Coordinator, Light and Switch packages with the six predecessor packages. The
+comparison tool and the build inventory it read have since been retired: the
+suite now builds with the template's own pipeline. The commands below record how
+each run was checked at the time.
 
 ## Revision 2026-11-21 qualification, run 2
 

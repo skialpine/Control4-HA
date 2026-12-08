@@ -2,7 +2,8 @@
 ---
 --- Each notify is told when its params differ from the ones it was last told, so a value the proxy already
 --- has is never told again. Every temperature carries its scale, so a change of display scale re-tells each
---- one. A connection forgets what was told, and the whole state is told again.
+--- one; one told in the device's reportScale, whose params don't change with it, is re-told whenever the scale
+--- is. A connection forgets what was told, and the whole state is told again.
 ---
 --- Every send is a literal SendToProxy( call, since a suite may replace the global after it loads.
 
@@ -17,7 +18,7 @@ require("lib.utils")
 --- What the proxy is to show, worked out by the thermostat.
 --- @class ThermostatView
 --- @field online boolean
---- @field scale "C"|"F" The scale values are told in.
+--- @field scale "C"|"F" The display scale: values are told in it, unless the device has a reportScale.
 --- @field tellScale boolean The scale is the display scale, not a fallback: SCALE_CHANGED is told.
 --- @field device ThermostatDevice|nil
 --- @field caps ThermostatDynamicCaps|nil
@@ -169,9 +170,7 @@ end
 function ThermostatProxy:sync(view, force)
   force = force or {}
   local D = view.scale
-  if view.tellScale then
-    self:_tell("SCALE_CHANGED", { SCALE = D }, force.SCALE_CHANGED)
-  end
+  local scaleTold = view.tellScale and self:_tell("SCALE_CHANGED", { SCALE = D }, force.SCALE_CHANGED)
   local device = view.device
   if not device then
     self:_panel(view, force)
@@ -211,14 +210,17 @@ function ThermostatProxy:sync(view, force)
   local only = not view.online and force or nil
   --- @param name string
   --- @param params table<string, string>
-  local function tell(name, params)
+  --- @param again boolean|nil Told even unchanged.
+  local function tell(name, params, again)
     if only == nil or only[name] then
-      self:_tell(name, params, force[name])
+      self:_tell(name, params, force[name] or again)
     end
   end
   local res = Scale.resolution(device.step)
   local tres = Scale.resolution(device.temperatureStep)
   local inputScale = device.reportScale or D
+  -- In reportScale a temperature's params don't follow the display scale, so a scale told re-tells them.
+  local again = scaleTold and device.reportScale ~= nil
   --- @param c number
   --- @param r ThermostatResolution
   --- @return string
@@ -231,14 +233,14 @@ function ThermostatProxy:sync(view, force)
   end
   local v = view.values
   if view.temperature ~= nil then
-    tell("TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.temperature, tres), SCALE = inputScale })
+    tell("TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.temperature, tres), SCALE = inputScale }, again)
   end
   if device.outdoor and view.outdoor ~= nil then
-    tell("OUTDOOR_TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.outdoor, tres), SCALE = inputScale })
+    tell("OUTDOOR_TEMPERATURE_CHANGED", { TEMPERATURE = temp(view.outdoor, tres), SCALE = inputScale }, again)
   end
   for _, kind in ipairs({ "heat", "cool", "single" }) do
     if device.ranges[kind] and v[kind] ~= nil then
-      tell(SETPOINT_NOTIFY[kind], { SETPOINT = temp(v[kind], res), SCALE = inputScale })
+      tell(SETPOINT_NOTIFY[kind], { SETPOINT = temp(v[kind], res), SCALE = inputScale }, again)
     end
   end
   if v.hvacMode ~= nil then
@@ -262,8 +264,8 @@ function ThermostatProxy:sync(view, force)
   if device.humidity and device.humidity.current and view.humidity ~= nil then
     local humidity = tostring(math.floor(view.humidity + 0.5))
     tell("HUMIDITY_CHANGED", { HUMIDITY = humidity })
-    if view.online and self.profile.humidityOnly and self.profile.humidityDial then
-      -- Navigator uses a temperature notification for the opening dial. Tag the
+    if view.online and self.profile.humidityOnly then
+      -- Navigator opens on a temperature dial it cannot hide, so a humidity-only proxy shows humidity there. Tag the
       -- mirrored number in the project's scale so it is displayed without conversion.
       tell("TEMPERATURE_CHANGED", { TEMPERATURE = humidity, SCALE = D })
     end

@@ -296,15 +296,18 @@ def build(source: Path, output: Path, version: str | None) -> None:
     import docs
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    work = output.parent / output.stem
-    work.mkdir(parents=True, exist_ok=True)
-    assembled = work / f"{output.stem}.md"
-    assembled.write_text(assemble(source, version), encoding="utf-8")
-    docs.md2html(assembled, work)
-    page = work / "index.html"
-    page.write_text(add_contents(page.read_text(encoding="utf-8")), encoding="utf-8")
-    output.unlink(missing_ok=True)
-    docs.html2pdf(page, output)
+    # The work files stay out of the docs folder, which the release ZIP carries whole.
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        assembled = work / f"{output.stem}.md"
+        assembled.write_text(assemble(source, version), encoding="utf-8")
+        docs.md2html(assembled, work)
+        page = work / "index.html"
+        page.write_text(
+            add_contents(page.read_text(encoding="utf-8")), encoding="utf-8"
+        )
+        output.unlink(missing_ok=True)
+        docs.html2pdf(page, output)
 
 
 def packaged_drivers() -> list[str]:

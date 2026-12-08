@@ -294,15 +294,6 @@ local function precision(name)
   return value and value > 0 and value <= 5 and value or nil
 end
 
--- The native resolution never claims finer steps than Home Assistant accepts.
-local function resolution(state, unit)
-  local step = state.step
-    and state.unit
-    and (unit == state.unit and state.step or state.step * (unit == "F" and 9 / 5 or 5 / 9))
-  local value = math.max(step or 0, precision("Setpoint Precision") or 0)
-  return value > 0 and value or nil
-end
-
 -- A preset command's temperature request in the mode it selects, or nil when it has none.
 local function presetTemperature(state, mode, command)
   local function value(role)
@@ -361,24 +352,14 @@ local function publishOptions(adapter, state)
     else
       device.ranges.single = limits
     end
-    device.setpointOrigin = limits.min
   end
-  local display = precision("Display Precision")
-  device.temperatureResolution = display
-    and {
-      c = display >= 1 and 0.5 or display,
-      f = display <= 0.1 and 0.2 or 1,
-    }
-  local resolutionC, resolutionF = resolution(state, "C"), resolution(state, "F")
-  if resolutionC and resolutionF then
-    device.setpointResolution = {
-      c = ThermostatScale.resolution(resolutionC).c,
-      f = ThermostatScale.resolution(resolutionF * 5 / 9).f,
-    }
-  end
-  -- Without a reported step, a Fahrenheit thermostat takes whole degrees.
-  local step = state.step or (unit == "F" and 1 or nil)
-  device.step = step and (unit == "F" and step * 5 / 9 or step) or nil
+  -- The library tells the proxy each scale's resolution from these steps.
+  device.temperatureStep = precision("Display Precision")
+  -- Without a reported step, a Fahrenheit thermostat takes whole degrees. The setpoint step is never finer than
+  -- the installer's Setpoint Precision, in the thermostat's own unit, up to the finest step the proxy shows.
+  local shown = unit == "F" and ThermostatScale.CAP_F or ThermostatScale.CAP_C
+  local step = math.max(state.step or (unit == "F" and 1 or 0), math.min(precision("Setpoint Precision") or 0, shown))
+  device.step = step > 0 and (unit == "F" and step * 5 / 9 or step) or nil
   device.hvacModes = state.hvac.list
   device.fanModes = state.fans.list
   device.holdModes = comfort.holdModes()
@@ -701,7 +682,6 @@ return {
       remoteSensor = 1,
       setpoints = { "dual" },
       customFanModes = true,
-      customHumidityModes = true,
     })
     return owner
   end,

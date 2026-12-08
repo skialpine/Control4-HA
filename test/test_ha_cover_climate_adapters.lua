@@ -457,6 +457,9 @@ T.eq(
 )
 
 T.section("Thermostat native state, alternate units, and feedback")
+-- The thermostat's proxy, untouched: its SCALE is a bare letter, so the project's scale is shown.
+C4:Bind(C4:GetDeviceID(), 5001, 12346, 5001, "THERMOSTAT")
+ShimSetDevices({ [12346] = { variables = { ["1100"] = { name = "SCALE", value = "F" } } } })
 local climate, sendClimate = adapter("climate", "climate.test_thermostat")
 local attrs = {
   temperature_unit = "°C",

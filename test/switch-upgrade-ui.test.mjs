@@ -1,12 +1,12 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
-const elementLookup = require("./html-fixture");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import elementLookup from "./html-fixture.mjs";
 
 function fixture() {
-  const page = fs.readFileSync(path.join(__dirname, "../src/ha/switch-upgrade-ui.js"), "utf8");
+  const page = fs.readFileSync(path.join(import.meta.dirname, "../src/ha/switch-upgrade-ui.js"), "utf8");
   const listeners = {};
   const sent = [];
   const timers = new Map();

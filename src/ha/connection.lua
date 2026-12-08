@@ -379,7 +379,7 @@ function Connection:_privateRead(path, body, maxBytes, operation)
     timeout = 10,
     connect_timeout = 10,
     maxBytes = maxBytes,
-    privateRequest = true,
+    privateUrl = true,
     rawBody = true,
     cookies_enable = false,
     ssl_verify_host = true,

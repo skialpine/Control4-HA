@@ -115,7 +115,7 @@ Thermostat.API = Types.API
 Thermostat.made = {}
 
 --- Create the thermostat and own its bindings. Call it once, at the driver chunk's top level. The capabilities
---- driver.xml declares are read the first time the thermostat needs them, from OnDriverInit on.
+--- driver.xml declares are read the first time the thermostat needs them, from OnDriverLateInit on.
 --- @param adapter ThermostatAdapter
 --- @param profile ThermostatProfile What driver.xml can't hold.
 --- @return Thermostat
@@ -597,18 +597,12 @@ function Thermostat:_target(changes)
   local out = {}
   for aspect, v in pairs(changes) do
     if d.ranges[aspect] then
-      if d.setpointOrigin ~= nil then
-        local range = d.ranges[aspect]
-        local stepped = d.setpointOrigin + Scale.onStep(v - d.setpointOrigin, d.step)
-        out[aspect] = math.max(range.min, math.min(range.max, stepped))
-      else
-        out[aspect] = Scale.clamp(Scale.onStep(v, d.step), d.ranges[aspect], d.step)
-      end
+      out[aspect] = Scale.clamp(Scale.onStep(v, d.step), d.ranges[aspect], d.step)
     elseif d.humidityRanges[aspect] then
       local r = d.humidityRanges[aspect]
-      local step = d.humidity.step
-      local target = r.min + math.floor((v - r.min) / step + 0.5) * step
-      out[aspect] = math.max(math.ceil(r.min), math.min(math.floor(r.max), math.floor(target + 0.5)))
+      local step, lo = d.humidity.step, math.ceil(r.min)
+      local target = lo + math.floor((v - lo) / step + 0.5) * step
+      out[aspect] = math.max(lo, math.min(math.floor(r.max), math.floor(target + 0.5)))
     elseif MODE_LISTS[aspect] then
       out[aspect] = v
     end
@@ -666,6 +660,10 @@ function Thermostat:step(kind, dir)
   end
   if HUMIDITY_KINDS[k] then
     local range = self.device.humidityRanges[k]
+    if not range then
+      self:setpoint(k, base)
+      return
+    end
     self:setpoint(k, math.max(range.min, math.min(range.max, base + dir * self.device.humidity.step)))
     return
   end
@@ -964,7 +962,9 @@ function Thermostat:_view()
   for _, aspect in ipairs(Ledger.ASPECTS) do
     values[aspect] = self.ledger:shown(aspect)
   end
-  if not self.profile.humidityOnly and self.profile.holds == "device" and values.holdMode == nil then
+  if self.profile.humidityOnly then
+    values.holdMode = nil
+  elseif self.profile.holds == "device" and values.holdMode == nil then
     values.holdMode = Holds.OFF
   elseif self.profile.holds == "library" then
     values.holdMode = self.events and self.events:holdMode() or Holds.OFF
@@ -972,10 +972,16 @@ function Thermostat:_view()
   local presets = d and d.presets and self.presets ~= nil
   local r = self.readings
   local sections = Extras.compose(self.profile.extras, d)
+  -- A humidity-only proxy hears, once connected, the scale its mirrored humidity is tagged in, so it shows the
+  -- number as told.
+  local tellScale = self.display.letter ~= nil
+  if self.profile.humidityOnly then
+    tellScale = self.online
+  end
   return {
     online = self.online,
     scale = self.display:values(),
-    tellScale = not self.profile.humidityOnly and self.display.letter ~= nil,
+    tellScale = tellScale,
     device = d,
     caps = d and Caps.dynamic(d, self.profile),
     holdModes = d and Caps.holdModes(d, self.profile, self.events ~= nil and self.events:any()),
@@ -983,7 +989,7 @@ function Thermostat:_view()
     entries = d and d.schedule and self.schedule and self.schedule:shown() or nil,
     preset = presets and (self:_matched() or "None") or nil,
     values = values,
-    temperature = self.sensors:shown(d, r.temperature),
+    temperature = not self.profile.humidityOnly and self.sensors:shown(d, r.temperature) or nil,
     outdoor = r.outdoor,
     humidity = r.humidity,
     hvacState = r.hvacState,

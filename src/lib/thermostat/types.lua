@@ -27,7 +27,8 @@ Types.API = 2
 --- percent from 0 to 100. The library converts and rounds only what the proxy is told.
 
 --- The setpoints a device has. "single": one setpoint, whatever the mode. "heat": a heat setpoint only.
---- "cool": a cool setpoint only. "dual": a heat and a cool setpoint, with Auto between them.
+--- "cool": a cool setpoint only. "dual": a heat and a cool setpoint, with Auto between them. "none": no
+--- temperature setpoint, a humidity-only proxy's model.
 --- @alias ThermostatSetpoints "single"|"heat"|"cool"|"dual"|"none"
 
 --- @alias ThermostatSetpointKind "heat"|"cool"|"single"
@@ -65,9 +66,6 @@ Types.API = 2
 ---   it. Default none.
 --- @field setpoints ThermostatSetpoints[]|nil Further setpoint models a device of this driver may declare, beyond the
 ---   one driver.xml declares. Default none.
---- @field customHumidityModes boolean|nil A device may offer humidity modes beyond its XML list.
---- @field humidityDial boolean|nil Mirror current humidity into the opening dial for a humidity-only proxy.
----   The native proxy also exposes that mirrored reading through its temperature variables.
 --- @field customFanModes boolean|nil A device may offer fan modes beyond driver.xml's fan_modes, each under its own
 ---   name.
 --- @field holds ThermostatHolds|nil "device": the hold is a device aspect, reported and commanded like a mode.
@@ -92,7 +90,7 @@ Types.API = 2
 --- @class ThermostatHumidity
 --- @field current boolean|nil It reports the room's humidity. Default false.
 --- @field setpoints ThermostatHumiditySetpoints|nil The humidity setpoints it has. Default none.
---- @field step number|nil Humidity step in percent. Default 1.
+--- @field step integer|nil Humidity step, a whole percent of 1 or more. Default 1.
 --- @field deadband integer|nil Percent between the humidify and dehumidify setpoints, "both" only. Default 10.
 
 --- A remote temperature sensor's handling.
@@ -137,17 +135,16 @@ Types.API = 2
 --- @field ranges table<ThermostatSetpointKind, ThermostatRange>|nil The setpoint range of each kind the model has,
 ---   in Celsius. Default the surface's.
 --- @field step number|nil The device's setpoint step, Celsius. Default 0.5.
---- @field reportScale "C"|"F"|nil Send unrounded readings in this unit. Default proxy display scale.
---- @field temperatureResolution ThermostatResolution|nil Separate native reading increments. Default temperatureStep.
---- @field setpointResolution ThermostatResolution|nil Separate native setpoint increments. Default step.
---- @field setpointOrigin number|nil Anchor setpoint steps here in Celsius. Default zero.
+--- @field reportScale "C"|"F"|nil The proxy is told readings and setpoints unrounded in this unit. Default the
+---   display scale, rounded to its resolution.
 --- @field temperatureStep number|nil The step of its temperature readings, Celsius. Default 0.5.
 --- @field deadband number|nil "dual" only: the least gap between the heat and cool setpoints, Celsius. Default
 ---   none: the device keeps its own.
 --- @field hvacModes string[]|nil Its HVAC modes, from the surface's. Default the surface's.
 --- @field fanModes string[]|nil From the surface's, or any with customFanModes. Default the surface's; {} for none.
 --- @field holdModes string[]|nil From the surface's, "device" holds only. Default the surface's.
---- @field humidityModes string[]|nil From the surface's. Default the surface's; {} for none.
+--- @field humidityModes string[]|nil Any; the surface's is only the list the proxy starts with. Default the
+---   surface's; {} for none.
 --- @field humidity ThermostatHumidity|nil Default none.
 --- @field humidityRanges table<ThermostatHumidityKind, ThermostatRange>|nil Percent. Default 0 to 100.
 --- @field outdoor boolean|nil It reports an outdoor temperature. Default false.
@@ -256,8 +253,9 @@ Types.API = 2
 --   Once, at the driver chunk's top level. Raises on a profile.api other than Types.API, a profile field
 --   driver.xml holds, a profile that fails its checks, or an adapter without send and refresh. driver.xml
 --   declares every thermostat capability itself. The library reads them from its proxy with
---   C4:GetCapabilityById the first time it needs them, from OnDriverInit on, and holds them to its checks: an
---   error is logged, and capabilities that leave no thermostat to run leave it taking nothing.
+--   C4:GetCapabilityById, or C4:GetCapability on a Director without it, the first time it needs them, from
+--   OnDriverLateInit on, and holds them to its checks: an error is logged, and capabilities that leave no thermostat
+--   to run leave it taking nothing.
 --
 -- values:restoreValues()
 --   From OnDriverInit: the library writes the Connected variable, and only one restored there keeps its id
@@ -333,6 +331,8 @@ Types.API = 2
 --- @field humidityModes string[]|nil humidity_modes.
 --- @field humidityStates string[]|nil humidity_states.
 --- @field humidity boolean has_humidity.
+--- @field humidityOnly boolean has_temperature False with has_humidity True: model "none", and no temperature,
+---   scale, HVAC mode or hold.
 --- @field outdoor boolean has_outdoor_temperature.
 --- @field presets boolean can_preset.
 --- @field schedule ThermostatSchedule|nil "presets" with can_preset_schedule, "entries" with scheduling.

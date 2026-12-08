@@ -47,8 +47,8 @@ for the matching companion release. After restarting Home Assistant, look for
    time it creates that kind of device. Composer's Search lists only driver
    files imported on this computer, so the other drivers do not appear there
    until you import them. For manual installation, download and extract
-   `control4-ha-drivers.zip` from the same release, then import the individual
-   `.c4z` files you need.
+   `Control4-HA.zip` from the same release, then import the individual `.c4z`
+   files you need.
    [Control4 manual driver installation](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
 1. Add only **Home Assistant Connection** to the project. In **Properties**,
    enter **HA Host**, choose **HA Protocol**, and enter **HA Token**. Leave **HA
@@ -110,10 +110,10 @@ and raw Home Assistant messages out of the report.
 
 ## Optional assistant setup
 
-For a release that includes the assistant skill, download
-`control4-ha-setup.zip` from the same release as the drivers. Extract the
-`control4-ha-setup` folder and install it using your assistant's Agent Skills
-instructions. Its reference map lists the matching manuals and the Home
-Assistant connector requirements. Use the skill to check Home Assistant
-readiness and prepare the Composer handoff.
+Copy the `skills/control4-ha-setup` folder from the
+[repository](https://github.com/skialpine/Control4-HA) at the tag of the release
+you install, and install it using your assistant's Agent Skills instructions.
+Its reference map lists the manuals and the Home Assistant connector
+requirements. Use the skill to check Home Assistant readiness and prepare the
+Composer handoff.
 [Suite releases](https://github.com/skialpine/Control4-HA/releases)

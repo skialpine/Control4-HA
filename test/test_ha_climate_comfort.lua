@@ -590,7 +590,10 @@ local function fahrenheitClimate(overrides)
   end
   return attrs
 end
--- A US project with an untouched proxy: the display follows the project scale.
+-- A US project with an untouched proxy (its SCALE a bare letter): the display follows the project scale.
+local proxyId = 12346
+C4:Bind(C4:GetDeviceID(), 5001, proxyId, 5001, "THERMOSTAT")
+ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "F" } } } })
 ShimSetTemperatureScale("FAHRENHEIT")
 owner, report = thermostat()
 report("snapshot", "climate.hall", "heat_cool", fahrenheitClimate())
@@ -630,15 +633,13 @@ owner:destroy()
 ShimResetTemperatureScale()
 
 -- A Celsius thermostat shown in Fahrenheit because the user chose it on the proxy.
-local proxyId = 12346
-C4:Bind(C4:GetDeviceID(), 5001, proxyId, 5001, "THERMOSTAT")
 ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "FAHRENHEIT" } } } })
 owner, report = thermostat()
 report("snapshot", "climate.hall", "heat", climate())
 T.eq("The scale chosen on the proxy outranks the project", lastNote("SCALE_CHANGED"), { SCALE = "F" })
 T.eq("A Celsius reading stays in Celsius", lastNote("TEMPERATURE_CHANGED"), { TEMPERATURE = "21", SCALE = "C" })
 local scaleNotes = #rig.notes
-OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
+OnWatchedVariableChanged(proxyId, 1100, "FAHRENHEIT")
 T.eq("An unchanged proxy scale sends nothing", #rig.notes, scaleNotes)
 ShimSetDevices({ [proxyId] = { variables = { ["1100"] = { name = "SCALE", value = "CELSIUS" } } } })
 OnWatchedVariableChanged(proxyId, 1100, "CELSIUS")
@@ -665,6 +666,12 @@ T.eq("Display precision reaches the proxy, with 0.2 in Fahrenheit", {
   caps.TEMPERATURE_RESOLUTION_F,
 }, { "0.1", "0.2" })
 T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, "0.5")
+owner:destroy()
+-- The default whole-degree precision can't be shown in Celsius, so it never rounds away a half degree the proxy offers.
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+ReceivedFromProxy(5001, "SET_SETPOINT_SINGLE", { CELSIUS = 21.5 })
+T.eq("A half degree at the default precision is sent as chosen", lastRequest().service_data, { temperature = 21.5 })
 owner:destroy()
 for _, case in ipairs({ { "0.5", 0.5, 1 }, { "1.0", 0.5, 1 } }) do
   owner, report = thermostat({ ["Display Precision"] = case[1] })

@@ -69,7 +69,7 @@ end
 
 --- Each connection: an unresolved scale is read again, and a proxy bound since is listened to.
 function Display:online()
-  if not self.listening and not self.chosen then
+  if not self.letter then
     self.tries = RETRIES
     self:_resolve()
   else
@@ -128,15 +128,12 @@ function Display:_resolve()
     return
   end
   self.tries = self.tries - 1
-  if not self.letter and self:_proxyId() == nil then
-    self:_adopt(Display.project(), false)
-  end
   if self.tries <= 0 then
     log:debug("the proxy's scale is not readable yet; read again at the next connection")
     return
   end
   SetTimer("Thermostat.scale", RETRY_MS, function()
-    if not self.listening and not self.chosen then
+    if not self.letter then
       self:_resolve()
     end
   end)
@@ -159,7 +156,6 @@ end
 --- @private
 --- @param value string
 function Display:_heard(value)
-  value = self:_read() or value
   local letter = Scale.letter(value)
   if type(value) ~= "string" or #value <= 1 or not letter or letter == self.letter then
     return

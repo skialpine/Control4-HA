@@ -5,10 +5,10 @@ description: Guide installation, device selection, troubleshooting, and verified
 
 # Home Assistant for Control4 setup
 
-Read [the release manual map](references/manuals.md) for the requested task.
-Use the manuals bundled with this skill and check their revision against the
-three driver packages. On an existing system, use the manual that matches the
-installed release before suggesting changes.
+Read [the manual map](references/manuals.md) for the requested task. Use the
+documents at the tag of the installed release. On an existing system, check the
+installed driver version first and use the documents for that release before
+suggesting changes.
 
 ## Identify the target and intended behavior
 
