@@ -1,13 +1,13 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
-const elementLookup = require("./html-fixture");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import elementLookup from "./html-fixture.mjs";
 
 // A Light's Device Setup state as the driver sends it: test/test_ha_device_setup.lua
 // fails when the driver's message no longer matches this file.
-const driverState = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/setup-state-indicator.json"), "utf8"));
+const driverState = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures/setup-state-indicator.json"), "utf8"));
 
 function setupPage() {
   const sent = [];
@@ -28,7 +28,7 @@ function setupPage() {
     }), "src/ha/setup.html"),
   };
   let options;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/ha/setup.js"), "utf8"), {
+  vm.runInNewContext(fs.readFileSync(path.join(import.meta.dirname, "../src/ha/setup.js"), "utf8"), {
     document,
     window: { innerHeight: 768, addEventListener() {} },
     clearTimeout(timer) { if (nextPage === timer) nextPage = undefined; },

@@ -164,9 +164,9 @@ fix.
    upstream commit, the destination and tests for each fix and the reason for
    any skip. Record an empty example diff when there is none.
 1. Update the generated Copier answers, the template lock and provenance hashes.
-   Run `make check`, `make test`, `make suite-build`, `make suite-verify` and
-   `make suite-verify-first-demo`. Rehearse affected native behavior on the
-   approved controller and record the result with the tested archive revision.
+   Run `make check`, `make test`, `make build` and `make verify`. Rehearse
+   affected native behavior on the approved controller and record the result
+   with the tested archive revision.
 
 From a checkout of the upstream template, use the exact old and new revisions:
 
@@ -499,6 +499,42 @@ old local helper; it now calls the shared one, which does the same thing. The
 Director test shim gains big-endian pack and unpack, `C4:Encode`, `C4:Decode`
 and `C4:GetGeoSettings`, which no suite code calls. The upstream test for the
 helper comes with the update.
+
+### v0.10.9
+
+The v0.10.8 to v0.10.9 diff under `example-driver/drivers/example_light` is
+empty. The suite takes the release as delivered and adopts its two build
+changes:
+
+- Numbered releases (Copier's `numbered_releases`). Tags are `vYYYYMMDDRR`; a
+  plain build stamps the date followed by `99`, and a tag build in CI stamps the
+  tag. The suite's own `VERSION` file, `tools/release_version.py` and the tag
+  checks are gone.
+- The template's build, documentation and release pipeline. The suite's own
+  build script, its normalized archives, the separate drivers ZIP, page
+  minifying and the setup skill ZIP are gone. `Makefile.local` adds only what
+  the template has no step for: the two suite manuals beside the driver PDFs,
+  the NOTICE and xml2lua license in every package, the package boot checks and
+  luacheck.
+
+The HTTP library's `privateRequest` option is now `privateUrl`. The
+Coordinator's connection and installation-scope requests use it, so the URL
+stays out of every log line. At 6 - Ultra a request's headers, the access token
+included, print in full. The light library tells linked keypads new setup button
+colors, compares the shown color with the rest of the shown state, and no longer
+reads the color rate default from the setup. The logging library now logs a Lua
+error in a callback, a timer, or an unhandled promise rejection at the Error
+level. The vendored promise library reports a rejection that settles before the
+chain adopts it, as the scene migration test's synchronous timers make it, so
+that test checks only its trace lines for scene names. Upstream merged many of
+its own tests into fewer files; the suite takes them as delivered.
+
+### v0.10.10
+
+The v0.10.9 to v0.10.10 diff under `example-driver/drivers/example_light` is
+empty. `make test` now runs a repo's `test/*.test.mjs` page tests with
+`node --test`, so the suite's setup page tests take that name and the
+`Makefile.local` target that ran them is gone.
 
 ### Applying the rule by driver
 

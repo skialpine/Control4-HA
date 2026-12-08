@@ -582,7 +582,7 @@
       updateIndicatorSection();
       var settings = el("button-settings");
       var behavior = settings.querySelector("select");
-      if (behavior) behavior.setAttribute("aria-describedby", behavior.getAttribute("aria-describedby") + " button-behavior-summary");
+      if (behavior) behavior.setAttribute("aria-describedby", "button-behavior-summary");
       updateButtonControls();
     },
   });

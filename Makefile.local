@@ -1,4 +1,4 @@
-.PHONY: check-provenance check-luacheck check-manuals fmt-manuals manuals test-project test-setup-ui test-manuals suite-build suite-verify suite-verify-first-demo
+.PHONY: check-provenance check-luacheck check-manuals fmt-manuals manuals test-project test-manuals
 check-provenance:
 	python3 tools/check_provenance.py
 
@@ -10,18 +10,16 @@ check: check-provenance
 export PIP_CONSTRAINT := $(CURDIR)/requirements-build.lock
 $(VENV_STAMP): requirements-build.lock
 
-# luacheck (brew install luacheck; CI installs Ubuntu's lua-check) on the suite's
+# luacheck (brew install luacheck; in CI this installs Ubuntu's lua-check) on the suite's
 # own Lua; .luacheckrc lists the globals and leaves the template's files out.
 check-luacheck:
+	@command -v luacheck >/dev/null || [ -z "$$CI" ] || { sudo apt-get update -q && sudo apt-get install -y -q lua-check; }
 	luacheck --no-color -q src drivers
 check: check-luacheck
 
-test: test-project test-setup-ui test-manuals
+test: test-project test-manuals
 test-project:
 	python3 -m unittest discover -s test -p 'test_*.py'
-
-test-setup-ui:
-	node --test test/test_*_ui.js
 
 # The manual tests need the docs libraries, which only the venv has.
 test-manuals: $(VENV_STAMP)
@@ -45,22 +43,28 @@ check-manuals: $(VENV_STAMP)
 	$(VENV_PY) tools/manuals.py check
 check: check-manuals
 
-suite-build:
-	python3 tools/build_suite.py --version "$(DRIVER_VERSION)"
-	$(MAKE) --no-print-directory manuals
+# The manuals go in docs/ beside each driver's PDF, so the template's zip and
+# release carry them too.
+docs: manuals
 
-suite-verify:
+# Every package carries the suite's NOTICE and the license of xml2lua, which the
+# template vendors without one. Each driver's driver.c4zproj already packs www/.
+.PHONY: package-notices
+package: package-notices
+package-notices:
+	@for driver_dir in build/oss/drivers/*/; do \
+		cp NOTICE "$${driver_dir}www/NOTICE.txt" && \
+		cp vendor/xml/LICENSE "$${driver_dir}www/License-xml2lua.txt" || exit 1; \
+	done
+
+# The built packages boot, carry the expected identities and notices, and the
+# Coordinator carries exact copies of the rest.
+.PHONY: verify-packages verify-manuals
+verify: verify-packages verify-manuals
+verify-packages:
 	python3 tools/check_packages.py
-	python3 tools/package.py check-version oss "$(DRIVER_VERSION)"
-	python3 tools/package.py check-license oss
-	python3 tools/package.py check-size oss
+verify-manuals: $(VENV_STAMP)
 	$(VENV_PY) tools/manuals.py check-pdfs dist/oss/docs
-	python3 tools/setup_skill.py --verify --revision "$(DRIVER_VERSION)"
-
-suite-verify-first-demo:
-	python3 tools/check_first_demo.py --version "$(DRIVER_VERSION)" \
-		$(if $(FIRST_DEMO_BASELINES),--baseline-dir "$(FIRST_DEMO_BASELINES)")
-
 
 .PHONY: retire-interim-packages
 package: retire-interim-packages
@@ -71,16 +75,16 @@ retire-interim-packages:
 # The predecessor packages are not in the repository: put the legacy HA packages
 # in $(PARITY_SOURCES)/legacy and the BP driver XML in $(PARITY_SOURCES)/bp.
 PARITY_SOURCES ?= .cache/parity-sources
-# The suite build writes inventory.json last, so a source newer than it is not in the packages.
-SUITE_BUILD_STAMP := dist/oss/inventory.json
+# The template packages the Coordinator last, so a source newer than it is not in the packages.
+SUITE_BUILD_STAMP := dist/oss/c4z/HA.Coordinator.c4z
 parity-inventory: ## Regenerate the predecessor parity inventory from this build's packages (FAMILY=name lists its open gaps)
-	@[ -f $(SUITE_BUILD_STAMP) ] || { echo "No suite packages: run make suite-build first."; exit 1; }
+	@[ -f $(SUITE_BUILD_STAMP) ] || { echo "No suite packages: run make build first."; exit 1; }
 	@# Directories count too: deleting a file changes its directory's time.
-	@newer=$$(find drivers src tools vendor VERSION -newer $(SUITE_BUILD_STAMP) \
+	@newer=$$(find drivers src tools vendor -newer $(SUITE_BUILD_STAMP) \
 		! -path '*/__pycache__*' ! -name 'test_*.py' ! -name '*_test.py') || \
 		{ echo "Could not compare the sources with the last suite build."; exit 1; }; \
 	stale=$$(printf '%s\n' "$$newer" | head -n 1); \
-	[ -z "$$stale" ] || { echo "$$stale changed after the last suite build: run make suite-build first."; exit 1; }
+	[ -z "$$stale" ] || { echo "$$stale changed after the last build: run make build first."; exit 1; }
 	@python3 tools/parity_inventory.py documentation/parity/parity-map.json \
 		$(PARITY_SOURCES)/legacy $(PARITY_SOURCES)/bp dist/oss/c4z documentation/parity/inventory.md \
 		$(if $(FAMILY),--family "$(FAMILY)")

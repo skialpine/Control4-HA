@@ -134,17 +134,19 @@ function C.case(T, name, fn)
   end
 end
 
---- A setpoint notify as the proxy displays it in scale D, whatever scale it was told in.
+--- A device with reportScale has its setpoints told in that unit, unrounded: check one against Celsius `c`.
+--- @param T table
+--- @param label string
 --- @param params table<string, string>|nil
---- @param D "C"|"F"
+--- @param c number|nil
 --- @param device ThermostatDevice
---- @return string|nil
-local function displayedSetpoint(params, D, device)
-  if not (params and tonumber(params.SETPOINT) and params.SCALE) then
-    return nil
-  end
-  return Scale.format(
-    Scale.shown(Scale.fromScale(tonumber(params.SETPOINT), params.SCALE), D, Scale.resolution(device.step))
+local function unrounded(T, label, params, c, device)
+  T.eq(label .. ", in the device's unit", params and params.SCALE, device.reportScale)
+  local told = params and tonumber(params.SETPOINT)
+  T.check(
+    label .. ", unrounded",
+    told ~= nil and c ~= nil and math.abs(told - Scale.toScale(c, device.reportScale)) < 1e-6,
+    params
   )
 end
 
@@ -294,30 +296,53 @@ function C.run(T, rig)
     C.case(T, name, function()
       local h = fresh(rig)
       local p = h.proxy
-      local kind = device.humidity.setpoints
-      local command = "SET_SETPOINT_" .. kind:upper()
-      local notify = kind:upper() .. "_SETPOINT_CHANGED"
+      local kind = Caps.humidityKinds(device)[1]
+      local current = device.humidity ~= nil and device.humidity.current == true
       T.eq(
-        name .. ": only the humidity dial requests temperature display",
+        name .. ": a humidity-only proxy shows its current humidity on the temperature dial",
         p.caps.HAS_TEMPERATURE,
-        tostring(probe.profile.humidityDial and device.humidity.current)
+        tostring(current)
       )
-      T.eq(name .. ": no scale control", p:last("SCALE_CHANGED"), nil)
-      local initial = h.device.state()[kind]
-      local target = initial + device.humidity.step
-      p:send(command, { SETPOINT = tostring(target) })
-      h.clock.run(ms)
-      T.eq(name .. ": the target reaches the entity", h.device.state()[kind], target)
-      T.eq(name .. ": HA confirms the new setpoint", p:last(notify), { SETPOINT = tostring(target) })
-      p:send("SET_MODE_HUMIDITY", { MODE = "Manual" })
-      h.clock.run(ms)
-      T.eq(name .. ": custom mode reaches the entity", h.device.state().humidityMode, "Manual")
+      T.eq(name .. ": no scale control", p.caps.CAN_CHANGE_SCALE, "false")
+      local dial = p:last("TEMPERATURE_CHANGED")
+      if current and dial then
+        T.eq(
+          name .. ": the proxy's scale is the one the humidity is told in",
+          p:last("SCALE_CHANGED"),
+          { SCALE = dial.SCALE }
+        )
+      end
+      local notify, target
+      if kind then
+        notify = kind:upper() .. "_SETPOINT_CHANGED"
+        local initial = h.device.state()[kind]
+        local step = device.humidity.step
+        target = initial + step <= device.humidityRanges[kind].max and initial + step or initial - step
+        p:send("SET_SETPOINT_" .. kind:upper(), { SETPOINT = tostring(target) })
+        h.clock.run(ms)
+        T.eq(name .. ": the target reaches the device", h.device.state()[kind], target)
+        T.eq(name .. ": the proxy shows the new setpoint", p:last(notify), { SETPOINT = tostring(target) })
+      end
+      local mode0 = h.device.state().humidityMode
+      for _, mode in ipairs(device.humidityModes) do
+        if mode ~= mode0 then
+          p:send("SET_MODE_HUMIDITY", { MODE = mode })
+          h.clock.run(ms)
+          T.eq(name .. ": a humidity mode of the device's own reaches it", h.device.state().humidityMode, mode)
+          break
+        end
+      end
       h.device.drop()
       h.clock.run(ms)
-      T.eq(name .. ": offline withdraws humidity controls", p.caps["CAN_" .. kind:upper()], "false")
+      T.eq(name .. ": offline withdraws the humidity reading", p.caps.HAS_HUMIDITY, "false")
+      if kind then
+        T.eq(name .. ": offline withdraws humidity controls", p.caps["CAN_" .. kind:upper()], "false")
+      end
       h.device.back()
       h.clock.run(ms)
-      T.eq(name .. ": reconnect restores the target", p:last(notify), { SETPOINT = tostring(target) })
+      if kind then
+        T.eq(name .. ": reconnect restores the target", p:last(notify), { SETPOINT = tostring(target) })
+      end
       finish(h)
     end)
     return
@@ -372,11 +397,11 @@ function C.run(T, rig)
     )
     for _, kind in ipairs(setpointKinds) do
       local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
-      T.eq(
-        name .. ": the Celsius display preserves the target",
-        displayedSetpoint(params, "C", device),
-        Scale.format(shown(h.device.state()[kind], "C", device))
-      )
+      if device.reportScale then
+        unrounded(T, name .. ": the " .. kind .. " setpoint", params, h.device.state()[kind], device)
+      else
+        T.eq(name .. ": the " .. kind .. " setpoint is told in Celsius", params and params.SCALE, "C")
+      end
     end
     finish(h)
   end)
@@ -397,7 +422,11 @@ function C.run(T, rig)
           local after = h.device.state()[kind]
           T.eq(name .. ": the device holds " .. Scale.format(value) .. " " .. D, shown(after, D, device), value)
           local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
-          T.eq(name .. ": and the proxy shows it", displayedSetpoint(params, D, device), Scale.format(value))
+          if device.reportScale then
+            unrounded(T, name .. ": and the proxy is told it", params, after, device)
+          else
+            T.eq(name .. ": and the proxy shows it", params, { SETPOINT = Scale.format(value), SCALE = D })
+          end
         end
       end
       finish(h)
@@ -479,10 +508,13 @@ function C.run(T, rig)
     h.device.back()
     h.clock.run(ms)
     T.eq(name .. ": CONNECTION true again", p.connected, true)
-    if kind and state[kind] ~= nil then
+    if kind and state[kind] ~= nil and device.reportScale then
+      local params = p:last(kind:upper() .. "_SETPOINT_CHANGED")
+      unrounded(T, name .. ": the proxy is told the device's setpoint", params, h.device.state()[kind], device)
+    elseif kind and state[kind] ~= nil then
       T.eq(
         name .. ": the proxy shows the device's setpoint",
-        displayedSetpoint(p:last(kind:upper() .. "_SETPOINT_CHANGED"), p.scale or "F", device),
+        p:last(kind:upper() .. "_SETPOINT_CHANGED").SETPOINT,
         Scale.format(shown(h.device.state()[kind], p.scale or "F", device))
       )
     end
@@ -512,11 +544,22 @@ function C.run(T, rig)
       local target = Scale.fromScale(another(c, kind, D, device), D)
       h.device.set({ [kind] = target })
       h.clock.run(ms)
-      T.eq(
-        name .. ": the proxy shows the device's " .. kind .. " setpoint",
-        displayedSetpoint(h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED"), D, device),
-        Scale.format(shown(h.device.state()[kind], D, device))
-      )
+      local params = h.proxy:last(kind:upper() .. "_SETPOINT_CHANGED")
+      if device.reportScale then
+        unrounded(
+          T,
+          name .. ": the proxy is told the device's " .. kind .. " setpoint",
+          params,
+          h.device.state()[kind],
+          device
+        )
+      else
+        T.eq(
+          name .. ": the proxy shows the device's " .. kind .. " setpoint",
+          params.SETPOINT,
+          Scale.format(shown(h.device.state()[kind], D, device))
+        )
+      end
     end
     finish(h)
   end)

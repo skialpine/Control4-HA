@@ -36,7 +36,7 @@ do
   local request = requests[#requests]
   T.eq("one scoped path", request.url, "https://ha.test:8123/api/states/light.lab")
   T.eq("auth stays in header", request.headers, { Authorization = "Bearer private-snapshot-token" })
-  T.eq("raw private request", { request.options.rawBody, request.options.privateRequest }, { true, true })
+  T.eq("raw private request", { request.options.rawBody, request.options.privateUrl }, { true, true })
   T.eq(
     "TLS verification and explicit trust",
     { request.options.ssl_verify_host, request.options.ssl_verify_peer, request.options.ssl_cabundle },
@@ -198,7 +198,7 @@ do
   T.eq("bounded raw private request", {
     posted.options.maxBytes,
     posted.options.rawBody,
-    posted.options.privateRequest,
+    posted.options.privateUrl,
   }, { 262144, true, true })
   posted.promise:resolve({ body = '{"ids":[],"rows":[],"total":0}' })
   T.truthy("successful empty native catalog retains array identity", codec.isArray(result.rows))

@@ -1596,7 +1596,7 @@ for _, familyName in ipairs({ "light", "switch" }) do
   T.eq(familyName .. " startup/selection never sends LED commands", #c.sent, 0)
   local page = view()
   if familyName == "light" then
-    -- test/test_setup_indicator_ui.js renders this file as the driver's state,
+    -- test/setup-indicator-ui.test.mjs renders this file as the driver's state,
     -- so the page is tested against what the driver sends.
     local file = assert(io.open(root .. "test/fixtures/setup-state-indicator.json"))
     local fixture = codec.decode(file:read("*a"))

@@ -48,9 +48,7 @@ local PROFILE_BOOLEANS = {
   outdoor = true,
   presets = true,
   customFanModes = true,
-  customHumidityModes = true,
   humidityOnly = true,
-  humidityDial = true,
 }
 local PROFILE_LISTS = {
   hvacModes = true,
@@ -80,9 +78,6 @@ local DEVICE_FIELDS = {
   step = true,
   temperatureStep = true,
   reportScale = true,
-  temperatureResolution = true,
-  setpointResolution = true,
-  setpointOrigin = true,
   deadband = true,
   hvacModes = true,
   fanModes = true,
@@ -476,8 +471,6 @@ local GIVEN_FIELDS = {
   holds = true,
   extras = true,
   customFanModes = true,
-  customHumidityModes = true,
-  humidityDial = true,
 }
 
 --- The profile fields driver.xml holds, each by the capability that holds it.
@@ -871,12 +864,8 @@ function Caps.device(d, profile)
   end
   out.step = step(errors, d.step, "step", Caps.STEP)
   out.reportScale = (d.reportScale == "F" or d.reportScale == "C") and d.reportScale or nil
-  out.setpointOrigin = Scale.finite(d.setpointOrigin) and d.setpointOrigin or nil
-  for _, name in ipairs({ "temperatureResolution", "setpointResolution" }) do
-    local res = d[name]
-    if type(res) == "table" and positive(res.c) and positive(res.f) then
-      out[name] = { c = res.c, f = res.f }
-    end
+  if d.reportScale ~= nil and out.reportScale == nil then
+    errors[#errors + 1] = 'reportScale must be "C" or "F"; ignored'
   end
   out.temperatureStep = step(errors, d.temperatureStep, "temperatureStep", Caps.STEP)
   out.ranges = {}
@@ -906,7 +895,8 @@ function Caps.device(d, profile)
     out.hvacModes = profile.hvacModes
   end
   out.fanModes = modes(errors, d, "fanModes", profile.fanModes, nil, profile.customFanModes) or profile.fanModes or {}
-  out.humidityModes = modes(errors, d, "humidityModes", profile.humidityModes, nil, profile.customHumidityModes)
+  -- driver.xml's humidity_modes is only the list the proxy starts with: a device's own replaces it, as the proxy allows.
+  out.humidityModes = modes(errors, d, "humidityModes", profile.humidityModes, nil, profile.humidity)
     or profile.humidityModes
     or {}
   if profile.holds == "library" then
@@ -944,7 +934,14 @@ function Caps.device(d, profile)
           errors[#errors + 1] = "humidity.deadband must be a whole percent; ignored"
         end
       end
-      h.step = positive(d.humidity.step) and d.humidity.step or 1
+      h.step = 1
+      if d.humidity.step ~= nil then
+        if whole(d.humidity.step) and d.humidity.step >= 1 then
+          h.step = d.humidity.step
+        else
+          errors[#errors + 1] = "humidity.step must be a whole percent of 1 or more; ignored"
+        end
+      end
       out.humidity = h
     end
   end
@@ -1218,8 +1215,8 @@ end
 --- @return ThermostatDynamicCaps
 function Caps.dynamic(device, profile)
   local canHeat, canCool, canAuto, single = Caps.model(device.setpoints, device.hvacModes)
-  local res = device.setpointResolution or Scale.resolution(device.step)
-  local tres = device.temperatureResolution or Scale.resolution(device.temperatureStep)
+  local res = Scale.resolution(device.step)
+  local tres = Scale.resolution(device.temperatureStep)
   local humidityKinds = set(Caps.humidityKinds(device))
   local hasHumidity = device.humidity ~= nil and device.humidity.current
   --- @type ThermostatDynamicCaps
@@ -1229,7 +1226,7 @@ function Caps.dynamic(device, profile)
     CAN_AUTO = canAuto,
     HAS_SINGLE_SETPOINT = single,
     CAN_CHANGE_SCALE = not profile.humidityOnly,
-    HAS_TEMPERATURE = not profile.humidityOnly or (profile.humidityDial and hasHumidity),
+    HAS_TEMPERATURE = not profile.humidityOnly or hasHumidity,
     HAS_OUTDOOR_TEMPERATURE = device.outdoor,
     HAS_HUMIDITY = hasHumidity,
     CAN_HUMIDIFY = humidityKinds.humidify == true,

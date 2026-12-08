@@ -1,24 +1,20 @@
 # Release manuals and tools
 
-The skill archive includes a **release** folder beside this reference. Read its
-`VERSION` first. The manuals below come from the same source tree as the driver
-packages. In a source checkout, read the same paths from the repository root.
+The documents below are in the
+[Control4-HA repository](https://github.com/skialpine/Control4-HA). Read them at
+the tag of the installed release: on GitHub, switch from `main` to that tag. Each
+release also attaches the Quick Start and Installation Manual PDFs. In a source
+checkout, read the same paths from the repository root.
 
-| Task | Manual in the skill archive |
+| Task | Document |
 | --- | --- |
-| Start a fresh installation, select driver packages, or hand off to an installer | [Installation](release/documentation/installation.md) |
-| Check supported versions, original driver identities, and migration types | [Compatibility](release/documentation/compatibility.md) |
-| Set the Coordinator address, authentication, or certificate properties | [Connection](release/documentation/connection.md) |
-| Choose a native or companion device, recover selection, or program buttons and indicators | [Device Setup](release/documentation/device-setup.md) |
-| Connect a paddle to an existing Control4 light or group | [Connected lighting](release/documentation/connected-control4-lighting.md) |
-| Review the exact Quick Setup and switch migration steps in Composer | [Coordinator Documentation](release/drivers/coordinator/www/documentation/index.md) |
-| Check the current release channel and update behavior | [Driver releases](release/documentation/build.md#check-for-a-driver-release) |
-| See which checks ran on HA, Director and physical hardware | [Qualification](release/documentation/first-demo-packages.md) |
-
-The archive includes the installer references and the qualification summary.
-Engineering source, test inputs and lab receipts cited by those manuals are
-kept with the project. For public source and test documentation, use the same
-release tag in the [Control4-HA repository](https://github.com/skialpine/Control4-HA/releases).
+| Start a fresh installation, select driver packages, or hand off to an installer | [Installation](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md) |
+| Check supported versions, original driver identities, and migration types | [Compatibility](https://github.com/skialpine/Control4-HA/blob/main/documentation/compatibility.md) |
+| Set the Coordinator address, authentication, or certificate properties | [Connection](https://github.com/skialpine/Control4-HA/blob/main/documentation/connection.md) |
+| Choose a native or companion device, recover selection, or program buttons and indicators | [Device Setup](https://github.com/skialpine/Control4-HA/blob/main/documentation/device-setup.md) |
+| Connect a paddle to an existing Control4 light or group | [Connected lighting](https://github.com/skialpine/Control4-HA/blob/main/documentation/connected-control4-lighting.md) |
+| Review the exact Quick Setup and switch migration steps in Composer | [Coordinator Documentation](https://github.com/skialpine/Control4-HA/blob/main/drivers/coordinator/www/documentation/index.md) |
+| Check the current release channel and update behavior | [Update the drivers](https://github.com/skialpine/Control4-HA/blob/main/documentation/updates.md) |
 
 Use an assistant that loads Agent Skills, such as Codex or Claude Code. To
 inspect or configure Home Assistant from the assistant, connect an

@@ -459,7 +459,15 @@ do
     drift,
     "original: matches, replacement: matches, other members missing: 0, changed: 1, unexpected: 0 (element.levelRate)"
   )
-  T.excludes("Trace excludes scene names", drift, "Outside")
+  -- Only the trace: the logging hook reports a rejection that settles before the chain adopts it, as the
+  -- synchronous timers here make it, at the Error level.
+  local traced = {}
+  for line in drift:gmatch("[^\n]+") do
+    if line:find("[TRACE]", 1, true) then
+      traced[#traced + 1] = line
+    end
+  end
+  T.excludes("Trace excludes scene names", table.concat(traced, "\n"), "Outside")
 
   local unavailable = transfer("<invalid/>")
   T.eq(

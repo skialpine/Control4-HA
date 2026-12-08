@@ -209,15 +209,16 @@ gen-squishy: ## Auto-generate squishy files from .c4zproj
 .PHONY: update-xml update-xml-version update-xml-modified
 update-xml: update-xml-version update-xml-modified ## Stamp version + modified in driver.xml
 
-# build.yml passes the tag's date on a tag build: the updater compares this with
+# build.yml passes the tag's version on a tag build: the updater compares this with
 # the release tag, and the runner's own date is UTC.
-DRIVER_VERSION ?= $(shell python3 tools/release_version.py current)
+# Releases are numbered, so an ordinary build sorts after every release on its date.
+DRIVER_VERSION ?= $(shell date +'%Y%m%d99')
 
 update-xml-version: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		for driver_dir in build/$$build/drivers/*/; do \
 			$(VENV_PY) tools/package.py xml-set \
-				"$${driver_dir}driver.xml" version "$(DRIVER_VERSION)" || exit 1; \
+				"$${driver_dir}driver.xml" version "$(DRIVER_VERSION)"; \
 		done; \
 	done
 
@@ -279,34 +280,92 @@ docs-pdf: $(VENV_STAMP)
 # A host in embedded_drivers is packaged after the rest, with the .c4z of each driver it names in its c4z/ folder.
 # Each oss package carries LICENSE, which preprocess.py lists in its build copy of driver.c4zproj.
 package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
-	@embedded=$$($(VENV_PY) tools/package.py embedded-drivers .copier-answers.yml) || exit 1; \
-	for build in $(DISTRIBUTIONS); do \
+	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/c4z" "dist/$$build/source"; \
 		for driver_dir in build/$$build/drivers/*/; do \
 			dir=$$(basename "$$driver_dir"); \
-			case " $$embedded " in *" $$dir:"*) continue ;; esac; \
+			case "$$dir" in coordinator) continue ;; esac; \
 			pwd_saved="$$(pwd)"; \
 			cd "build/$$build/drivers/$$dir" && \
 			"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.c4zproj && \
 			cd "$$pwd_saved" || exit 1; \
 		done; \
-		for pair in $$embedded; do \
-			host="build/$$build/drivers/$${pair%%:*}"; \
-			[ -d "$$host" ] || { echo "embedded_drivers names $${pair%%:*}, which $$build has no driver folder for"; exit 1; }; \
-			mkdir -p "$$host/c4z" || exit 1; \
-			find "$$host/c4z" -maxdepth 1 -type f -name '*.c4z' -delete || exit 1; \
-			for child in $$(printf '%s\n' "$${pair#*:}" | tr ',' ' '); do \
-				archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/$$child/driver.c4zproj") || exit 1; \
-				cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
-			done; \
-			sed 's#<Items>#<Items><Item type="dir" c4zDir="c4z" name="c4z" recurse="true" exclude="false"/>#' \
-				"$$host/driver.c4zproj" > "$$host/driver.embed.c4zproj"; \
-			grep -q 'c4zDir="c4z"' "$$host/driver.embed.c4zproj" || { echo "$$host/driver.c4zproj has no <Items> to add c4z/ to"; exit 1; }; \
-			pwd_saved="$$(pwd)"; \
-			cd "$$host" && \
-			"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.embed.c4zproj && \
-			cd "$$pwd_saved" || exit 1; \
-		done; \
+		host="build/$$build/drivers/coordinator"; \
+		[ -d "$$host" ] || { echo "embedded_drivers names coordinator, which $$build has no driver folder for"; exit 1; }; \
+		mkdir -p "$$host/c4z"; \
+		[ -d "build/$$build/drivers/alarm" ] || { echo "embedded_drivers names alarm, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/alarm/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/binary-sensor" ] || { echo "embedded_drivers names binary-sensor, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/binary-sensor/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/blinds" ] || { echo "embedded_drivers names blinds, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/blinds/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/climate" ] || { echo "embedded_drivers names climate, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/climate/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/event" ] || { echo "embedded_drivers names event, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/event/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan" ] || { echo "embedded_drivers names fan, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_1-speed" ] || { echo "embedded_drivers names fan_1-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_1-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_2-speed" ] || { echo "embedded_drivers names fan_2-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_2-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_3-speed" ] || { echo "embedded_drivers names fan_3-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_3-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_4-speed" ] || { echo "embedded_drivers names fan_4-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_4-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_5-speed" ] || { echo "embedded_drivers names fan_5-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_5-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_6-speed" ] || { echo "embedded_drivers names fan_6-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_6-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/fan_9-speed" ] || { echo "embedded_drivers names fan_9-speed, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/fan_9-speed/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/garage" ] || { echo "embedded_drivers names garage, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/garage/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/humidifier" ] || { echo "embedded_drivers names humidifier, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/humidifier/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/light" ] || { echo "embedded_drivers names light, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/light/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/lock" ] || { echo "embedded_drivers names lock, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/lock/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/media-apps" ] || { echo "embedded_drivers names media-apps, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/media-apps/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/media-player" ] || { echo "embedded_drivers names media-player, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/media-player/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/select" ] || { echo "embedded_drivers names select, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/select/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/sensor" ] || { echo "embedded_drivers names sensor, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/sensor/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/switch" ] || { echo "embedded_drivers names switch, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/switch/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		sed 's#<Items>#<Items><Item type="dir" c4zDir="c4z" name="c4z" recurse="true" exclude="false"/>#' \
+			"$$host/driver.c4zproj" > "$$host/driver.embed.c4zproj"; \
+		grep -q 'c4zDir="c4z"' "$$host/driver.embed.c4zproj" || { echo "$$host/driver.c4zproj has no <Items> to add c4z/ to"; exit 1; }; \
+		pwd_saved="$$(pwd)"; \
+		cd "$$host" && \
+		"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.embed.c4zproj && \
+		cd "$$pwd_saved" || exit 1; \
 		if [ -e "build/$$build/.encrypted" ]; then \
 			rm -rf "dist/$$build/source"; \
 			echo "$$build: encrypted; removed the plain-text dist/$$build/source"; \
@@ -324,13 +383,18 @@ zip: $(VENV_STAMP) ## Zip the c4z/ and docs/ subfolders per distribution
 	done
 
 # ─── Verify ───────────────────────────────────────────────────────────────────
-# Every archive must match the revision used for this build.
+# What CI checks once `make build` has run. The version is checked only when
+# DRIVER_VERSION is given, as CI gives the tag's number on a tag build
+# (tools/package.py tag-version): today's date can turn over between two runs.
+
+VERIFY_VERSION := $(if $(filter environment command,$(origin DRIVER_VERSION)),verify-version)
+
 .PHONY: verify verify-pdfs verify-size verify-version verify-clean
 ifeq ($(DRIVERS),)
 verify:
 	@echo "No drivers/*/driver.xml yet: nothing to verify."
 else
-verify: verify-pdfs verify-size verify-version verify-clean ## Check what the build made, as CI does
+verify: verify-pdfs verify-size $(VERIFY_VERSION) verify-clean ## Check what the build made, as CI does
 endif
 
 verify-pdfs: $(VENV_STAMP)
@@ -364,7 +428,8 @@ verify-clean:
 # fail on a bare `luajit <file>` with "attempt to index global 'C4'". A test that
 # defines its own C4 still wins, since it assigns after the preload has run.
 # tools/test_*.py are stdlib unittest, run with python3 as preprocess.py is, so need no .venv.
-test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/test_*.py)
+# test/*.test.mjs are node:test suites, run only in a repo that has them; it pins .node-version.
+test: ## Run the Lua test suite (test/test_*.lua), the tools' tests (tools/test_*.py) and test/*.test.mjs
 	@found=0; \
 	for f in test/test_*.lua; do \
 		[ -e "$$f" ] || continue; \
@@ -379,6 +444,8 @@ test: ## Run the Lua test suite (test/test_*.lua) and the tools' tests (tools/te
 		echo "==> $$f"; \
 		python3 "$$f" || exit 1; \
 	done
+	@set -- test/*.test.mjs; \
+	if [ -e "$$1" ]; then echo "==> node --test $$*"; node --test "$$@" || exit 1; fi
 
 # ─── Icons ────────────────────────────────────────────────────────────────────
 

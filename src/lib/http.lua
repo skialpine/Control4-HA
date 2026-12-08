@@ -18,15 +18,7 @@ local MAX_TIMEOUT = 300
 local DEFAULT_TIMEOUT = 30
 
 --- The options this library reads itself. Any other option is the controller's, passed to it.
--- Suite changes, pending upstream: rawBody and privateRequest.
-local OWN_OPTIONS = {
-  maxBytes = true,
-  onHeaders = true,
-  privateUrl = true,
-  privateRequest = true,
-  maxRedirects = true,
-  rawBody = true,
-}
+local OWN_OPTIONS = { maxBytes = true, onHeaders = true, privateUrl = true, maxRedirects = true, rawBody = true }
 
 --- The transfer error the controller reports when a transfer runs out of time (curl's).
 local TIMED_OUT = 28
@@ -49,8 +41,6 @@ end
 --- @field connect_timeout? number Seconds to wait for the connection, at most `timeout`.
 --- @field maxBytes? integer The largest body taken, in bytes. A longer one stops the transfer as soon as it passes
 --- this, or before it starts when its Content-Length says so, and the request rejects with `tooLarge`.
---- @field rawBody? boolean Retain response bytes instead of automatic JSON decoding; default false.
---- @field privateRequest? boolean Hide URL and all request parameters at every trace level, including Ultra.
 --- @field onHeaders? fun(code: integer, headers: table<string, string>): any Sees the answer's status and headers
 --- before its body. A value other than nil or false refuses the answer: the transfer stops, and the request rejects
 --- with that value as `refused`.
@@ -59,6 +49,8 @@ end
 --- @field maxRedirects? integer The most redirects followed when the controller hands one back unfollowed, to an http or
 --- https address. Each is a transfer of its own with the same options. A 303, or a POST's 301 or 302, is followed with
 --- a GET, any other keeps the method and body, and credential headers aren't sent on to another site.
+--- @field rawBody? boolean Hands back a JSON answer's body as it came, a string, for a caller that decodes it itself:
+--- the decode here drops a null and doesn't tell an empty object from an empty array.
 
 --- @class HTTPResponse
 --- @field url? string The URL of the request, or the one a followed redirect led to; absent with `privateUrl`.
@@ -74,8 +66,8 @@ end
 --- @field body string|table<string, any> The body of the response.
 --- @field refused? any What `onHeaders` refused the answer with.
 --- @field tooLarge? boolean The body passed `maxBytes`.
---- @field timedOut? boolean The transfer ran out of time. Reported only with `maxBytes`, `onHeaders`, `privateUrl` or
---- `maxRedirects`.
+--- @field timedOut? boolean The transfer ran out of time. Reported only with `maxBytes`, `onHeaders`, `privateUrl`,
+--- `maxRedirects` or `rawBody`.
 
 --- @param code any
 --- @return boolean passing A response on the way to the answer: an interim response or a redirect.
@@ -329,7 +321,7 @@ end
 --- @diagnostic disable-next-line: unused
 function Http:request(method, url, data, headers, options)
   options = options or {}
-  local private = options.privateUrl == true or options.privateRequest == true
+  local private = options.privateUrl == true
   -- Redaction deep-copies the request, so skip it entirely unless the line will
   -- actually be emitted. Arguments are evaluated before the level is checked
   -- inside the logger, which would otherwise pay this cost on every request at
@@ -344,9 +336,9 @@ function Http:request(method, url, data, headers, options)
       "Http:request(%s, %s, %s, %s, %s)",
       method,
       private and "<private URL>" or redact.forLog(url),
-      options.privateRequest and "<private>" or redact.forLog(data),
-      options.privateRequest and "<private>" or redact.forLog(headers),
-      options.privateRequest and "<private>" or redact.forLog(traced)
+      redact.forLog(data),
+      redact.forLog(headers),
+      redact.forLog(traced)
     )
   end
   local d = deferred.new()

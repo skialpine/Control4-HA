@@ -1,11 +1,6 @@
 .setup { max-width: 860px; }
 .setup h1, .setup dd, .setup-choice span { overflow-wrap: anywhere; }
 .setup .support-section { margin: 8px 0; }
-.setup .property-entry { display: flex; align-items: start; gap: 6px; }
-.setup .property-entry input { min-width: 0; flex: 1; }
-.setup .property-entry button { flex: none; }
-.setup .pfields > div { min-width: 0; }
-.setup .readout { overflow-wrap: anywhere; }
 #button-settings .pfields { grid-template-columns: minmax(0, 1fr); max-width: 36rem; }
 #button-behavior-summary { overflow-wrap: anywhere; }
 #app-link-settings { margin-top: 8px; }

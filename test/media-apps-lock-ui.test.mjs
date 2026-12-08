@@ -1,9 +1,9 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const test = require("node:test");
-const vm = require("node:vm");
-const elementLookup = require("./html-fixture");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import elementLookup from "./html-fixture.mjs";
 
 test("Change device is locked while a Media Player's apps are being added", () => {
   const document = {
@@ -17,7 +17,7 @@ test("Change device is locked while a Media Player's apps are being added", () =
     }), "src/ha/setup.html"),
   };
   let options, busyChanged, adding = false;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/ha/setup.js"), "utf8"), {
+  vm.runInNewContext(fs.readFileSync(path.join(import.meta.dirname, "../src/ha/setup.js"), "utf8"), {
     document,
     window: { addEventListener() {} },
     clearTimeout() {},

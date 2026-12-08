@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "7a8fd9412889852a51351e950322fb0378e7a0b4",
+      "revision": "04995439591bb53532fbe9d1f11d8ae39bdcc56c",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "4c39dcd7161513c4a636939416e2f223006efbbe2df7a1e3b852c38b3469b120",
+          "sha256": "e9001fc84f27a9dd3fea83a80249d849341ba4366aa22701050717d8c1a3f60c",
           "changes": "Unmodified copy"
         },
         {
@@ -215,8 +215,8 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "ede69045ea5c7fbf21985c380128d857ab61bf341393e524ac7636a10eb9df4f",
-          "changes": "OSS template guidance with the suite build and release revision instructions retained"
+          "sha256": "187a75d4deeb4ab2f11ea7739c0d98a92ce8d6f453c803327cd52508634ef9d2",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".gitignore",
@@ -227,14 +227,14 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "69c56b42b41711316954f4713447a493fdd572bfbcf26dd9a400dc8ce7514bd0",
-          "changes": "OSS-only Copier targets and license checks, keeping the suite revision and configured archive roster"
+          "sha256": "3853d4adb5ed586dc7914b1bb4e651c47129704da94b2ca4895b21a3feb17c45",
+          "changes": "Unmodified copy"
         },
         {
           "path": "tools/package.py",
           "source_path": "template/tools/package.py",
-          "sha256": "ecfe9d6922f6cf438a56af08c02371fc70d53ff171c12b289b3bdc406fd914fb",
-          "changes": "Adopt upstream license verification alongside suite revision validation and embedded archive roster helpers"
+          "sha256": "e85d1636ae5ba1194886a6643ce032acd3b7b31cf7d21a69f317b2a7e7aadcb7",
+          "changes": "Unmodified copy"
         },
         {
           "path": "tools/deps.py",
@@ -245,8 +245,8 @@
         {
           "path": "tools/test_package.py",
           "source_path": "template/tools/test_package.py",
-          "sha256": "16044ea33d60956b2f94909f196b10ba565a8c07a06e3713b6cbf6c68fc4509d",
-          "changes": "Preserve suite revision tests with the tagged filename validation and 4 MiB boundaries. Exercise valid and invalid project revisions when stamping and checking packages. Verify that the configured archive roster follows edits and rejects invalid paths"
+          "sha256": "ac3c27eced932911491267d9c2dcdf483bee3450f1e4ffc7912718ff4ffcc981",
+          "changes": "Unmodified copy"
         },
         {
           "path": "tools/test_support_code.py",
@@ -275,7 +275,7 @@
         {
           "path": "tools/docs.py",
           "source_path": "template/tools/docs.py",
-          "sha256": "536701e8e00aba19bd0f89ac204da0b6ac65be59980a43a9fbb225e901dad87d",
+          "sha256": "d1d57418f857966138ae550a2bbbb6b31c662c7167a203ec3dd60dd2a6218476",
           "changes": "Unmodified copy"
         },
         {
@@ -327,21 +327,9 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_values_property.lua",
-          "source_path": "template/test/test_values_property.lua",
-          "sha256": "a5b65386c1b084390f476c25ddbc3e835bcfa6e4459e5f4342261fd8316f17c5",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_saved_entries_without_ids.lua",
           "source_path": "template/test/test_saved_entries_without_ids.lua",
           "sha256": "4af6a247d34a0051da1bb1de16792a90be6c8c51493c8da1932b7cfcba2a8255",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_persist_undecodable.lua",
-          "source_path": "template/test/test_persist_undecodable.lua",
-          "sha256": "033873080691a35d2e8e003da2fc5eecaae0d2ba90b6af6cef206078f0ed338f",
           "changes": "Unmodified copy"
         },
         {
@@ -357,63 +345,21 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_drivercentral.lua",
-          "source_path": "template/test/test_drivercentral.lua",
-          "sha256": "07cdccfe4b732454dde8fe6e6cc8ff1bd6e294d75822b1689e7c6044942c49b5",
-          "changes": "Skips when the commercial client is absent, which an OSS-only render lacks; pending upstream"
-        },
-        {
-          "path": "test/test_values_labels.lua",
-          "source_path": "template/test/test_values_labels.lua",
-          "sha256": "03d78b966497d54c6ba24c1353b87473f60a9bfc2318baf9499261b44b856363",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/testlib.lua",
           "source_path": "template/test/testlib.lua",
           "sha256": "a64dfe835e78f9f3e3953e67f49fbbbb3e08cd0c86d88fcfbe0d262074eda0c4",
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_persist_missing_key.lua",
-          "source_path": "template/test/test_persist_missing_key.lua",
-          "sha256": "01d076fe72497a0677823f6cb76773ad72203e2128d810a936a0f8fec8db8187",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_c4_shim.lua",
           "source_path": "template/test/test_c4_shim.lua",
-          "sha256": "f4f99cac542c4db7434a0dee1c943b4f6fe3315d055330c6b7bad12252a73ec3",
+          "sha256": "7234e357f20f1a7ae83d1bcf374f78c16481035e093305a4ce7f180314373f6a",
           "changes": "Unmodified copy"
         },
         {
           "path": "test/test_show_only_in_room.lua",
           "source_path": "template/test/test_show_only_in_room.lua",
           "sha256": "b1b489b13a178e768085d4876155ad56ead9e76c74880516f13a3358d4568b25",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_bindings_static_connections.lua",
-          "source_path": "template/test/test_bindings_static_connections.lua",
-          "sha256": "829307c9126a5eae3f3c5137738d7362b6a8ab0ecc33c6d7901e345b8fa96d94",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_github_updater_write.lua",
-          "source_path": "template/test/test_github_updater_write.lua",
-          "sha256": "abe0a3e32bed89737e852b8c9683efd7fe24decd906f4838bdfda7aa5b6a6c9a",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_github_updater_alias.lua",
-          "source_path": "template/test/test_github_updater_alias.lua",
-          "sha256": "0a78225b035c3bc106ae180530d31ad7a0b773dc7eb81f7e059c21bdbea50107",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_github_updater_self_last.lua",
-          "source_path": "template/test/test_github_updater_self_last.lua",
-          "sha256": "7f9d405bf20abcc8a525a9d68be5528817106dd37602e65107fe4c8758d86ed6",
           "changes": "Unmodified copy"
         },
         {
@@ -429,39 +375,9 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_github_updater_one_at_a_time.lua",
-          "source_path": "template/test/test_github_updater_one_at_a_time.lua",
-          "sha256": "ccbb295a82a3c7eb905df8f7828245d041730387a65baf98994e6398ccc9c37f",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_persist_write_behind.lua",
-          "source_path": "template/test/test_persist_write_behind.lua",
-          "sha256": "e86e67fc19aae99e6b0ecfc2f2e5f90b88d04720b2b0c13bf5379f98f863d361",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_bindings_rename.lua",
-          "source_path": "template/test/test_bindings_rename.lua",
-          "sha256": "cb16026f6a91fee8f7ecb4833cb087a140e899be56c3bd8d9e6ba44c6f72bc4c",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_ui_devices.lua",
-          "source_path": "template/test/test_ui_devices.lua",
-          "sha256": "fad80b6f6c6b35bdaa29cb0422c762d0d0267e94ec1c8fa1ae6804c5e24178ab",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_light_conformance.lua",
           "source_path": "template/test/test_light_conformance.lua",
           "sha256": "2d5fd55d7e9088be9b015608da096ae7fc70106be20333a972e7bbd38fbee9cf",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/dc_cloud.lua",
-          "source_path": "template/test/dc_cloud.lua",
-          "sha256": "f0758f6655f678401bdfee8a0046a85cbe8a93d76d842a2baf69b26c48c3ad65",
           "changes": "Unmodified copy"
         },
         {
@@ -473,13 +389,7 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "5547d2f68d18cbfd98de2a7951574032c3a002dfca6f261d244959590c43d1ce",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_update_property.lua",
-          "source_path": "template/test/test_update_property.lua",
-          "sha256": "bde48073e81ccd6d438ae0dc74dc86259b72304b05e482ec5233f81b1da520b3",
+          "sha256": "3c8332b173448893e8e23e657ba4328de01870b9c5b937c588c964309ec09ab1",
           "changes": "Unmodified copy"
         },
         {
@@ -525,15 +435,9 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_bindings_unnamed.lua",
-          "source_path": "template/test/test_bindings_unnamed.lua",
-          "sha256": "5cff72f18aaf6708ab472da563610dc28fa848c15f7c48bc5de327952cb54777",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_companions.lua",
           "source_path": "template/test/test_companions.lua",
-          "sha256": "fd757d5b6ac5706dc048766ee6274565dc9099c7976dd7b20abfe56b9e871efa",
+          "sha256": "7117adb44a2b0e199516a06ab6da801a0d7c7f16bbb35a17d2dc7e02d70efeba",
           "changes": "Unmodified copy"
         },
         {
@@ -555,39 +459,15 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_watched_variable.lua",
-          "source_path": "template/test/test_watched_variable.lua",
-          "sha256": "fdbf3dac9e1195950bdb28997e4451d845855d385acb798a7275fcadaf20f646",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_ui_pages.lua",
-          "source_path": "template/test/test_ui_pages.lua",
-          "sha256": "dca83fc51a73c400cdeb2d1b7f0d25c34a937bac58e6baebe861976f215b1c5d",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_ui_tab_properties.lua",
-          "source_path": "template/test/test_ui_tab_properties.lua",
-          "sha256": "3e2f2c448c59ae098a237423096d427b834d7c02a30fd679caf1140f06455f36",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_shim_bindings.lua",
           "source_path": "template/test/test_shim_bindings.lua",
           "sha256": "35393905c704f09394ab274718e189ec59e42c1538e60610e4e961df1ee79b49",
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_values_ids.lua",
-          "source_path": "template/test/test_values_ids.lua",
-          "sha256": "95683309411ec2cc6c464719f1e7f4498090e00b924c20e1012efb40274b5bbb",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/test_dispatch.lua",
           "source_path": "template/test/test_dispatch.lua",
-          "sha256": "e1ad50d6e9a4612c8232748556b0215a5ba76604d4f6406c9eba382264c1e4be",
+          "sha256": "87bedafcb78cf083b54c50d715677fa4614449bb0c7bdce2540a7b702138d3dd",
           "changes": "Unmodified copy"
         },
         {
@@ -599,7 +479,7 @@
         {
           "path": "test/test_url_json.lua",
           "source_path": "template/test/test_url_json.lua",
-          "sha256": "7f0721ceadc739dabee3d3507317c721f28e0f2d993ee2740457ad091aebdd23",
+          "sha256": "a2fbf8361a95061d1a14973fc9f6050d0f461c151924a4f294960324f004fda1",
           "changes": "Unmodified copy"
         },
         {
@@ -611,19 +491,7 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "dc4e1a2749f058a7a22b5818c4effbd6a80aafe398dc75744211b7a9708a0df3",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_persist_reload.lua",
-          "source_path": "template/test/test_persist_reload.lua",
-          "sha256": "10fb519fccfdf77530e1dd6d40cf00819085119dbf4d9ebe25679f1a70b2135e",
-          "changes": "Unmodified copy"
-        },
-        {
-          "path": "test/test_ui_page_params.lua",
-          "source_path": "template/test/test_ui_page_params.lua",
-          "sha256": "5fb52242d016cc04d5b9383b75df1c6f87f2456bd3ceeab46f7ea49ce5619144",
+          "sha256": "a877caf7e5b2a7f035e65e6abe1898ea2fc10ee644bc6aee49036a8fac501201",
           "changes": "Unmodified copy"
         },
         {
@@ -639,12 +507,6 @@
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_persist_encrypted_trace.lua",
-          "source_path": "template/test/test_persist_encrypted_trace.lua",
-          "sha256": "eeb54026be81bf1da2ded1269e89e729cb6f38fc2bf9b2cca668fe1b301e6a30",
-          "changes": "Unmodified copy"
-        },
-        {
           "path": "test/light_proxy_fake.lua",
           "source_path": "template/test/light_proxy_fake.lua",
           "sha256": "cbd2ad056a01e25aac912cf590c4bcc6cb1ac256508863c654ce9906eda47d5e",
@@ -653,19 +515,19 @@
         {
           "path": "test/test_http_limits.lua",
           "source_path": "template/test/test_http_limits.lua",
-          "sha256": "249cf8fd46e0c7a9b2ac4b3418aced16f56354f999afcd843e7946d9470380aa",
+          "sha256": "bddb55f0b63d47a3d7db4a96d0f7a39887aaec95dc3ec9d533133752cecf689f",
           "changes": "Unmodified copy"
         },
         {
           "path": "test/test_http_redact.lua",
           "source_path": "template/test/test_http_redact.lua",
-          "sha256": "d40ff2c2d6aece74df2a539666cfb7e756cc6695a98f7e7f1e3c3af1a6d39003",
+          "sha256": "265c91974d9839a110bca82c8a2cea94b478b0331f138abee07ec4e4d24cb50b",
           "changes": "Unmodified copy"
         },
         {
           "path": "resources/Driver Icons.sketch",
           "source_path": "template/resources/Driver Icons.sketch",
-          "sha256": "b499b96a208a587b209340f08240d49e9e176d3c05a1ededba41faddd8afbb52",
+          "sha256": "69b33e9e404c9ca3ff1bd3a7b85b72c2897823e02ce130d4f6de4d6953d8f7f2",
           "changes": "Unmodified copy"
         },
         {
@@ -719,8 +581,8 @@
         {
           "path": "src/lib/http.lua",
           "source_path": "template/src/lib/http.lua",
-          "sha256": "626afadc4a0b1420515fb8533aec99ccff0ad93af991d6b93083d8d52f35f4d6",
-          "changes": "Adds the rawBody and privateRequest options, pending upstream"
+          "sha256": "7ea22eb7e1725aa173990c964c68239b603bebb98c7f1d3bff9fe835a7fe8c9c",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/events.lua",
@@ -743,13 +605,13 @@
         {
           "path": "src/lib/light.lua",
           "source_path": "template/src/lib/light.lua",
-          "sha256": "8ab00eb5e5e2c3dec1d7d2b42301a30fd0284bbf6f523153e5b107e2d71d72a6",
+          "sha256": "68b72d9c5540ccac3286fa421f7f4088e5d79e4d33c33f89f9c553f8366613ef",
           "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/redact.lua",
           "source_path": "template/src/lib/redact.lua",
-          "sha256": "3480675774dd4bf5bf1adcde5fb9cbd024f4b5ffe5f10f37cd30d4abd9fc91ba",
+          "sha256": "1ba390c3453e2520ae867e24b81de3f555e4f4d9fc461bc1552a14a295b67733",
           "changes": "Unmodified copy"
         },
         {
@@ -761,7 +623,7 @@
         {
           "path": "src/lib/utils.lua",
           "source_path": "template/src/lib/utils.lua",
-          "sha256": "447d00ab54bb490add206115ce7ac0a067460912246813db9300651d07e0123c",
+          "sha256": "9b749c1900375ad4edcd006b5099596b3dc7d4f38442e600eb20c02c8e9965bb",
           "changes": "Unmodified copy"
         },
         {
@@ -779,7 +641,7 @@
         {
           "path": "src/lib/logging.lua",
           "source_path": "template/src/lib/logging.lua",
-          "sha256": "7e3d188ece9eed583d0f182f29e3c6f483740348224c17e50da0150b14c0daf0",
+          "sha256": "f9b8056367e4400634689297b6e739c3e624553d4d843e37434580fcd00e7ca2",
           "changes": "Unmodified copy"
         },
         {
@@ -791,8 +653,8 @@
         {
           "path": "src/lib/ui/tab-properties.lua",
           "source_path": "template/src/lib/ui/tab-properties.lua",
-          "sha256": "daca4b285131921fd648f6004984f27ff2dd429ab370aeb42c78f4bdcb19b5d7",
-          "changes": "Unmodified copy"
+          "sha256": "a2907be0174525ad3cb18880c31daa275ae184e8094eec88bd9fe23fa619df7d",
+          "changes": "Documents the choice_labels a driver may add; pending upstream in finitelabs/control4-driver-template#312"
         },
         {
           "path": "src/lib/ui/variables.js",
@@ -821,8 +683,8 @@
         {
           "path": "src/lib/ui/page.js",
           "source_path": "template/src/lib/ui/page.js",
-          "sha256": "83ad3320cee29fab4145cd109f3e8301860ebc80ab5737ab1c006d606bb28bc6",
-          "changes": "Preserves focused edits and validation, routes a single property list to contextual sections, supports explicit form submission and read-only facts, and allows display labels to differ from stored choice values."
+          "sha256": "77ae2fbb43b8e8cfe367c8b0c235b6f02b6ad83076684e442a44b347737e5344",
+          "changes": "Properties card sections, labels, choice labels, read-only values as text, an apply button and an after-render hook; a push during an edit redraws once the field is left, and a refusal shows in place; pending upstream in finitelabs/control4-driver-template#312"
         },
         {
           "path": "src/lib/ui/collapse.js",
@@ -869,8 +731,8 @@
         {
           "path": "src/lib/ui/style.css",
           "source_path": "template/src/lib/ui/style.css",
-          "sha256": "bf6c0fe405cf28a843b597eb9e4d27b743110dc0bc73606fc47cfcdd7ce92c81",
-          "changes": "Unmodified copy"
+          "sha256": "f1a6a09f0a5462b83c39595c66577fb77836f6594a4c1796b299d9d3d96211a6",
+          "changes": "Styles for the properties card's apply button and read-only values; pending upstream in finitelabs/control4-driver-template#312"
         },
         {
           "path": "src/lib/ui/page.lua",
@@ -905,7 +767,7 @@
         {
           "path": "src/lib/light/settings.lua",
           "source_path": "template/src/lib/light/settings.lua",
-          "sha256": "f0209400215ee742f65ea0a4f57cfd325e31a1453fa9f9cacd65d8c865006d79",
+          "sha256": "6dcc0c5ff5aa21deed631b38e5cbefaa8187b82257ea091b0b9b8e345264ae54",
           "changes": "Unmodified copy"
         },
         {
@@ -941,7 +803,7 @@
         {
           "path": "src/lib/light/proxy.lua",
           "source_path": "template/src/lib/light/proxy.lua",
-          "sha256": "a3e61491c0ffb92802a53a0a7eb3e4455a7bb88b0b9527d642517d50118a6abf",
+          "sha256": "172f2ab1ff19bdab3a4e15c0fa67346c33f63187eb9f18c97a3967c381971d04",
           "changes": "Unmodified copy"
         },
         {
@@ -959,8 +821,8 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "9561d7f4280eabe5b55e62f65b89f95c9b36ad8b424be9717f0082c10ba99135",
-          "changes": "Annotation for the per-device extras flag; pending upstream"
+          "sha256": "ff93084fc200003ad9a574144f0908ea979ec4ab9a97f588e8fa5eb0000b0b7e",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/range.lua",
@@ -971,8 +833,8 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "b9aef4ead50f7ac73e35f8e57413c34bf84b3d60c158cdd2da64bb582df4ffd3",
-          "changes": "Per-device extras flag; pending upstream"
+          "sha256": "fcabc021b1475712e8b73140a18186bf15884989540f14baf3fd9ccf311e6cb9",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/light/oncolor.lua",
@@ -1001,20 +863,20 @@
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "6373279c81a716aa6f996d055e2afc621d39a3d6bd1c715a163f34c3eeaf7226",
+          "sha256": "04e8990beae0625bb35c16e06068d1da462eb4db2fbd84bc11ae3684230ffaa7",
           "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/build.yml",
           "source_path": "template/.github/workflows/build.yml.jinja",
-          "sha256": "d87e8040a5adbb75b38f17d6bd133a7764bcf7fee94eb22975be305fde7c36cf",
-          "changes": "Verify suite packages, a clean tree after the build and provenance, exercise Coordinator qualification on the built release assets, and enforce numeric release-tag ordering. Install luacheck for make check."
+          "sha256": "892e12bf8a350861f6a427d3ec4d4b1bee18e7057265c37e9975a69ebc4da417",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/label-release-pr.yml",
           "source_path": "template/.github/workflows/label-release-pr.yml",
           "sha256": "df90c4e04ff8b282d12278f47a16ded1d37a1f5ee85e3c60d39419f14c8dacb3",
-          "changes": "Identify release PRs by ten-digit project revision"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/light_setup/setup-626.xml",
@@ -1055,8 +917,8 @@
         {
           "path": "test/test_light_api_contract.lua",
           "source_path": "tests/light/test_contract.lua",
-          "sha256": "4d2fa3702cc174eade6189202a9c767b37e38a3806dba46321f47c546be524a6",
-          "changes": "Pins the contract text of the kept Light types change"
+          "sha256": "11b17bbcf2ebfb48387db07f70f35f134b381014d690664405a25118d2ec97b1",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/driver_restores_probe.lua",
@@ -1073,20 +935,20 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "ba30f1cf42ca5b907b73aff92f1e79f5ea5d4cf2c4d54013a4ca67939e84b331",
-          "changes": "Humidity-only proxy, the device's own humidity modes and step, native scale and resolution; pending upstream"
+          "sha256": "4e945e0ec8f19b601628998ad3a6ad8a5fbf448e7f3bbfa8dd2adc8e03f77825",
+          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314. A device that doesn't run the schedule applies none of its presets; pending upstream in finitelabs/control4-driver-template#315"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
           "source_path": "template/src/lib/thermostat/caps.lua",
-          "sha256": "bc7b0551429eac08aaa4f1b7aa9f1d69aef413450db2e7b429ea0c1432014f6b",
-          "changes": "Humidity-only profile, humidity modes and step, native resolutions; pending upstream"
+          "sha256": "763f39d80711503e89f13d10f82e96badd3bb47193d30c6dd9a67e6dfead007d",
+          "changes": "Humidity-only proxy from driver.xml, the device's own humidity modes and step, and its reporting unit; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/display.lua",
           "source_path": "template/src/lib/thermostat/display.lua",
-          "sha256": "5a4b87a932faf374bbf69d33dea587f9d8b456e38376bacb7b2dcc68878d940d",
-          "changes": "Display scale follows the project until the proxy reports one; pending upstream"
+          "sha256": "aad6a4a338b7cd62fced6af23ea61b7852dc4feb5ff4a08e3cf2474b996bc11d",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/entries.lua",
@@ -1133,8 +995,8 @@
         {
           "path": "src/lib/thermostat/proxy.lua",
           "source_path": "template/src/lib/thermostat/proxy.lua",
-          "sha256": "56dd3009e0db0962cce3e2ae518d1da1c817eb4ea7a6f7d5ffd687478d9ce209",
-          "changes": "Humidity-only proxy and native scale reporting; pending upstream"
+          "sha256": "ab7027660ae3cdad416c3a06a46878a3c7e55e0c61b791955c3a18fb86f442db",
+          "changes": "Humidity-only proxy with humidity on the opening dial, and readings in the device's own unit; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
         },
         {
           "path": "src/lib/thermostat/scale.lua",
@@ -1151,20 +1013,14 @@
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "867e5bd7a53bc62b59e094a3197f14437392b65dde4ae3ad9fd5d365c435c72e",
-          "changes": "Annotations for the changes kept in the Thermostat library"
-        },
-        {
-          "path": "test/test_persist_migration_noop.lua",
-          "source_path": "template/test/test_persist_migration_noop.lua",
-          "sha256": "acaf2d1cf154d822e9c26f0992c268b5b8939e7ad1acad27b60eadba308440ba",
-          "changes": "Unmodified copy"
+          "sha256": "24d9bcf652ebc02b282fd055be9299f810d7083953d592b0c7f90d8dc3532e11",
+          "changes": "Annotations for the changes kept in the Thermostat library; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
         },
         {
           "path": "test/thermostat_conformance.lua",
           "source_path": "template/test/thermostat_conformance.lua",
-          "sha256": "2791e8c6fef24408ff3b11f315332b8134030bed74018f41d243fcce1a262e8d",
-          "changes": "Cases for the humidity-only proxy and native scale changes; pending upstream"
+          "sha256": "5452927eba25b02ab32d2631f2b005b0af9a7365e7a3f13a49375393345d6025",
+          "changes": "Cases for the humidity-only proxy and native unit changes; pending upstream in finitelabs/control4-driver-template#313 and finitelabs/control4-driver-template#314"
         },
         {
           "path": "test/thermostat_drivers.lua",
@@ -1188,7 +1044,7 @@
           "path": "src/lib/proxy-capabilities.lua",
           "source_path": "template/src/lib/proxy-capabilities.lua",
           "sha256": "a44fa145fb3625418362ffa90ab51204a4df0236916641f2725ce0313d2bd8ab",
-          "changes": "Reads GetCapability on Director versions without GetCapabilityById, pending upstream"
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/test_thermostat_conformance.lua",
@@ -1197,15 +1053,39 @@
           "sha256": "4714f3b1c6210cccdb84b3539daba3eada61f069a2a14e9aa27dc809b4baf9a1"
         },
         {
-          "path": "test/test_bindings_retire.lua",
-          "source_path": "template/test/test_bindings_retire.lua",
-          "sha256": "f7c5f140df18cc3f14d07079964af4e51eb0023e2fe99e620f012a7b9dc3109f",
+          "path": "test/test_bindings.lua",
+          "source_path": "template/test/test_bindings.lua",
+          "sha256": "263a7d505b158f8fb4f1dd54647813a6e854c9dc960f2648ab5f8d69e24de63d",
           "changes": "Unmodified copy"
         },
         {
-          "path": "test/test_github_updater_release_order.lua",
-          "source_path": "template/test/test_github_updater_release_order.lua",
-          "sha256": "f4336db5dfbe17930174b5205c575aff7be72cfcca329e879019ac1f8de90cf6",
+          "path": "test/test_callback_errors.lua",
+          "source_path": "template/test/test_callback_errors.lua",
+          "sha256": "67e1e1339d94a910e1691d3a0206f1746918e1b0205cc2fb07fbcad4369cabaf",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_github_updater.lua",
+          "source_path": "template/test/test_github_updater.lua",
+          "sha256": "bc95e9331750923ae8d183832c413d3da182820d282eadeee16b7f5ad4dbdce6",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_persist.lua",
+          "source_path": "template/test/test_persist.lua",
+          "sha256": "0ce131d1b760791f30f6d9ccaf79aa4c28f055deef109a8cb76427b877c009dc",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_ui.lua",
+          "source_path": "template/test/test_ui.lua",
+          "sha256": "395190024a68543a37014dfe7fbc3ef304eb841f9cc04c5cac0f4b1396d53bbb",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_values.lua",
+          "source_path": "template/test/test_values.lua",
+          "sha256": "f94d1e6cc220b2f9d16bdd282fe66b031750c772d28ffc40355bd7c7dee73b30",
           "changes": "Unmodified copy"
         }
       ]
@@ -1301,7 +1181,7 @@
     {
       "id": "vendor/control4",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "7a8fd9412889852a51351e950322fb0378e7a0b4",
+      "revision": "6f7e1e665177384c450b6f56ec6ac19a7c714eb1",
       "credit": "Snap One, LLC / Control4",
       "terms": "Retain Snap One copyright and the original terms; the project maintainer confirmed authorization for these copies in the public suite.",
       "permission": "established",
@@ -1313,31 +1193,31 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "3babc372c2b8a3ad9508339c98c0b9c190a6d58a4ef6bc290c3570dde2a12ccb",
+          "sha256": "89f2debf6ef57413161108ebd3d7f3b178712f270c39387ed53a97b8910bdc79",
           "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",
           "source_path": "template/vendor/drivers-common-public/global/url.lua",
-          "sha256": "e7180b088874369f3b630213482b1d4e69f553a00b0d6d8d77a4cf0a0fea4fb9",
+          "sha256": "bcb3ed762effe97394084a76af1ed85fc1a30a3053720cb0cdc2e86e6422effb",
           "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/timer.lua",
           "source_path": "template/vendor/drivers-common-public/global/timer.lua",
-          "sha256": "38804a0913f12105925f7c7790215c8156b6f5cdac2b3bd0bd01bd95d84a5a22",
+          "sha256": "829786a674a8fd3598b1aec7e19ac7a66a8f8db04e1a0aa311170a101290f787",
           "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/lib.lua",
           "source_path": "template/vendor/drivers-common-public/global/lib.lua",
-          "sha256": "06b8258cf67681a4f8f25c1cb3d6359d441c2d27f78a1dbe3f7c868cc9d14b6b",
+          "sha256": "f0cb6d278686a351db96992a00f049215e7086a3d386dec52b74b7c606bfad19",
           "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/handlers.lua",
           "source_path": "template/vendor/drivers-common-public/global/handlers.lua",
-          "sha256": "b1909a79bd1ab05a472518315ce55f3f5278bdd8492c7868ae472441fac24e88",
+          "sha256": "e5837a4cba7421b90539c04b763e479fbcc1c96151d110d67de6b142bac64971",
           "changes": "Unmodified copy"
         }
       ],
@@ -1370,20 +1250,7 @@
         "LICENSE",
         "documentation/provenance.md"
       ],
-      "copies": [
-        {
-          "path": "tools/release_version.py",
-          "source_path": "tools/release_version.py",
-          "sha256": "7dc35abb937ffa36b551eb4e1a5f8da3f8d9a2c388b8c3a9c61812e4e6c9f553",
-          "changes": "Share the version reader with the builder and reject preview tags longer than the Coordinator accepts."
-        },
-        {
-          "path": "tools/test_release_version.py",
-          "source_path": "tools/test_release_version.py",
-          "sha256": "9ac52dad9c32e75bf898784a5a8c965ad8c2e417213e64d638a528214258498c",
-          "changes": "Exercise the Group Lighting revision scheme and the shared preview tag length."
-        }
-      ]
+      "copies": []
     }
   ]
 }

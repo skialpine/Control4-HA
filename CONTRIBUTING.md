@@ -17,20 +17,23 @@ with `copier update`.
 
 - `Makefile`: build, format, docs, package, and clean targets
 - `.github/workflows/build.yml`: CI build and packaging
-- `.github/workflows/release.yml`: tagged GitHub releases. The updater offers a
-  release when its numeric revision exceeds the installed driver's version. Set
-  `VERSION` to `YYYYMMDDRR`, where RR increases for each release that day. A
-  suffixed tag such as `v2026111801-rc1` publishes to the Prerelease channel. A
-  later production release can use `v2026111802`. Title the release pull request
-  `release: vYYYYMMDDRR` to apply the release label.
-  `.github/workflows/label-release-pr.yml` then labels it `skip-release-notes`,
-  which `.github/release.yml` leaves out of the generated release notes. It
-  labels a template update the same way: a title like
-  `chore: copier update to template vX.Y.Z`, or any pull request opened with a
-  change to `_commit` in `.copier-answers.yml`. So keep a template update in a
-  pull request of its own, or the changes riding along with it drop out of the
-  notes too; if one does ride along, remove the label and it stays off. Adding
-  that label by hand leaves any other pull request out of the notes too
+- `.github/workflows/release.yml`: tagged GitHub releases. A release tag is
+  `vYYYYMMDDRR`, the date and a two-digit revision (copier's
+  `numbered_releases`), and the updater offers a release only when that number
+  is higher than the installed driver's version, so number each release above
+  the last; `make next-tag` prints the next one, and `make next-tag PRE=1` the
+  next pre-release. An ordinary build stamps `YYYYMMDD99`, after every release
+  on its date. A suffixed tag such as `v2026091801-rc1` publishes as a
+  pre-release, which only drivers on the Prerelease update channel pick up.
+  Title the pull request that dates the changelog `release: vYYYYMMDDRR` (case
+  and the colon don't matter): `.github/workflows/label-release-pr.yml` then
+  labels it `skip-release-notes`, which `.github/release.yml` leaves out of the
+  generated release notes. It labels a template update the same way: a title
+  like `chore: copier update to template vX.Y.Z`, or any pull request opened
+  with a change to `_commit` in `.copier-answers.yml`. So keep a template update
+  in a pull request of its own, or the changes riding along with it drop out of
+  the notes too; if one does ride along, remove the label and it stays off.
+  Adding that label by hand leaves any other pull request out of the notes too
 
 **Common libraries (`src/lib/`):**
 
@@ -75,8 +78,6 @@ with `copier update`.
 - `deferred.lua`: promises/deferred implementation
 - `drivers-common-public/`: Control4's official shared libraries
 - `xml/`: XML parser (xml2lua)
-- `cloud-client-byte.lua`: DriverCentral cloud licensing, which this repo's
-  OSS-only build leaves out
 - `version.lua`: semver comparison (used by github-updater)
 
 **Tools (`tools/`):**
@@ -152,20 +153,16 @@ tracks which template version you're on via the `.copier-answers.yml` file
 (committed to the repo). To update every driver repo, run the same command in
 each one.
 
-For every template update, review the upstream `example_light` changes and
-import applicable fixes. Follow the
-[template update process](documentation/template-reuse.md#template-updates).
-
 ## Build System
 
-This project uses `make` for build orchestration. The build tooling uses Python
-and standalone binaries. Setup UI tests use Node's built-in test runner. The
-Build workflow and nodenv use the version pinned in `.node-version`.
+This project uses `make` for build orchestration. All tooling is Python (in a
+local `.venv`) plus a few standalone binaries, with no Node/npm. A repo that
+adds Node tooling of its own pins the version in `.node-version`, which nodenv
+reads locally and the Build workflow sets up in CI.
 
 ### Prerequisites
 
 - Python 3.9+ (docs, formatters, preprocess, and driverpackager)
-- Node.js (see `.node-version`) to run Setup UI tests
 - Git, since `make init` clones the driverpackager into `dist/`
 - [LuaJIT](https://luajit.org/) (`brew install luajit`) to run
   `tools/gen-squishy.lua` and the tests
@@ -193,7 +190,7 @@ make check-deps    # Install if needed, then verify .venv matches requirements.t
 make build         # Full build, from clean through zip (see Build Pipeline)
 make build-nodocs  # Build without generating docs
 make verify        # After a build, check what CI checks after one
-make test          # Run the Lua, Python and Setup UI tests
+make test          # Run test/test_*.lua, tools/test_*.py and test/*.test.mjs
 make fmt           # Format all code (Lua, Python, Markdown)
 make check         # Assert formatting, docs list spacing, per-build globals, build secrets and conditional sort_order, as CI does
 make clean         # Remove build artifacts and dist/ (including driverpackager)
@@ -217,15 +214,14 @@ on a clean tree until something has populated `build/`.
    Markdown, where a removed directive sat between two list items, the list
    keeps its own spacing; `make check` fails on a built list spaced unevenly
 1. **Generate squishy**: create squish manifests from .c4zproj files
-1. **Update driver.xml**: stamp the release revision and modified timestamp
+1. **Update driver.xml**: stamp version date and modified timestamp
 1. **Generate docs**: Markdown -> HTML -> PDF, plus README
 1. **Package**: run driverpackager to create .c4z files
 1. **Zip**: bundle the c4z and docs folders per distribution
 
-The driver.xml step stamps the committed `VERSION`. Development builds can set
-`DRIVER_VERSION` explicitly. CI requires a release tag of `vYYYYMMDDRR` or
-`vYYYYMMDDRR-suffix` matching `VERSION`, with a numeric revision higher than all
-earlier release tags.
+The driver.xml step stamps today's date followed by `99` as the version unless
+`DRIVER_VERSION` is set. On a tag build CI sets it to the tag's number, so the
+tag must be `vYYYYMMDDRR` or `vYYYYMMDDRR-suffix` or the build fails.
 
 A repo with no driver yet (no `drivers/*/driver.xml`) builds and verifies
 nothing, and CI uploads nothing, so a new repo's first pull request goes green.
@@ -246,8 +242,8 @@ formatter changes.
 
 After the build CI runs `make verify`, which runs the same locally: every
 distribution made a PDF (`verify-pdfs`), every `.c4z` is at `DRIVER_VERSION`
-(`verify-version` uses the committed revision by default), and the tree is clean
-(`verify-clean`).
+when one is given (`verify-version`; CI gives the tag's version on a tag build),
+and the tree is clean (`verify-clean`).
 
 ### Distributions
 
@@ -256,9 +252,15 @@ workflow builds and `release.yml` releases on GitHub. Its code paths are
 selected by `#ifdef` directives on `OSS`, which it defines. An `oss` build is
 packaged encrypted only when it substitutes a build secret.
 
-The repo is under the GNU AGPL-3.0. Each driver's `<copyright>` preserves author
-attribution and names that license. The build ships `LICENSE` at the root of
-every `.c4z`. `make package` fails a package without the license file or notice.
+The repo is under the GNU AGPL-3.0, and its copyright notices say so: each
+`driver.xml`'s `<copyright>` and the first line of each driver's documentation
+read `Copyright <year> <holder>. Licensed under the GNU AGPL-3.0.` The build
+ships `LICENSE` at the root of every `.c4z`, and `make package` fails a package
+without it or with a `<copyright>` that does not name it.
+
+To add a DriverCentral edition beside it, an encrypted, licensed build sold on
+DriverCentral, add `drivercentral` to the copier answer `distributions`
+(`uvx copier update --trust --data 'distributions=[drivercentral, oss]'`).
 
 ### Embedded Drivers
 
@@ -269,17 +271,19 @@ controller's driver store when it's missing, then adds it to the project and
 binds it.
 
 The `embedded_drivers` answer in `.copier-answers.yml` names each host and the
-drivers it carries, as `<host>:<driver>[,<driver>...]`. Those are source folder
-names. `make package` reads the published archive name from each companion's
-`driver.c4zproj` and builds the companions first. The Coordinator carries their
-`.c4z` files under `c4z/`. Each embedded driver also ships as its own `.c4z`, so
+drivers it carries, as `<host>:<driver>[,<driver>...]`. `make package` packages
+the other drivers first, then each host with their `.c4z` files under `c4z/` in
+its package. Each embedded driver also ships as its own `.c4z`, so
 `lib.driver-filenames` lists it and the OSS build's updater keeps an installed
 copy current.
 
-`InstallDrivers(packages)` in `lib.utils` installs downloaded or bundled
-drivers. The Coordinator calls it for missing driver files after the installer
-confirms a Quick Setup creation, and for the drivers it carries when it starts.
-Updates use the template's GitHub updater as delivered.
+`InstallDrivers(packages)` in `lib.utils` installs drivers. The GitHub updater
+uses it to install downloads, and a host uses it to install the drivers it
+carries. To install a carried driver, pass a package with no body. It is
+installed only when the controller doesn't have it yet, or when the project's
+devices run an older version than the host. A host installs what it carries when
+it starts, so updating the host also updates those drivers. `lib.companions`
+installs each companion's driver file before adding any companions.
 
 ## Writing Tests
 
@@ -394,8 +398,9 @@ shared pair above, split by what the code is *about*:
   prefix taken from the driver name.
 
 Both `require("c4_shim")` and build on the C4 environment rather than replacing
-it. The Lua runners collect only `test_*.lua` and both put `test/` on
-`LUA_PATH`, so `require("c4_local")` resolves on its own.
+it. Neither runner needs telling about them: `make test` collects only
+`test_*.lua`, and both put `test/` on `LUA_PATH`, so `require("c4_local")`
+resolves on its own.
 
 Promote either one into the template only once a second driver needs it.
 
@@ -517,6 +522,14 @@ the template, where its own tests run, and reaches each repo at its next
 `make test` also runs each `tools/test_*.py` with `python3`. These test the
 Python tools in `tools/` with the standard library's `unittest` and need no
 `.venv`.
+
+### Page tests
+
+A repo whose pages have JavaScript of their own can test it with Node's
+`node:test`, in `test/*.test.mjs` files. `make test` runs them all with
+`node --test` after the Lua and tools tests, and a repo with any of them pins
+its Node version in `.node-version`. The Build workflow sets up that version
+before `make test`.
 
 ## Preprocessor Directives
 
@@ -719,8 +732,8 @@ function UIR._SET_MODE(tParams)
 end
 ```
 
-A page restyles nothing the kit styles: `test/test_ui_pages.lua` fails one that
-does, so a better look goes into the kit for every tab.
+A page restyles nothing the kit styles: `test/test_ui.lua` fails one that does,
+so a better look goes into the kit for every tab.
 
 The build splices the files in, so each `.c4z` ships one self-contained page;
 open the built page in `build/<distribution>/drivers/<name>/www/html/` to see
