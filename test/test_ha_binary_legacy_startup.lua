@@ -256,16 +256,4 @@ T.eq("The sensor and Coordinator use different handlers", {
   type(OBC[999]),
   OBC[1] == OBC[999],
 }, { "function", "function", false })
-local ThermostatDrivers = require("thermostat_drivers")
-ShimSetCapabilities(
-  require("c4_fixtures").capabilities(assert(ThermostatDrivers.xml(ThermostatDrivers.root(), "climate")))
-)
-local sent = {}
-local previousSendToProxy = C4.SendToProxy
-C4.SendToProxy = function(_, binding, command)
-  sent[#sent + 1] = { binding, command }
-end
-OBC[1](1, "TEMPERATURE_VALUE", true)
-C4.SendToProxy = previousSendToProxy
-T.eq("Binding a sensor queries its value", sent[#sent], { 1, "GET_SENSOR_VALUE" })
 T.finish()

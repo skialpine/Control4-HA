@@ -20,6 +20,39 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Thermostat: a preset can set a humidity target or humidity mode when the
+  thermostat controls humidity, its own or a linked humidifier's.
+
+### Changed
+
+- Every driver offers Log Level **6 - Ultra**, as the template does. With Print,
+  Ultra prints whole Home Assistant requests and messages, the access token
+  included. Lower levels never include them.
+
+- Thermostat: with Hold Modes Enabled and Scheduling Enabled both False, the
+  hold list offers Off as well as Permanent. Off means no hold; the next manual
+  change sets Permanent again.
+
+- Light: On with no On mode set in Control4 turns the light on at its Default On
+  Brightness (100% unless changed), rather than leaving Home Assistant to
+  restore its last brightness.
+
+- Light: a dimmer whose Home Assistant light has no transitions fades over the
+  Control4 rate in steps, up to four a second, rather than changing at once.
+
+### Removed
+
+- Light: in connected mode, Advanced Lighting Scenes and load groups no longer
+  pass through the Light driver to its connected light or group. Add the
+  connected light or group to the scene or load group instead. The app tile,
+  programming commands and the paddles still control it.
+- Light: the **App Control Link** connection. The app follows the Top, Bottom or
+  Toggle Control Link, as before when no App Control Link was connected; choose
+  one under **Light controlled by the app** when the paddles control different
+  lights.
+
 ## v2026120705 - 2026-12-07
 
 ### Changed

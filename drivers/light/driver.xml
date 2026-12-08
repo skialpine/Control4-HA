@@ -80,7 +80,7 @@
         <type>LIST</type>
         <default>Automatic</default>
         <attributes>1</attributes>
-        <description>Choose the button link the app uses to control the light. Automatic uses a shared destination when the linked buttons control the same light. A dedicated App Control Link connection takes precedence.</description>
+        <description>Choose the button link the app uses to control the light. Automatic uses a shared destination when the linked buttons control the same light.</description>
         <items>
           <item>Automatic</item>
           <item>Top</item>
@@ -598,21 +598,6 @@
       <connectionname>Hue Toggle Link</connectionname>
       <type>1</type>
       <consumer>False</consumer>
-      <audiosource>False</audiosource>
-      <videosource>False</videosource>
-      <linelevel>True</linelevel>
-      <classes>
-        <class>
-          <classname>BUTTON_LINK</classname>
-        </class>
-      </classes>
-    </connection>
-    <connection>
-      <id>310</id>
-      <facing>6</facing>
-      <connectionname>App Control Link</connectionname>
-      <type>1</type>
-      <consumer>True</consumer>
       <audiosource>False</audiosource>
       <videosource>False</videosource>
       <linelevel>True</linelevel>

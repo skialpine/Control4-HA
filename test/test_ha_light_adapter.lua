@@ -2,7 +2,7 @@ local T = require("testlib")
 local F = require("c4_fixtures")
 local P = require("light_proxy_fake")
 local Adapter = require("ha.light-adapter")
-local staticCapabilities = require("light_drivers").seedCapabilities()
+local staticCapabilities = require("light_capabilities")()
 local codec = require("ha.codec")
 local operations = require("ha.operations")
 local color = require("lib.light.color")
@@ -231,17 +231,17 @@ do
   local old = EC.Toggle
   f.done()
   old()
-  T.eq("retired handler has no load authority", { EC.Toggle, #f.calls }, { nil, 3 })
+  T.eq("retired handler has no load authority", #f.calls, 3)
 end
 
-T.section("logical On keeps HA semantics and explicit numeric levels use the template's line")
+T.section("On and explicit numeric levels use the template's line")
 do
   local f = fixture("light.lamp")
   local attrs = { supported_color_modes = codec.array({ "brightness" }) }
   f.state("on", { supported_color_modes = attrs.supported_color_modes, brightness = 91 })
   f.state("off", attrs)
   f.proxy:send("ON")
-  T.eq("logical On leaves HA in charge of remembered brightness", f.rpc().service_data, codec.object({}))
+  T.eq("On sends the template's On level", f.rpc().service_data.brightness, 255)
   f.calls[1].completion:resolve({})
   T.eq("acceptance does not become confirmed feedback", f.results, { "accepted" })
   attrs.brightness = 180
@@ -353,55 +353,38 @@ for _, acceptance in ipairs({ "early", "late", "late with a push" }) do
   f.done()
 end
 
-T.section("A power-only Light needs no brightness confirmation")
-for _, withPush in ipairs({ false, true }) do
+T.section("A power-only Light settles from a read when HA sends no power feedback")
+do
   local f = fixture("switch.lamp")
   f.state("off")
   f.proxy:send("ON")
   f.calls[1].completion:resolve({})
-  if withPush then
-    f.state("on")
-  end
   f.clock.run(1000)
-  T.eq("a binary device reads only for missing power evidence", #f.calls, withPush and 1 or 2)
-  if not withPush then
-    f.calls[2].completion:resolve(
-      codec.object({ entity_id = "switch.lamp", state = "off", attributes = codec.object({}) })
-    )
-    T.eq("a power-only Light settles using the retrieved power state", f.proxy:percent(), 0)
-  end
+  T.eq("a binary device reads for missing power evidence", #f.calls, 2)
+  f.calls[2].completion:resolve(
+    codec.object({ entity_id = "switch.lamp", state = "off", attributes = codec.object({}) })
+  )
+  T.eq("a power-only Light settles using the retrieved power state", f.proxy:percent(), 0)
   f.done()
 end
 
-T.section("A native fade uses normal push and only checks a silent device after landing")
-for _, withPush in ipairs({ false, true }) do
+T.section("A native fade with no final feedback settles from one read")
+do
   local f = fixture("light.fade")
   local attrs = { supported_color_modes = codec.array({ "brightness" }), supported_features = 32 }
   f.state("off", attrs)
   f.proxy:send("SET_BRIGHTNESS_TARGET", { LIGHT_BRIGHTNESS_TARGET = 70, RATE = 2500 })
   T.eq("the requested fade is sent as a 2.5 second transition", f.rpc().service_data.transition, 2.5)
   f.calls[1].completion:resolve({})
-  f.clock.run(500)
-  f.state("off", attrs)
-  f.clock.run(2000)
-  T.eq("a stale push during a fade causes no early read", #f.calls, 1)
-  if withPush then
-    attrs.brightness = 179
-    f.state("on", attrs)
-  end
-  f.clock.run(1000)
-  if withPush then
-    T.eq("a normally completed fade adds no network read", { #f.calls, f.proxy:percent() }, { 1, 70 })
-  else
-    T.eq("only a fade without final feedback gets one read", { #f.calls, f.calls[2] and f.calls[2].operation }, {
-      2,
-      "read_load",
-    })
-    f.calls[2].completion:resolve(
-      codec.object({ entity_id = "light.fade", state = "off", attributes = codec.object(attrs) })
-    )
-    T.eq("an acknowledged fade can finish at the confirmed Off state", f.proxy:percent(), 0)
-  end
+  f.clock.run(3500)
+  T.eq("a fade without final feedback gets one read", { #f.calls, f.calls[2] and f.calls[2].operation }, {
+    2,
+    "read_load",
+  })
+  f.calls[2].completion:resolve(
+    codec.object({ entity_id = "light.fade", state = "off", attributes = codec.object(attrs) })
+  )
+  T.eq("an acknowledged fade can finish at the confirmed Off state", f.proxy:percent(), 0)
   f.done()
 end
 
@@ -649,12 +632,15 @@ do
   T.eq("an unresolved Color Agent preset sends no HA command", #f.calls, 0)
   params.LIGHT_COLOR_TARGET_X, params.LIGHT_COLOR_TARGET_Y = 0.29, 0.31
   f.proxy:send("SET_COLOR_TARGET", params)
+  -- A light without transitions walks the change; its last step is the target.
+  f.clock.run(5000)
   T.eq(
     "Color Agent coordinates take precedence over the stored device color",
     f.rpc().service_data.xy_color,
     { 0.29, 0.31 }
   )
   f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_PRESET_ID = 10, LIGHT_COLOR_TARGET_PRESET_ORIGIN = 1 })
+  f.clock.run(5000)
   T.eq("a device preset still resolves its stored color", f.rpc().service_data.xy_color, { 0.42, 0.38 })
   f.done()
 end
@@ -692,27 +678,7 @@ do
   T.eq("capability refresh preserves the explicit mode", f.rpc().service_data.brightness, 140)
   f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 52, COMMAND = "REMOVED" })
   f.proxy:send("ON")
-  T.eq("removing the explicit mode restores plain HA On", f.rpc().service_data, codec.object({}))
-  f.done()
-end
-
-T.section("The native Default On setting and its preset stay in sync")
-do
-  local f = fixture("light.preset")
-  f.state("off", { supported_color_modes = codec.array({ "brightness" }) })
-  f.proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 1, BRIGHTNESS_PRESET_LEVEL = 75 })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 55 })
-  f.proxy:send("ON")
-  T.eq("an On command follows the edited Default On level", f.rpc().service_data.brightness, 140)
-  f.proxy:appOn(55)
-  T.eq("the Navigator target requests the edited preset level", f.rpc().service_data.brightness, 140)
-  f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 1, COMMAND = "MODIFIED", NAME = "On", LEVEL = 53 })
-  T.eq("editing preset one keeps the reported Default On level in sync", f.adapter.light.settings:presetLevel(), 53)
-  f.proxy:send("UPDATE_BRIGHTNESS_ON_MODE", { BRIGHTNESS_PRESET_ID = 10, BRIGHTNESS_PRESET_LEVEL = 41 })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 55 })
-  T.eq("editing Default On preserves another selected mode", f.adapter.light.settings:onModeLevel(), 41)
-  f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 10, COMMAND = "REMOVED" })
-  f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 100 })
+  T.eq("removing the explicit mode restores the template's On level", f.rpc().service_data.brightness, 255)
   f.done()
 end
 
@@ -726,7 +692,7 @@ do
   persist:delete(settings.P_BRIGHTNESS_PRESETS)
   local f = fixture("light.legacy_preset")
   f.state("off", { supported_color_modes = codec.array({ "brightness" }) })
-  T.eq("the proxy has no saved brightness mode", f.adapter.light.settings:brightnessPresetId(), nil)
+  T.eq("the proxy has no saved brightness mode", persist:get(settings.P_BRIGHTNESS_ON_MODE_PRESET), nil)
   f.proxy:send("SET_PRESET_LEVEL", { LEVEL = 55 })
   f.proxy:send("ON")
   T.eq(
@@ -737,20 +703,12 @@ do
   persist:delete(settings.P_PRESET_LEVEL)
   persist:delete(settings.P_BRIGHTNESS_PRESETS)
   f.done()
-
-  f = fixture("light.legacy_preset", {
-    setup = '<setup><brightnesses><level id="1" name="On" level="55"/></brightnesses></setup>',
-  })
-  f.state("off", { supported_color_modes = codec.array({ "brightness" }) })
-  f.proxy:send("ON")
-  T.eq("after reload the native preset is used without resaving", f.rpc().service_data.brightness, 140)
-  persist:delete(settings.P_PRESET_LEVEL)
-  persist:delete(settings.P_BRIGHTNESS_PRESETS)
-  f.done()
 end
 
 T.section("Startup drops the On mode for a preset the native setup no longer lists")
 do
+  local settings = require("lib.light.settings")
+  local persist = require("lib.persist")
   local attrs = { supported_color_modes = codec.array({ "brightness" }) }
   local f = fixture("light.removed_preset")
   f.state("off", attrs)
@@ -768,7 +726,7 @@ do
   f.state("off", attrs)
   f.proxy:send("ON")
   T.eq("after reload On uses the saved Default On level", f.rpc().service_data.brightness, 145)
-  T.eq("the missing preset is no longer selected", f.adapter.light.settings:brightnessPresetId(), nil)
+  T.eq("the missing preset is no longer selected", persist:get(settings.P_BRIGHTNESS_ON_MODE_PRESET), nil)
   f.proxy:send("UPDATE_BRIGHTNESS_PRESET", { ID = 42, COMMAND = "ADDED", NAME = "Evening", LEVEL = 80 })
   f.proxy:send("ON")
   T.eq("reusing the ID leaves Default On selected", f.rpc().service_data.brightness, 145)
@@ -872,27 +830,6 @@ local function dimmer(transition, colorMode)
   return f
 end
 
-T.section("Native saved brightness and color rates retain their own values")
-do
-  local f = fixture("light.native_rate", {
-    setup = "<setup><light_brightness_rate_default>750</light_brightness_rate_default>"
-      .. "<light_color_rate_default>0</light_color_rate_default></setup>",
-  })
-  f.state("on", { brightness = 64, supported_color_modes = codec.array({ "brightness" }), supported_features = 32 })
-  f.proxy:send("RAMP_TO_LEVEL", { LEVEL = 70 })
-  T.eq("the native brightness-only default controls an outgoing ramp without an explicit duration", {
-    f.rpc().service_data.transition,
-    f.adapter.light.settings:defaultColorRate(),
-  }, { 0.75, 0 })
-  f.proxy:send("UPDATE_BRIGHTNESS_RATE_DEFAULT", { RATE = 900 })
-  T.eq("an explicit edit still sets the shared default rate", {
-    f.adapter.light.settings:defaultRate(),
-    f.adapter.light.settings:defaultColorRate(),
-  }, { 900, 900 })
-  f.proxy:send("UPDATE_BRIGHTNESS_RATE_DEFAULT", { RATE = 500 })
-  f.done()
-end
-
 T.section("Retained native click and hold rates reach the direct HA load")
 do
   local persist = require("lib.persist")
@@ -953,30 +890,31 @@ do
   T.eq("no follow-up after release", #f.calls, sent)
   f.done()
 
-  f = dimmer(true)
-  f.proxy:link(top, "DO_PUSH")
-  f.proxy:send("SET_LEVEL", { LEVEL = 35 })
-  f.clock.run(8000)
-  T.eq("override retires the waiting hold gate", #f.calls, 1)
-  f.proxy:link(top, "DO_RELEASE")
-  T.eq("release of overridden hold issues no replacement", #f.calls, 1)
-  f.done()
-
   f = dimmer(false)
   f.proxy:link(top, "DO_PUSH")
   f.clock.run(1000)
-  T.eq(
-    "hold on an unrated device receives an immediate level target",
-    f.rpc().service_data,
-    codec.object({ brightness = 255 })
+  local walked = f.rpc().service_data
+  T.check(
+    "a hold on a device without transitions walks the level in steps",
+    #f.calls > 1 and walked.transition == nil and walked.brightness < 255
   )
   f.proxy:link(top, "DO_RELEASE")
+  sent = #f.calls
   f.clock.run(8000)
-  T.eq("a backend without transition receives no synthetic stop", #f.calls, 1)
+  T.eq("release ends the walk", #f.calls, sent)
   f.done()
 end
 
 T.section("Delayed scene steps retire on source failure, override, selection change and destruction")
+local function startScene(f)
+  f.proxy:send("PUSH_SCENE", {
+    SCENE_ID = 7,
+    FROM_GROUP = "True",
+    ELEMENTS = "<element><brightnessEnabled>True</brightnessEnabled><brightness>35</brightness><brightnessRate>0</brightnessRate></element>"
+      .. "<element><delay>2000</delay><brightnessEnabled>True</brightnessEnabled><brightness>70</brightness><brightnessRate>0</brightnessRate></element>",
+  })
+  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = 7 })
+end
 for _, case in ipairs({
   {
     name = "source failure",
@@ -988,27 +926,6 @@ for _, case in ipairs({
     name = "explicit override",
     retire = function(f)
       f.proxy:send("SET_LEVEL", { LEVEL = 35 })
-    end,
-  },
-  {
-    name = "explicit color override",
-    colorMode = "xy",
-    retire = function(f)
-      f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = 0.40, LIGHT_COLOR_TARGET_Y = 0.35 })
-      T.eq("the user's color reaches the lamp", f.rpc().service_data.xy_color, { 0.40, 0.35 })
-    end,
-  },
-  {
-    name = "an override forwarded to a quiet group",
-    retire = function(f)
-      local devices = C4:GetDevices()
-      devices[P.PROXY_DEVICE].variables = f.proxy.vars
-      devices[9179] = { deviceName = "Quiet Load Group" }
-      ShimSetDevices(devices)
-      f.proxy:send("JOIN_GROUP", { GROUP_ID = 9179, KEEP_SYNC = true })
-      f.proxy:send("ON")
-      T.eq("group forwarding does not send a direct request", #f.calls, 1)
-      f.proxy:send("LEAVE_GROUP", { GROUP_ID = 9179 })
     end,
   },
   {
@@ -1024,14 +941,8 @@ for _, case in ipairs({
     end,
   },
 }) do
-  local f = dimmer(true, case.colorMode)
-  f.proxy:send("PUSH_SCENE", {
-    SCENE_ID = 7,
-    FROM_GROUP = "True",
-    ELEMENTS = "<element><brightnessEnabled>True</brightnessEnabled><brightness>35</brightness><brightnessRate>0</brightnessRate></element>"
-      .. "<element><delay>2000</delay><brightnessEnabled>True</brightnessEnabled><brightness>70</brightness><brightnessRate>0</brightnessRate></element>",
-  })
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = 7 })
+  local f = dimmer(true)
+  startScene(f)
   T.eq("scene starts with its first target before " .. case.name, f.rpc().service_data.brightness, 89)
   case.retire(f)
   local sent = #f.calls
@@ -1040,51 +951,51 @@ for _, case in ipairs({
   T.eq("timers did not raise after " .. case.name, f.clock.errors, {})
   f.done()
 end
+-- The library ends a scene's steps at a level or power change, not a color.
+local colored = dimmer(true, "xy")
+startScene(colored)
+colored.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = 0.40, LIGHT_COLOR_TARGET_Y = 0.35 })
+T.eq("the user's color reaches the lamp", colored.rpc().service_data.xy_color, { 0.40, 0.35 })
+colored.clock.run(10000)
+T.eq("the scene's later level step still runs", colored.rpc().service_data.brightness, 179)
+colored.done()
 
-T.section("Original BP scenes play from their stored ALS record")
+T.section("Original BP scenes are pushed once from their stored ALS record")
 do
-  local f = dimmer(true)
   local persist = require("lib.persist")
-  local retirementKey = "HA.Light.BPSceneRetirements"
+  local replayed, scenesKey = "HA.Light.LegacyScenesReplayed", "scenes"
   local original = C4:ParseXml("<element><delay>500</delay><level>35.5</level><brightness>75</brightness></element>")
   local second = C4:ParseXml("<element><brightness>64</brightness></element>")
   C4:PersistSetValue("ALS:81", original, false)
   C4:PersistSetValue("ALS:82", second, false)
   C4:PersistSetValue("ALS:83", C4:ParseXml("<element><brightness>101</brightness></element>"), false)
+  persist:delete(replayed)
   ShimPersistLand()
 
+  local f = dimmer(true)
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "83" })
-  T.eq("invalid BP brightness sends no command", #f.calls, 0)
+  T.eq("invalid BP brightness is not pushed", #f.calls, 0)
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "81" })
-  T.eq("BP activation uses its first level immediately", f.rpc().service_data.brightness, 91)
-  T.eq("activation leaves the original parsed scene intact", C4:PersistGetValue("ALS:81", false), original)
-  T.eq("read-only activation writes no compatibility settings", C4:PersistGetValue(retirementKey, false), nil)
-
+  T.eq("BP activation uses its first level immediately", f.rpc().service_data.brightness, 92)
   f.proxy:send("REMOVE_SCENE", { SCENE_ID = "81" })
-  local sent = #f.calls
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "81" })
-  T.eq("a removed scene cannot reappear while the storage write is pending", #f.calls, sent)
+  f.done()
   ShimPersistLand()
-  persist._persist[retirementKey] = nil
+  persist._persist[scenesKey], persist._persist[replayed] = nil, nil
+
+  f = dimmer(true)
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "81" })
-  T.eq("a removed scene stays retired on a cold read", #f.calls, sent)
+  T.eq("a removed scene is not pushed again on the next start", #f.calls, 0)
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "82" })
   T.eq("removal keeps unrelated BP scenes playable", f.rpc().service_data.brightness, 163)
-
-  f.proxy:send("CLEAR_ALL_SCENES")
-  sent = #f.calls
-  ShimPersistLand()
-  persist._persist[retirementKey] = nil
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "82" })
-  T.eq("clear-all retires BP scenes after a cold read", #f.calls, sent)
-  T.eq("scene removal keeps the original records for rollback", {
+  T.eq("the original records stay for rollback", {
     C4:PersistGetValue("ALS:81", false),
     C4:PersistGetValue("ALS:82", false),
   }, { original, second })
-  f.proxy:send("PUSH_SCENE", { SCENE_ID = "82", ELEMENTS = "<element><level>20</level></element>" })
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "82" })
-  T.eq("Composer can save a new scene at a retired BP ID", f.rpc().service_data.brightness, 51)
-  persist:set(retirementKey, nil)
+  f.proxy:send("CLEAR_ALL_SCENES")
+  for _, id in ipairs({ "81", "82", "83" }) do
+    C4:PersistDeleteValue("ALS:" .. id)
+  end
+  ShimPersistLand()
   f.done()
 end
 
@@ -1111,43 +1022,33 @@ do
   persist._persist[scenesKey] = nil
 end
 
-T.section("Prototype scenes play from the original persisted table and obey native stop")
+T.section("Prototype scenes are pushed once from the original persisted table")
 do
-  local f = dimmer(true)
+  local persist = require("lib.persist")
   local oldPersist = PersistData
   local level = "<element><brightnessEnabled>True</brightnessEnabled><brightness>35.5</brightness></element>"
   local later = "<element><delay>500</delay><level>0</level></element>"
   local prototype = { xml = level .. later, flash = true, ignore = true }
   PersistData = { LightScenes = { ["86"] = prototype } }
+  persist:delete("HA.Light.LegacyScenesReplayed")
+  local f = dimmer(true)
+  T.eq("the push leaves the original scene intact", PersistData.LightScenes["86"], prototype)
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "86" })
-  T.eq("legacy brightness retains its fractional target", f.rpc().service_data.brightness, 91)
-  T.eq("read leaves the original scene intact", PersistData.LightScenes["86"], prototype)
+  T.eq("legacy brightness plays at its rounded level", f.rpc().service_data.brightness, 92)
   f.proxy:send("RAMP_SCENE_DOWN", { SCENE_ID = "86", RATE = 4000 })
-  f.proxy:send("DEACTIVATE_SCENE", { SCENE_ID = "85" })
-  f.clock.run(749)
-  T.eq("delay and flash dwell both elapse before the next step", #f.calls, 1)
-  f.clock.run(1)
-  T.eq("legacy flash switches the load off", f.rpc().service, "turn_off")
-  f.clock.run(250)
-  T.eq("flash repeats at the beginning", f.rpc().service_data.brightness, 91)
+  T.eq("a scene saved to ignore ramps does not ramp", #f.calls, 1)
+  f.clock.run(400)
+  T.eq("the next step waits out its delay", #f.calls, 1)
+  f.clock.run(200)
+  T.eq("legacy flash switches the load off", f.calls[2].rpc.service, "turn_off")
+  T.eq("flash repeats at the beginning", f.rpc().service_data.brightness, 92)
   f.proxy:send("STOP_RAMP_SCENE", { SCENE_ID = "86" })
   local sent = #f.calls
   f.clock.run(6000)
   T.eq("stop cancels a flashing scene", #f.calls, sent)
-  f.proxy:send("PUSH_SCENE", { SCENE_ID = "86", FLASH = "True", ELEMENTS = level })
-  f.proxy:send("PUSH_SCENE", { SCENE_ID = "86", ELEMENTS = "<elements>" .. level })
-  f.proxy:send("PUSH_SCENE", { SCENE_ID = "86" })
-  f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "86" })
-  T.eq("unsafe replacement leaves previous saved scene playable", #f.calls, sent + 1)
   f.proxy:send("REMOVE_SCENE", { SCENE_ID = "86" })
-  sent = #f.calls
   f.proxy:send("ACTIVATE_SCENE", { SCENE_ID = "86" })
-  f.clock.run(6000)
-  T.eq(
-    "explicit removal stops pending steps and removes the old scene",
-    { #f.calls, PersistData.LightScenes["86"] },
-    { sent }
-  )
+  T.eq("explicit removal keeps the original table", { #f.calls, PersistData.LightScenes["86"] }, { sent, prototype })
   T.eq("no callback errors", f.clock.errors, {})
   PersistData = oldPersist
   f.done()
@@ -1225,41 +1126,6 @@ do
   f.clock.run(1000)
   T.eq("the combined fade finishes without a follow-up read", { f.proxy:percent(), #f.calls }, { 70, 1 })
   f.proxy:send("REMOVE_SCENE", scene)
-  f.done()
-end
-
-if os.getenv("HA_SCENE_BENCHMARK") == "1" then
-  local metrics = require("ha.performance").shared
-  local savedClock, savedName, savedProperties = metrics.clock, metrics.clockName, Properties
-  metrics.clock = function()
-    return os.clock() * 1000
-  end
-  metrics.clockName = "Lua os.clock process CPU (ms)"
-  Properties = { ["Log Mode"] = "Off", ["Log Level"] = "0 - Fatal" }
-  local f = dimmer(true)
-  local params = { SCENE_ID = "90" }
-  metrics:reset()
-  metrics:setEnabled(true)
-  for _ = 1, 64 do
-    f.proxy:send("PUSH_SCENE", {
-      SCENE_ID = params.SCENE_ID,
-      ELEMENTS = "<elements><element><level>70</level></element>"
-        .. "<element><delay>500</delay><level>35</level></element></elements>",
-    })
-    f.proxy:send("ACTIVATE_SCENE", params)
-    f.clock.run(510)
-    f.proxy:send("DEACTIVATE_SCENE", params)
-  end
-  local report = metrics:report()
-  print("Scene CPU benchmark " .. JSON:encode(report))
-  T.eq("benchmark recorded proxy scene dispatch and deferred steps", {
-    report.operations["light.scene"].count,
-    report.operations["light.scene_step"].count,
-  }, { 192, 192 })
-  metrics:setEnabled(false)
-  metrics:reset()
-  metrics.clock, metrics.clockName, Properties = savedClock, savedName, savedProperties
-  f.proxy:send("REMOVE_SCENE", params)
   f.done()
 end
 

@@ -134,9 +134,11 @@ function C.case(T, name, fn)
   end
 end
 
---- The setpoint kinds the device has, in a fixed order.
+--- A setpoint notify as the proxy displays it in scale D, whatever scale it was told in.
+--- @param params table<string, string>|nil
+--- @param D "C"|"F"
 --- @param device ThermostatDevice
---- @return ThermostatSetpointKind[]
+--- @return string|nil
 local function displayedSetpoint(params, D, device)
   if not (params and tonumber(params.SETPOINT) and params.SCALE) then
     return nil
@@ -146,6 +148,9 @@ local function displayedSetpoint(params, D, device)
   )
 end
 
+--- The setpoint kinds the device has, in a fixed order.
+--- @param device ThermostatDevice
+--- @return ThermostatSetpointKind[]
 local function kinds(device)
   local out = {}
   for _, kind in ipairs({ "heat", "cool", "single" }) do
@@ -285,7 +290,7 @@ function C.run(T, rig)
   local device = probe.device
   local setpointKinds = kinds(device)
   if probe.profile.humidityOnly then
-    T.section(name .. ": native humidity controls with confirmed feedback")
+    T.section(name .. ": native humidity controls")
     C.case(T, name, function()
       local h = fresh(rig)
       local p = h.proxy
@@ -301,14 +306,12 @@ function C.run(T, rig)
       local initial = h.device.state()[kind]
       local target = initial + device.humidity.step
       p:send(command, { SETPOINT = tostring(target) })
-      T.eq(name .. ": a reply alone does not change the setpoint", p:last(notify), { SETPOINT = tostring(initial) })
       h.clock.run(ms)
       T.eq(name .. ": the target reaches the entity", h.device.state()[kind], target)
       T.eq(name .. ": HA confirms the new setpoint", p:last(notify), { SETPOINT = tostring(target) })
       p:send("SET_MODE_HUMIDITY", { MODE = "Manual" })
       h.clock.run(ms)
       T.eq(name .. ": custom mode reaches the entity", h.device.state().humidityMode, "Manual")
-      p:send("SET_SETPOINT_SINGLE", { CELSIUS = "20" })
       h.device.drop()
       h.clock.run(ms)
       T.eq(name .. ": offline withdraws humidity controls", p.caps["CAN_" .. kind:upper()], "false")

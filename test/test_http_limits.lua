@@ -49,7 +49,7 @@ local function serve(scripts)
       for _, r in ipairs(script) do
         local response = { code = r.code, headers = r.headers or {} }
         responses[#responses + 1] = response
-        if not r.finalOnly and self.hooks.headers and self.hooks.headers(self, response) then
+        if self.hooks.headers and self.hooks.headers(self, response) then
           return self.hooks.done(self, responses, -1, nil)
         end
         local body = {}
@@ -498,97 +498,6 @@ do
   log:setLogLevel(log.LogLevel.INFO)
   T.truthy("the request runs", ok, err)
   T.contains("the hook is traced by name", printed, '"onHeaders":"function"')
-end
-
-T.section("an explicit redirect policy stops the controller before it follows")
-do
-  serve({
-    { code = 302, headers = { Location = "https://other.invalid/private" } },
-    { code = 200, chunks = { "must not reach this destination" } },
-  })
-  local r = get(URL, { privateUrl = true, rejectRedirects = true })
-  T.falsy("redirect rejected", r.ok)
-  T.eq("policy sees the original status", r.value.code, 302)
-  T.eq("no body from a redirected destination", last().chunks, 0)
-  T.eq("private redirect location excluded", r.value.headers.Location, nil)
-end
-
-T.section("Allowed redirects must match the caller's origin policy")
-do
-  local cdn = "https://release-assets.githubusercontent.com/fixture"
-  local wrong = "https://other.invalid/fixture"
-  local expected = cdn
-  local function allow(location)
-    return location == expected
-  end
-  serve(function(url)
-    return url == URL and { { code = 302, headers = { Location = cdn } } } or { { code = 200, chunks = { "package" } } }
-  end)
-  local r = get(URL, { maxRedirects = 1, allowRedirect = allow })
-  T.eq("matching redirect is followed", { r.ok, r.value.body, last().url }, { true, "package", cdn })
-  expected = wrong
-  r = get(URL, { maxRedirects = 1, allowRedirect = allow })
-  T.eq("unexpected origin is refused before following", { r.ok, last().url }, { false, URL })
-  r = get(URL, {
-    maxRedirects = 1,
-    allowRedirect = function()
-      error("caller policy failed")
-    end,
-  })
-  T.eq("throwing policy fails closed", { r.ok, last().url }, { false, URL })
-  serve({ { code = 302, headers = { Location = wrong }, finalOnly = true } })
-  local transferCount = #transfers
-  r = get(URL, {
-    maxRedirects = 1,
-    allowRedirect = function(location)
-      return location == cdn
-    end,
-  })
-  T.eq("manual dispatch checks the final location", { r.ok, #transfers }, { false, transferCount + 1 })
-  serve({
-    { code = 302, headers = { Location = cdn } },
-    { code = 302, headers = { Location = cdn .. "/second" } },
-    { code = 200, chunks = { "outside the redirect budget" } },
-  })
-  r = get(URL, {
-    maxRedirects = 1,
-    allowRedirect = function()
-      return true
-    end,
-  })
-  T.eq("native redirect chain shares the caller's hop limit", { r.ok, last().chunks }, { false, 0 })
-end
-
-T.section("rawBody preserves JSON wire types for an opt-in caller codec")
-do
-  local raw = '{"object":{},"array":[],"missing":null}'
-  serve({ { code = 200, headers = { ["Content-Type"] = "application/json" }, chunks = { raw } } })
-  local r = get(URL, { rawBody = true })
-  T.truthy("raw request resolves", r.ok)
-  T.eq("wire JSON is retained", r.value.body, raw)
-  T.eq("own option is not sent to Director", last().options.rawBody, nil)
-end
-
-T.section("privateRequest protects credentials even at Ultra")
-do
-  serve({ { code = 200, chunks = { "ok" } } })
-  log:setLogLevel("6 - Ultra")
-  log:setLogMode("Print")
-  local ok, err, output = T.capture(function()
-    http:request(
-      "POST",
-      URL,
-      "private-request-body",
-      { Authorization = "Bearer private-request-token" },
-      { privateRequest = true }
-    )
-  end)
-  T.truthy("private request succeeds", ok, err)
-  T.excludes("token excluded", output, "private-request-token")
-  T.excludes("body excluded", output, "private-request-body")
-  T.excludes("host excluded", output, "example.invalid")
-  log:setLogMode("")
-  log:setLogLevel("3 - Info")
 end
 
 T.finish()

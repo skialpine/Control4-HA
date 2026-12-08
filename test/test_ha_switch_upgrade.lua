@@ -31,7 +31,7 @@ local resolved = fixtures.resolved
 local function topology()
   return { oldLink, newLink, relayOwner, relayPort, selection }
 end
-local companions = require("lib.companions")
+local companions = require("ha.selected-companions")
 -- Quick Setup adds each replacement. Unless a test adds its own, Composer adds
 -- the fixture's blank replacement under the name Quick Setup asked for.
 local function addReplacement(_, need)

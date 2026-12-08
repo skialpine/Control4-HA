@@ -18,6 +18,7 @@ local MAX_TIMEOUT = 300
 local DEFAULT_TIMEOUT = 30
 
 --- The options this library reads itself. Any other option is the controller's, passed to it.
+-- Suite changes, pending upstream: rawBody and privateRequest.
 local OWN_OPTIONS = {
   maxBytes = true,
   onHeaders = true,
@@ -25,8 +26,6 @@ local OWN_OPTIONS = {
   privateRequest = true,
   maxRedirects = true,
   rawBody = true,
-  rejectRedirects = true,
-  allowRedirect = true,
 }
 
 --- The transfer error the controller reports when a transfer runs out of time (curl's).
@@ -51,8 +50,6 @@ end
 --- @field maxBytes? integer The largest body taken, in bytes. A longer one stops the transfer as soon as it passes
 --- this, or before it starts when its Content-Length says so, and the request rejects with `tooLarge`.
 --- @field rawBody? boolean Retain response bytes instead of automatic JSON decoding; default false.
---- @field allowRedirect? fun(location: string|nil): boolean Permit a redirect after inspecting its Location.
---- @field rejectRedirects? boolean Abort on 3xx headers before Director can follow a redirect; default false.
 --- @field privateRequest? boolean Hide URL and all request parameters at every trace level, including Ultra.
 --- @field onHeaders? fun(code: integer, headers: table<string, string>): any Sees the answer's status and headers
 --- before its body. A value other than nil or false refuses the answer: the transfer stops, and the request rejects
@@ -193,33 +190,17 @@ local function stream(method, url, data, headers, settings, options, done, hops)
   local maxBytes = tonumber(options.maxBytes)
   local parts, bytes, current = {}, 0, nil
   local failure = {}
-  local policyHops = hops
-
-  local function permitsRedirect(location)
-    if options.rejectRedirects then
-      return false
-    end
-    if not options.allowRedirect then
-      return true
-    end
-    local ok, allowed = pcall(options.allowRedirect, location)
-    return ok and allowed == true
-  end
 
   local function onHeaders(_, response)
     parts, bytes = {}, 0
-    current = response
-    if response.code >= 300 and response.code < 400 then
-      if not permitsRedirect(header(response.headers, "Location")) or (options.allowRedirect and policyHops <= 0) then
-        failure.refused = "redirect refused"
-        return true
-      end
-      if options.allowRedirect then
-        policyHops = policyHops - 1
-      end
-    end
     if passing(response.code) then
       return false
+    end
+    current = response
+    local length = tonumber(header(response.headers, "Content-Length"))
+    if maxBytes and length and length > maxBytes then
+      failure.tooLarge = true
+      return true
     end
     if options.onHeaders then
       local ok, refused = pcall(options.onHeaders, response.code, response.headers)
@@ -231,11 +212,6 @@ local function stream(method, url, data, headers, settings, options, done, hops)
         failure.refused = refused
         return true
       end
-    end
-    local length = tonumber(header(response.headers, "Content-Length"))
-    if maxBytes and length and length > maxBytes then
-      failure.tooLarge = true
-      return true
     end
     return false
   end
@@ -267,15 +243,7 @@ local function stream(method, url, data, headers, settings, options, done, hops)
     end
     local final = type(responses) == "table" and responses[#responses] or {}
     local code = tonumber(final.code) or 0
-    local nextUrl
-    if hops > 0 and code >= 300 and code < 400 then
-      local location = header(final.headers, "Location")
-      if failure.refused or not permitsRedirect(location) then
-        failure.refused = "redirect refused"
-        return done(nil, code, final.headers or {}, "", failure, url)
-      end
-      nextUrl = resolve(url, location)
-    end
+    local nextUrl = hops > 0 and code >= 300 and code < 400 and resolve(url, header(final.headers, "Location"))
     if nextUrl then
       local nextMethod, nextData = method, callerData
       -- As curl and browsers do: a 303 is fetched with a GET, and so is a POST's 301 or 302.
@@ -291,7 +259,7 @@ local function stream(method, url, data, headers, settings, options, done, hops)
           end
         end
       end
-      return stream(nextMethod, nextUrl, nextData, nextHeaders, settings, options, done, math.min(hops - 1, policyHops))
+      return stream(nextMethod, nextUrl, nextData, nextHeaders, settings, options, done, hops - 1)
     end
     --- @type any
     local body = table.concat(parts)
@@ -423,15 +391,7 @@ function Http:request(method, url, data, headers, options)
   end
 
   local hops = tonumber(options.maxRedirects) or 0
-  if
-    options.maxBytes ~= nil
-    or options.onHeaders ~= nil
-    or options.rawBody
-    or options.rejectRedirects
-    or options.allowRedirect ~= nil
-    or private
-    or hops > 0
-  then
+  if options.maxBytes ~= nil or options.onHeaders ~= nil or options.rawBody or private or hops > 0 then
     stream(method, url, data, headers, settings, options, settle, hops)
   else
     urlDo(method, url, data, headers, function(strError, responseCode, responseHeaders, responseBody)

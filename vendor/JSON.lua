@@ -1,9 +1,3 @@
--- Local template adaptation: retain the prototype's bounded ASCII string-span
--- copying and four-byte permissive escape correction. Source: skialpine's
--- Control4-HA-Switch 4b5fb10 and 86441f1; paired Coordinator 671e493/9102878.
--- This is the existing Finite Labs/Friedl decoder, not another JSON library.
--- Upstream attribution and strict/typed wire semantics remain below.
-
 -- -*- coding: utf-8 -*-
 --
 -- Simple JSON encoding and decoding in pure Lua.
@@ -984,21 +978,11 @@ local function grok_string(self, text, start, options)
 
   local i = start + 1 -- +1 to bypass the initial quote
   local text_len = text:len()
-  local PARTS = {}
+  local VALUE = ""
   while i <= text_len do
-    -- Copy ordinary ASCII runs once. Unicode, escapes and strict control-byte
-    -- validation continue through upstream's original code below.
-    local special = text:find('["\\%z\1-\31\128-\255]', i)
-    if not special then
-      break
-    end
-    if special > i then
-      PARTS[#PARTS + 1] = text:sub(i, special - 1)
-    end
-    i = special
     local c = text:sub(i, i)
     if c == '"' then
-      return table.concat(PARTS), i + 1
+      return VALUE, i + 1
     end
     if c ~= "\\" then
       -- should grab the next bytes as per the number of bytes for this utf8 character
@@ -1026,7 +1010,7 @@ local function grok_string(self, text, start, options)
         return nil, i -- in case the error method doesn't abort, return something sensible
       end
 
-      PARTS[#PARTS + 1] = next_character
+      VALUE = VALUE .. next_character
       i = i + byte_count
     else
       --
@@ -1043,7 +1027,7 @@ local function grok_string(self, text, start, options)
       end
 
       if backslash_escape_conversion[next_byte] then
-        PARTS[#PARTS + 1] = backslash_escape_conversion[next_byte]
+        VALUE = VALUE .. backslash_escape_conversion[next_byte]
         i = i + 1
       else
         --
@@ -1070,7 +1054,7 @@ local function grok_string(self, text, start, options)
               -- not a proper low, so we'll just leave the first codepoint as is and spit it out.
             end
           end
-          PARTS[#PARTS + 1] = unicode_codepoint_as_utf8(codepoint)
+          VALUE = VALUE .. unicode_codepoint_as_utf8(codepoint)
         elseif options.strictParsing then
           --local next_byte = text:match('^\\(.)', i) printf("NEXT[%s]", next_byte);
           self:onDecodeError("illegal use of backslash escape", text, i, options.etc)
@@ -1089,7 +1073,7 @@ local function grok_string(self, text, start, options)
             next_character = text:match("^(.[\128-\191])", i)
           elseif byte_count == 3 then
             next_character = text:match("^(.[\128-\191][\128-\191])", i)
-          elseif byte_count == 4 then
+          elseif byte_count == 3 then
             next_character = text:match("^(.[\128-\191][\128-\191][\128-\191])", i)
           end
 
@@ -1099,7 +1083,7 @@ local function grok_string(self, text, start, options)
             return nil, start -- in case the error method doesn't abort, return something sensible
           end
 
-          PARTS[#PARTS + 1] = next_character
+          VALUE = VALUE .. next_character
           i = i + byte_count
         end
       end

@@ -222,9 +222,6 @@ function Connection:_open()
     return
   end
   self.connectTiming = metrics:start(config.probe and "transport.port_probe" or "transport.connect")
-  -- Raw template traces include auth frames and private incoming state. Routine
-  -- suite logging never enables those global debug switches.
-  DEBUG_WEBSOCKET, DEBUG_RFN = false, false
   local options = { VERIFY_MODE = "peer", AUTO_CONNECT = false, KEEP_CONNECTION = false, MONITOR_CONNECTION = false }
   if config.ca and config.ca ~= "" then
     options.CACERTFILE = config.ca
@@ -288,7 +285,6 @@ function Connection:_open()
         return
       end
       phase = "auth"
-      DEBUG_WEBSOCKET = false
       ws:Send(codec.encode({ type = "auth", access_token = config.token }))
       self:_state("authenticating", "Authenticating with HA")
     elseif phase == "auth" and message.type == "auth_ok" then
@@ -321,7 +317,6 @@ function Connection:_open()
   local receive, status = RFN[ws.netBinding], OCS[ws.netBinding]
   local function guarded(callback, ...)
     if active() then
-      DEBUG_WEBSOCKET, DEBUG_RFN = false, false
       if not pcall(callback, ...) then
         self:_fail("The Home Assistant network handler failed.", true)
       end
@@ -343,7 +338,6 @@ function Connection:send(message)
   if self.destroyed or self.state ~= "connected" or not self.socket then
     return false
   end
-  DEBUG_WEBSOCKET = false
   local ok, raw = pcall(codec.encode, message)
   if not ok then
     return false
@@ -380,7 +374,6 @@ function Connection:_privateRead(path, body, maxBytes, operation)
     connect_timeout = 10,
     maxBytes = maxBytes,
     privateRequest = true,
-    rejectRedirects = true,
     rawBody = true,
     cookies_enable = false,
     ssl_verify_host = true,
@@ -423,7 +416,6 @@ function Connection:_privateRead(path, body, maxBytes, operation)
   end, function(failure)
     local kind = (self.destroyed or self.generation ~= generation) and "retired"
       or failure.timedOut and "timeout"
-      or failure.refused and "redirect_refused"
       or failure.code == 404 and "not_found"
       or (failure.code == 401 or failure.code == 403) and "permission_denied"
       or "read_failed"

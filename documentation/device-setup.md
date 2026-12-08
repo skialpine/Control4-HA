@@ -34,15 +34,13 @@ device it operates. If a paddle controls a different light in Home Assistant,
 the driver follows that link. If the light disappears, restore the link in Home
 Assistant and choose the device again. The paddle's own relay stays idle.
 
-For a Light with a connected Control4 target, **Automatic** uses the explicit
-**App Control Link** when it is connected. Connect **Top Control Link**,
+For a Light with a connected Control4 target, connect **Top Control Link**,
 **Toggle Control Link** or **Bottom Control Link** to the light or group each
 paddle should operate. If all connected paddles share a target, the app uses it
-automatically. If they control different lights, choose the app's target by
-connecting **App Control Link** or choosing the device by name under **Light
-controlled by the app** in Device Setup. The On, Off and Toggle **Button Links**
-let external keypads operate this driver. A remote with buttons and no load
-defaults to **Buttons only**.
+automatically. If they control different lights, choose the app's target by name
+under **Light controlled by the app** in Device Setup. The On, Off and Toggle
+**Button Links** let external keypads operate this driver. A remote with buttons
+and no load defaults to **Buttons only**.
 
 ### Program button presses
 
@@ -169,8 +167,7 @@ Assistant.
   programming. An explicit choice survives a restart.
 - **Light controlled by the app** lists different linked lights and groups by
   name. A shared target needs no selection. If a saved choice loses its link,
-  the selector offers the available destinations. A dedicated **App Control
-  Link** connection takes precedence.
+  the selector offers the available destinations.
 - **Selected device ID** and **Controlled device ID** help distinguish a wall
   control from its target when troubleshooting.
 - To investigate button events or a linked Control4 light, open

@@ -1,12 +1,11 @@
 # Connected Control4 lighting
 
-Connect the Light driver's **App Control Link** to a Control4 light or lighting
-group. In Automatic mode the app uses that light. If there is no App Control
-Link connection, Automatic uses a single shared paddle target. When the paddles
-control different lights, connect a dedicated **App Control Link** or use
-**Light controlled by the app** in Device Setup to choose a light or group by
-name. The dedicated connection takes precedence. Device Setup shows the name of
-the connected target and whether its state is available.
+Connect the Light driver's **Top**, **Bottom** or **Toggle Control Link** to a
+Control4 light or lighting group. When every connected paddle controls the same
+light, the app uses it automatically. When the paddles control different lights,
+use **Light controlled by the app** in Device Setup to choose which one the app
+controls. Device Setup shows the name of the connected target and whether its
+state is available.
 
 The **Top**, **Bottom** and **Toggle Control Links** are independent. For
 example, a Kitchen Light can be the app target while the top paddle operates
@@ -20,18 +19,17 @@ Top, Bottom or Toggle choice. New Lights default to Automatic.
 
 App On lets the connected light or group choose its current On preset. Selecting
 a level such as 35% sends that level to the target. A target's watched state
-confirms the displayed level. An Advanced Lighting Scene can include the Light
-driver or the connected light or group. A scene that includes the Light driver
-operates its current target, including delayed and flashing steps. Dimmers
-without native transitions fade in steps, up to four updates per second.
-Existing scenes saved on a Light before its update keep working.
+confirms the displayed level. Add the connected light or group, not the Light
+driver, to Advanced Lighting Scenes and load groups: in connected mode the Light
+driver does not pass scene steps or group commands to its target. Keep the Light
+driver's Min On and Max On at their defaults, so its level matches the target's.
 
 ## Choose the app and button behavior
 
-Select **Automatic** for a wall dimmer that controls its own load. When the App
-Control Link is connected, Automatic directs app commands to that Control4 light
-or group. In **Buttons only**, the app does not control a load. Use this mode
-for a keypad whose taps are programmed independently.
+Select **Automatic** for a wall dimmer that controls its own load. When a Top,
+Bottom or Toggle Control Link is connected, Automatic directs app commands to
+that Control4 light or group. In **Buttons only**, the app does not control a
+load. Use this mode for a keypad whose taps are programmed independently.
 
 For a five-button wall control, use **Top - 2 taps** to run a scene and **Extra
 4 - 1 tap** for a separate action. For example, connect Bottom Control Link to

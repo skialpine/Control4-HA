@@ -134,8 +134,8 @@ setup needs attention** in the Device Setup chapter. Then:
   stopped connection stops every driver.
 - **More detail**: set **Log Level** to **4 - Debug**, or **5 - Trace** for the
   connection, and **Log Mode** to **Print** to read the **Lua** tab. Logging
-  turns itself off after three hours. Logs never include access tokens or the
-  contents of Home Assistant messages.
+  turns itself off after three hours. Below **6 - Ultra**, logs never include
+  access tokens or the contents of Home Assistant messages.
 
 When you ask for help, note the release revision, your Home Assistant version,
 the driver and the exact status it showed. Leave out tokens, certificate keys

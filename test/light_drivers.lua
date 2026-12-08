@@ -74,15 +74,6 @@ function D.load(root, folder)
   return Light.made[#Light.made], nil
 end
 
-function D.seedCapabilities(overrides)
-  local caps = F.capabilities(assert(D.xml(D.root(), "light")))
-  for key, value in pairs(overrides or {}) do
-    caps[key] = value
-  end
-  ShimSetCapabilities(caps)
-  return caps
-end
-
 D.answerConfig = F.answerConfig
 D.seedProperties = F.seedProperties
 

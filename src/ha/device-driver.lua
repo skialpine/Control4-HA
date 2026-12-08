@@ -527,8 +527,9 @@ local function installBindings(driver)
       end
     end
     OPC.Entity_ID = entityChanged
+    -- A new app choice rereads the links, as a link change does.
     OPC.App_Control_Link = function()
-      onBinding(ids.targetLinks.app)
+      onBinding(ids.targetLinks.top)
     end
     for _, id in pairs(ids.targetLinks) do
       OBC[id] = onBinding

@@ -59,12 +59,10 @@ package.path = table.concat({
 -- Load the C4 shim (stubs only, no luasocket needed), answering driver.xml's own capabilities
 dofile("../../../../test/c4_shim.lua")
 package.loaded["c4_shim"] = true
-local capabilities
 do
   local f = assert(io.open("driver.xml"))
-  capabilities = dofile("../../../../test/c4_fixtures.lua").capabilities(f:read("*a"))
+  ShimSetCapabilities(dofile("../../../../test/c4_fixtures.lua").capabilities(f:read("*a")))
   f:close()
-  ShimSetCapabilities(capabilities)
 end
 
 -- Snapshot package.loaded before loading the driver
@@ -108,22 +106,6 @@ local lines = {}
 table.insert(lines, 'Main "driver.lua"')
 table.insert(lines, "")
 
-if package.loaded["lib.proxy-capabilities"] then
-  local keys = {}
-  for key in pairs(capabilities) do
-    keys[#keys + 1] = key
-  end
-  table.sort(keys)
-  local f = assert(io.open("packaged-proxy-capabilities.lua", "w"))
-  f:write("return {\n")
-  for _, key in ipairs(keys) do
-    f:write(string.format("  [%q] = %q,\n", key, capabilities[key]))
-  end
-  f:write("}\n")
-  f:close()
-  table.insert(lines, 'Module "lib.packaged-proxy-capabilities" "./packaged-proxy-capabilities.lua"')
-end
-
 local last_dir = nil
 for _, mod in ipairs(modules) do
   -- Add blank line between different directory prefixes for readability
@@ -142,7 +124,6 @@ table.insert(lines, 'Option "minify" "true"')
 table.insert(lines, 'Option "minify_level" "none"')
 table.insert(lines, 'Option "minify_comments" "true"')
 table.insert(lines, 'Option "minify_emptylines" "true"')
-table.insert(lines, 'Option "minify_whitespace" "true"')
 table.insert(lines, "")
 
 -- Write squishy file

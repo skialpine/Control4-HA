@@ -393,12 +393,7 @@ function Hub:_readFailed(entry, kind)
   entry.readFailures = (entry.readFailures or 0) + 1
   self:_members(entry, "failure", { entity_id = entry.entity, boundary = "snapshot", kind = kind })
   self:_readiness(entry)
-  if
-    entry.readFailures < MAX_FAILURES
-    and kind ~= "permission_denied"
-    and kind ~= "not_found"
-    and kind ~= "redirect_refused"
-  then
+  if entry.readFailures < MAX_FAILURES and kind ~= "permission_denied" and kind ~= "not_found" then
     self:_retryTimer(entry, "read", self._read, entry.readFailures)
   end
 end

@@ -167,7 +167,7 @@ end
 --- From OnDriverLateInit: read the proxy, tell offline until the device's first report, ask the device.
 --- Reports given before it are taken then, in order.
 function Light:start()
-  if self.destroyed or not self:_load() then
+  if not self:_load() then
     return
   end
   self.started = true
@@ -180,7 +180,7 @@ end
 --- The facts of the connection: before its first report, and on any change.
 --- @param device LightDevice
 function Light:declare(device)
-  if self.destroyed or not self:_load() then
+  if not self:_load() then
     return
   end
   local checked, errors = Caps.device(device, self.profile)
@@ -260,9 +260,6 @@ end
 --- One device state.
 --- @param report LightReport
 function Light:report(report)
-  if self.destroyed then
-    return
-  end
   local why = unfit(report)
   if why then
     log:error("Light:report: the report is dropped: %s", why)
@@ -292,7 +289,7 @@ end
 
 --- The connection is gone. The proxy shows offline and keeps the level until the first report after it.
 function Light:lost()
-  if self.destroyed or not self.profile then
+  if not self.profile then
     return
   end
   self:_endRun()
@@ -303,47 +300,13 @@ end
 
 --- Reset Driver: end the run, tell offline until the next report, ask the device.
 function Light:reset()
-  if self.destroyed or not self:_load() then
+  if not self:_load() then
     return
   end
   self:_endRun()
   self.online = false
   self.proxy:offline()
   self:_refresh()
-end
-
---- Permanently retire this instance. Unlike reset, this never refreshes or publishes.
---- The driver separately retires its adapter's transport and callbacks.
-function Light:destroy()
-  if self.destroyed then
-    return
-  end
-  self.destroyed = true
-  self.started, self.online, self.inside = false, false, false
-  self.waiting = {}
-  Handlers.unregister(self)
-  -- One failed cleanup must not leave the other parts' timers live.
-  for _, part in ipairs({ self.motion, self.ledger, self.picks, self.buttons, self.scenes }) do
-    local ok, err = pcall(part.reset, part)
-    if not ok then
-      log:error("Light:destroy cleanup failed: %s", tostring(err))
-    end
-  end
-  -- All Light timers have this namespace; retire them even if a part's reset raised.
-  local names = {}
-  for name in pairs(Timer or {}) do
-    if type(name) == "string" and name:match("^Light%.") then
-      names[#names + 1] = name
-    end
-  end
-  for _, name in ipairs(names) do
-    pcall(CancelTimer, name)
-  end
-  for index = #Light.made, 1, -1 do
-    if Light.made[index] == self then
-      table.remove(Light.made, index)
-    end
-  end
 end
 
 -----------------------------------------------------------------------------------------------------
@@ -353,9 +316,6 @@ end
 --- A motion command from the proxy. The proxy hears an answer for what it asked, even when nothing changes.
 --- @param intent LightIntent
 function Light:command(intent)
-  if self.destroyed then
-    return
-  end
   self.proxy:taken(intent)
   self:_followUp(self:_move(intent))
 end
@@ -365,9 +325,6 @@ end
 --- @param action integer 0 release after a hold, 1 press, 2 release after a click.
 --- @param echo boolean The proxy's own BUTTON_ACTION, which is echoed back; a link's press is not.
 function Light:button(button, action, echo)
-  if self.destroyed then
-    return
-  end
   self.proxy:pressed(button, action, echo)
   local intent = self.buttons:action(button, action, self.motion:now(), self.motion:view())
   self:_followUp(intent and self:_move(intent) or {})
@@ -377,18 +334,7 @@ end
 --- @param op string
 --- @param tParams table<string, string>
 function Light:scene(op, tParams)
-  if self.destroyed then
-    return
-  end
   local intent = self.scenes[op](self.scenes, tParams, self.motion:now())
-  self:_takeScene(intent)
-end
-
---- Dispatch a scene intent through the bound load's normal command path.
-function Light:_takeScene(intent)
-  if intent and self.adapter.delegateScene and self.adapter:delegateScene(intent) then
-    return
-  end
   self:_followUp(intent and self:_move(intent) or {})
 end
 
@@ -396,9 +342,6 @@ end
 --- @param strCommand string
 --- @param tParams table<string, string>
 function Light:setting(strCommand, tParams)
-  if self.destroyed then
-    return
-  end
   self.settings:apply(strCommand, tParams)
   self:_followUp({})
 end
@@ -407,9 +350,6 @@ end
 --- @param strCommand string
 --- @param tParams table<string, string>
 function Light:membership(strCommand, tParams)
-  if self.destroyed then
-    return
-  end
   local groupId = tointeger(Select(tParams, "GROUP_ID"))
   if not groupId then
     log:warn("%s names no group: %s", strCommand, tParams)
@@ -428,12 +368,6 @@ end
 --- @param tParams table<string, string>
 --- @return boolean
 function Light:toGroups(strCommand, tParams)
-  if self.destroyed then
-    return
-  end
-  if strCommand ~= "BUTTON_ACTION" then
-    self.scenes:reset()
-  end
   if strCommand == "RAMP_TO_LEVEL" and Select(tParams, "TIME") == nil then
     tParams = { LEVEL = Select(tParams, "LEVEL"), TIME = tostring(self.settings:forMotion().rate) }
   end
@@ -444,9 +378,6 @@ end
 --- @param strCommand string
 --- @param tParams table<string, string>
 function Light:groupDriver(strCommand, tParams)
-  if self.destroyed then
-    return
-  end
   local groupId = tointeger(Select(tParams, "GROUP_ID"))
   if not groupId then
     log:warn("%s names no group: %s", strCommand, tParams)
@@ -464,11 +395,7 @@ end
 --- light's own are not. Its level is a percent of the device's brightness, which the light goes to inside its own
 --- Min and Max On.
 --- @param intent LightIntent
---- @param groupId integer|nil
-function Light:take(intent, groupId)
-  if self.destroyed or self.adapter.delegateGroup and self.adapter:delegateGroup(intent, groupId) then
-    return
-  end
+function Light:take(intent)
   if intent.level and intent.level > 0 then
     local lo, hi = self.settings:onRange()
     intent.level = Range.toLevel(intent.level / 100, lo, hi)
@@ -479,17 +406,8 @@ end
 --- A load group's GROUP_START_RAMP: a hold to full or off over the group's hold rate.
 --- @param up boolean
 --- @param rateMs integer|nil
---- @param groupId integer|nil
-function Light:groupHold(up, rateMs, groupId)
-  if self.destroyed then
-    return
-  end
-  local view = self.motion:view()
-  local nativeLevel = self.device and self.device.targetControls and (view.on and Range.step(view.level, 100) or 0)
-  local intent = self.buttons:groupHold(up, rateMs, view, nativeLevel or nil)
-  if self.adapter.delegateGroup and self.adapter:delegateGroup(intent, groupId) then
-    return
-  end
+function Light:groupHold(up, rateMs)
+  local intent = self.buttons:groupHold(up, rateMs, self.motion:view())
   self.proxy:taken(intent)
   self:_followUp(self:_move(intent))
 end
@@ -499,9 +417,6 @@ end
 --- @param tParams table<string, string>
 --- @param idBinding integer The binding it came on: a link asks for its own button's colors.
 function Light:ask(strCommand, tParams, idBinding)
-  if self.destroyed then
-    return
-  end
   self.proxy:answer(strCommand, tParams, self.motion:view(), idBinding)
 end
 
@@ -512,56 +427,34 @@ end
 --- Motion's ramp for an aspect reached its end.
 --- @param aspect LightAspect
 function Light:_rampEnded(aspect)
-  if self.destroyed then
-    return
-  end
   self:_followUp(self.motion:ended(aspect))
 end
 
 --- Motion's walk is due its next step.
 function Light:_walkStep()
-  if self.destroyed then
-    return
-  end
   self:_followUp(self.motion:step(self.settings:forMotion()))
 end
 
 --- Ledger's deadline for an aspect.
 --- @param aspect LightAspect
 function Light:_due(aspect)
-  if self.destroyed then
-    return
-  end
   self:_heard(self.ledger:due(aspect, self.motion:now()))
 end
 
 --- The wait for what the connection's first report left out ended.
 function Light:_awaited()
-  if self.destroyed then
-    return
-  end
   self:_heard(self.ledger:awaited())
 end
 
 --- A scene's next step is due.
 --- @param id integer
 function Light:_sceneStep(id)
-  if self.destroyed then
-    return
-  end
-  local finish = self.adapter.observeSceneStep and self.adapter:observeSceneStep()
   local intent = self.scenes:step(id, self.motion:now())
-  self:_takeScene(intent)
-  if finish then
-    finish()
-  end
+  self:_followUp(intent and self:_move(intent) or {})
 end
 
 --- Buttons' 250 ms press gate ended with the button still down.
 function Light:_gateEnded()
-  if self.destroyed then
-    return
-  end
   local intent = self.buttons:gateEnded(self.motion:now(), self.motion:view())
   self:_followUp(intent and self:_move(intent) or {})
 end
@@ -576,9 +469,6 @@ end
 --- @param decided boolean|nil A group driver chose the on's level and color: the light's on modes stay out.
 --- @return LightCommand[]
 function Light:_move(intent, decided)
-  if self.destroyed then
-    return
-  end
   if intent.source ~= "button" then
     self.buttons:cancel()
   end
@@ -597,9 +487,6 @@ end
 --- @private
 --- @return LightOnInputs
 function Light:_onInputs()
-  if self.destroyed then
-    return
-  end
   return {
     now = self.motion:now(),
     device = self.device,
@@ -626,9 +513,6 @@ end
 --- @private
 --- @param heard LightHeard
 function Light:_heard(heard)
-  if self.destroyed then
-    return
-  end
   local before = self.motion:now()
   if #heard.foreign > 0 and (self.device.fade.retimes or self.device.fade.kind == "walk") then
     -- Another client's command restarts every channel of a device that re-times, and ends a fade the library
@@ -661,9 +545,6 @@ end
 --- @private
 --- @param cmds LightCommand[]
 function Light:_followUp(cmds)
-  if self.destroyed then
-    return
-  end
   self.inside = true
   -- The proxy is told the light as of the follow-up's start: on a controller C4:GetTime moves on while a command
   -- is sent, and a ramp it starts is told from where it starts.
@@ -678,10 +559,6 @@ function Light:_followUp(cmds)
     if not ok then
       log:error("Light: adapter:send raised: %s", tostring(rest))
       rest = nil
-    end
-    if self.destroyed then
-      self.inside = false
-      return
     end
     local rested = self.motion:sent(cmd, rest)
     self.ledger:sent(rested, {
@@ -716,9 +593,6 @@ end
 --- Tell each group driver the light is a member of where the light is heading, if that changed.
 --- @private
 function Light:_tellGroups()
-  if self.destroyed then
-    return
-  end
   if not self.profile.loadGroups or next(self.groups:drivers()) == nil then
     return
   end
@@ -740,9 +614,6 @@ end
 --- Ask the device for its whole state. Reports it makes meanwhile wait until it returns.
 --- @private
 function Light:_refresh()
-  if self.destroyed then
-    return
-  end
   local was = self.inside
   self.inside = true
   local ok, err = pcall(self.adapter.refresh, self.adapter)
@@ -758,9 +629,6 @@ end
 --- Take the reports that waited, in order.
 --- @private
 function Light:_takeWaiting()
-  if self.destroyed then
-    return
-  end
   while self.started and not self.inside and #self.waiting > 0 do
     self:report(table.remove(self.waiting, 1))
   end

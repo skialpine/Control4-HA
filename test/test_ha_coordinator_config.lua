@@ -81,15 +81,12 @@ for _, name in ipairs({ "Driver Version", "Log Level", "Log Mode", "Latency Diag
 end
 T.eq("empty CA path waits for HTTPS", visibility["CA Certificate Path"], 1)
 T.eq("unknown Home Assistant version is hidden", visibility["HA Version"], 1)
-T.eq("saved logging comes on without raw HA dumps", {
+T.eq("saved logging comes on at the saved level", {
   log:isPrintEnabled(),
   log:isC4LogEnabled(),
   Properties["Log Level"],
-  DEBUG_RFN,
-  DEBUG_URL,
-  DEBUG_WEBSOCKET,
-}, { true, true, "5 - Trace", false, false, false })
-T.eq("Trace is the highest choice the Coordinator offers", log:getLogLevelNames()[6], "5 - Trace")
+}, { true, true, "6 - Ultra" })
+T.eq("the Coordinator offers the template's levels", log:getLogLevelNames()[7], "6 - Ultra")
 clock.run(2 * ONE_HOUR)
 Properties["Log Mode"] = "Print"
 OnPropertyChanged("Log Mode")
@@ -101,14 +98,6 @@ Properties["Log Level"] = "5 - Trace"
 OnPropertyChanged("Log Level")
 log:trace("coordinator trace available")
 T.contains("choosing Trace emits normal driver diagnostics", table.concat(output, "\n"), "coordinator trace available")
-Properties["Log Level"] = "6 - Ultra"
-OnPropertyChanged("Log Level")
-T.eq("a live Ultra value is clamped before enabling network dumps", {
-  log:getLogLevel(),
-  DEBUG_RFN,
-  DEBUG_URL,
-  DEBUG_WEBSOCKET,
-}, { log.LogLevel.TRACE, false, false, false })
 clock.run(ONE_HOUR)
 T.eq("the latest mode change replaces the previous expiry", Properties["Log Mode"], "Print")
 clock.run(2 * ONE_HOUR)

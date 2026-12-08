@@ -148,7 +148,6 @@ T.truthy("Power takes no data", endpointServices.allowed("humidifier", "turn_on"
 T.section("The Humidifier driver shows only humidity and controls its entity")
 do
   local fixtures = require("ha_fixtures")
-  local values = require("lib.values")
   require("drivers-common-public.global.handlers")
   ShimSetTemperatureScale("FAHRENHEIT")
   local rig = fixtures.adapter("ha.humidifier-adapter", "humidifier.hall")
@@ -175,41 +174,21 @@ do
   T.eq("The opening dial is labeled as humidity", rig.lastNote("MESSAGE_CHANGED"), { MESSAGE = "% Humidity" })
   T.eq("It shows dehumidifying", rig.lastNote("HUMIDITY_STATE_CHANGED"), { STATE = "Dehumidifying" })
   T.eq("The target shows", rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"), { SETPOINT = "54" })
-  T.truthy("A target in range is sent", ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "40" }))
-  T.eq("to its own entity", {
+  ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "40" })
+  T.eq("A target in range is sent to its own entity", {
     rig.lastRequest().domain,
     rig.lastRequest().service,
     rig.lastRequest().service_data,
   }, { "humidifier", "set_humidity", { humidity = 40 } })
+  ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "10" })
+  T.eq("A target below the range is sent as the minimum", rig.lastRequest().service_data, { humidity = 30 })
+  ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" })
+  T.eq("Off turns it off", rig.lastRequest().service, "turn_off")
+  ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Dehumidify" })
+  T.eq("The role mode turns on the dehumidifier", rig.lastRequest().service, "turn_on")
   local count = #rig.requests
-  T.falsy(
-    "A target below the range is refused",
-    ReceivedFromProxy(5001, "SET_SETPOINT_DEHUMIDIFY", { SETPOINT = "10" })
-  )
-  T.eq("and nothing is sent", #rig.requests, count)
-  T.eq(
-    "Programming sees the accepted range",
-    values:getValue("Last Command Result").value,
-    "10% is outside the accepted range 30–80%."
-  )
-  T.truthy("Off turns it off", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Off" }))
-  T.eq("with turn_off", rig.lastRequest().service, "turn_off")
-  T.truthy(
-    "The legacy role mode turns on the dehumidifier",
-    ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Dehumidify" })
-  )
-  T.eq("with turn_on", rig.lastRequest().service, "turn_on")
-  T.falsy("An unknown mode is refused by the adapter", ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" }))
-  T.eq(
-    "Programming gets the current modes",
-    values:getValue("Last Command Result").value,
-    "Boost is not a current mode. Current modes: Off,Dehumidify."
-  )
-  T.eq(
-    "The target changes only after confirmed HA state",
-    rig.lastNote("DEHUMIDIFY_SETPOINT_CHANGED"),
-    { SETPOINT = "54" }
-  )
+  ReceivedFromProxy(5001, "SET_MODE_HUMIDITY", { MODE = "Boost" })
+  T.eq("A mode it does not offer sends nothing", #rig.requests, count)
   T.eq("The mirrored dial does not enable scale or HVAC controls", {
     rig.lastNote("SCALE_CHANGED"),
     rig.lastNote("ALLOWED_HVAC_MODES_CHANGED"),
