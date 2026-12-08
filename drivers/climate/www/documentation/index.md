@@ -43,6 +43,10 @@ why. Ordinary thermostat control continues.
 Set **Scheduling Enabled** to True to let the Control4 thermostat schedule apply
 its saved presets. A preset can set the mode, setpoints, fan mode, swing mode
 and a Home Assistant preset. A scheduled preset is skipped while a hold applies.
+A thermostat that can hold a Heat/Cool range has heat and cool setpoints in
+every mode, so a preset edited in any mode keeps both. In Heat or Cool, Home
+Assistant's single target is the heat or cool setpoint, and in another mode,
+such as Auto, both.
 
 Set **Hold Modes Enabled** to True to offer Off, Permanent, 2 Hours and 4 Hours
 holds. Timed holds continue after a driver restart and return to Off when they

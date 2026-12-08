@@ -226,10 +226,10 @@ T.eq("The manual change does not press clear hold", #rig.requests, presses + 1)
 owner:destroy()
 
 T.section("An existing preset moves to the library, and its scheduled event is skipped during a timed hold")
-persist:set("HA.Thermostat.Presets", codec.encode({ Night = { single_setpoint_c = "19" } }))
+persist:set("HA.Thermostat.Presets", codec.encode({ Night = { heat_setpoint_c = "19" } }))
 owner, report = thermostat({ ["Scheduling Enabled"] = "True" }, true)
 report("snapshot", "climate.hall", "heat", climate())
-T.eq("The old preset is read into the library", owner.thermostat.presets:get("Night"), { single_setpoint_c = "19" })
+T.eq("The old preset is read into the library", owner.thermostat.presets:get("Night"), { heat_setpoint_c = "19" })
 T.eq("and moved, not copied", persist:get("HA.Thermostat.Presets"), nil)
 ReceivedFromProxy(5001, "SET_MODE_HOLD", { MODE = "2 Hours" })
 T.eq("Start a two-hour hold", lastNote("HOLD_MODE_CHANGED"), { MODE = "2 Hours" })
@@ -245,10 +245,10 @@ T.eq("Expiry does not replay the skipped event", #rig.requests, 0)
 ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Night" })
 T.eq("Choosing the preset applies the migrated setpoint", lastRequest().service_data, { temperature = 19 })
 local revisedPreset = '<presets><preset name="Night" preset_fields="&lt;fields&gt;'
-  .. "&lt;field id=&quot;single_setpoint_c&quot; value=&quot;22&quot;/&gt;"
+  .. "&lt;field id=&quot;heat_setpoint_c&quot; value=&quot;22&quot;/&gt;"
   .. '&lt;/fields&gt;"/></presets>'
 ReceivedFromProxy(5001, "SET_PRESETS", { XML = revisedPreset })
-T.eq("The active preset can be edited", owner.thermostat.presets:get("Night"), { single_setpoint_c = "22" })
+T.eq("The active preset can be edited", owner.thermostat.presets:get("Night"), { heat_setpoint_c = "22" })
 T.eq("and the edit applies to the thermostat", lastRequest().service_data, { temperature = 22 })
 owner:destroy()
 
@@ -670,7 +670,7 @@ T.eq("Display precision reaches the proxy, with 0.2 in Fahrenheit", {
   caps.TEMPERATURE_RESOLUTION_C,
   caps.TEMPERATURE_RESOLUTION_F,
 }, { "0.1", "0.2" })
-T.eq("The setpoint resolution honors the installer's coarser choice", caps.SINGLE_SETPOINT_RESOLUTION_C, "0.5")
+T.eq("The setpoint resolution honors the installer's coarser choice", caps.HEAT_SETPOINT_RESOLUTION_C, "0.5")
 owner:destroy()
 -- The default whole-degree precision can't be shown in Celsius, so it never rounds away a half degree the proxy offers.
 owner, report = thermostat()
@@ -895,6 +895,44 @@ os.date = date
 T.eq("nor does a boundary", #rig.requests, requests)
 ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Morning & Day" })
 T.truthy("A preset chosen by hand applies", #rig.requests > requests)
+owner:destroy()
+
+T.section("A thermostat that can hold a range offers both bounds in every mode")
+owner, report = thermostat()
+report("snapshot", "climate.hall", "heat", climate())
+T.contains(
+  "In Heat, the preset fields still include the cool bound",
+  lastNote("PRESET_FIELDS_CHANGED").XML,
+  'id="cool_setpoint_'
+)
+T.eq("Home Assistant's target shows as the heat setpoint", lastNote("HEAT_SETPOINT_CHANGED").SETPOINT, "21")
+ReceivedFromProxy(5001, "SET_SETPOINT_HEAT", { CELSIUS = 22 })
+T.eq("The heat setpoint sets the target", lastRequest().service_data, { temperature = 22 })
+local before = #rig.requests
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 25 })
+T.eq("The cool setpoint sends nothing in Heat and says why", {
+  #rig.requests,
+  Variables["Last Command Result"],
+}, { before, "In Heat, Home Assistant takes only the heat setpoint." })
+ReceivedFromProxy(5001, "SET_PRESETS", { XML = presetXml })
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Morning & Day" })
+T.eq("A Heat/Cool preset chosen in Heat sends its mode and both bounds", lastRequest().service_data, {
+  hvac_mode = "heat_cool",
+  target_temp_low = 20,
+  target_temp_high = 25,
+})
+report(
+  "state",
+  "climate.hall",
+  "auto",
+  climate({ hvac_modes = codec.array({ "off", "heat", "cool", "heat_cool", "auto" }) })
+)
+T.eq("In Auto, the target shows as both setpoints", {
+  lastNote("HEAT_SETPOINT_CHANGED").SETPOINT,
+  lastNote("COOL_SETPOINT_CHANGED").SETPOINT,
+}, { "21", "21" })
+ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
+T.eq("and either one sets it", lastRequest().service_data, { temperature = 23 })
 owner:destroy()
 
 T.eq("No timer errors", clock.errors, {})
