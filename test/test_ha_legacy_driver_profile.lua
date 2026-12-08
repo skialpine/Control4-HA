@@ -568,6 +568,20 @@ do
     },
   })
   T.eq("default limits need no settings", { climate.settings({}) }, { nil, true })
+  local humidifier = legacy.identify(file("humidifier"), "Home Assistant Humidifier", "Home Assistant", "20261008")
+  for label, profile in pairs({ Climate = climate, Humidifier = humidifier }) do
+    local rooms = profile.proxyBindings["thermostatV2.c4i"][7000]
+    T.eq(label .. "'s room temperature and temperature control move to the new thermostat's rooms", {
+      legacy.resolve(rooms, { class = "TEMPERATURE" }).new,
+      legacy.resolve(rooms, { class = "TEMPERATURE_CONTROL" }).new,
+      legacy.resolve(rooms, { class = "TEMPERATURE_CONTROL" }).onProxy,
+    }, { 7000, 7000, "thermostatV2.c4i" })
+    T.eq(
+      label .. " releases the rooms Director connects on its own",
+      legacy.autobindOutputs(profile),
+      { { proxy = "thermostatV2.c4i", port = 7000 } }
+    )
+  end
   T.eq(
     "a limit out of range keeps the original for review",
     select(2, climate.settings({ ["Custom Setpoint Maximum"] = "300" })),

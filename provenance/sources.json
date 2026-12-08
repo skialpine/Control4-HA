@@ -1193,8 +1193,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "89f2debf6ef57413161108ebd3d7f3b178712f270c39387ed53a97b8910bdc79",
-          "changes": "Unmodified copy"
+          "sha256": "d408057f79c7dfdc1916543eb7835f70ef11e1837044ff30e2acbbabc236226b",
+          "changes": "Reads frames that arrive with the upgrade response; pending upstream in snap-one/drivers-common-public#20"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",

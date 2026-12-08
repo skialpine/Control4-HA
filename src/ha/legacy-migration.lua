@@ -505,6 +505,9 @@ function Upgrade:additionalRecord(scan, source)
   elseif not source.interfaces then
     record.message = "The original has a connection Quick Setup does not recognize."
       .. " Check its Connections in Composer, then refresh the list."
+  elseif not record.mappedConnections then
+    record.message = "The original has a connection Quick Setup cannot move to the new driver."
+      .. " Remove it in Composer, then refresh the list."
   elseif not source.room_id or not source.name then
     record.message = "Check the original driver's name and room in Composer, then refresh the list."
   elseif not load then

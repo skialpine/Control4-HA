@@ -113,6 +113,15 @@ The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
 selection while exercising the template's socket cache.
 
+The WebSocket copy carries one change pending upstream in
+snap-one/drivers-common-public#20, with template issue
+finitelabs/control4-driver-template#319. After the upgrade response it reads any
+frames that arrived in the same read. Over plain HTTP, Home Assistant sends
+`auth_required` in that read on almost every connection (28 of 30 on the lab
+server). Without the change the challenge waited until Home Assistant closed the
+socket, and a Coordinator took minutes to sign in, or never did. Take the module
+as delivered once a template release includes the fix.
+
 The Coordinator uses the template's GitHub updater and update settings as
 delivered, wired as Finite Labs' ESPHome driver wires them: **Automatic
 Updates** starts `updateAll` every 30 minutes on the lowest-numbered

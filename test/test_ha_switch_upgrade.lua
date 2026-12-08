@@ -66,6 +66,17 @@ local function report()
         { binding = 1, owner = source, direction = "output", device = relay, port = 5 },
       }
     or {}
+  -- The assessment lists the original's own Home Assistant link with its other connections.
+  if oldLink ~= 0 then
+    edges[#edges + 1] = {
+      binding = ids.lightCoordinatorBinding,
+      owner = source,
+      direction = "input",
+      device = oldLink,
+      port = ids.coordinatorBinding,
+      class = ids.legacyCoordinatorClass,
+    }
+  end
   if keypadOwner == source then
     edges[#edges + 1] = { binding = 200, owner = source, direction = "output", device = keypad, port = 6 }
   end
@@ -96,6 +107,9 @@ end
 -- The wizard's project reads are stubbed by patching the loaded modules, as
 -- in test_ha_additional_migration.lua, so every reader sees the same stubs.
 function assess.connectionPeer(id)
+  if id == coordinator then
+    return "Coordinator in Hall", true
+  end
   return id == relay and "Fireplace timer in Patio" or "Keypad in Hall",
     not (id == relay and unsafeRelay or id == keypad and legacyPeer)
 end
@@ -1013,6 +1027,7 @@ do
   local plan = controller:review({ source })
   T.eq("the review identifies the endpoints with names and rooms", plan.rows[1].connections, {
     { role = "Relay", target = "Fireplace timer in Patio", transfer = true },
+    { role = "Home Assistant connection", target = "Coordinator in Hall", transfer = true },
     { role = "On button", target = "Keypad in Hall", transfer = true },
   })
   T.eq("review performs no changes", writes, 0)
@@ -1208,7 +1223,7 @@ do
   controller = buttonCutoverCase()
   legacyPeer = true
   plan = controller:review({ source })
-  T.eq("a keypad that also needs migration is flagged early", plan.rows[1].connections[2].transfer, false)
+  T.eq("a keypad that also needs migration is flagged early", plan.rows[1].connections[3].transfer, false)
   outcome = controller:start(plan.token, true).rows[1]
   T.eq(
     "an unresolved peer leaves the original in control",
