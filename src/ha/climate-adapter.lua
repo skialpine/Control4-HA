@@ -307,7 +307,13 @@ local function presetTemperature(state, mode, command)
     end
     return nil
   end
-  local chosen = single or (mode == "heat" and heat) or (mode == "cool" and cool) or nil
+  -- Outside a range, the target is the heat setpoint in Heat, the cool one in Cool, and either in another mode,
+  -- where both show it.
+  local chosen = single
+    or (mode == "heat" and heat)
+    or (mode == "cool" and cool)
+    or (mode ~= "heat" and mode ~= "cool" and (heat or cool))
+    or nil
   if state.canSingle and chosen then
     return { temperature = chosen }
   end

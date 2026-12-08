@@ -933,6 +933,14 @@ T.eq("In Auto, the target shows as both setpoints", {
 }, { "21", "21" })
 ReceivedFromProxy(5001, "SET_SETPOINT_COOL", { CELSIUS = 23 })
 T.eq("and either one sets it", lastRequest().service_data, { temperature = 23 })
+ReceivedFromProxy(5001, "SET_PRESETS", {
+  XML = '<presets><preset name="Auto Day" preset_fields="&lt;fields&gt;'
+    .. "&lt;field id=&quot;heat_setpoint_c&quot; value=&quot;22&quot;/&gt;"
+    .. "&lt;field id=&quot;cool_setpoint_c&quot; value=&quot;22&quot;/&gt;"
+    .. '&lt;/fields&gt;"/></presets>',
+})
+ReceivedFromProxy(5001, "SET_PRESET", { NAME = "Auto Day" })
+T.eq("A preset applied in Auto sets its temperature", lastRequest().service_data, { temperature = 22 })
 owner:destroy()
 
 T.eq("No timer errors", clock.errors, {})
