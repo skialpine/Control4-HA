@@ -20,8 +20,11 @@ that none needed an update, or why it could not finish.
 
 An update downloads every driver it needs before it replaces any, then updates
 the project's drivers one at a time and Home Assistant Connection last. It
-updates only the drivers the project uses. If an update stops partway, run
-**Update Drivers** to install the rest: a scheduled check does not finish it.
+updates only the drivers the project uses. When the new Home Assistant
+Connection loads, it also puts its copy of every other driver of the release in
+the controller's driver store, so a driver added later starts on that release.
+If an update stops partway, run **Update Drivers** to install the rest: a
+scheduled check does not finish it.
 
 Releases up to 2026120701 cannot update themselves to a later release. Update
 one of them by hand once: import Home Assistant Connection from the new release.

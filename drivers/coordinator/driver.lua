@@ -18,6 +18,7 @@ local notifications = require("ha.notifications")
 local driverFilenames = require("lib.driver-filenames")
 local githubUpdater = require("lib.github-updater")
 local updateSettings = require("lib.update-settings")
+local carriedDrivers = require("ha.carried-drivers")
 local connection
 local hub
 local legacy
@@ -678,7 +679,8 @@ local function coordinatorIds()
   return ids
 end
 
---- Installs the drivers this Coordinator carries, which brings the project's devices that run an older one up to date.
+--- Installs the drivers this Coordinator carries, which brings the project's devices that run an older one up to date
+--- and puts this release's copy of every other file in the driver store.
 local function updateCarriedDrivers()
   if Select(coordinatorIds(), 1) ~= C4:GetDeviceID() then
     return
@@ -686,10 +688,10 @@ local function updateCarriedDrivers()
   local carried = {}
   for _, filename in ipairs(driverFilenames) do
     if filename ~= ownFilename() then
-      table.insert(carried, { name = filename })
+      table.insert(carried, filename)
     end
   end
-  InstallDrivers(carried):next(nil, function(err)
+  carriedDrivers.install(carried):next(nil, function(err)
     log:warn("Couldn't install the drivers this Coordinator carries: %s", err)
   end)
 end

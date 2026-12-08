@@ -437,6 +437,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Updating the Coordinator puts this release's copy of every driver it carries
+  in the controller's driver store, including drivers no device uses yet. Those
+  files used to stay at whichever release first put them there.
+
 ## v2026120802 - 2026-12-08
 
 ### Fixed
