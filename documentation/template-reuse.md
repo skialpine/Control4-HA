@@ -518,16 +518,16 @@ changes:
   luacheck.
 
 The HTTP library's `privateRequest` option is now `privateUrl`. The
-Coordinator's connection and installation-scope requests use it, so a URL stays
-out of the log below 6 - Ultra as before. The light library tells linked keypads
-new setup button colors, compares the shown color with the rest of the shown
-state, and no longer reads the color rate default from the setup. The logging
-library now logs a Lua error in a callback, a timer, or an unhandled promise
-rejection at the Error level. The vendored promise library reports a rejection
-that settles before the chain adopts it, as the scene migration test's
-synchronous timers make it, so that test checks only its trace lines for scene
-names. Upstream merged many of its own tests into fewer files; the suite takes
-them as delivered.
+Coordinator's connection and installation-scope requests use it, so the URL
+stays out of every log line. At 6 - Ultra a request's headers, the access token
+included, print in full. The light library tells linked keypads new setup button
+colors, compares the shown color with the rest of the shown state, and no longer
+reads the color rate default from the setup. The logging library now logs a Lua
+error in a callback, a timer, or an unhandled promise rejection at the Error
+level. The vendored promise library reports a rejection that settles before the
+chain adopts it, as the scene migration test's synchronous timers make it, so
+that test checks only its trace lines for scene names. Upstream merged many of
+its own tests into fewer files; the suite takes them as delivered.
 
 ### v0.10.10
 

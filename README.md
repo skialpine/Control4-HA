@@ -447,8 +447,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- Releases are numbered `vYYYYMMDDRR`, and each release attaches
-  `Control4-HA.zip` with every driver and PDF in place of
+- Each release attaches `Control4-HA.zip` with every driver and PDF in place of
   `control4-ha-drivers.zip`.
 
 - Every driver offers Log Level **6 - Ultra**, as the template does. With Print,

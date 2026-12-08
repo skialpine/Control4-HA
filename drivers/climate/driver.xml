@@ -148,7 +148,7 @@
         <name>Setpoint Precision</name>
         <type>LIST</type>
         <default>1.0</default>
-        <description>The smallest setpoint change Control4 offers. The thermostat's own step is used when it is larger.</description>
+        <description>The smallest setpoint change Control4 offers; in Celsius, 1.0 offers half degrees. The thermostat's own step is used when it is larger.</description>
         <items>
           <item>1.0</item>
           <item>0.5</item>

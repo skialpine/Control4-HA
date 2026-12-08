@@ -60,8 +60,9 @@ If that sensor stops reporting, the thermostat's reading returns.
 **Display Precision** sets how finely the current temperature is shown. A choice
 of 1.0 shows Celsius in half degrees. In Fahrenheit, 1.0 and 0.5 show whole
 degrees and 0.1 shows steps of 0.2 degrees. **Setpoint Precision** sets the
-smallest setpoint change Control4 offers. If the thermostat accepts only coarser
-steps, Control4 uses the thermostat's step instead.
+smallest setpoint change Control4 offers; in Celsius, 1.0 offers half degrees.
+If the thermostat accepts only coarser steps, Control4 uses the thermostat's
+step instead.
 
 The **FORCED_STATE** variable lets Programming override the HVAC state shown on
 the thermostat until Home Assistant reports a different one.

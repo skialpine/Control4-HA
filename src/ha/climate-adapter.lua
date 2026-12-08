@@ -361,7 +361,7 @@ local function publishOptions(adapter, state)
   -- The library tells the proxy each scale's resolution from these steps.
   device.temperatureStep = precision("Display Precision")
   -- Without a reported step, a Fahrenheit thermostat takes whole degrees. The setpoint step is never finer than
-  -- the installer's Setpoint Precision, in the thermostat's own unit, up to the finest step the proxy shows.
+  -- the installer's Setpoint Precision, in the thermostat's own unit, up to the coarsest step the proxy shows correctly.
   local shown = unit == "F" and ThermostatScale.CAP_F or ThermostatScale.CAP_C
   local step = math.max(state.step or (unit == "F" and 1 or 0), math.min(precision("Setpoint Precision") or 0, shown))
   device.step = step > 0 and (unit == "F" and step * 5 / 9 or step) or nil
