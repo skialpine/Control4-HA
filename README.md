@@ -437,6 +437,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120802 - 2026-12-08
+
 ### Fixed
 
 - Quick Setup adds a device from the driver this Coordinator carries. A driver
