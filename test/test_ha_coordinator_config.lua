@@ -891,9 +891,15 @@ do
   local filenames = require("lib.driver-filenames")
   table.insert(filenames, "HA.Coordinator.c4z")
   table.insert(filenames, "HA.Light.c4z")
+  table.insert(filenames, "HA.Lock.c4z")
+  ShimFiles("C4Z/c4z")["HA.Light.c4z"] = "Carried light archive"
+  ShimFiles("C4Z/c4z")["HA.Lock.c4z"] = "Carried lock archive"
   C4.GetDriverFileName = nil
   function C4:GetDevicesByC4iName(name)
     looked[#looked + 1] = name
+    if name == "HA.Lock.c4z" then
+      return { [7001] = true }
+    end
     return name == "HA.Coordinator.c4z" and { [C4:GetDeviceID()] = true } or {}
   end
   function InstallDrivers(packages)
@@ -905,17 +911,20 @@ do
     OnDriverLateInit()
   end)
   C4.GetDriverFileName, C4.GetDevicesByC4iName, InstallDrivers = getDriverFileName, getDevices, install
+  ShimFiles("C4Z/c4z")["HA.Light.c4z"], ShimFiles("C4Z/c4z")["HA.Lock.c4z"] = nil, nil
+  table.remove(filenames)
   table.remove(filenames)
   table.remove(filenames)
   T.check("start does not fail", ok, err)
   T.eq("it finds the project's Coordinators by its package file", looked[1], "HA.Coordinator.c4z")
-  local names = {}
+  local bodies = {}
   for _, package in ipairs(carried or {}) do
-    T.eq("each carried package is named only: " .. package.name, package.body, nil)
-    names[package.name] = true
+    bodies[package.name] = package.body or false
   end
-  T.eq("it installs the drivers it carries", names["HA.Light.c4z"], true)
-  T.eq("but not its own file", names["HA.Coordinator.c4z"], nil)
+  T.eq("a file no device runs goes in as the carried copy, one devices run keeps the version check", bodies, {
+    ["HA.Light.c4z"] = "Carried light archive",
+    ["HA.Lock.c4z"] = false,
+  })
 end
 
 T.section("the timing report times the Coordinator's start")

@@ -38,11 +38,15 @@ Each release SHALL be published by the template's release workflow as delivered,
 - **THEN** the template updater reports the missing asset and installs nothing
 
 ### Requirement: Drivers the Coordinator carries
-When the Coordinator loads, it SHALL pass every driver it carries to the template's `InstallDrivers`, as the template documents for a host. The template puts a carried driver the controller lacks into its driver store, and brings project devices running an older suite driver up to the copy the Coordinator carries. It adds no device to the project.
+When the Coordinator loads, it SHALL pass every driver it carries to the template's `InstallDrivers`, as the template documents for a host. The template puts a carried driver the controller lacks into its driver store, and brings project devices running an older suite driver up to the copy the Coordinator carries. A carried driver no device runs has no installed version for the template to compare, so the Coordinator passes its carried copy as the package body, and the store's copy is replaced when it differs. It adds no device to the project.
 
 #### Scenario: Import Home Assistant Connection by hand
 - **WHEN** the installer imports a newer Home Assistant Connection in Composer
 - **THEN** it updates every installed suite driver to its own revision when it loads
+
+#### Scenario: A driver no device runs is behind
+- **WHEN** the driver store holds an earlier release of a suite driver that no device runs, and the Coordinator loads
+- **THEN** the store holds the Coordinator's carried copy of that driver, and no device is added
 
 ### Requirement: Release and lifecycle recovery
 After a driver reload, consumers MUST recover their selections and settings and reacquire fresh state without duplicate control. An update that stops partway is finished by **Update Drivers**, which forces the update and installs whatever is still out of date.

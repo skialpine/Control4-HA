@@ -1,4 +1,4 @@
--- Installs the drivers this driver carries before devices are added from them.
+-- Installs the drivers this driver carries, replacing the store's copy of any file no device runs.
 require("lib.utils")
 
 local M = {}
