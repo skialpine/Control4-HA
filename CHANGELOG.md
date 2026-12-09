@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120903 - 2026-12-09
+
 ### Fixed
 
 - When Quick Setup can't install a driver, it now says whether Home Assistant
