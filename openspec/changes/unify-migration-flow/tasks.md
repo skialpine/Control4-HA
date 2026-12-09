@@ -117,7 +117,7 @@ commit.
 
 ## 6. Lab verification
 
-- [ ] 6.1 BP 106 round on the lab controller:
+- [x] 6.1 BP 106 round on the lab controller:
   - migrate a BP Switch with a relay, a keypad button link, link 999 and incoming
     Turn On / Turn Off;
   - check the moved connections, the names, the Programming review and the
@@ -127,6 +127,15 @@ commit.
   - check that a BP Switch on a second Coordinator is not listed;
   - try a `light.*` entity;
   - delete an original mid-batch, then start another migration.
+
+  Result: every check passed. The relay and both button links moved, the
+  Programming review listed both incoming actions, and naming and removal review
+  worked. A `light.*` entity migrated and controls the light. The forced failure
+  restored 999 but its message did not name the cause; the rollback message now
+  leads with the failed step (for example, the new driver didn't report the
+  device's state), retested on the lab controller. A migration whose original is
+  deleted at Programming review leaves its unused new driver for the installer to
+  remove.
 - [ ] 6.2 Legacy round on the lab controller:
   - a Light with two scenes, interrupted once between the flush and the removal;
   - a launcher Media Player;

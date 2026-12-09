@@ -3060,6 +3060,18 @@ do
     failed.record.message,
     "The old driver remains in place. Check the Home Assistant connection and new driver."
   )
+  failed.record.phase, failed.record.cutoverStep = "cutover", "read replacement feedback"
+  failed.wizard.restoreControl = function(_, record)
+    record.phase, record.message = "attention", "The original is connected. Retry driver setup to continue."
+    return true
+  end
+  failed.wizard:recordFailure(failed.record, { kind = "timeout" })
+  T.eq(
+    "a failed cutover names the step that failed after control returns to the original",
+    failed.record.message,
+    "The new driver didn’t report the device’s state from Home Assistant."
+      .. " The original is connected. Retry driver setup to continue."
+  )
 end
 
 T.section("A removed original leaves the batch until control moves")

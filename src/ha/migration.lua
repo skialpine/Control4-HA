@@ -1049,6 +1049,26 @@ local function failureCause(problem)
   return text:find("%s") and text:find("[%.%?]$") and text or nil
 end
 
+-- What failed during a cutover, by the step it stopped at, for the installer.
+local CUTOVER_CAUSES = {
+  { "bind replacement", "The new driver didn’t connect to Home Assistant Connection." },
+  { "send replacement selection", "The new driver didn’t take the Home Assistant device." },
+  { "read replacement feedback", "The new driver didn’t report the device’s state from Home Assistant." },
+  { "replacement feedback", "The new driver didn’t report the device’s state from Home Assistant." },
+  { "release original gateway", "The old driver’s Home Assistant connection couldn’t be released." },
+  { "read Home Assistant evidence", "Home Assistant didn’t confirm the device after the switch-over." },
+  { "transfer remaining connections", "Not every connection moved to the new driver." },
+}
+
+local function cutoverCause(step)
+  for _, entry in ipairs(CUTOVER_CAUSES) do
+    if step and step:sub(1, #entry[1]) == entry[1] then
+      return entry[2]
+    end
+  end
+  return step and "A check after the switch-over failed."
+end
+
 -- Records why a record stopped and what the installer does next.
 function Upgrade:recordFailure(record, problem)
   if self.closed then
@@ -1066,8 +1086,12 @@ function Upgrade:recordFailure(record, problem)
   detail = detail or tostring(problem)
   traceLegacy("run failed in phase %s%s: %s", record.phase, step, detail)
   if record.phase == PHASE.cutover then
+    local why = cause or cutoverCause(record.cutoverStep)
     local restored = self:restoreControl(record)
     traceLegacy("original gateway recovery: %s", restored and "verified" or "unverified")
+    if why and record.phase == PHASE.attention then
+      record.message = why .. " " .. record.message
+    end
   elseif staged then
     record.phase, record.message = stagedPhase, staged
   elseif record.phase == PHASE.scene_transfer then
