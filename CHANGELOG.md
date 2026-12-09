@@ -33,9 +33,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - An older Chowmain fan for a fan that oscillates can be migrated. Its unused
   Oscillation connection used to stop the migration with "a connection Quick
   Setup does not recognize".
-- Migrating an older Chowmain Climate or Humidifier moves its thermostat's room
-  temperature connections to the new thermostat. The migration used to stop and
-  ask for a review of them in Composer.
+- Migrating an older Chowmain Climate moves its thermostat's room temperature
+  connections to the new thermostat, and an older Chowmain Humidifier moves its
+  room temperature control. The migration used to stop and ask for a review of
+  them in Composer. The new Humidifier reports no temperature, so the room's
+  temperature link stays with the old driver and goes when you remove it.
 - Quick Setup no longer offers to migrate an older driver with a connection it
   cannot move. It says to remove that connection in Composer first. Such a
   migration used to start and then stop with no way to finish.

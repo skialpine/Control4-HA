@@ -569,13 +569,20 @@ do
   })
   T.eq("default limits need no settings", { climate.settings({}) }, { nil, true })
   local humidifier = legacy.identify(file("humidifier"), "Home Assistant Humidifier", "Home Assistant", "20261008")
+  local function rooms(profile, class)
+    return legacy.resolve(profile.proxyBindings["thermostatV2.c4i"][7000], { class = class })
+  end
+  T.eq("Climate's room temperature and temperature control move to the new thermostat's rooms", {
+    rooms(climate, "TEMPERATURE").new,
+    rooms(climate, "TEMPERATURE_CONTROL").new,
+    rooms(climate, "TEMPERATURE_CONTROL").onProxy,
+  }, { 7000, 7000, "thermostatV2.c4i" })
+  T.eq("Humidifier's room temperature control moves, and its room temperature stays with the original", {
+    rooms(humidifier, "TEMPERATURE_CONTROL").new,
+    rooms(humidifier, "TEMPERATURE").new,
+    rooms(humidifier, "TEMPERATURE").stays,
+  }, { 7000, nil, true })
   for label, profile in pairs({ Climate = climate, Humidifier = humidifier }) do
-    local rooms = profile.proxyBindings["thermostatV2.c4i"][7000]
-    T.eq(label .. "'s room temperature and temperature control move to the new thermostat's rooms", {
-      legacy.resolve(rooms, { class = "TEMPERATURE" }).new,
-      legacy.resolve(rooms, { class = "TEMPERATURE_CONTROL" }).new,
-      legacy.resolve(rooms, { class = "TEMPERATURE_CONTROL" }).onProxy,
-    }, { 7000, 7000, "thermostatV2.c4i" })
     T.eq(
       label .. " releases the rooms Director connects on its own",
       legacy.autobindOutputs(profile),
@@ -587,6 +594,59 @@ do
     select(2, climate.settings({ ["Custom Setpoint Maximum"] = "300" })),
     false
   )
+end
+
+-- Every port a profile moves a connection to exists on the suite driver, faces
+-- the same way and accepts the class it is bound with.
+do
+  local legacy = require("ha.legacy-driver-profile")
+  local root = (arg[0]:match("^(.*[/])") or "") .. "../"
+  local folders = { binary_sensor = "binary-sensor", alarm_control_panel = "alarm", media_player = "media-player" }
+  local function ports(family)
+    local xml = assert(io.open(root .. "drivers/" .. (folders[family] or family) .. "/driver.xml"))
+    local body = xml:read("*a")
+    xml:close()
+    local result = {}
+    for connection in body:gmatch("<connection>(.-)</connection>") do
+      local classes = {}
+      for class in connection:gmatch("<classname>(.-)</classname>") do
+        classes[class] = true
+      end
+      result[tonumber(connection:match("<id>(%d+)</id>"))] =
+        { consumer = connection:match("<consumer>(%a+)</consumer>") == "True", classes = classes }
+    end
+    return result
+  end
+  local mismatches = {}
+  local function check(file, family, role)
+    if role.new and not role.companion then
+      -- A proxy's own room ports come with the proxy, not the driver file.
+      local port = ports(family)[role.new]
+      local problem = not port and not role.onProxy and "missing"
+        or port and role.class and not role.boundClass and not port.classes[role.class] and role.class
+        or port and role.provider ~= nil and port.consumer == role.provider and "direction"
+      if problem then
+        mismatches[#mismatches + 1] = table.concat({ file, family, tostring(role.new), problem }, " ")
+      end
+    end
+    for _, byClass in pairs(role.byClass or {}) do
+      check(file, family, byClass)
+    end
+  end
+  for file in legacy.files():gmatch("[^,]+") do
+    local profile = legacy.byFile(file)
+    for name, variant in pairs(profile.variants or { [profile.family] = profile }) do
+      for _, role in pairs(variant.bindings or {}) do
+        check(file, variant.family or name, role)
+      end
+      for _, roles in pairs(variant.proxyBindings or {}) do
+        for _, role in pairs(roles) do
+          check(file, variant.family or name, role)
+        end
+      end
+    end
+  end
+  T.eq("every connection a profile moves has a matching port on the suite driver", mismatches, {})
 end
 
 T.finish()
