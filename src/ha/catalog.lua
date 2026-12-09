@@ -646,28 +646,6 @@ function Catalog:exactLoadChoice(entity, family)
   return match
 end
 
-function Catalog:legacySwitchChoice(device, event, expectedRevision)
-  if not self:hasVerifiedSnapshot() or expectedRevision ~= self.snapshot.revision then
-    return nil
-  end
-  local match
-  for _, index in ipairs(self.snapshot.indices.switch) do
-    local row = self.snapshot.rows[index]
-    local choice = row.attributes.device_choice
-    if
-      choice
-      and choice.device_id == device
-      and (not choice.gesture_entity_id or choice.gesture_entity_id == event)
-    then
-      if match then
-        return nil
-      end
-      match = row.entity_id
-    end
-  end
-  return match
-end
-
 function Catalog:endpointKeys(identities)
   if not self:hasVerifiedSnapshot() then
     return nil

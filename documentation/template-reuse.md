@@ -29,16 +29,12 @@ programming-transfer support. The updater is used as delivered and needs no
 suite tests of its own. A generic cache cannot replace revision checks for the
 shared HA catalog.
 
-The Coordinator saves migration state through `lib.persist`. Its cache can
-return a pending write, and `flush` dispatches pending values without confirming
-that Director stored them. The gateway cutover checkpoint includes the scene
-attempt so the same durable batch can verify the approved plan later. Before
-removing original scene members, migration verifies that plan and a separate
-removal intent in Director storage. The migration fixture covers a readback
-still showing the gateway checkpoint, an unavailable intent, a changed saved
-plan, and a restart during removal. A decoded checkpoint can lose the JSON
-object markers on empty scene and group maps. The proof canonicalizes those
-empty maps and still compares the remaining checkpoint data exactly.
+The Coordinator saves migration state through `lib.persist`. Before it releases
+an original's Home Assistant connection, and again before it removes an
+original's scene members, migration saves the batch and calls `flush`, which
+writes it to Director storage at once. A restart after the scene checkpoint
+finds the batch at the scene transfer step and asks for recovery instead of
+moving the scenes again. The migration tests cover a restart during the removal.
 
 ### Stored-data migrations
 

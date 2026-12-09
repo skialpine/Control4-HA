@@ -1,4 +1,4 @@
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 local assess = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local deferred = require("deferred")
@@ -8,7 +8,6 @@ local page = require("lib.ui.page")
 local project = require("ha.commissioning-project")
 local log = require("lib.logging")
 local states = require("ha.migration-states")
-local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 local M = {}
@@ -20,10 +19,10 @@ local function catalogs(owner)
     return {}
   end
   local list, seen = { owner.catalog }, { [owner.catalog] = true }
-  local ok, sources = pcall(assess.sources, nil, true)
+  local ok, sources = pcall(assess.sources)
   for _, source in ipairs(ok and sources or {}) do
     -- Each family the driver can move to, so the scan can tell which one fits.
-    for _, family in ipairs(source.origin == ORIGIN.legacy and legacyProfile.families(source) or {}) do
+    for _, family in ipairs(legacyProfile.families(source)) do
       local catalog = owner:catalogFor(family)
       if catalog and not seen[catalog] then
         seen[catalog] = true
@@ -91,19 +90,13 @@ function M.install(current)
       elseif params.action == "start" then
         return wizard:start(params.token, params.backup, evidence, params.roomPlayers)
       elseif params.action == "resume" then
-        return wizard:resume(params.token, params.reviewed)
+        return wizard:resume(params.token)
       elseif params.action == "finish_names" then
-        return wizard:finishNames(params.token, params.manual, params.tested, evidence)
-      elseif params.action == "move_relays" then
-        return wizard:moveManualRelays(params.token, params.manual, params.confirmed)
-      elseif params.action == "approve_target" then
-        return wizard:approveTarget(params.token, params.manual, params.key, params.accepted)
-      elseif params.action == "recheck_connections" then
-        return wizard:recheckConnections(params.token, params.manual)
+        return wizard:finishNames(evidence)
       elseif params.action == "review_removal" then
         return wizard:reviewRemoval(params.tested, params.referencesReviewed, evidence, params.scope)
       end
-      return { error = "Refresh the switch driver list to continue." }
+      return { error = "Choose Refresh list to continue." }
     end
     local function respond(evidence)
       local span
@@ -124,18 +117,17 @@ function M.install(current)
           or "project checked"
         pcall(log.trace, log, "Quick Setup migration %s reply prepared (%s)", params.action, result)
       end
-      done(
-        ok and response
-          or { error = "Control4 could not verify the project. Refresh the switch driver list to try again." }
-      )
+      done(ok and response or {
+        error = "Control4 could not verify the project. Choose "
+          .. (scan and "Refresh list" or "Refresh status")
+          .. " to try again.",
+      })
     end
     local reviewing = scan or params.action == "review" or params.action == "start"
     local scopeRequired = reviewing
     if params.action == "finish_names" or params.action == "review_removal" then
       for _, record in ipairs(wizard.batch and wizard.batch.records or {}) do
-        if
-          record.source.origin == ORIGIN.legacy and (record.phase == PHASE.naming or record.phase == PHASE.upgraded)
-        then
+        if record.phase == PHASE.naming or record.phase == PHASE.upgraded then
           scopeRequired = true
           break
         end
@@ -174,11 +166,7 @@ function M.install(current)
     local resume = params.action == "resume"
     local migration = params.action == "start" and wizard.preview or resume and wizard.batch
     for _, record in ipairs(migration and migration.records or {}) do
-      if
-        record.source.origin == ORIGIN.legacy
-        and record.phase ~= PHASE.upgraded
-        and record.phase ~= PHASE.recovery
-      then
+      if record.phase ~= PHASE.upgraded and record.phase ~= PHASE.recovery then
         refresh = not resume or not verified(lists)
         break
       end

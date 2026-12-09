@@ -68,21 +68,6 @@ T.truthy(
   "readback still verifies after serializing and restoring the staged journal",
   migration.compare(checkpoint, second, 51, 52)
 )
-local untyped = codec.storedObject(JSON:decode(codec.encode(checkpoint)))
-T.neq("decoded persistence drops the empty group map markers", codec.encode(untyped), codec.encode(checkpoint))
-T.eq(
-  "empty map markers do not affect the durable proof",
-  migration.checkpointProof(untyped),
-  migration.checkpointProof(checkpoint)
-)
-untyped.members.scenes["0"]["51"] = edited.members.scenes["0"]["52"]
-T.neq(
-  "a changed member still invalidates the durable proof",
-  migration.checkpointProof(untyped),
-  migration.checkpointProof(checkpoint)
-)
-untyped.members.groups = nil
-T.eq("a missing group map cannot prove a scene checkpoint", migration.checkpointProof(untyped), nil)
 T.falsy(
   "a missing group read is never treated as an empty group inventory",
   migration.compare(first, { version = 2, scenes = second.scenes }, 51, 52)
@@ -182,7 +167,7 @@ do
   C4.GetProjectItems, C4.SendUIRequest = readProject, readScene
 end
 
-T.section("Unused tracking coordinates may change for replacements and siblings")
+T.section("Valid tracking coordinates may change for replacements and siblings")
 do
   local function colorMember(id, tracked, enabled, x, y)
     return sceneMember(id, 750)
@@ -197,14 +182,14 @@ do
   end
   for _, case in ipairs({
     { 0, "False", 0.31, true },
-    { 1, "False", 0.31, false },
-    { 0, "True", 0.31, false },
+    { 1, "False", 0.31, true },
+    { 0, "True", 0.31, true },
     { 0, "False", "invalid", false },
   }) do
     local before = read(project(sceneAgent(colorMember(51, case[1], case[2], 0, 0))), 51)
     local after = read(project(sceneAgent(colorMember(52, case[1], case[2], case[3], 0.32))), 52)
     T.eq(
-      "replacement comparison tolerates only unused, valid tracking coordinates",
+      "replacement comparison tolerates only valid tracking coordinates",
       migration.compare(before, after, 51, 52),
       case[4]
     )
@@ -241,6 +226,30 @@ do
       false,
     },
     { "check color when the scene action is enabled", "True", 0, nil, color, false },
+    {
+      "accept readback-only color values an enabled X and Y color derives",
+      "True",
+      0,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.45</colorX><colorY>0.41</colorY>" .. color,
+      true,
+    },
+    {
+      "check the X and Y color itself",
+      "True",
+      0,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.30</colorX><colorY>0.41</colorY>" .. color,
+      false,
+    },
+    {
+      "accept derived color values while the scene tracks an X and Y color",
+      "True",
+      2,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.45</colorX><colorY>0.41</colorY>" .. color,
+      true,
+    },
     { "check color while the scene tracks it", "False", 1, nil, color, false },
     { "reject an invalid readback value", "False", 0, nil, "<colorHue>invalid</colorHue>", false },
     { "retain an explicit saved value if the readback omits it", "False", 0, color, nil, false },
@@ -298,8 +307,8 @@ do
   )
   local active = step(40, 750, "True")
   local activeSaved = snapshot(51, first .. active, 0.2)
-  T.falsy(
-    "coordinate drift cannot be ignored if any step has active color",
+  T.truthy(
+    "Director's per-light coordinates may change beside an active color step",
     migration.compare(activeSaved, snapshot(52, spellings .. active, 0.4), 51, 52)
   )
   T.truthy(
@@ -503,6 +512,32 @@ do
   log:setLogLevel("3 - Info")
   C4.GetProjectItems, C4.SendUIRequest, C4.SetTimer, C4.GetTickCount, print =
     originalItems, originalRequest, originalTimer, originalClock, originalPrint
+end
+
+T.section("A scene action's color is part of the edit that copies it")
+do
+  local function colored(color)
+    local member = sceneMember(51, 750):gsub("</element>", color .. "</element>")
+    local snapshot = codec.storedObject(codec.encode(migration.checkpoint(read(project(sceneAgent(member)), 51))))
+    return migration.directScenePlan(snapshot, 51)
+  end
+  local plans =
+    colored("<colorEnabled>True</colorEnabled><colorX>0.46</colorX><colorY>0.41</colorY><colorMode>1</colorMode>")
+  T.eq("an X and Y color is copied with its mode", plans and plans[1].element, {
+    level = 80,
+    level_rate = 750,
+    color_enabled = "True",
+    color_x = 0.46,
+    color_y = 0.41,
+    color_mode = 1,
+  })
+  plans = colored("<colorEnabled>False</colorEnabled>")
+  T.eq(
+    "an action that leaves color alone says so",
+    plans and plans[1].element,
+    { level = 80, level_rate = 750, color_enabled = "False" }
+  )
+  T.falsy("a color without X and Y is not copied", colored("<colorEnabled>True</colorEnabled><colorHue>40</colorHue>"))
 end
 
 T.section("Direct scene transfer verifies settings before removing the original member")

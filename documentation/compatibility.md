@@ -27,13 +27,20 @@ side-by-side development archives used the Control4.HA prefix for Coordinator
 and Light. Existing side-by-side instances have their own identities. Quick
 Setup checks project devices before offering to add a Light.
 
-Use the Coordinator's migration wizard for an installed BP Switch. The the
-controller Replace Obsolete rehearsal kept the project name and device ID.
-Director created no Experience Button proxy. After restart the Coordinator and
-relay connections were gone and the replacement had no Home Assistant selection.
-The saved programs still sent the original BP command names. Adding a fresh
-replacement creates its native proxy and lets the wizard transfer supported
-settings and connections. See the
+Quick Setup migrates an installed BP Switch 106 the same way as the older suite
+drivers. It adds a suite Switch, moves the relay and the On, Off and Toggle
+button links to it, checks the Programming that moves, and releases the switch's
+Home Assistant connection. Only the Coordinator the switch uses lists it. The
+switch's Entity ID property and its ENTITY_ID variable must name the same
+device. A Switch that controls a dimmable light finds it in the light list.
+
+Replacing the driver in place doesn't work. A Replace Obsolete rehearsal on the
+lab controller kept the project name and device ID. Director created no
+Experience Button proxy. After restart the Coordinator and relay connections
+were gone and the replacement had no Home Assistant selection. The saved
+programs still sent the original BP command names. Adding a fresh replacement
+creates its native proxy and lets the wizard transfer supported settings and
+connections. See the
 [DriverWorks proxy lifecycle](https://snap-one.github.io/docs-driverworks-fundamentals/#driver-updates).
 
 Native qualification still requires running saved programs and scenes and
@@ -109,7 +116,7 @@ identify their device and event and keep the original in place.
 [DriverWorks programming readback](https://snap-one.github.io/docs-driverworks-api/#getallcodeitems)
 
 Trace records the outcome of the saved-stage check, the scene edits and their
-readback, the removal checkpoint, the Control4 and Home Assistant checks after
+readback, the scene checkpoint, the Control4 and Home Assistant checks after
 cutover, and the final naming and testing status. Scene diagnostics report
 member counts and differing field paths. The simulator exercises these messages
 from reopening a saved migration through **Test the new drivers** and checks

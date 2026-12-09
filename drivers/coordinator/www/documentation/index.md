@@ -80,10 +80,9 @@ steps for that script. Test changed programming after the new driver is
 connected and before removing the original.
 
 Some programming, such as conditional actions and events triggered by the old
-driver, needs your review in Composer. After **Check Composer changes**, the
-wizard asks you to confirm that the reviewed programming uses the new driver.
-The old driver controls the device until you confirm and the connection is
-verified.
+driver, needs your review in Composer. Quick Setup moves control only after
+**Check Composer changes** verifies that programming on the new driver. Until
+then the old driver controls the device.
 
 If migration restores the old driver after a failed connection check, the old
 driver controls the device again. Any programs you moved still point to the new
@@ -113,41 +112,15 @@ target the new driver, in the same position. Return to Quick Setup and choose
 on its matching event and nothing is left on the old driver. Until then the old
 driver stays connected.
 
-### Migrate a switch with button events
+### Migrate a BP Switch
 
-1. Save a project backup. In **Quick Setup → Migrate older drivers**, review the
-   Home Assistant device and connections, then select **Start migration**. Read
-   the return instructions and choose **Start migration** again. Quick Setup
-   adds a replacement in the same room with a temporary name and copies
-   supported button and LED settings. If it can’t, the switch’s row says why and
-   names the Button behavior and LED Behavior to set on the new driver. If
-   Composer selects the replacement, go back to the Coordinator’s **Quick
-   Setup** to continue.
-1. Follow the next step shown for that switch. If a connected device also needs
-   to migrate, handle it first and choose **Check connections**. Move any listed
-   programming before proceeding. Use **Tools → Detective Suite → Programming**
-   to find the scripts that use the original. When Quick Setup verifies the
-   names before programming, the replacement uses the original name and the
-   source is labeled as the old driver. The old driver keeps control while you
-   move the listed actions.
-1. Quick Setup transfers a verified selection and its supported connections
-   automatically. If it asks you to confirm the load, open the shown entity in
-   Home Assistant and compare it with the load the original controls. Choose
-   **Confirm load and transfer** if they match. Quick Setup rechecks the match
-   and connections before setting up the replacement and moving the verified
-   connections. If you’re unsure, choose **Get manual setup steps**. Find the
-   device in the new driver’s **Device Setup** before disconnecting the original
-   in **Connections**. Use **Move verified connections** when Quick Setup offers
-   it.
-1. Test the new driver. Try the buttons you use and any on/off control,
-   programming or scenes you changed. If you finished the transfer manually,
-   select **Confirm testing** or **Apply original name**, as shown.
-1. Choose **Show old drivers to remove** after you confirm testing. Quick Setup
-   checks the replacement again and lists the originals ready to delete in
-   Composer.
+A BP Switch migrates like the older suite drivers. Quick Setup moves its relay
+connection and its On, Off and Toggle button links to the new Switch's relay and
+Top, Bottom and Toggle links. Move any programming that uses the switch as
+described above, then choose **Check Composer changes**.
 
 If Quick Setup shows **Restore the project backup**, restore it before
-continuing with any switch in the batch. Return to Quick Setup and choose
+continuing with any driver in the batch. Return to Quick Setup and choose
 **Refresh status**.
 
 ## Notify when the connection drops

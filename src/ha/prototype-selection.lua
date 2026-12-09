@@ -2,7 +2,6 @@
 -- device_activation module. A displayed entity or a choice without a matching
 -- preparation result cannot stand in for the saved physical selection.
 local codec = require("ha.codec")
-local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
 local gesture = require("ha.gesture-contract")
 local selection = require("ha.selection")
@@ -20,22 +19,6 @@ local modes = {
 }
 function M.mode(label)
   return modes[label]
-end
-
-function M.switchButtonBehavior(mode)
-  return ({ bridge = MODE.loadAndPresses, buttons = MODE.buttons })[mode]
-end
-
-function M.ledBehavior(value)
-  if
-    value == "Use Device Setting"
-    or value == "Follow Load"
-    or value == "Follow Load (Inverted)"
-    or value == "Always On"
-    or value == "Always Off"
-  then
-    return value
-  end
 end
 
 local registry = contract.registryId

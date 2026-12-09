@@ -1,5 +1,6 @@
--- The Legacy HA driver migration flow of the switch upgrade wizard. Its
--- Upgrade methods and flow functions join ha.switch-upgrade through attach.
+-- Each migration record's steps: preflight, selection and release, cutover,
+-- scenes, rollback, naming and the removal review. ha.migration inherits the
+-- step methods and calls the functions directly.
 local assess = require("ha.migration-assessment")
 local codec = require("ha.codec")
 local companion = require("ha.migration-companion")
@@ -16,11 +17,12 @@ local project = require("ha.commissioning-project")
 local relays = require("ha.migration-relays")
 local topology = require("ha.media-topology")
 local states = require("ha.migration-states")
-local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 require("lib.bindings")
 local shared = require("ha.upgrade-shared")
+local programming = require("ha.migration-programming")
+local programmingBlock, additionalProgramming = programming.programmingBlock, programming.additionalProgramming
 local blankStage = shared.blankStage
 local hasProgrammingWork = shared.hasProgrammingWork
 local loadRetryMessages = shared.loadRetryMessages
@@ -32,11 +34,10 @@ local readMigrationLoad = shared.readMigrationLoad
 local replacementDevice = shared.replacementDevice
 local replacementProxies = shared.replacementProxies
 local reply = shared.reply
-local restoredControlRecovery = shared.restoredControlRecovery
+local recover = shared.recover
 local sameOriginal = shared.sameOriginal
 local sameSource = shared.sameSource
 local sameStage = shared.sameStage
-local sceneRecoveryMessage = shared.sceneRecoveryMessage
 local settingsTransferIssue = shared.settingsTransferIssue
 local traceLegacy = shared.traceLegacy
 local additionalLoad = shared.additionalLoad
@@ -45,14 +46,6 @@ local approvedSceneMoves = shared.approvedSceneMoves
 
 local M = {}
 local Upgrade = {}
--- The fields ha.switch-upgrade describes beside flowFor.
-local legacyFlow = {
-  savedStage = true,
-  hiddenLoads = true,
-  programActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } },
-  commandAliases = true,
-  trace = traceLegacy,
-}
 local additionalStatus, additionalLighting
 
 -- The device shown in the room carries the project name: its first proxy, or
@@ -90,53 +83,6 @@ local function timeEvidence(operation, read)
     metrics:finish(span, outcome)
     error(problem, 0)
   end)
-end
-
-local function approvedActions(reference)
-  local names, total = codec.object({}), 0
-  for position, command in pairs(reference.positions or {}) do
-    local action = ({ ["Turn On"] = "TurnOn", ["Turn Off"] = "TurnOff" })[command] or command
-    names[position], total = action, total + 1
-  end
-  return total == reference.actionCount and codec.encode(names) or nil
-end
-
-local function targetKey(target)
-  if target.name then
-    return "name:" .. target.name
-  end
-  return (target.onProxy and "proxy:" .. tostring(target.onProxy) .. ":" or "driver:") .. target.event
-end
-
--- Why the saved programming cannot move with this migration, or nil. Each of
--- the original's events with programming needs its own equivalent event.
-local function programmingBlock(programs, source)
-  if not programs.readable or programs.truncated then
-    return "Quick Setup could not read all saved programming. Refresh the list to check again."
-  end
-  local targets = {}
-  for _, reference in ipairs(programs.attached) do
-    local item = assess.programReference(reference, source)
-    local key = item.target and targetKey(item.target)
-    if not key or targets[key] then
-      return "Quick Setup cannot verify how to move the programming on "
-        .. item.location
-        .. " → "
-        .. (item.event or "Event " .. item.eventId)
-        .. ". The original stays in place."
-    end
-    targets[key] = true
-  end
-  for _, reference in ipairs(programs.incoming) do
-    if not approvedActions(reference) then
-      local item = assess.programReference(reference)
-      return "Quick Setup cannot verify an action that targets this driver from "
-        .. item.location
-        .. " → "
-        .. (item.event or "Event " .. item.eventId)
-        .. ". The original stays in place."
-    end
-  end
 end
 
 -- The profile's role for an original connection: either direction of a
@@ -201,134 +147,9 @@ local function additionalPlan(source)
   return plan
 end
 
--- The script each of the replacement's events must hold, by device and event,
--- or nil when an equivalent event is missing or shared.
-local function movedScripts(source, destination)
-  local names, expected = nil, {}
-  for _, reference in ipairs(source.programs.attached) do
-    local target = assess.programReference(reference, source).target
-    local device = target and (target.onProxy and relays.replacementProxy(destination, target.onProxy) or destination)
-    local event = target and target.event
-    if target and target.name then
-      if not names then
-        names = assess.replacementEvents(destination)
-        if not names then
-          traceLegacy("check rejected: the replacement did not report its events")
-          return nil
-        end
-      end
-      event = names[target.name]
-    end
-    local key = device and event and device .. ":" .. event
-    if not key or expected[key] then
-      return nil
-    end
-    expected[key] = reference.script
-  end
-  return expected
-end
-
--- Whether every saved program moved unchanged: the original has none left, each
--- of its event scripts is on the equivalent replacement event, and each action
--- from elsewhere targets the replacement in the same position.
-local function additionalProgramming(source, original, destination)
-  local expected = source.programs
-  -- Each failure traces which comparison failed, without the scripts
-  -- themselves, and returns what the installer should check.
-  local check = " Check it in Composer Programming, then choose Check removal."
-  local function differs(advice, what, ...)
-    traceLegacy("programming differs: " .. what, ...)
-    return false, advice
-  end
-  local function eventLabel(reference)
-    local item = assess.programReference(reference)
-    return item.location .. " → " .. (item.event or ("event " .. tostring(reference.event)))
-  end
-  if original and hasProgrammingWork(original.programs) then
-    return differs(
-      "Programming still uses the old driver. Move it to the new driver, then choose Check removal.",
-      "the original still has programming"
-    )
-  end
-  local blocked = programmingBlock(expected, source)
-  if blocked then
-    return differs(blocked, "the saved programming cannot move")
-  end
-  local current = assess.deviceProgramming(destination, source.family)
-  if not current.readable or current.truncated then
-    return differs(
-      "Quick Setup could not read the new driver’s programming. Choose Check removal to try again.",
-      "the replacement's programming could not be read"
-    )
-  elseif #current.attached ~= #expected.attached or #current.incoming ~= #expected.incoming then
-    return differs(
-      string.format(
-        "The new driver has programming on %d of its events and %d actions from other devices; the old driver had %d and %d."
-          .. check,
-        #current.attached,
-        #current.incoming,
-        #expected.attached,
-        #expected.incoming
-      ),
-      "%d event scripts and %d actions found, %d and %d saved",
-      #current.attached,
-      #current.incoming,
-      #expected.attached,
-      #expected.incoming
-    )
-  end
-  local scripts = #expected.attached > 0 and movedScripts(source, destination) or {}
-  if not scripts then
-    return differs(
-      "The new driver’s events do not match the old driver’s." .. check,
-      "the replacement's events do not match the original's"
-    )
-  end
-  for _, found in ipairs(current.attached) do
-    local script = scripts[found.device .. ":" .. found.event]
-    if not script then
-      return differs(
-        "Programming on " .. eventLabel(found) .. " was not on the old driver." .. check,
-        "event %s has a script with no saved equivalent",
-        found.event
-      )
-    elseif found.script ~= script then
-      return differs(
-        "Programming on " .. eventLabel(found) .. " changed after it moved." .. check,
-        "event %s script changed (%d bytes, %d saved)",
-        found.event,
-        #found.script,
-        #script
-      )
-    end
-  end
-  for i, reference in ipairs(expected.incoming) do
-    local found = current.incoming[i]
-    if found.device ~= reference.device or found.event ~= reference.event then
-      return differs(
-        "An action that uses the new driver now runs from "
-          .. eventLabel(found)
-          .. " instead of "
-          .. eventLabel(reference)
-          .. "."
-          .. check,
-        "action %d comes from a different event",
-        i
-      )
-    elseif approvedActions(found) ~= approvedActions(reference) then
-      return differs(
-        "The action in " .. eventLabel(found) .. " that uses the new driver changed after it moved." .. check,
-        "action %d commands changed",
-        i
-      )
-    end
-  end
-  return true
-end
-
--- Adds what a Legacy HA migration's row shows beyond a BP Switch upgrade's.
+-- Adds what a migration's row shows of its family, settings and programming.
 -- view is shared by the rows of one state, so the project is read once.
-function legacyFlow.viewDetails(row, record, preview, view)
+function M.viewDetails(row, record, preview, view)
   local s = record.source
   row.family = s.family
   row.lightType = preview and s.family == "light" and s.settingsOriginal and s.settingsOriginal.kind or nil
@@ -419,20 +240,20 @@ end
 
 -- The review's programming steps beyond the original's own: those that move
 -- the Programming using each legacy mini-app to the app that replaces it.
-function legacyFlow.referenceDetails(record, details)
+function M.referenceDetails(record, details)
   for _, step in ipairs(launcher(record.source) and miniApps.programmingSteps(record.source) or {}) do
     details[#details + 1] = step
   end
 end
 
--- The legacy drivers other than switches, each ready for review or blocked.
+-- The older drivers this Coordinator migrates, each ready for review or blocked.
 function Upgrade:listAdditional(scan, rows, records)
   local inProgress = {}
   for _, record in ipairs(self.batch and self.batch.records or {}) do
     inProgress[record.source.id] = true
   end
-  for _, item in ipairs(assess.sources(nil, true)) do
-    if item.origin == ORIGIN.legacy and not inProgress[item.id] then
+  for _, item in ipairs(assess.sources()) do
+    if not inProgress[item.id] and M.upgradeable(self, item) then
       -- A failed read (false) is kept, so the list reads Programming once.
       if scan.programming == nil then
         scan.programming = assess.programmingSnapshot()
@@ -450,8 +271,25 @@ function Upgrade:listAdditional(scan, rows, records)
 end
 
 -- What to change when the original's selected device has no replacement.
+-- The catalog's load for the original's entity, as exactLoadChoice returns
+-- it, trying each family the profile's replacement can control. Only the
+-- family's own may stand in a visible wrapper for the entity.
+local function sourceLoad(catalog, source)
+  local profile = legacyProfile.forSource(source)
+  for index, family in ipairs(profile and profile.loadFamilies or { source.family }) do
+    local load, target, registry = catalog:exactLoadChoice(source.entity, family)
+    if load and (index == 1 or not target) then
+      return load, target, registry
+    end
+  end
+end
+
 local function selectionIssue(source)
-  if source.selection_disagrees then
+  local profile = legacyProfile.forSource(source)
+  if source.selection_disagrees and profile and profile.selectionVariable then
+    return "The original's Entity ID property and its ENTITY_ID variable name different devices."
+      .. " Re-enter the Entity ID in its Properties in Composer, then refresh the list."
+  elseif source.selection_disagrees then
     return "The original's Entity ID and Entity ID Selected name different devices."
       .. " Re-enter the one it should use in its Properties in Composer, then refresh the list."
   elseif not source.entity then
@@ -478,7 +316,7 @@ function Upgrade:additionalRecord(scan, source)
   local catalog = self.hub:catalogFor(source.family)
   local load, target, targetRegistry
   if source.entity and catalog then
-    load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
+    load, target, targetRegistry = sourceLoad(catalog, source)
   end
   local record = { source = source, phase = PHASE.ready, gateway = gateway, mappedConnections = additionalPlan(source) }
   record.settings = source.settings
@@ -495,7 +333,6 @@ function Upgrade:additionalRecord(scan, source)
       record,
       nil,
       { entity_id = target or source.entity },
-      nil,
       scan.ownerInventory,
       scan.evidence,
       scan.reviewedSelections
@@ -556,16 +393,11 @@ function Upgrade:additionalRecord(scan, source)
 end
 
 -- Whether the original is still connected the way the review found it.
-function legacyFlow.originalLinked(_, record, original)
+function M.originalLinked(_, record, original)
   return legacyProfile.gateway(original) == record.gateway
 end
 
--- Whether the first replacement tries the plain "(new driver)" name.
-function legacyFlow.shortReplacementName()
-  return true
-end
-
-function legacyFlow.rollback(self, record)
+function M.rollback(self, record)
   local device, source = record.destination, record.source.id
   local new = project.device(device)
   local original = assess.assess(source)
@@ -606,7 +438,7 @@ function legacyFlow.rollback(self, record)
 end
 
 -- Records where a migration stands once the original controls the device again.
-function legacyFlow.restored(_, record, stagedScenes)
+function M.restored(_, record, stagedScenes)
   local selection = migrationSelection.read(record.destination, record.settings, true)
   record.resumeSelection = additionalIdentity(record, selection) or nil
   if
@@ -619,14 +451,14 @@ function legacyFlow.restored(_, record, stagedScenes)
   then
     record.phase, record.message = PHASE.attention, "The original is connected. Retry driver setup to continue."
   else
-    record.phase, record.message = PHASE.recovery, restoredControlRecovery
+    recover(record, "restored_control")
   end
 end
 
 -- How a replacement's readiness is read while waiting for it. state() returns
 -- true when it is ready, "project_changed" when the project moved under it,
 -- and false to keep waiting.
-function legacyFlow.readiness(self, record)
+function M.readiness(self, record)
   local probe = { selectionSpan = metrics:start("migration.selection_readback") }
   function probe.state()
     if legacyProfile.gateway(record.source) ~= 0 or contract.provider(record.destination) ~= self.coordinator then
@@ -659,7 +491,7 @@ end
 
 -- The replacement when every check passes; otherwise nil, nil and what the
 -- installer should check, for the first check that failed.
-function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes, verifiedProxy)
+function M.checkReplacement(self, record, _, evidence, verifyAllScenes, verifiedProxy)
   local source, device = record.source, record.destination
   local new, proxy, wrongCount = replacementDevice(record)
   local referencesVerified = not verifyAllScenes and verifiedProxy ~= nil and proxy == verifiedProxy
@@ -718,7 +550,7 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
       "replacement target ownership",
       function()
         return referencesVerified
-          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence)
+          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, evidence)
       end,
       "Another driver also controls this Home Assistant device. Remove the duplicate in Composer" .. recheck,
     },
@@ -784,19 +616,22 @@ function legacyFlow.checkReplacement(self, record, _, evidence, verifyAllScenes,
 end
 
 -- Saves the original's name on the replacement once both are verified.
-function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
+function M.finishNames(self, record, _, evidence, verifiedProxy)
   local source = record.source
   -- The replacement check below verifies live scene membership separately.
   local original = assess.assess(source.id, { skipLighting = true })
-  local new, proxy = self:checkReplacement(record, nil, evidence, nil, verifiedProxy)
-  if
-    not migrationCheck(new, "replacement before naming")
-    or not migrationCheck(sameSource(source, original), "original identity before naming")
-    or not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming")
-    or not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming")
-    or not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming")
-  then
-    return false
+  local new, proxy, advice = self:checkReplacement(record, nil, evidence, nil, verifiedProxy)
+  local retry = " Then choose Finish naming drivers."
+  if not migrationCheck(new, "replacement before naming") then
+    return false, advice and advice:gsub("Check removal%.$", "Finish naming drivers.")
+  elseif not migrationCheck(sameSource(source, original), "original identity before naming") then
+    return false, "Check the old driver’s room and Home Assistant device in Composer." .. retry
+  elseif not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming") then
+    return false, "In Composer Connections, disconnect the old driver from Home Assistant Connection." .. retry
+  elseif not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming") then
+    return false, "In Programming, move the old driver’s remaining actions to the new driver." .. retry
+  elseif not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming") then
+    return false, "In Composer Connections, move the old driver’s remaining connections to the new driver." .. retry
   end
   if original.name == source.name then
     RenameDevice(namedDevice(source), record.retiredName)
@@ -844,9 +679,10 @@ function legacyFlow.finishNames(self, record, _, evidence, verifiedProxy)
   end
   if
     not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
-    or not migrationCheck(additionalStatus(record), "replacement feedback after naming")
   then
-    return false
+    return false, "In Composer Connections, connect the new driver to Home Assistant Connection." .. retry
+  elseif not migrationCheck(additionalStatus(record), "replacement feedback after naming") then
+    return false, "The new driver didn’t report the device’s state from Home Assistant." .. retry
   end
   record.phase, record.namesVerified = PHASE.upgraded, true
   record.message = "New driver connected and feedback verified."
@@ -916,7 +752,7 @@ function Upgrade:additionalEndpoint(record, addresses, evidence, target, targetR
   end
   if record.endpoint and record.endpoint.entity then
     local _
-    _, target, targetRegistry = catalog:exactLoadChoice(record.source.entity, record.source.family)
+    _, target, targetRegistry = sourceLoad(catalog, record.source)
     if target ~= record.endpoint.entity then
       return nil, "device"
     end
@@ -1014,17 +850,13 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, wrongCount)
   record.cutoverStep = nil
   if programmingBlock(source.programs, source) then
     traceLegacy("check rejected: saved programming")
-    record.phase, record.message =
-      PHASE.recovery,
-      "Quick Setup cannot verify the saved programming for this replacement. Restore the project backup to undo staging and any Composer edits."
+    recover(record, "saved_programming")
     self:save()
     return false
   end
   if not lighting.complete(source.lighting) then
     traceLegacy("check rejected: saved lighting snapshot incomplete")
-    record.phase, record.message =
-      PHASE.recovery,
-      "Quick Setup cannot verify all saved lighting references for this replacement. Restore the project backup before trying again."
+    recover(record, "saved_lighting")
     self:save()
     return false
   end
@@ -1059,7 +891,6 @@ function Upgrade:moveAdditionalScenes(plan)
   local source = record.source
   self:showProgress("Moving the saved scenes to the new driver…")
   local span = metrics:start("migration.scene_move")
-  local clearRemovalIntent
   local function readyForRemoval()
     return not self.closed
       and legacyProfile.gateway(source) == 0
@@ -1081,9 +912,7 @@ function Upgrade:moveAdditionalScenes(plan)
           rejected:reject({ reason = "replacement_feedback_lost" })
           return rejected
         end
-        local receipt
-        receipt, clearRemovalIntent = self:checkpointSceneRemoval(record)
-        return receipt
+        return self:checkpointSceneRemoval(record)
       end,
       readyForRemoval
     )
@@ -1108,12 +937,9 @@ function Upgrade:moveAdditionalScenes(plan)
         result.fields or "none identified"
       )
       if result.originalScenesVerified then
-        if clearRemovalIntent then
-          clearRemovalIntent()
-        end
         record.sceneAttempted = result.stagedAddition and record.sceneAttempted or nil
         if self:restoreControl(record, result.stagedAddition) then
-          if result.reason ~= "scene_checkpoint_unavailable" and result.reason ~= "replacement_feedback_lost" then
+          if result.reason ~= "replacement_feedback_lost" then
             record.lightingReview = true
             record.phase, record.message =
               PHASE.review,
@@ -1126,40 +952,38 @@ function Upgrade:moveAdditionalScenes(plan)
         end
       else
         record.movingScenes = true
-        record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+        recover(record, "scene_transfer")
       end
       self:save()
       return false
     end)
 end
 
--- Releases the original's gateway once the cutover checkpoint is confirmed and
--- the lighting still verifies. Resolves whether it was released.
+-- Releases the original's gateway once the batch is saved at cutover and the
+-- lighting still verifies. Resolves whether it was released.
 function Upgrade:releaseAdditionalGateway(plan, active)
   local record, proxy, scenePlan = plan.record, plan.proxy, plan.scenePlan
   local source = record.source
   record.cutoverStep = "release original gateway"
-  return self:confirmCutover(record, active):next(function(confirmed)
-    if
-      not confirmed
-      or not active()
-      or self.closed
-      or not migrationCheck(legacyProfile.gateway(source) == record.gateway, "original gateway before release")
-    then
-      return false
-    end
-    local verified, _, _, evidence = additionalLighting(record, proxy, self.batch.records, true)
-    if scenePlan then
-      local intact, _, compatible = lighting.intactSceneStage(scenePlan, proxy, evidence)
-      verified = intact and compatible
-    end
-    if not migrationCheck(verified, "lighting before gateway release") then
-      return false
-    end
-    traceLegacy("cutover checkpoint saved. Releasing the original gateway.")
-    C4:Unbind(source.id, legacyProfile.gatewayLink(source).input)
-    return migrationCheck(legacyProfile.gateway(source) == 0, "original gateway released")
-  end)
+  self:saveDurably()
+  if
+    not active()
+    or self.closed
+    or not migrationCheck(legacyProfile.gateway(source) == record.gateway, "original gateway before release")
+  then
+    return reply(false)
+  end
+  local verified, _, _, evidence = additionalLighting(record, proxy, self.batch.records, true)
+  if scenePlan then
+    local intact, _, compatible = lighting.intactSceneStage(scenePlan, proxy, evidence)
+    verified = intact and compatible
+  end
+  if not migrationCheck(verified, "lighting before gateway release") then
+    return reply(false)
+  end
+  traceLegacy("cutover checkpoint saved. Releasing the original gateway.")
+  C4:Unbind(source.id, legacyProfile.gatewayLink(source).input)
+  return reply(migrationCheck(legacyProfile.gateway(source) == 0, "original gateway released"))
 end
 
 -- Everything that must hold once control has moved to the replacement. Names
@@ -1194,11 +1018,12 @@ function Upgrade:verifyAdditionalCutover(plan, proof)
       and verify(scenePlan or additionalLighting(record, proxy, self.batch.records), "lighting after cutover")
       and verify(additionalProgramming(source, current, device), "programming after cutover")
       and verify(
-        self:checkOwnership(record, device, { entity_id = target }, nil, nil, proof[2]),
+        self:checkOwnership(record, device, { entity_id = target }, nil, proof[2]),
         "target ownership after cutover"
       )
       and verify(not additionalConnectionIssue(record, device, current), "connection layout after cutover"),
-    "The replacement or its project references changed during cutover."
+    -- The failed check, saved as the cutover step, names the cause.
+    "verify project references after cutover"
   )
 end
 
@@ -1213,7 +1038,7 @@ function Upgrade:additionalDependencies(plan, original)
   local ok, issue, approvedMoves, currentLighting = additionalLighting(record, proxy, self.batch.records)
   if record.sceneMoveVerified and not ok then
     metrics:finish(verification, "rejected")
-    record.phase, record.message = PHASE.recovery, restoredControlRecovery
+    recover(record, "restored_control")
     self:save()
     return false
   end
@@ -1317,10 +1142,8 @@ function Upgrade:additionalCutover(plan, staged)
     record.sceneMoveVerified = true
   end
   if scenePlan then
-    -- Make the scene attempt durable with the gateway checkpoint. Director can
-    -- still return this batch when the later removal intent must be checked.
+    -- The scene attempt is saved with the gateway checkpoint.
     record.sceneAttempted, record.movingScenes = self.batch.revision, true
-    record.sceneRemovalAttempt = (record.sceneRemovalAttempt or 0) + 1
   end
   record.phase = PHASE.cutover
   record.cutoverStep = "bind replacement to Coordinator"
@@ -1444,7 +1267,7 @@ function Upgrade:verifyAdditionalStage(plan, state, scope)
       and migrationCheck(additionalProgramming(source, live, device), "programming before cutover")
       and not additionalConnectionIssue(record, device, live)
       and migrationCheck(
-        self:checkOwnership(record, device, { entity_id = target }, nil, nil, scope),
+        self:checkOwnership(record, device, { entity_id = target }, nil, scope),
         "target ownership before cutover"
       ),
     "The project or Home Assistant target changed."
@@ -1459,10 +1282,8 @@ function Upgrade:additionalScope(plan, operation)
   if installation then
     return timeEvidence(operation, function()
       local sources = {}
-      for _, source in ipairs(assess.sources(nil, true)) do
-        if source.origin == ORIGIN.legacy then
-          sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
-        end
+      for _, source in ipairs(assess.sources()) do
+        sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
       end
       return installation:prepare(sources, plan.record.gateway)
     end)
@@ -1514,7 +1335,7 @@ end
 -- the project must have a Universal Minidriver for each legacy mini-app's
 -- app; until then the review names what to add in Composer. Returns the plan
 -- addDrivers adds.
-function legacyFlow.checkDrivers(_, record)
+function M.checkDrivers(_, record)
   if not launcher(record.source) then
     return nil
   end
@@ -1531,7 +1352,7 @@ end
 -- legacy mini-app on the same-numbered App input: all with the run's other new
 -- drivers, before any original moves. An add that fails adds nothing more.
 -- Room Player and Passthrough Mode are set when the player migrates.
-function legacyFlow.addDrivers(self, record, device, plan)
+function M.addDrivers(self, record, device, plan)
   if not plan then
     return
   end
@@ -1730,24 +1551,18 @@ function Upgrade:legacyStageIssue(record, revision)
   traceLegacy("saved stage verified on the updated release")
 end
 
-local previousReleaseRecovery =
-  "The drivers were updated during migration. Restore the project backup before starting again."
-
-function legacyFlow.needsReleaseRecheck(record)
-  return record.phase == PHASE.recovery
-    and (
-      record.message == previousReleaseRecovery
-      or record.sceneAttempted and not record.movingScenes and record.message == sceneRecoveryMessage
-      or movedScenesNeedRecheck(record)
-    )
+function M.needsReleaseRecheck(record)
+  return movedScenesNeedRecheck(record)
 end
 
--- Every Legacy HA driver in the project can migrate.
-function legacyFlow.upgradeable()
-  return true
+-- A driver that reaches Home Assistant through a Coordinator migrates only
+-- from the Coordinator it uses.
+function M.upgradeable(self, item)
+  local gateway = legacyProfile.forSource(item).gateway
+  return not gateway.self or legacyProfile.gatewayAt(item.id, gateway) == self.coordinator
 end
 
-function legacyFlow.removalReview(_, record, source, original, new)
+function M.removalReview(_, record, source, original, new)
   if
     migrationCheck(sameSource(source, original), "original identity during removal review")
     and migrationCheck(original.name == record.retiredName, "retired name during removal review")
@@ -1762,22 +1577,18 @@ end
 
 -- The legacy mini-apps listed for removal with their player (see
 -- ha.migration-mini-apps).
-function legacyFlow.removalRows(record)
+function M.removalRows(record)
   return launcher(record.source) and miniApps.removalRows(record.source, appsOf(record), record.retiredApps) or {}
 end
 
 -- The legacy mini-apps a launcher's migration retired, which keep it open
 -- until the installer removes them too.
-function legacyFlow.retiredDrivers(record)
+function M.retiredDrivers(record)
   local retired = {}
   for _, entry in ipairs(launcher(record.source) and miniApps.originals(record.source, nil, record.retiredApps) or {}) do
     retired[#retired + 1] = entry.driver
   end
   return retired
-end
-
-function legacyFlow.apply(self, record, device)
-  return self:applyAdditional(record, device)
 end
 
 local function reviewedPlan(record)
@@ -1800,7 +1611,7 @@ end
 -- The Room Player for a player whose apps move to HA Media Apps, from the
 -- installer's choices (see companion.choose): a player, nil for none, or false
 -- when the room has several and none of them was chosen.
-function legacyFlow.roomPlayerChoice(record, chosen)
+function M.roomPlayerChoice(record, chosen)
   if launcher(record.source) then
     return companion.choose(record.source, chosen)
   end
@@ -1808,29 +1619,19 @@ end
 
 -- A Legacy HA record is unchanged when its plan, apart from the lighting
 -- references, matches and those references still compare equal.
-function legacyFlow.sameReview(current, record)
+function M.sameReview(current, record)
   return codec.encode(reviewedPlan(current)) == codec.encode(reviewedPlan(record))
     and lighting.compare(record.source.lighting, current.source.lighting)
 end
 
 -- A saved Legacy HA stage is rechecked on a new release until it is upgraded.
-function legacyFlow.stageCheck(self, record)
+function M.stageCheck(self, record)
   local phase = record.phase
-  return (
-    phase == PHASE.prepared
-    or phase == PHASE.review
-    or phase == PHASE.attention
-    or legacyFlow.needsReleaseRecheck(record)
-  ) and self.legacyStageIssue
+  return (phase == PHASE.prepared or phase == PHASE.review or phase == PHASE.attention or M.needsReleaseRecheck(record))
+    and self.legacyStageIssue
 end
 
--- Adds the Legacy HA methods to Upgrade and returns the Legacy HA flow functions.
-function M.attach(target)
-  for name, method in pairs(Upgrade) do
-    assert(target[name] == nil, "duplicate Upgrade method " .. name)
-    target[name] = method
-  end
-  return legacyFlow
-end
+-- The per-record steps, as methods the migration engine (ha.migration) inherits.
+M.steps = Upgrade
 
 return M

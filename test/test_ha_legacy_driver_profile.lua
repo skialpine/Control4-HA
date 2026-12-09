@@ -1,7 +1,7 @@
 local T = require("testlib")
 local assessment = require("ha.migration-assessment")
 local project = require("ha.commissioning-project")
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 
 local filename = require("ha.legacy-identity").file("light")
 local room = {
@@ -42,8 +42,7 @@ end)
 T.section("Legacy HA sources require their declared protocol and proxy")
 local listed = C4:GetDevices({ DeviceIds = "80,81" })
 T.truthy("a comma-separated lookup lists the Light and its proxy", listed[80] and listed[81])
-T.eq("existing migration discovery remains scoped", #assessment.sources("light"), 0)
-T.eq("the explicit review can discover the Light", #assessment.sources("light", true), 1)
+T.eq("the review discovers the Light", #assessment.sources(), 1)
 local function inspect()
   return assessment.assess(81, { skipPrograms = true })
 end

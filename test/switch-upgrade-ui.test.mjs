@@ -360,7 +360,7 @@ test("Quick Setup waits for the return instructions to be accepted", () => {
   const dialog = get("migration-start-dialog");
   dialog.showModal = () => { dialog.open = true; };
   const row = {
-    state: "ready", id: 62, name: "HA Switch", room: "Room",
+    state: "ready", id: 62, family: "switch", name: "HA Switch", room: "Room",
     connections: [{ role: "Home Assistant connection", target: "HA Coordinator in Room", transfer: true }],
   };
   context.SwitchUpgradePage.connect();
@@ -421,7 +421,7 @@ test("Quick Setup offers a separate action to restore an interrupted migration",
   next.onclick();
   assert.equal(sent.at(-1).action, "resume");
   assert.equal(sent.at(-1).token, "saved-cutover");
-  reply({ saved: true, token: "saved-cutover", rows: [{ ...row, state: "restored" }] });
+  reply({ saved: true, token: "saved-cutover", rows: [{ ...row, state: "prepared" }] });
   assert.equal(next.textContent, "Continue migration");
   assert.equal(document.activeElement, heading);
   assert.equal(sent.filter((command) => command.action === "resume").length, 1);
@@ -572,40 +572,21 @@ test("a mixed result names the same next step in its heading, summary and button
   const { context, get, reply } = fixture();
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
+  const porch = { id: 80, state: "upgraded", family: "switch", name: "Porch", room: "Room",
+    oldDriver: "Porch (old driver 80)" };
   reply({ saved: true, token: "mixed", rows: [
-    { id: 80, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
-      connectedAutomatically: true, relayMigration: "moved", namesPrepared: true },
-    { id: 81, state: "review", name: "Gate", room: "Room", unresolvedConnections: true },
+    porch,
+    { id: 81, state: "review", family: "switch", name: "Gate", room: "Room", unresolvedConnections: true },
   ] });
   assert.equal(get("migration-heading").textContent, "Fix the marked connections");
   assert.match(get("migration-summary").textContent, /choose Check connections/);
   assert.equal(get("migration-next").textContent, "Check connections");
   context.SwitchUpgradePage.connect();
   reply({ pending: true });
-  reply({ saved: true, token: "mixed", rows: [
-    { id: 80, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
-      connectedAutomatically: true, relayMigration: "moved", namesPrepared: true },
-  ] });
+  reply({ saved: true, token: "mixed", canReviewRemoval: true, rows: [porch] });
   assert.equal(get("migration-heading").textContent, "Test the new drivers");
-  assert.match(get("migration-summary").textContent, /choose Confirm testing or Apply original name/);
-});
-
-test("Move verified connections is the step to take before naming", () => {
-  const { context, get, reply } = fixture();
-  context.SwitchUpgradePage.connect();
-  reply({ pending: true });
-  reply({ saved: true, token: "moving", rows: [
-    { id: 82, state: "manual", name: "Porch", room: "Room", replacement: "Porch (new driver)",
-      relayMigration: "available", buttonBehavior: "Buttons only" },
-  ] });
-  function buttons(node) {
-    return [...(node.type === "button" ? [node] : []), ...node.children.flatMap(buttons)];
-  }
-  const found = buttons(get("migration-switches"));
-  const move = found.find((node) => node.textContent === "Move verified connections");
-  const apply = found.find((node) => node.textContent === "Apply original name");
-  assert.equal(move.className, "btn btn-primary");
-  assert.equal(apply.className, "btn btn-outline");
+  assert.match(get("migration-summary").textContent, /choose Confirm testing to record your checks/);
+  assert.equal(get("migration-cleanup").textContent, "Confirm testing");
 });
 
 test("the final result says the old drivers are ready to remove", () => {

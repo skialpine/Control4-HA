@@ -325,7 +325,7 @@ polls. Native timings for the new boundaries remain open.
 
 ```sh
 LUA_PATH='test/?.lua;src/?.lua;src/?/init.lua;vendor/?.lua;vendor/?/init.lua;;' \
-  luajit -l c4_shim test/test_ha_additional_migration.lua --benchmark-readiness
+  luajit -l c4_shim test/test_ha_migration.lua --benchmark-readiness
 ```
 
 The explicit Light settings path uses the same cutover span. Its fixture runs
@@ -389,7 +389,7 @@ and a range of 2–4 µs with the same clock and logging settings.
 
 ```sh
 LUA_PATH='test/?.lua;src/?.lua;src/?/init.lua;vendor/?.lua;vendor/?/init.lua;;' \
-  luajit -l c4_shim test/test_ha_additional_migration.lua --benchmark-recovery
+  luajit -l c4_shim test/test_ha_migration.lua --benchmark-recovery
 ```
 
 ## Prior work across all three repositories

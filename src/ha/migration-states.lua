@@ -1,5 +1,5 @@
--- The names a migration record uses for where its original came from, the
--- phase it is in, and its replacement's status. Each is named once here.
+-- The names a migration record uses for where its original came from and the
+-- phase it is in. Each is named once here.
 -- Reading a name that is not defined raises an error, so a typo fails loudly.
 local M = {}
 
@@ -29,20 +29,14 @@ M.phase = list("phase", {
   "attention",
   "blocked",
   "cutover",
-  "manual",
   "naming",
   "pending",
   "prepared",
   "ready",
   "recovery",
-  "restored",
   "review",
   "scene_transfer",
-  "target",
   "upgraded",
 })
-
--- What a replacement Switch reports about its selection, as sent between drivers.
-M.replacement = list("replacement status", { "blank", "matching", "occupied", "ready", "unknown" })
 
 return M

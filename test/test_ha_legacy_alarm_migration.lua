@@ -217,7 +217,7 @@ local function command(device, name, params)
   return { id = 7, device = device, type = 1, enabled = true, cmdcond = { xml = xml .. "</params></devicecommand>" } }
 end
 local savedSnapshot = assessment.programmingSnapshot
-local function positions(action)
+local function positions(action, path)
   assessment.programmingSnapshot = function()
     return {
       event_mgr = {
@@ -226,7 +226,7 @@ local function positions(action)
     }
   end
   local incoming = assessment.deviceProgramming(90, "alarm_control_panel").incoming[1]
-  return incoming and incoming.positions["1"]
+  return incoming and incoming.positions[path or "1"]
 end
 local function arm(device, code, mode)
   return command(device, "PARTITION_ARM", { { "ArmType", mode or "Away" }, { "UserCode", code } })
@@ -246,6 +246,8 @@ T.eq(
   nil
 )
 T.eq("the same action on the panel is not mapped", positions(arm(91, "2468")), nil)
+local loop = { id = 8, device = 0, type = 2, subitems = { [1] = { id = 9, subitems = { [2] = arm(92, "2468") } } } }
+T.eq("an action inside nested blocks is named by its path", positions(loop, "1.1.2"), armed)
 assessment.programmingSnapshot = savedSnapshot
 
 T.section("A replacement is checked against its family's proxy count")

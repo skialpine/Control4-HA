@@ -1,5 +1,5 @@
--- Helpers both migration flows use: the BP Switch upgrade in ha.switch-upgrade
--- and the Legacy HA migration in ha.legacy-migration.
+-- Helpers the migration engine (ha.migration) and its record steps
+-- (ha.migration-cutover) share.
 local assess = require("ha.migration-assessment")
 local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")
@@ -10,8 +10,7 @@ local migrationSelection = require("ha.migration-selection")
 local project = require("ha.commissioning-project")
 local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
-local ORIGIN = states.origin
-local REPLACEMENT = states.replacement
+local PHASE = states.phase
 
 local M = {}
 
@@ -118,9 +117,29 @@ local sceneRecoveryMessage =
 local restoredControlRecovery =
   "The original Home Assistant connection was restored. Restore the project backup to undo any reference changes."
 
+-- Why a record needs the project backup restored, by the reason saved with it.
+local recoveryMessages = {
+  scene_transfer = sceneRecoveryMessage,
+  restored_control = restoredControlRecovery,
+  unverified_control = "Control could not be verified. Restore the project backup before continuing.",
+  saved_programming = "Quick Setup cannot verify the saved programming for this replacement."
+    .. " Restore the project backup to undo staging and any Composer edits.",
+  saved_lighting = "Quick Setup cannot verify all saved lighting references for this replacement."
+    .. " Restore the project backup before trying again.",
+}
+
+-- Puts the record in recovery for reason, one of recoveryMessages.
+local function recover(record, reason)
+  record.phase, record.recovery = PHASE.recovery, reason
+  record.message = assert(recoveryMessages[reason], "unknown recovery reason")
+end
+
+-- A recovery whose scenes may already have moved, which a same-release check
+-- can reopen.
 local function movedScenesNeedRecheck(record)
-  return (record.sceneMoveVerified or record.sceneAttempted and record.source.family == "light")
-    and record.message == restoredControlRecovery
+  return record.phase == PHASE.recovery
+    and record.recovery == "restored_control"
+    and (record.sceneMoveVerified or record.sceneAttempted and record.source.family == "light")
 end
 
 local function sameProxies(a, b)
@@ -153,36 +172,30 @@ local function sameSettings(a, b)
   return true
 end
 
-local function sameSource(planned, now, buttonMigration)
+local function sameSource(planned, now)
   return now
     and now.family == planned.family
-    and (buttonMigration or now.interfaces)
+    and now.interfaces
     and now.file == planned.file
     and now.version == planned.version
     and now.room_id == planned.room_id
-    and (buttonMigration or now.entity == planned.entity)
-    and now.mode == planned.mode
-    and (
-      planned.origin ~= ORIGIN.legacy
-      or (
-        now.origin == planned.origin
-        and sameProxies(now, planned)
-        and sameSettings(now.settings, planned.settings)
-        and now.settingsMapped == planned.settingsMapped
-      )
-    )
+    and now.entity == planned.entity
+    and now.origin == planned.origin
+    and sameProxies(now, planned)
+    and sameSettings(now.settings, planned.settings)
+    and now.settingsMapped == planned.settingsMapped
 end
 
 local function sameStage(record, device)
   return device
     and device.family == record.source.family
     and device.room_id == record.source.room_id
-    and (device.name == record.name or (record.stageNames and device.name == record.source.name))
+    and device.name == record.name
 end
 
 local function sameOriginal(record, current)
-  return sameSource(record.source, current, record.buttonBehavior)
-    and (current.name == record.source.name or (record.stageNames and current.name == record.retiredName))
+  return sameSource(record.source, current)
+    and current.name == record.source.name
     and current.entity == record.source.entity
 end
 
@@ -272,44 +285,32 @@ local function reply(promiseValue)
   return promise
 end
 
--- What a Switch's own selection means for the original's Home Assistant device.
-local function status(device, source)
-  local ok, statusReply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", { ENTITY = source.entity })
-  return ok and type(statusReply) == "string" and statusReply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
-end
-
 local function blankStage(record, device, coordinator)
-  if record.source.origin == ORIGIN.legacy then
-    local selection = device
-      and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
-    local passed = sameStage(record, device)
-      and (device.provider == 0 or device.provider == coordinator)
-      and selection
-      and selection.stable
-      and (
-        selection.key == ""
-        or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
-      )
-    if not passed then
-      -- Which part failed, without names or selections.
-      traceLegacy(
-        "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
-        device ~= nil,
-        device ~= nil and device.family == record.source.family,
-        device ~= nil and device.room_id == record.source.room_id,
-        device ~= nil and device.name == record.name,
-        device ~= nil and (device.provider == 0 or device.provider == coordinator),
-        selection ~= nil,
-        selection ~= nil and selection.stable,
-        selection ~= nil and selection.key == ""
-      )
-    end
-    return passed
-  end
-  return sameStage(record, device)
-    and device.selected == ""
+  local selection = device
+    and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
+  local passed = sameStage(record, device)
     and (device.provider == 0 or device.provider == coordinator)
-    and (record.buttonBehavior ~= nil or status(device.id, record.source) == REPLACEMENT.blank)
+    and selection
+    and selection.stable
+    and (
+      selection.key == ""
+      or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
+    )
+  if not passed then
+    -- Which part failed, without names or selections.
+    traceLegacy(
+      "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
+      device ~= nil,
+      device ~= nil and device.family == record.source.family,
+      device ~= nil and device.room_id == record.source.room_id,
+      device ~= nil and device.name == record.name,
+      device ~= nil and (device.provider == 0 or device.provider == coordinator),
+      selection ~= nil,
+      selection ~= nil and selection.stable,
+      selection ~= nil and selection.key == ""
+    )
+  end
+  return passed
 end
 
 local function oldDriverSuffix(id)
@@ -347,7 +348,6 @@ local function approvedSceneMoves(record, records)
     if
       peer ~= record
       and peer.destination
-      and sibling.origin == ORIGIN.legacy
       and sibling.family == "light"
       and lighting.complete(sibling.lighting)
       and #sibling.proxies == 1
@@ -399,6 +399,7 @@ M.loadRetryMessages = loadRetryMessages
 M.settingsTransferIssue = settingsTransferIssue
 M.migrationCheck = migrationCheck
 M.movedScenesNeedRecheck = movedScenesNeedRecheck
+M.recover = recover
 M.oldDriverName = oldDriverName
 M.isOldDriverName = isOldDriverName
 M.ownershipMessage = ownershipMessage
@@ -406,14 +407,12 @@ M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice
 M.replacementProxies = replacementProxies
 M.reply = reply
-M.restoredControlRecovery = restoredControlRecovery
 M.resultSteps = resultSteps
 M.sameOriginal = sameOriginal
 M.sameSource = sameSource
 M.sameStage = sameStage
 M.sceneRecoveryMessage = sceneRecoveryMessage
 M.traceLegacy = traceLegacy
-M.status = status
 M.additionalLoad = additionalLoad
 M.approvedSceneMoves = approvedSceneMoves
 M.additionalIdentity = additionalIdentity

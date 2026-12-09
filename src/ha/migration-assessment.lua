@@ -3,41 +3,11 @@ local codec = require("ha.codec")
 local contract = require("ha.contract")
 local ids = require("ha.identities")
 require("lib.utils")
-local prototypeSelection = require("ha.prototype-selection")
 local legacyProfile = require("ha.legacy-driver-profile")
 local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
 local deviceData = require("ha.device-data")
 local M = {}
-local roles = {
-  [999] = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false, new = ids.coordinatorBinding },
-  [1] = { class = "RELAY", name = "Relay", provider = true, new = ids.relay },
-  [200] = { class = "BUTTON_LINK", name = "On button", provider = true, new = ids.links.top },
-  [201] = { class = "BUTTON_LINK", name = "Off button", provider = true, new = ids.links.bottom },
-  [202] = { class = "BUTTON_LINK", name = "Toggle button", provider = true, new = ids.links.toggle },
-}
-local function sourceRoles(report)
-  local profile = legacyProfile.forSource(report)
-  if profile then
-    return profile.bindings
-  end
-  if report.family == "switch" then
-    return roles
-  end
-  local supported = {
-    [999] = roles[999],
-    [200] = roles[200],
-    [201] = roles[201],
-    [202] = roles[202],
-    [5001] = { class = "LIGHT_V2", provider = true },
-  }
-  if report.version == "1" then
-    for _, id in ipairs({ 203, 204, 205 }) do
-      supported[id] = { class = "BUTTON_LINK", provider = false }
-    end
-  end
-  return supported
-end
 local function numeric(value)
   local n = tonumber(value)
   return contract.integer(n) and n or nil
@@ -188,9 +158,12 @@ function M.setFamilyCheck(check)
   belongsTo = check
 end
 
+-- The migration source a project device is, or nil. A driver with a profile
+-- is a migration source; an HA.Light or HA.Switch prototype without one is
+-- returned with its origin, which Quick Setup's add flow reads.
 function M.source(id, row)
   local package = row and ids.legacyPrototypes[row.driverFileName]
-  if row and not package and legacyProfile.contains(row.driverFileName) then
+  if row and legacyProfile.contains(row.driverFileName) then
     local installedVersion = tostring(deviceData.get(id, "version"))
     local profile = legacyProfile.identify(
       row.driverFileName,
@@ -235,19 +208,16 @@ function M.source(id, row)
   }
 end
 
-function M.sources(family, includeAdditional)
-  local names = family == "switch" and "HA.Switch.c4z" or "HA.Switch.c4z,HA.Light.c4z"
-  if includeAdditional then
-    names = names .. "," .. legacyProfile.files()
-  end
-  local found = C4:GetDevices({ C4iNames = names })
+-- Every driver in the project that Quick Setup can migrate.
+function M.sources()
+  local found = C4:GetDevices({ C4iNames = legacyProfile.files() })
   assert(type(found) == "table")
   local list = {}
   for key, row in pairs(found) do
     local id = numeric(key)
     if id and type(row) == "table" and not next(row.protocol or {}) then
       local candidate = M.source(id, row)
-      if candidate and (not family or candidate.family == family) then
+      if candidate and candidate.origin == states.origin.legacy then
         list[#list + 1] = candidate
       end
     end
@@ -300,7 +270,7 @@ end
 local function bindings(report, owner)
   local items = GetDeviceBindings(owner)
   local known, seen = true, {}
-  local expected = owner == report.id and sourceRoles(report) or {}
+  local expected = owner == report.id and legacyProfile.forSource(report).bindings or {}
   for bindingId, row in pairs(items) do
     local id = numeric(bindingId)
     local role = expected[id]
@@ -388,14 +358,15 @@ local function fixedArguments(params, only)
   return codec.encode(parts)
 end
 
--- Only single, unconditional actions have a verified mapping: power commands
--- with empty arguments, and the family's commands that carry their arguments
--- over unchanged, named with them. On a proxy the replacement has of the same
--- type (withArguments.sameProxy), only the commands the replacement carries
--- out count, by the settings that identify them.
-local function mappedCommand(node, depth, nativePower, withArguments)
+-- Only enabled actions have a verified mapping, at any depth inside If blocks
+-- and loops: power commands with empty arguments, and the family's commands
+-- that carry their arguments over unchanged, named with them. On a proxy the
+-- replacement has of the same type (withArguments.sameProxy), only the
+-- commands the replacement carries out count, by the settings that identify
+-- them.
+local function mappedCommand(node, nativePower, withArguments)
   local xml = type(node.cmdcond) == "table" and node.cmdcond.xml
-  if depth ~= 1 or node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
+  if node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
     return
   end
   local ok, parsed = pcall(ParseXml, xml)
@@ -490,12 +461,15 @@ local function timerScript(code, agent)
 end
 
 local function programming(members, programs, nativePower, ignoreEmpty, lightProxy, withArguments)
-  local summary = { readable = false, attached = {}, incoming = {}, opaque = false }
+  local summary = { readable = false, attached = {}, incoming = {} }
   if type(programs) ~= "table" or type(programs.event_mgr) ~= "table" then
     return summary
   end
   local remaining = 25000
-  local function visit(node, depth, location, active, position)
+  -- path names an action by its slot in each enclosing block, such as "2.1"
+  -- for the first action inside the second top-level If. A disabled block
+  -- leaves every action inside it unverified.
+  local function visit(node, depth, location, active, path)
     remaining = remaining - 1
     if remaining < 0 or depth > 64 or type(node) ~= "table" then
       error("unsupported program structure")
@@ -504,22 +478,24 @@ local function programming(members, programs, nativePower, ignoreEmpty, lightPro
     if target and members[target] then
       location.actionCount = location.actionCount + 1
       local command = active
-        and mappedCommand(node, depth, nativePower and nativePower[target], withArguments and withArguments[target])
+        and depth >= 1
+        and mappedCommand(node, nativePower and nativePower[target], withArguments and withArguments[target])
       if command then
         location.commands[command] = (location.commands[command] or 0) + 1
-        if ignoreEmpty and type(position) == "number" and position >= 1 and position == math.floor(position) then
-          location.positions[tostring(position)] = command
+        if ignoreEmpty and path then
+          location.positions[path] = command
         end
       end
-    end
-    if type(node.cmdcond) == "table" and node.cmdcond.xml ~= nil and node.cmdcond.xml ~= "" then
-      summary.opaque = true
     end
     if node.subitems ~= nil and type(node.subitems) ~= "table" then
       error("unsupported branch structure")
     end
+    local inside = active and (depth == 0 or node.enabled ~= false)
     for slot, child in pairs(node.subitems or {}) do
-      visit(child, depth + 1, location, active, slot)
+      local whole = type(slot) == "number" and slot >= 1 and slot == math.floor(slot)
+      local step = whole and string.format("%d", slot)
+      local childPath = step and (depth == 0 and step or path and path .. "." .. step)
+      visit(child, depth + 1, location, inside, childPath)
     end
   end
   for _, event in pairs(programs.event_mgr) do
@@ -617,6 +593,19 @@ function M.deviceProgramming(id, family)
   return readProgramming(members, nil, family and nativePower, family ~= nil, lightProxy, withArguments)
 end
 
+-- The value of the original's one variable named name, or nil when it has
+-- none, several, or they cannot be read.
+function M.selectionVariable(id, name)
+  local got, vars = pcall(C4.GetDeviceVariables, C4, id)
+  local value, count = nil, 0
+  for _, item in pairs(got and type(vars) == "table" and vars or {}) do
+    if type(item) == "table" and item.name == name then
+      value, count = item.value, count + 1
+    end
+  end
+  return count == 1 and type(value) == "string" and value or nil
+end
+
 function M.assess(requested, options)
   local id = numeric(requested)
   if not id then
@@ -632,7 +621,8 @@ function M.assess(requested, options)
     row = id and lookup(id)
   end
   local report = M.source(id, row)
-  if not report then
+  local profile = report and legacyProfile.forSource(report)
+  if not profile then
     return nil
   end
   local members = { [id] = DRIVER }
@@ -656,21 +646,14 @@ function M.assess(requested, options)
     end
   end
   report.bindingsVerified = report.interfaces
-  local profile = legacyProfile.forSource(report)
-  if profile then
-    if #report.proxies ~= #profile.proxies then
-      report.interfaces = false
-    else
-      for index, file in ipairs(profile.proxies) do
-        if report.proxies[index].file ~= file then
-          report.interfaces = false
-        end
+  if #report.proxies ~= #profile.proxies then
+    report.interfaces = false
+  else
+    for index, file in ipairs(profile.proxies) do
+      if report.proxies[index].file ~= file then
+        report.interfaces = false
       end
     end
-  elseif report.family == "switch" and #report.proxies > 0 then
-    report.interfaces = false
-  elseif report.family == "light" and (#report.proxies ~= 1 or report.proxies[1].file ~= "light_v2.c4i") then
-    report.interfaces = false
   end
   table.sort(report.edges, function(a, b)
     if a.owner ~= b.owner then
@@ -685,90 +668,48 @@ function M.assess(requested, options)
     return a.port < b.port
   end)
   local ok, props = pcall(GetDeviceProperties, id)
-  if profile then
-    report.entity, report.selection_disagrees, report.selectedName = legacyProfile.selection(ok and props, profile)
-    report.claims = legacyProfile.claims(ok and props)
-    for family, variant in pairs(profile.variants or {}) do
-      if report.entity and belongsTo and belongsTo(report.entity, family) then
-        report.family, profile = family, variant
-      end
-    end
-    local eventNames = profile.eventVariable and M.legacyEventNames(id, profile.eventVariable) or nil
-    if eventNames then
-      -- Saved with the migration, which stores the source as JSON.
-      local saved = {}
-      for event, name in pairs(eventNames) do
-        saved[tostring(event)] = name
-      end
-      report.eventNames = codec.object(saved)
-    end
-    report.settings, report.settingsMapped, report.settingsOriginal, report.settingsIssue =
-      legacyProfile.familySettings(ok and props, profile, report.entity, eventNames)
-    if not (options and options.skipPrograms) then
-      local proxy = #report.proxies == 1 and report.proxies[1].id
-      local proxyFiles = {}
-      for _, entry in ipairs(report.proxies) do
-        proxyFiles[entry.id] = entry.file
-      end
-      local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
-      report.programs = readProgramming(
-        members,
-        options and options.programming,
-        nativePower,
-        true,
-        profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil,
-        argumentsFor(id, profile.family, proxyFiles)
-      )
-      if not (options and options.skipLighting) then
-        report.lighting = lighting.checkpoint(
-          options and options.lighting or lighting.read(members, options and options.lightingSnapshot)
-        )
-      end
-    end
-    return report
-  end
-  local got, vars = pcall(C4.GetDeviceVariables, C4, id)
-  local entity, variable, count = ok and type(props) == "table" and props["Entity ID"], nil, 0
-  for key, item in pairs(got and type(vars) == "table" and vars or {}) do
-    if item.name == "ENTITY_ID" then
-      count = count + 1
-      variable, report.variable_id = item.value, numeric(item.id or key)
+  local variable = profile.selectionVariable and M.selectionVariable(id, profile.selectionVariable)
+  report.entity, report.selection_disagrees, report.selectedName =
+    legacyProfile.selection(ok and props, profile, variable)
+  report.claims = legacyProfile.claims(ok and props, profile, variable)
+  for family, variant in pairs(profile.variants or {}) do
+    if report.entity and belongsTo and belongsTo(report.entity, family) then
+      report.family, profile = family, variant
     end
   end
-  report.empty = entity == "" and count == 1 and variable == ""
-  if count == 1 and entity == variable and contract.entity(entity) then
-    report.entity = entity
-  elseif count == 1 and contract.entity(entity) and contract.entity(variable) then
-    report.selection_disagrees = true
-  elseif (entity == nil or entity == false) and count == 1 and contract.entity(variable) then
-    report.candidate_entity = variable
-  elseif count == 0 and contract.entity(entity) then
-    report.candidate_entity = entity
-  end
-  report.mode = ok and type(props) == "table" and prototypeSelection.mode(props["Operation Mode"]) or nil
-  if report.family == "switch" and prototypeSelection.switchButtonBehavior(report.mode) and type(props) == "table" then
-    local name = props["Selected Device"]
-    if
-      type(name) == "string"
-      and #name <= 160
-      and name:match("%S")
-      and not name:find("%c")
-      and name ~= "Not selected"
-    then
-      report.selectedName = name
+  local eventNames = profile.eventVariable and M.legacyEventNames(id, profile.eventVariable) or nil
+  if eventNames then
+    -- Saved with the migration, which stores the source as JSON.
+    local saved = {}
+    for event, name in pairs(eventNames) do
+      saved[tostring(event)] = name
     end
-    report.ledBehavior = prototypeSelection.ledBehavior(props["LED Behavior"])
+    report.eventNames = codec.object(saved)
   end
+  report.settings, report.settingsMapped, report.settingsOriginal, report.settingsIssue =
+    legacyProfile.familySettings(ok and props, profile, report.entity, eventNames)
   if not (options and options.skipPrograms) then
-    report.programs = readProgramming(members, options and options.programming)
+    local proxy = #report.proxies == 1 and report.proxies[1].id
+    local proxyFiles = {}
+    for _, entry in ipairs(report.proxies) do
+      proxyFiles[entry.id] = entry.file
+    end
+    local nativePower = proxy and profile.nativePower and { [proxy] = profile.nativePower }
+    report.programs = readProgramming(
+      members,
+      options and options.programming,
+      nativePower,
+      true,
+      profile.scenes and proxy and report.proxies[1].file == "light_v2.c4i" and proxy or nil,
+      argumentsFor(id, profile.family, proxyFiles)
+    )
+    if not (options and options.skipLighting) then
+      report.lighting = lighting.checkpoint(
+        options and options.lighting or lighting.read(members, options and options.lightingSnapshot)
+      )
+    end
   end
   return report
-end
-
-function M.switchSelectionIssue(source)
-  if source.selection_disagrees then
-    return "Re-enter the correct Entity ID in the original switch’s Properties in Composer, then refresh the list."
-  end
 end
 
 -- The suite role of one of the original's connections. `owner` is the device
@@ -783,54 +724,8 @@ function M.destination(sourceBinding, source, owner)
       end
     end
     return nil
-  elseif profile then
-    return profile.bindings[sourceBinding]
   end
-  return roles[sourceBinding]
-end
-
--- Return the exact connected item, including a proxy's underlying driver.
-function M.connectionPeer(id)
-  local label, row = M.deviceLocation(id)
-  if not row then
-    return label
-  end
-  local protocol = row.protocol or {}
-  local child = next(protocol)
-  if child then
-    if next(protocol, child) then
-      return label
-    end
-    id = numeric(child)
-    row = id and lookup(id) or nil
-  end
-  if row and type(row.driverFileName) == "string" then
-    if legacyProfile.contains(row.driverFileName) then
-      return label, false, "legacy"
-    end
-    if not ids.legacyPrototypes[row.driverFileName] then
-      return label, true
-    end
-    if M.source(id, row) then
-      return label, false, "legacy"
-    end
-    local light = ids.packages.light
-    return label,
-      row.driverFileName == light.file and deviceData.get(id, "model") == light.model and tostring(
-        deviceData.get(id, "version")
-      ):match("^%d%d%d%d%d%d%d%d%d%d$") ~= nil
-  end
-  return label
-end
-
-function M.switchMigrationModeIssue(source)
-  if source.mode == "direct" or (source.version == "106" and source.mode == nil) then
-    return nil
-  end
-  if source.mode == "bridge" or source.mode == "buttons" then
-    return "This switch uses button events. Open Quick Setup on Home Assistant Connection and go to Migrate older drivers."
-  end
-  return "Check Operation Mode in the original switch’s Properties in Composer, then refresh or reopen this review."
+  return profile and profile.bindings[sourceBinding]
 end
 
 return M

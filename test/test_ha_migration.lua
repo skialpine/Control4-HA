@@ -3,7 +3,7 @@ local function reviewRemoval(wizard, tested, reviewed, evidence)
   return wizard:reviewRemoval(tested, reviewed, evidence, wizard:state().removalScope)
 end
 
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 local assess = require("ha.migration-assessment")
 local project = require("ha.commissioning-project")
 local selection = require("ha.migration-selection")
@@ -157,9 +157,6 @@ local function fixture(family, options)
     serial = 0,
     batch = { revision = revision },
     save = function() end,
-    confirmCutover = function()
-      return resolved(true)
-    end,
     notify = function() end,
     checkOwnership = function()
       return not f.duplicate
@@ -904,6 +901,19 @@ T.eq(
   f.record.message,
   "Check the old and new driver names in Composer, then finish naming again."
 )
+-- The fixture stubs naming; this runs the real one up to the replacement check.
+local stubbedNames = f.wizard.finishRecordNames
+f.wizard.finishRecordNames = nil
+f.wizard.checkReplacement = function()
+  return nil, nil, "Keep the new driver in Study, then choose Check removal."
+end
+f.wizard:finishNaming(f.record)
+T.eq(
+  "naming names the check that stopped it, with the step that retries it",
+  f.record.message,
+  "Keep the new driver in Study, then choose Finish naming drivers."
+)
+f.wizard.checkReplacement, f.wizard.finishRecordNames = nil, stubbedNames
 
 T.section("A legacy Blind stages its reviewed settings under its own family before release")
 local function legacyBlind()
@@ -940,8 +950,8 @@ T.eq("the Blind reaches naming", f.record.phase, "naming")
 do
   local scenario = legacyBlind()
   local sources, inventory, lightingSnapshot = assess.sources, project.inventory, lighting.snapshot
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   project.inventory = function()
     return {}
@@ -1481,8 +1491,8 @@ end
 do
   local scenario = colorLight()
   local sources, inventory, lightingSnapshot = assess.sources, project.inventory, lighting.snapshot
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   project.inventory = function()
     return {}
@@ -1618,6 +1628,49 @@ f.programs = incoming("Toggle", 2)
 f.wizard:applyAdditional(f.record, 61)
 T.eq("the mapped native Toggle passes Switch recheck", f.record.phase, "naming")
 
+T.section("A BP Switch 106 moves like any legacy driver")
+local function bpSwitch()
+  local bp = fixture("switch", {
+    file = "HA.Switch.c4z",
+    version = "106",
+    gateway = coordinator,
+    proxies = {},
+    entity = "switch.hall",
+  })
+  bp.original.model = "HA Switch"
+  return bp
+end
+f = bpSwitch()
+f.wizard:applyAdditional(f.record, 61)
+T.eq("its Home Assistant link (999) is released, not moved, and the new driver takes over", {
+  f.releasedInput,
+  f.link,
+  f.selected,
+  f.record.phase,
+}, { 999, 0, true, "naming" })
+for _, command in ipairs({ { "TurnOn", "Turn On" }, { "TurnOff", "Turn Off" } }) do
+  f = bpSwitch()
+  f.original.programs = incoming(command[1], 2)
+  f.originalPrograms = emptyPrograms
+  f.programs = incoming(command[2], 2)
+  f.wizard:applyAdditional(f.record, 61)
+  T.eq("a moved " .. command[2] .. " action is verified", f.record.phase, "naming")
+end
+f = bpSwitch()
+f.original.programs = incoming("TurnOn", 2)
+f.originalPrograms = emptyPrograms
+f.programs = incoming("Turn Off", 2)
+f.wizard:applyAdditional(f.record, 61)
+T.eq("an action that changed command holds the original", f.link, coordinator)
+f = bpSwitch()
+f.duplicate = true
+f.wizard:applyAdditional(f.record, 61)
+T.eq("a Switch that already uses its entity holds the original", { f.link, f.selected }, { coordinator })
+f = bpSwitch()
+f.link, f.replacement.provider = 0, coordinator
+T.truthy("rollback can restore the original", f.wizard:restoreControl(f.record))
+T.eq("rollback rebinds 999 to the Coordinator's port 1", f.restoredBinding, { coordinator, 1, 51, 999 })
+
 T.section("Unverifiable staged programming has a recovery path")
 f = fixture()
 f.original.programs = { readable = true, attached = { { device = 51, event = 2 } }, incoming = {} }
@@ -1729,114 +1782,32 @@ do
   uiPage.send, project.inventory, installed.upgradeRevision = sendPage, inventory, updateRevision
 end
 
-T.section("A cutover waits for the exact durable gateway checkpoint")
+T.section("A cutover releases the old gateway only after the batch is saved at cutover")
 do
   local key, persist = "HA.SwitchUpgrade.v1", require("lib.persist")
-  local nativeTimer, timers = C4.SetTimer, {}
-  function C4:SetTimer(delay, callback)
-    T.eq("checkpoint retry uses the bounded readback interval", delay, 125)
-    timers[#timers + 1] = callback
-    return true
-  end
   f = fixture("switch")
   f.wizard.batch.records, f.wizard.batch.token = { f.record }, "gateway-checkpoint"
-  f.wizard.save, f.wizard.confirmCutover = nil, nil
+  f.wizard.save = nil
   ShimPersistLater(false)
-  f.wizard:save()
-  ShimPersistLater(true)
+  local unbind, savedPhase = C4.Unbind, nil
+  function C4:Unbind(id, binding)
+    if id == f.original.id then
+      savedPhase = codec.storedObject(C4:PersistGetValue(key, true)).records[1].phase
+    end
+    return unbind(self, id, binding)
+  end
   f.wizard:run()
-  T.eq("a cached cutover cannot release the old gateway", {
-    codec.storedObject(C4:PersistGetValue(key, true)).records[1].phase,
-    f.link,
-    f.selected,
-  }, { "prepared", gateway })
-  ShimPersistLand()
-  local actual = C4:PersistGetValue(key, true)
-  local readPersist = C4.PersistGetValue
-  for _, field in ipairs({ "token", "destination", "source", "scene attempt" }) do
-    local mismatched = codec.storedObject(actual)
-    if field == "token" then
-      mismatched.token = "another-operation"
-    elseif field == "destination" then
-      mismatched.records[1].destination = 66
-    elseif field == "source" then
-      mismatched.records[1].source.id = 66
-    else
-      mismatched.records[1].sceneRemovalAttempt = 1
-    end
-    function C4:PersistGetValue(name, encrypted)
-      return name == key and codec.encode(mismatched) or readPersist(self, name, encrypted)
-    end
-    table.remove(timers, 1)()
-    T.eq("a different " .. field .. " cannot release the old gateway", { f.link, f.selected }, { gateway })
-  end
-  C4.PersistGetValue = readPersist
-  table.remove(timers, 1)()
+  C4.Unbind = unbind
   T.eq(
-    "the exact persisted cutover permits release and naming",
-    { f.link, f.selected, f.record.phase },
-    { 0, true, "naming" }
+    "the saved batch is at cutover when the old gateway is released",
+    { savedPhase, f.link, f.selected, f.record.phase },
+    { "cutover", 0, true, "naming" }
   )
-  ShimPersistLater(false)
   persist:delete(key)
-  C4.SetTimer = nativeTimer
+  ShimPersistLater(true)
 end
 
-T.section("The scene checkpoint distinguishes an older attempt from a changed plan")
-do
-  local key, intentKey = "HA.SwitchUpgrade.v1", "HA.SwitchUpgrade.SceneRemoval.v1.1"
-  local persist, log = require("lib.persist"), require("lib.logging")
-  local trace, setTimer = log.trace, C4.SetTimer
-  local messages, pending = {}, {}
-  function log:trace(message, ...)
-    if message:find("Scene migration removal checkpoint", 1, true) == 1 then
-      messages[#messages + 1] = message:format(...)
-    end
-  end
-  function C4:SetTimer(_, callback)
-    pending[#pending + 1] = callback
-    return true
-  end
-  local scenario = fixture()
-  local batch = scenario.wizard.batch
-  batch.token, batch.records = "synthetic-private-token", { scenario.record }
-  scenario.record.phase, scenario.record.movingScenes, scenario.record.sceneRemovalAttempt = "cutover", true, 2
-  local encoded = codec.encode(batch)
-  for _, reason in ipairs({
-    "saved scene attempt older than the active attempt",
-    "saved scene settings differ",
-    "saved migration batch differs",
-  }) do
-    messages = {}
-    local durable = codec.storedObject(encoded)
-    if reason == "saved scene attempt older than the active attempt" then
-      durable.records[1].sceneRemovalAttempt = 1
-    elseif reason == "saved scene settings differ" then
-      durable.records[1].source.lighting.version = 1
-    else
-      durable.token = "different-synthetic-token"
-    end
-    persist:set(key, codec.encode(durable), true)
-    local failure
-    scenario.wizard:checkpointSceneRemoval(scenario.record):next(nil, function(problem)
-      failure = problem.reason
-    end)
-    while #pending > 0 do
-      table.remove(pending, 1)()
-    end
-    T.eq("a rejected plan never writes removal intent", { failure, C4:PersistGetValue(intentKey, true) }, {
-      "scene_checkpoint_unavailable",
-    })
-    T.eq("a repeated failure emits its reason at the first and last check", messages, {
-      "Scene migration removal checkpoint check 1: " .. reason,
-      "Scene migration removal checkpoint unavailable after 17 checks: " .. reason,
-    })
-  end
-  log.trace, C4.SetTimer = trace, setTimer
-  persist:delete(key)
-end
-
-T.section("A prior update warning can be rechecked before a scene move")
+T.section("A staged scene move on an updated release")
 do
   local GetProjectItems, SendUIRequest, SetTimer = C4.GetProjectItems, C4.SendUIRequest, C4.SetTimer
   local persist = require("lib.persist")
@@ -1847,8 +1818,7 @@ do
   f = fixture()
   f.original.bindingsVerified = true
   f.record.sceneAttempted = revision
-  f.record.phase = "recovery"
-  f.record.message = "The drivers were updated during migration. Restore the project backup before starting again."
+  f.record.phase = "prepared"
   local function sceneXml(id)
     local loads = {}
     for device in pairs(members[id]) do
@@ -1913,67 +1883,33 @@ do
   installed.upgradeRevision = function()
     return revision + 1
   end
+  -- The saved stage was checked on the updated release.
+  f.wizard.batch.revision = revision + 1
   f.wizard:save()
-  T.eq("opening a prior blanket warning offers verification", f.wizard:state().rows[1].state, "release_recheck")
-  sceneUnavailable = true
-  local unavailable = f.wizard:resume("scene-recovery")
-  T.contains("an unreadable scene leaves the recheck available", unavailable.error, "check the scene members")
-  T.eq("a failed read cannot change the saved stage", f.wizard:state().rows[1].state, "release_recheck")
-  sceneUnavailable = false
-  T.eq("an explicit check reopens the saved stage with the newer release", {
-    f.wizard:resume("scene-recovery").rows[1].state,
-    f.wizard.batch.revision,
-    f.link,
-    members[0][62],
-    members[1][52],
-    #f.calls,
-  }, { "prepared", revision + 1, gateway, nil, true, 0 })
 
   T.section("An interrupted scene transfer requires backup recovery")
-  ShimPersistLater(true)
-  f.wizard:resume("scene-recovery")
-  for _ = 1, 5 do
-    table.remove(pending, 1)()
-  end
-  T.eq(
-    "before the checkpoint lands both original scene members remain",
-    { members[0][52], members[1][52] },
-    { true, true }
-  )
-  ShimPersistLand()
-  table.remove(pending, 1)()
-  T.eq("the full cutover write alone cannot authorize original deletion", { members[0][52], members[1][52] }, {
-    true,
-    true,
-  })
-  ShimPersistLand()
-  table.remove(pending, 1)()
-  persist._persist["HA.SwitchUpgrade.v1"] = nil
-  local reopened = Upgrade.new(f.wizard.hub, function() end)
-  T.eq("reopening during the partial move shows recovery", reopened:state().rows[1].state, "recovery")
-  T.contains(
-    "Continue cannot repeat an interrupted move",
-    reopened:resume("scene-recovery").error,
-    "Restore the project backup"
-  )
-  local readPersist = C4.PersistGetValue
-  function C4:PersistGetValue(key, encrypted)
-    if key == "HA.SwitchUpgrade.SceneRemoval.v1.1" then
-      error("simulated Director storage read failure")
+  local moveScene, reopened = C4.SendUIRequest, nil
+  function C4:SendUIRequest(id, command, params)
+    if command == "DELETE_MEMBER" and params.MEMBER_ID == 52 and not reopened then
+      fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
+      reopened = Upgrade.new(f.wizard.hub, function() end)
+      T.eq("a restart at the first original removal shows recovery", reopened:state().rows[1].state, "recovery")
+      T.contains(
+        "Continue cannot repeat an interrupted move",
+        reopened:resume("scene-recovery").error,
+        "Restore the project backup"
+      )
     end
-    return readPersist(self, key, encrypted)
+    return moveScene(self, id, command, params)
   end
-  T.eq(
-    "an unreadable removal intent keeps a cold wizard in recovery",
-    Upgrade.new(f.wizard.hub, function() end):state().rows[1].state,
-    "recovery"
-  )
-  C4.PersistGetValue = readPersist
+  f.wizard:resume("scene-recovery")
   while #pending > 0 do
     table.remove(pending, 1)()
   end
+  C4.SendUIRequest = moveScene
+  T.truthy("the move reached the removal of an original member", reopened)
   T.eq("the rejected removal keeps the working replacement connected and in both scenes", {
-    f.record.phase,
+    f.wizard.batch.records[1].phase,
     f.link,
     members[0][62],
     members[1][62],
@@ -1994,38 +1930,21 @@ do
     members[1][62],
     f.link,
   }, { nil, true, true, true, 0 })
-  ShimPersistLater(false)
   persist:delete("HA.SwitchUpgrade.v1")
 
   T.section("Quick Setup resumes an interrupted two-scene migration after an update")
   local sendPage = page.send
   local log = require("lib.logging")
   local savedPrint, rename, displayName = print, RenameDevice, C4.GetDeviceDisplayName
-  local readPersist = C4.PersistGetValue
-  local intentKey = "HA.SwitchUpgrade.SceneRemoval.v1.1"
-  local modes = {
-    "absent",
-    "earlier_cutover",
-    "reusable",
-    "changed",
-    "checkpoint",
-    "lost_feedback",
-    "lost_feedback_staged",
-    "changed_journal",
-    "old_recovery",
-    "moved_recovery",
-  }
+  local modes = { "absent", "reusable", "changed", "lost_feedback", "lost_feedback_staged", "moved_recovery" }
   for _, stagedOff in ipairs(modes) do
     siblingCoordinates = nil
     local movedRecovery = stagedOff == "moved_recovery"
     local existingAddition = stagedOff == "lost_feedback_staged"
-    local lostFeedback = stagedOff == "lost_feedback" or existingAddition
-    local checkpointUnavailable = stagedOff == "checkpoint" or stagedOff == "changed_journal" or lostFeedback
-    local missingStage = stagedOff == "absent"
-      or checkpointUnavailable and not existingAddition
-      or stagedOff == "old_recovery"
-    local receipts, operations = {}, {}
-    local gatewayCheckpoint
+    -- The replacement loses feedback as the batch is saved for original removal.
+    local feedbackLost = stagedOff == "lost_feedback" or existingAddition
+    local missingStage = stagedOff == "absent" or feedbackLost and not existingAddition
+    local receipts, operations, removing = {}, {}, false
     members = { [0] = { [52] = true, [63] = true }, [1] = { [52] = true, [63] = true } }
     offScene, stagedLevel, stagedRate, stagedColorRate = 1, 100, stagedOff == "changed" and 500 or 750, 1000
     f = fixture()
@@ -2042,46 +1961,23 @@ do
       return staleSnapshot
     end
     f.record.phase, f.record.lightingReview, f.record.sceneAttempted = "review", true, revision
-    if stagedOff == "old_recovery" then
+    if movedRecovery then
       f.record.phase, f.record.lightingReview = "recovery", nil
-      f.record.message =
-        "Quick Setup could not finish moving the lighting scenes and switching control to the new driver. Restore the project backup before continuing."
-    elseif movedRecovery then
-      f.record.phase, f.record.lightingReview = "recovery", nil
+      f.record.recovery = "restored_control"
       f.record.message =
         "The original Home Assistant connection was restored. Restore the project backup to undo any reference changes."
     end
     f.wizard.batch.records, f.wizard.batch.token = { f.record }, "resume-scenes"
     f.wizard.save = nil
     f.wizard.notify = function() end
-    if stagedOff == "earlier_cutover" then
-      local unbind = C4.Unbind
-      function C4:Unbind(id, ...)
-        if id == f.original.id then
-          gatewayCheckpoint = readPersist(self, "HA.SwitchUpgrade.v1", true)
-        end
-        return unbind(self, id, ...)
-      end
-      function C4:PersistGetValue(key, encrypted)
-        if
-          key == "HA.SwitchUpgrade.v1"
-          and encrypted
-          and gatewayCheckpoint
-          and f.link == 0
-          and (members[0][52] or members[1][52])
-        then
-          -- Director can return decoded tables whose empty maps have no JSON type.
-          return JSON:decode(gatewayCheckpoint)
-        end
-        return readPersist(self, key, encrypted)
-      end
-    end
     f.wizard.hub.catalog.refresh = function(_, force)
       T.eq("continuing refreshes Home Assistant evidence", force, true)
       return resolved(true)
     end
+    -- Moved scenes are checked again on the same release; every other mode
+    -- continues a saved stage on an updated one.
     installed.upgradeRevision = function()
-      return revision + 1
+      return movedRecovery and revision or revision + 1
     end
     lighting.read = readLighting
     function C4:SendUIRequest(_, command, params)
@@ -2113,8 +2009,8 @@ do
           stagedLevel, stagedColorRate = 0, 750
         end
       elseif command == "DELETE_MEMBER" then
-        if checkpointUnavailable then
-          T.eq("a failed checkpoint can remove only a staged replacement", params.MEMBER_ID, 62)
+        if feedbackLost then
+          T.eq("lost feedback can remove only a staged replacement", params.MEMBER_ID, 62)
           scene[params.MEMBER_ID] = nil
           return ""
         end
@@ -2123,38 +2019,30 @@ do
           { members[0][62], members[1][62], stagedLevel, f.link, f.selected },
           { true, true, 0, 0, true }
         )
-        local saved = codec.storedObject(PersistGetValue("HA.SwitchUpgrade.v1", true))
-        local intent = codec.storedObject(C4:PersistGetValue(intentKey, true))
-        local phase = saved.records[1].phase
-        T.truthy(
-          "the full journal keeps the approved stage before the first delete",
-          saved.records[1].movingScenes == true
-            and (phase == "cutover" or phase == "scene_transfer" or stagedOff == "absent" and phase == "review")
-        )
-        T.eq("the removal intent is durable before the first delete", intent, {
-          token = saved.token,
-          revision = saved.revision,
-          source = saved.records[1].source.id,
-          destination = saved.records[1].destination,
-          attempt = saved.records[1].sceneRemovalAttempt,
-        })
-        if stagedOff == "earlier_cutover" then
-          persist._persist["HA.SwitchUpgrade.v1"] = nil
+        if not removing then
+          removing = true
+          -- A write reads back once it lands; a restart lands every write.
+          ShimPersistLand()
+          local saved = codec.storedObject(PersistGetValue("HA.SwitchUpgrade.v1", true))
+          T.eq(
+            "the journal keeps the approved stage at scene_transfer before the first delete",
+            { saved.records[1].movingScenes, saved.records[1].phase },
+            { true, "scene_transfer" }
+          )
+          fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
+          T.eq(
+            "a restart at the first original removal shows recovery",
+            Upgrade.new(f.wizard.hub, function() end):state().rows[1].state,
+            "recovery"
+          )
         end
-        T.eq(
-          "a new wizard restores the destructive phase independently of the full journal",
-          Upgrade.new(f.wizard.hub, function() end):state().rows[1].state,
-          "recovery"
-        )
         scene[params.MEMBER_ID] = nil
       end
       return ""
     end
     local owner, savedWizard = f.wizard.hub, f.wizard
     savedWizard:save()
-    if stagedOff ~= "earlier_cutover" then
-      fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
-    end
+    fixtures.coldStoredObject("HA.SwitchUpgrade.v1")
     require("ha.switch-upgrade-page").install(function()
       return owner
     end)
@@ -2180,6 +2068,12 @@ do
     }, { "resume-scenes", revision })
     for _, method in ipairs({ "checkOwnership", "bindReplacement", "waitReady", "finishRecordNames" }) do
       f.wizard[method] = savedWizard[method]
+    end
+    function f.wizard:checkpointSceneRemoval(record)
+      if feedbackLost then
+        f.ready = false
+      end
+      return Upgrade.checkpointSceneRemoval(self, record)
     end
     local lines = {}
     if stagedOff == "absent" then
@@ -2210,7 +2104,7 @@ do
       log:setLogMode("Print")
       log:setLogLevel("5 - Trace")
     end
-    if stagedOff == "old_recovery" or movedRecovery then
+    if movedRecovery then
       T.eq(
         "the updated release offers to verify the previously failed migration",
         initial.rows[1].state,
@@ -2227,44 +2121,13 @@ do
       "Quick Setup hides the earlier manual instructions while a new check is available",
       initial.rows[1].lightingReview
     )
+    ShimPersistLand()
     local saved = codec.storedObject(PersistGetValue("HA.SwitchUpgrade.v1", true))
     T.eq("opening Quick Setup leaves the saved review, scenes, and control unchanged", {
       saved.records[1].lightingReview,
       #operations,
       #f.calls,
-    }, { stagedOff ~= "old_recovery" and not movedRecovery and true or nil, 0, 0 })
-    local previousIntent
-    if stagedOff == "changed_journal" then
-      previousIntent = codec.encode({ token = "earlier-migration", revision = revision, source = 53, destination = 64 })
-      C4:PersistSetValue(intentKey, previousIntent, true)
-    end
-    if checkpointUnavailable or stagedOff == "absent" then
-      function C4:PersistGetValue(key, encrypted)
-        local value = readPersist(self, key, encrypted)
-        if stagedOff == "checkpoint" and key == intentKey then
-          return nil
-        end
-        if lostFeedback and key == intentKey and value then
-          f.ready = false
-        end
-        if stagedOff == "changed_journal" and key == "HA.SwitchUpgrade.v1" and f.link == 0 then
-          local stored = codec.storedObject(value)
-          if stored and stored.records[1].movingScenes then
-            stored.records[1].source.lighting.version = 1
-            return codec.encode(stored)
-          end
-        elseif stagedOff == "absent" and key == "HA.SwitchUpgrade.v1" and f.link == 0 then
-          local stored = codec.storedObject(value)
-          if stored and stored.records[1].movingScenes then
-            -- Director can read back an earlier version of the full batch at the removal boundary.
-            -- The previously approved scene plan is still intact.
-            stored.records[1].phase, stored.records[1].message = "review", "Earlier saved checkpoint"
-            return codec.encode(stored)
-          end
-        end
-        return value
-      end
-    end
+    }, { not movedRecovery and true or nil, 0, 0 })
     if movedRecovery then
       stagedRate = 500
       T.contains(
@@ -2279,7 +2142,7 @@ do
       )
       stagedRate = 750
     end
-    if stagedOff == "changed_journal" then
+    if stagedOff == "lost_feedback" then
       metrics:reset()
       metrics:setEnabled(true)
     end
@@ -2287,8 +2150,8 @@ do
     while #pending > 0 do
       table.remove(pending, 1)()
     end
-    if stagedOff == "changed_journal" then
-      T.eq("a rejected scene checkpoint is reported as a rejected cutover", {
+    if stagedOff == "lost_feedback" then
+      T.eq("feedback lost before removal is reported as a rejected cutover", {
         metrics:report().operations["migration.cutover"].outcomes,
         metrics:report().operations["migration.restore"].outcomes,
       }, { { rejected = 1 }, { ok = 1 } })
@@ -2304,22 +2167,9 @@ do
       )
       T.contains("retry copy confirms the scenes already use the new driver", final.rows[1].message, "already use")
       T.eq("the saved migration check only reads scenes and bindings", { #operations, #f.calls }, { 0, 0 })
+      ShimPersistLand()
       local journal = assert(codec.storedObject(C4:PersistGetValue("HA.SwitchUpgrade.v1", true)))
-      local recoveryRow = journal.records[1]
-      C4:PersistSetValue(
-        intentKey,
-        codec.encode({
-          token = journal.token,
-          revision = journal.revision,
-          source = recoveryRow.source.id,
-          destination = recoveryRow.destination,
-        }),
-        true
-      )
-      T.eq("a successful recheck records that the scenes are already moved", recoveryRow.sceneMoveVerified, true)
-      -- Model a saved recheck from before the explicit verification flag existed.
-      recoveryRow.sceneMoveVerified = nil
-      C4:PersistSetValue("HA.SwitchUpgrade.v1", codec.encode(journal), true)
+      T.eq("a successful recheck records that the scenes are already moved", journal.records[1].sceneMoveVerified, true)
       owner.switchUpgrade = nil
       persist._persist["HA.SwitchUpgrade.v1"] = nil
       C4.GetDeviceID = function()
@@ -2327,11 +2177,7 @@ do
       end
       local refreshed = request("status")
       C4.GetDeviceID = GetDeviceID
-      T.eq(
-        "refresh with a retained intent keeps Continue available after the recheck",
-        refreshed.rows[1].state,
-        "prepared"
-      )
+      T.eq("refresh keeps Continue available after the recheck", refreshed.rows[1].state, "prepared")
       f.wizard = owner.switchUpgrade
       for _, method in ipairs({ "checkOwnership", "bindReplacement", "waitReady", "finishRecordNames" }) do
         f.wizard[method] = savedWizard[method]
@@ -2380,17 +2226,9 @@ do
       request("resume")
       final = request("status")
     end
-    if checkpointUnavailable or stagedOff == "old_recovery" then
-      T.eq(
-        "verified original scenes are eligible for another attempt",
-        final.rows[1].state,
-        checkpointUnavailable and "attention" or "prepared"
-      )
-      T.contains(
-        "the installer sees the next action",
-        final.rows[1].message,
-        checkpointUnavailable and "Retry driver setup" or "Continue migration"
-      )
+    if feedbackLost then
+      T.eq("verified original scenes are eligible for another attempt", final.rows[1].state, "attention")
+      T.contains("the installer sees the next action", final.rows[1].message, "Retry driver setup")
       T.eq("the original connection and exact scene membership are preserved before retry", { f.link, members }, {
         gateway,
         {
@@ -2398,37 +2236,27 @@ do
           [1] = { [52] = true, [62] = existingAddition or nil, [63] = true },
         },
       })
-      if checkpointUnavailable then
-        T.eq("only additions made by this attempt are cleaned up", operations, existingAddition and {
-          { "ADD_MEMBERS", 0 },
-          { "EDIT_ELEMENT", 1 },
-          { "DELETE_MEMBER", 0 },
-        } or {
-          { "ADD_MEMBERS", 0 },
-          { "ADD_MEMBERS", 1 },
-          { "EDIT_ELEMENT", 1 },
-          { "DELETE_MEMBER", 0 },
-          { "DELETE_MEMBER", 1 },
-        })
-        T.eq(
-          "cleanup retains an attempt only if a staged addition remains",
-          not not f.wizard.batch.records[1].sceneAttempted,
-          existingAddition
-        )
-        C4.PersistGetValue = readPersist
-        T.eq(
-          "verified cleanup clears only the removal intent written for this attempt",
-          C4:PersistGetValue(intentKey, true),
-          previousIntent
-        )
-        checkpointUnavailable, f.ready = false, true
-        if not existingAddition then
-          stagedLevel, stagedColorRate = 100, 1000
-        end
-        operations = {}
-      else
-        T.eq("the saved migration check only reads scenes and bindings", { #operations, #f.calls }, { 0, 0 })
+      T.eq("only additions made by this attempt are cleaned up", operations, existingAddition and {
+        { "ADD_MEMBERS", 0 },
+        { "EDIT_ELEMENT", 1 },
+        { "DELETE_MEMBER", 0 },
+      } or {
+        { "ADD_MEMBERS", 0 },
+        { "ADD_MEMBERS", 1 },
+        { "EDIT_ELEMENT", 1 },
+        { "DELETE_MEMBER", 0 },
+        { "DELETE_MEMBER", 1 },
+      })
+      T.eq(
+        "cleanup retains an attempt only if a staged addition remains",
+        not not f.wizard.batch.records[1].sceneAttempted,
+        existingAddition
+      )
+      feedbackLost, f.ready = false, true
+      if not existingAddition then
+        stagedLevel, stagedColorRate = 100, 1000
       end
+      operations = {}
       request("resume")
       while #pending > 0 do
         table.remove(pending, 1)()
@@ -2450,7 +2278,6 @@ do
         "replacement feedback verified",
         "Scene 1 ADD_MEMBERS readback: verified",
         "Scene 2 EDIT_ELEMENT readback: verified",
-        "Scene migration removal checkpoint verified after 1 checks",
         "Scene 2 remove original member readback: verified",
         "Scene migration verified",
         "Lighting comparison: current references verified",
@@ -2498,9 +2325,7 @@ do
       request("resume")
       T.eq("another Continue cannot replay scene writes", #operations, #expected)
     end
-    C4.PersistGetValue = readPersist
     persist:delete("HA.SwitchUpgrade.v1")
-    persist:delete(intentKey)
   end
   page.send = sendPage
   C4.GetProjectItems, C4.SendUIRequest, C4.SetTimer = GetProjectItems, SendUIRequest, SetTimer
@@ -2514,8 +2339,8 @@ do
   scenario.wizard.hub.catalog.exactLoadChoice = function()
     return { name = "Lamp" }
   end
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   assess.programmingSnapshot = function()
     return {}
@@ -2864,6 +2689,7 @@ end
 
 -- A migrated Light whose names are verified, ready for the removal check. Its
 -- old driver is gone once oldRemoved is set.
+local devicesBeforeRemoval, displayNameBeforeRemoval = C4.GetDevices, C4.GetDeviceDisplayName
 local function removalFixture()
   local scenario = fixture()
   scenario.settings, scenario.selected, scenario.link = settings(62, 750), true, 0
@@ -2916,6 +2742,33 @@ T.contains("the row says what to check instead of a general warning", edited.mes
 f.settings, f.oldRemoved = settings(62, 750), true
 T.eq("actual removal is reported only after readback", reviewRemoval(f.wizard).rows[1].state, "removed")
 
+T.section("A later migration keeps the earlier one's old drivers in the removal review")
+do
+  local scenario = removalFixture()
+  local earlier = scenario.record
+  local later = { source = { id = 71, name = "Porch", file = scenario.original.file, origin = "Legacy HA" } }
+  scenario.wizard.preview = { token = "later", revision = revision, records = { later } }
+  scenario.wizard.list = function()
+    return nil, { [71] = later }, revision
+  end
+  local ran
+  scenario.wizard.run = function(wizard)
+    ran = wizard.batch.records
+    return {}
+  end
+  scenario.wizard:start("later", true)
+  T.eq("the new batch carries the earlier record whose old driver remains", {
+    #ran,
+    ran[1].source.id,
+    ran[2] == earlier,
+  }, { 2, 71, true })
+  scenario.oldRemoved = true
+  scenario.wizard.batch = { revision = revision, records = { earlier } }
+  scenario.wizard.preview = { token = "next", revision = revision, records = { later } }
+  scenario.wizard:start("next", true)
+  T.eq("an earlier record whose old driver is gone is not carried", #ran, 1)
+end
+
 T.section("Naming and removal carry the proven installation scope")
 f = removalFixture()
 do
@@ -2960,6 +2813,8 @@ do
   )
   project.inventory, profile.gatewayOrigin = inventory, gatewayOrigin
 end
+
+C4.GetDevices, C4.GetDeviceDisplayName = devicesBeforeRemoval, displayNameBeforeRemoval
 
 T.section("Passive diagnostic spans preserve the migration command order")
 local originalClock, stamp = metrics.clock, 0
@@ -3170,7 +3025,7 @@ do
   f.wizard:destination(f.record)
   C4.GetDevices, C4.GetDeviceData = devices, data
   T.eq("the deleted replacement is forgotten", f.record.destination, nil)
-  T.truthy("a new add is attempted", (f.record.addAttempt or 0) >= 1 or f.record.phase ~= "attention")
+  T.eq("a new add is attempted", { f.record.addAttempt, f.record.phase }, { 1, "adding" })
 
   local kept = fixture()
   kept.record.phase, kept.record.relayStarted = "attention", true
@@ -3199,6 +3054,137 @@ do
     { issue, updated.record.destination },
     { nil, nil }
   )
+end
+
+T.section("A new driver's add that times out is not repeated, and one Control4 cannot load is named")
+do
+  local addNamed = project.addNamed
+  local function adding(result)
+    local scenario = fixture()
+    scenario.record.destination, scenario.record.phase = nil, "pending"
+    scenario.wizard.batch.token = scenario.wizard.batch.token or "batch"
+    scenario.wizard.batch.records = { scenario.record }
+    scenario.adds = 0
+    project.addNamed = function()
+      scenario.adds = scenario.adds + 1
+      local pending = deferred.new()
+      if result == "timeout" then
+        pending:reject("native add receipt timed out")
+      else
+        pending:resolve(nil)
+      end
+      return pending
+    end
+    scenario.wizard:destination(scenario.record):next(nil, function(problem)
+      scenario.failure = problem
+      scenario.wizard:recordFailure(scenario.record, problem)
+    end)
+    return scenario
+  end
+  local timedOut = adding("timeout")
+  T.eq(
+    "a timed-out add waits for Director with the original connected",
+    { timedOut.record.phase, timedOut.record.destination, timedOut.link },
+    { "adding", nil, gateway }
+  )
+  T.contains("the row says where to look for the new driver", timedOut.record.message, "Look for")
+  timedOut.wizard:destination(timedOut.record)
+  T.eq("reopening without the new driver does not add another", timedOut.adds, 1)
+  local unloaded = adding("not loaded")
+  local file = unloaded.failure and unloaded.failure.driverLoad
+  T.truthy("a driver Control4 cannot load is named by its file", file)
+  T.eq(
+    "the original stays connected and the row names the file",
+    { unloaded.record.phase, unloaded.link, unloaded.record.message },
+    { "attention", gateway, fixtures.notLoaded(file) }
+  )
+  T.eq("the add is asked once", unloaded.adds, 1)
+  project.addNamed = addNamed
+end
+
+T.section("A failed step names its cause")
+do
+  local failed = fixture()
+  failed.record.phase = "prepared"
+  failed.wizard.recordFailure = Upgrade.recordFailure
+  failed.wizard.batch.records = { failed.record }
+  local lines, trace = {}, require("lib.logging").trace
+  require("lib.logging").trace = function(_, format, ...)
+    lines[#lines + 1] = format:format(...)
+  end
+  failed.wizard:recordFailure(failed.record, "src/ha/x.lua:12: The replacement name is already used in this room.")
+  require("lib.logging").trace = trace
+  T.eq("the installer reads the cause, without where it was raised", {
+    failed.record.phase,
+    failed.record.message,
+  }, { "attention", "The replacement name is already used in this room. The old driver remains in place." })
+  T.contains("the log names the phase and the cause", lines[1], "run failed in phase prepared")
+  T.contains("the log carries the cause", lines[1], "already used in this room")
+  failed.record.phase = "prepared"
+  failed.wizard:recordFailure(failed.record, { kind = "rejected" })
+  T.eq(
+    "a failure without a message keeps the general advice",
+    failed.record.message,
+    "The old driver remains in place. Check the Home Assistant connection and new driver."
+  )
+  failed.record.phase, failed.record.cutoverStep = "cutover", "read replacement feedback"
+  failed.wizard.restoreControl = function(_, record)
+    record.phase, record.message = "attention", "The original is connected. Retry driver setup to continue."
+    return true
+  end
+  failed.wizard:recordFailure(failed.record, { kind = "timeout" })
+  T.eq(
+    "a failed cutover names the step that failed after control returns to the original",
+    failed.record.message,
+    "The new driver didn’t report the device’s state from Home Assistant."
+      .. " The original is connected. Retry driver setup to continue."
+  )
+  -- The check after the switch-over raises the step it stopped at, not a sentence.
+  failed.record.phase, failed.record.cutoverStep = "cutover", "driver release after cutover"
+  failed.wizard:recordFailure(failed.record, "migration-cutover.lua:1031: verify project references after cutover")
+  T.eq(
+    "a check after the switch-over names what changed",
+    failed.record.message,
+    "A Home Assistant driver was updated during the switch-over."
+      .. " The original is connected. Retry driver setup to continue."
+  )
+end
+
+T.section("A removed original leaves the batch until control moves")
+do
+  local devices = C4.GetDevices
+  local wizard = setmetatable({ notify = function() end }, Upgrade)
+  local function record(id, phase)
+    return { source = { id = id, family = "switch" }, phase = phase }
+  end
+  function C4:GetDevices()
+    return { [903] = { driverFileName = "HA.Switch.c4z" } }
+  end
+  wizard.batch = {
+    token = "removed",
+    records = { record(901, "prepared"), record(902, "cutover"), record(903, "review"), record(904, "attention") },
+  }
+  wizard.batch.records[4].relayStarted = true
+  wizard:dropRemovedOriginals()
+  local kept = {}
+  for _, row in ipairs(wizard.batch.records) do
+    kept[#kept + 1] = row.source.id
+  end
+  T.eq("an untouched record whose original is gone leaves; moved control and present originals stay", kept, {
+    902,
+    903,
+    904,
+  })
+  wizard.batch = { token = "removed", records = { record(901, "review") } }
+  wizard:dropRemovedOriginals()
+  T.eq("a batch with nothing left is cleared", wizard.batch, nil)
+  function C4:GetDevices()
+    return nil
+  end
+  wizard.batch = { token = "removed", records = { record(901, "review") } }
+  wizard:dropRemovedOriginals()
+  T.eq("an unreadable project drops nothing", #wizard.batch.records, 1)
+  C4.GetDevices = devices
 end
 
 T.finish()
