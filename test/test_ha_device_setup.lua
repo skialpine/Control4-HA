@@ -2543,11 +2543,21 @@ do
   T.eq(
     "custom sensor metadata overlays verified endpoint",
     { list[1].text, list[1].value },
-    { "Custom group [light.group]", group.entity_id }
+    { "Custom group · Family room", group.entity_id }
   )
   T.eq("sensor change and refresh do not choose the device", persist:get(saved, nil, true), nil)
+  local shown, updateList = {}, C4.UpdatePropertyList
+  function C4:UpdatePropertyList(name, _, selected)
+    shown[#shown + 1] = name == "Entity Selection" and selected or nil
+  end
   Properties["Entity Selection"] = list[1].text
   OnPropertyChanged("Entity Selection")
+  C4.UpdatePropertyList = updateList
+  T.eq(
+    "a pick shows the current choice until verified, then the new one",
+    { shown[1], shown[#shown] },
+    { "Manual Entity ID", "Custom group · Family room" }
+  )
   T.eq("verified native picker commit does not refresh Home Assistant", #c.sent, 1)
   T.eq("native property action selects exact group", codec.decode(persist:get(saved, nil, true)).key, group.entity_id)
   c:snapshot(group.entity_id, "off")

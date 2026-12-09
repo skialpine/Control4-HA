@@ -82,11 +82,18 @@ function Picker:load(done, refresh)
       end
       if not page.error then
         for _, row in ipairs(page.choices) do
-          row.label = row.name:gsub("[,%c]", " ") .. " [" .. row.id .. "]"
           collected[#collected + 1] = row
         end
         if page.next_cursor then
           return fetch(page.next_cursor, page.revision)
+        end
+        -- Name and area, numbered when two read the same: a label picks its row.
+        local seen = {}
+        for _, row in ipairs(collected) do
+          local label = row.name .. (row.area and row.area ~= "" and " · " .. row.area or "")
+          label = label:gsub("[,%c]", " ")
+          seen[label] = (seen[label] or 0) + 1
+          row.label = seen[label] > 1 and label .. " (" .. seen[label] .. ")" or label
         end
         table.sort(collected, function(a, b)
           return a.label:lower() < b.label:lower()
@@ -216,8 +223,9 @@ function M.install(current)
     end
     -- Composer applies the edit before this callback. Keep the verified selection
     -- displayed until a successful verification renders its replacement.
+    -- The list is the driver's own, so restore it with the shown choice.
     self.updating = true
-    UpdateProperty("Entity Selection", self.selected or manual)
+    C4:UpdatePropertyList("Entity Selection", self.display or manual, self.selected or manual)
     self.updating = false
     if value == manual then
       UpdateProperty("Discovery Status", "Enter the device ID in Manual entity ID, or choose a device from the list.")
