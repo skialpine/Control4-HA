@@ -126,8 +126,6 @@ local recoveryMessages = {
     .. " Restore the project backup to undo staging and any Composer edits.",
   saved_lighting = "Quick Setup cannot verify all saved lighting references for this replacement."
     .. " Restore the project backup before trying again.",
-  updated_during_cutover = "The original driver’s connections were restored."
-    .. " Restore the project backup before starting a new migration on the updated drivers.",
 }
 
 -- Puts the record in recovery for reason, one of recoveryMessages.
@@ -409,7 +407,6 @@ M.readMigrationLoad = readMigrationLoad
 M.replacementDevice = replacementDevice
 M.replacementProxies = replacementProxies
 M.reply = reply
-M.restoredControlRecovery = restoredControlRecovery
 M.resultSteps = resultSteps
 M.sameOriginal = sameOriginal
 M.sameSource = sameSource

@@ -901,6 +901,19 @@ T.eq(
   f.record.message,
   "Check the old and new driver names in Composer, then finish naming again."
 )
+-- The fixture stubs naming; this runs the real one up to the replacement check.
+local stubbedNames = f.wizard.finishRecordNames
+f.wizard.finishRecordNames = nil
+f.wizard.checkReplacement = function()
+  return nil, nil, "Keep the new driver in Study, then choose Check removal."
+end
+f.wizard:finishNaming(f.record)
+T.eq(
+  "naming names the check that stopped it, with the step that retries it",
+  f.record.message,
+  "Keep the new driver in Study, then choose Finish naming drivers."
+)
+f.wizard.checkReplacement, f.wizard.finishRecordNames = nil, stubbedNames
 
 T.section("A legacy Blind stages its reviewed settings under its own family before release")
 local function legacyBlind()
@@ -1791,6 +1804,7 @@ do
     { "cutover", 0, true, "naming" }
   )
   persist:delete(key)
+  ShimPersistLater(true)
 end
 
 T.section("A staged scene move on an updated release")
@@ -2007,6 +2021,8 @@ do
         )
         if not removing then
           removing = true
+          -- A write reads back once it lands; a restart lands every write.
+          ShimPersistLand()
           local saved = codec.storedObject(PersistGetValue("HA.SwitchUpgrade.v1", true))
           T.eq(
             "the journal keeps the approved stage at scene_transfer before the first delete",
@@ -2105,6 +2121,7 @@ do
       "Quick Setup hides the earlier manual instructions while a new check is available",
       initial.rows[1].lightingReview
     )
+    ShimPersistLand()
     local saved = codec.storedObject(PersistGetValue("HA.SwitchUpgrade.v1", true))
     T.eq("opening Quick Setup leaves the saved review, scenes, and control unchanged", {
       saved.records[1].lightingReview,
@@ -2150,6 +2167,7 @@ do
       )
       T.contains("retry copy confirms the scenes already use the new driver", final.rows[1].message, "already use")
       T.eq("the saved migration check only reads scenes and bindings", { #operations, #f.calls }, { 0, 0 })
+      ShimPersistLand()
       local journal = assert(codec.storedObject(C4:PersistGetValue("HA.SwitchUpgrade.v1", true)))
       T.eq("a successful recheck records that the scenes are already moved", journal.records[1].sceneMoveVerified, true)
       owner.switchUpgrade = nil
@@ -2671,6 +2689,7 @@ end
 
 -- A migrated Light whose names are verified, ready for the removal check. Its
 -- old driver is gone once oldRemoved is set.
+local devicesBeforeRemoval, displayNameBeforeRemoval = C4.GetDevices, C4.GetDeviceDisplayName
 local function removalFixture()
   local scenario = fixture()
   scenario.settings, scenario.selected, scenario.link = settings(62, 750), true, 0
@@ -2794,6 +2813,8 @@ do
   )
   project.inventory, profile.gatewayOrigin = inventory, gatewayOrigin
 end
+
+C4.GetDevices, C4.GetDeviceDisplayName = devicesBeforeRemoval, displayNameBeforeRemoval
 
 T.section("Passive diagnostic spans preserve the migration command order")
 local originalClock, stamp = metrics.clock, 0
@@ -3004,7 +3025,7 @@ do
   f.wizard:destination(f.record)
   C4.GetDevices, C4.GetDeviceData = devices, data
   T.eq("the deleted replacement is forgotten", f.record.destination, nil)
-  T.truthy("a new add is attempted", (f.record.addAttempt or 0) >= 1 or f.record.phase ~= "attention")
+  T.eq("a new add is attempted", { f.record.addAttempt, f.record.phase }, { 1, "adding" })
 
   local kept = fixture()
   kept.record.phase, kept.record.relayStarted = "attention", true
@@ -3033,6 +3054,52 @@ do
     { issue, updated.record.destination },
     { nil, nil }
   )
+end
+
+T.section("A new driver's add that times out is not repeated, and one Control4 cannot load is named")
+do
+  local addNamed = project.addNamed
+  local function adding(result)
+    local scenario = fixture()
+    scenario.record.destination, scenario.record.phase = nil, "pending"
+    scenario.wizard.batch.token = scenario.wizard.batch.token or "batch"
+    scenario.wizard.batch.records = { scenario.record }
+    scenario.adds = 0
+    project.addNamed = function()
+      scenario.adds = scenario.adds + 1
+      local pending = deferred.new()
+      if result == "timeout" then
+        pending:reject("native add receipt timed out")
+      else
+        pending:resolve(nil)
+      end
+      return pending
+    end
+    scenario.wizard:destination(scenario.record):next(nil, function(problem)
+      scenario.failure = problem
+      scenario.wizard:recordFailure(scenario.record, problem)
+    end)
+    return scenario
+  end
+  local timedOut = adding("timeout")
+  T.eq(
+    "a timed-out add waits for Director with the original connected",
+    { timedOut.record.phase, timedOut.record.destination, timedOut.link },
+    { "adding", nil, gateway }
+  )
+  T.contains("the row says where to look for the new driver", timedOut.record.message, "Look for")
+  timedOut.wizard:destination(timedOut.record)
+  T.eq("reopening without the new driver does not add another", timedOut.adds, 1)
+  local unloaded = adding("not loaded")
+  local file = unloaded.failure and unloaded.failure.driverLoad
+  T.truthy("a driver Control4 cannot load is named by its file", file)
+  T.eq(
+    "the original stays connected and the row names the file",
+    { unloaded.record.phase, unloaded.link, unloaded.record.message },
+    { "attention", gateway, fixtures.notLoaded(file) }
+  )
+  T.eq("the add is asked once", unloaded.adds, 1)
+  project.addNamed = addNamed
 end
 
 T.section("A failed step names its cause")
@@ -3070,6 +3137,15 @@ do
     "a failed cutover names the step that failed after control returns to the original",
     failed.record.message,
     "The new driver didn’t report the device’s state from Home Assistant."
+      .. " The original is connected. Retry driver setup to continue."
+  )
+  -- The check after the switch-over raises the step it stopped at, not a sentence.
+  failed.record.phase, failed.record.cutoverStep = "cutover", "driver release after cutover"
+  failed.wizard:recordFailure(failed.record, "migration-cutover.lua:1031: verify project references after cutover")
+  T.eq(
+    "a check after the switch-over names what changed",
+    failed.record.message,
+    "A Home Assistant driver was updated during the switch-over."
       .. " The original is connected. Retry driver setup to continue."
   )
 end

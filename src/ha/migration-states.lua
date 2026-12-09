@@ -1,5 +1,5 @@
--- The names a migration record uses for where its original came from, the
--- and the phase it is in. Each is named once here.
+-- The names a migration record uses for where its original came from and the
+-- phase it is in. Each is named once here.
 -- Reading a name that is not defined raises an error, so a typo fails loudly.
 local M = {}
 

@@ -251,16 +251,17 @@ local function listedBy(gateway)
     catalogFor = function() end,
   }
   local wizard = Upgrade.new(hub, function() end)
-  local rows = wizard:list()
+  local rows, available = wizard:list(), wizard:availability()
   wizard:destroy()
-  return rows
+  return rows, available.count
 end
 function C4:GetDeviceID()
   return 42
 end
-local here = listedBy(42)
-T.eq("this Coordinator lists the switch it serves", { #here, here[1] and here[1].id }, { 1, 51 })
-T.eq("another Coordinator's BP Switch is not listed", #listedBy(43), 0)
+local here, count = listedBy(42)
+T.eq("this Coordinator lists the switch it serves", { #here, here[1] and here[1].id, count }, { 1, 51, 1 })
+local elsewhere, elsewhereCount = listedBy(43)
+T.eq("another Coordinator's BP Switch is neither listed nor counted", { #elsewhere, elsewhereCount }, { 0, 0 })
 function C4:GetDeviceID()
   return 54
 end

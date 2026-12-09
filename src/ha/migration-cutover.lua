@@ -246,18 +246,14 @@ function M.referenceDetails(record, details)
   end
 end
 
--- The legacy drivers other than switches, each ready for review or blocked.
+-- The older drivers this Coordinator migrates, each ready for review or blocked.
 function Upgrade:listAdditional(scan, rows, records)
   local inProgress = {}
   for _, record in ipairs(self.batch and self.batch.records or {}) do
     inProgress[record.source.id] = true
   end
   for _, item in ipairs(assess.sources()) do
-    local profile = legacyProfile.forSource(item)
-    -- A driver that reaches Home Assistant through a Coordinator is listed
-    -- only by the Coordinator it uses.
-    local elsewhere = profile.gateway.self and legacyProfile.gatewayAt(item.id, profile.gateway) ~= self.coordinator
-    if not inProgress[item.id] and not elsewhere then
+    if not inProgress[item.id] and M.upgradeable(self, item) then
       -- A failed read (false) is kept, so the list reads Programming once.
       if scan.programming == nil then
         scan.programming = assess.programmingSnapshot()
@@ -337,7 +333,6 @@ function Upgrade:additionalRecord(scan, source)
       record,
       nil,
       { entity_id = target or source.entity },
-      nil,
       scan.ownerInventory,
       scan.evidence,
       scan.reviewedSelections
@@ -400,11 +395,6 @@ end
 -- Whether the original is still connected the way the review found it.
 function M.originalLinked(_, record, original)
   return legacyProfile.gateway(original) == record.gateway
-end
-
--- Whether the first replacement tries the plain "(new driver)" name.
-function M.shortReplacementName()
-  return true
 end
 
 function M.rollback(self, record)
@@ -560,7 +550,7 @@ function M.checkReplacement(self, record, _, evidence, verifyAllScenes, verified
       "replacement target ownership",
       function()
         return referencesVerified
-          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, nil, evidence)
+          or self:checkOwnership(record, device, { entity_id = additionalLoad(record) }, nil, evidence)
       end,
       "Another driver also controls this Home Assistant device. Remove the duplicate in Composer" .. recheck,
     },
@@ -630,15 +620,18 @@ function M.finishNames(self, record, _, evidence, verifiedProxy)
   local source = record.source
   -- The replacement check below verifies live scene membership separately.
   local original = assess.assess(source.id, { skipLighting = true })
-  local new, proxy = self:checkReplacement(record, nil, evidence, nil, verifiedProxy)
-  if
-    not migrationCheck(new, "replacement before naming")
-    or not migrationCheck(sameSource(source, original), "original identity before naming")
-    or not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming")
-    or not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming")
-    or not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming")
-  then
-    return false
+  local new, proxy, advice = self:checkReplacement(record, nil, evidence, nil, verifiedProxy)
+  local retry = " Then choose Finish naming drivers."
+  if not migrationCheck(new, "replacement before naming") then
+    return false, advice and advice:gsub("Check removal%.$", "Finish naming drivers.")
+  elseif not migrationCheck(sameSource(source, original), "original identity before naming") then
+    return false, "Check the old driver’s room and Home Assistant device in Composer." .. retry
+  elseif not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming") then
+    return false, "In Composer Connections, disconnect the old driver from Home Assistant Connection." .. retry
+  elseif not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming") then
+    return false, "In Programming, move the old driver’s remaining actions to the new driver." .. retry
+  elseif not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming") then
+    return false, "In Composer Connections, move the old driver’s remaining connections to the new driver." .. retry
   end
   if original.name == source.name then
     RenameDevice(namedDevice(source), record.retiredName)
@@ -686,9 +679,10 @@ function M.finishNames(self, record, _, evidence, verifiedProxy)
   end
   if
     not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
-    or not migrationCheck(additionalStatus(record), "replacement feedback after naming")
   then
-    return false
+    return false, "In Composer Connections, connect the new driver to Home Assistant Connection." .. retry
+  elseif not migrationCheck(additionalStatus(record), "replacement feedback after naming") then
+    return false, "The new driver didn’t report the device’s state from Home Assistant." .. retry
   end
   record.phase, record.namesVerified = PHASE.upgraded, true
   record.message = "New driver connected and feedback verified."
@@ -1024,11 +1018,12 @@ function Upgrade:verifyAdditionalCutover(plan, proof)
       and verify(scenePlan or additionalLighting(record, proxy, self.batch.records), "lighting after cutover")
       and verify(additionalProgramming(source, current, device), "programming after cutover")
       and verify(
-        self:checkOwnership(record, device, { entity_id = target }, nil, nil, proof[2]),
+        self:checkOwnership(record, device, { entity_id = target }, nil, proof[2]),
         "target ownership after cutover"
       )
       and verify(not additionalConnectionIssue(record, device, current), "connection layout after cutover"),
-    "The replacement or its project references changed during cutover."
+    -- The failed check, saved as the cutover step, names the cause.
+    "verify project references after cutover"
   )
 end
 
@@ -1272,7 +1267,7 @@ function Upgrade:verifyAdditionalStage(plan, state, scope)
       and migrationCheck(additionalProgramming(source, live, device), "programming before cutover")
       and not additionalConnectionIssue(record, device, live)
       and migrationCheck(
-        self:checkOwnership(record, device, { entity_id = target }, nil, nil, scope),
+        self:checkOwnership(record, device, { entity_id = target }, nil, scope),
         "target ownership before cutover"
       ),
     "The project or Home Assistant target changed."
@@ -1560,9 +1555,11 @@ function M.needsReleaseRecheck(record)
   return movedScenesNeedRecheck(record)
 end
 
--- Every Legacy HA driver in the project can migrate.
-function M.upgradeable()
-  return true
+-- A driver that reaches Home Assistant through a Coordinator migrates only
+-- from the Coordinator it uses.
+function M.upgradeable(self, item)
+  local gateway = legacyProfile.forSource(item).gateway
+  return not gateway.self or legacyProfile.gatewayAt(item.id, gateway) == self.coordinator
 end
 
 function M.removalReview(_, record, source, original, new)
@@ -1634,7 +1631,6 @@ function M.stageCheck(self, record)
     and self.legacyStageIssue
 end
 
--- Adds the Legacy HA methods to Upgrade and returns the Legacy HA flow functions.
 -- The per-record steps, as methods the migration engine (ha.migration) inherits.
 M.steps = Upgrade
 

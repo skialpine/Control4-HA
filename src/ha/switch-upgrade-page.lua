@@ -96,7 +96,7 @@ function M.install(current)
       elseif params.action == "review_removal" then
         return wizard:reviewRemoval(params.tested, params.referencesReviewed, evidence, params.scope)
       end
-      return { error = "Refresh the switch driver list to continue." }
+      return { error = "Choose Refresh list to continue." }
     end
     local function respond(evidence)
       local span
@@ -117,10 +117,11 @@ function M.install(current)
           or "project checked"
         pcall(log.trace, log, "Quick Setup migration %s reply prepared (%s)", params.action, result)
       end
-      done(
-        ok and response
-          or { error = "Control4 could not verify the project. Refresh the switch driver list to try again." }
-      )
+      done(ok and response or {
+        error = "Control4 could not verify the project. Choose "
+          .. (scan and "Refresh list" or "Refresh status")
+          .. " to try again.",
+      })
     end
     local reviewing = scan or params.action == "review" or params.action == "start"
     local scopeRequired = reviewing

@@ -397,7 +397,7 @@ function Upgrade:availability()
     end
   end
   local count = 0
-  for _, source in ipairs(assess.sources(nil, true)) do
+  for _, source in ipairs(assess.sources()) do
     if originals[tostring(source.id)] then
       return { count = 0, pending = true }
     end
@@ -527,7 +527,7 @@ function Upgrade:destination(record)
   end
   record.addAttempt = (record.addAttempt or 0) + 1
   local suffix = " (new driver " .. self.batch.token .. "-" .. record.source.id .. "-" .. record.addAttempt .. ")"
-  if legacy.shortReplacementName(record) and record.addAttempt == 1 then
+  if record.addAttempt == 1 then
     local shortSuffix = " (new driver)"
     record.name = page.cut(record.source.name, 128 - #shortSuffix) .. shortSuffix
     if #preparedInRoom(record) == 0 then
@@ -680,12 +680,6 @@ function Upgrade:finishNaming(record, scope, verifiedProxy)
   end
 end
 
-function Upgrade:finishCutover(record)
-  record.phase, record.message = PHASE.naming, "The new driver is connected. Finish saving its name."
-  self:save()
-  self:finishNaming(record)
-end
-
 function Upgrade:finishNames(evidence)
   if self.running or not self.batch then
     return self:state()
@@ -697,6 +691,9 @@ function Upgrade:finishNames(evidence)
   for _, record in ipairs(self.batch.records) do
     if (record.phase == PHASE.upgraded or record.phase == PHASE.naming) and not record.namesVerified then
       local ok, finished, reason = pcall(self.finishRecordNames, self, record, nil, evidence)
+      if not ok then
+        traceLegacy("naming failed: %s", tostring(finished))
+      end
       if not ok or not finished then
         record.message = reason or "Check the old and new driver names in Composer, then finish naming again."
       end
@@ -805,7 +802,7 @@ function Upgrade:bindReplacement(device, room, input)
   )
 end
 
-local function checkOwnership(self, record, device, load, buttons, ownerInventory, evidence, reviewedSelections)
+local function checkOwnership(self, record, device, load, ownerInventory, evidence, reviewedSelections)
   local catalog, loadKeys, loadRegistry = self.hub.catalog
   if load then
     if catalog then
@@ -847,9 +844,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
         local ownsLoad = peer.legacy_mode ~= "buttons" and peer.legacy_mode ~= "connected"
         for _, claimed in ipairs(project.claims(peer)) do
           local event = peer.family ~= "event" and claimed:match("^event%.")
-          if buttons and claimed == buttons.gesture_entity_id then
-            return false, peer, nil, "it uses the same buttons"
-          elseif load and ownsLoad then
+          if load and ownsLoad then
             if event then
               unresolvedLegacy = unresolvedLegacy or peer
             elseif loadKeys[claimed] then
@@ -880,15 +875,6 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
             return false, peer, nil, "it uses the same Home Assistant device"
           end
         end
-        if buttons and verified.buttons then
-          local comparable = buttons.device_id and buttons.control_id and verified.device and verified.control
-          if
-            (comparable and buttons.device_id == verified.device and buttons.control_id == verified.control)
-            or ((sameCoordinator or not comparable) and verified.gesture == buttons.gesture_entity_id)
-          then
-            return false, peer, nil, "it uses the same buttons"
-          end
-        end
       end
     end
   end
@@ -898,16 +884,16 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
   return true
 end
 
-function Upgrade:checkOwnership(record, device, load, buttons, ownerInventory, evidence, reviewedSelections)
+function Upgrade:checkOwnership(record, device, load, ownerInventory, evidence, reviewedSelections)
   local span = metrics:start("migration.ownership")
   local owned, peer, unresolved, reason =
-    checkOwnership(self, record, device, load, buttons, ownerInventory, evidence, reviewedSelections)
+    checkOwnership(self, record, device, load, ownerInventory, evidence, reviewedSelections)
   metrics:finish(span, owned and "ok" or "rejected")
   if not owned then
     local refused = peer or {}
     traceLegacy(
       "ownership of %s refused by driver %s (%s, selection %s): %s",
-      load and load.entity_id or buttons and buttons.gesture_entity_id or "the target",
+      load and load.entity_id or "the target",
       tostring(refused.id),
       tostring(refused.file),
       tostring(refused.selected),
@@ -1058,6 +1044,18 @@ local CUTOVER_CAUSES = {
   { "release original gateway", "The old driver’s Home Assistant connection couldn’t be released." },
   { "read Home Assistant evidence", "Home Assistant didn’t confirm the device after the switch-over." },
   { "transfer remaining connections", "Not every connection moved to the new driver." },
+  { "Home Assistant registry after cutover", "Home Assistant didn’t confirm the device after the switch-over." },
+  { "replacement proxy after cutover", "The new driver’s proxy changed during the switch-over." },
+  { "original identity after cutover", "The old driver’s name, room or device changed during the switch-over." },
+  { "original gateway after cutover", "The old driver kept its Home Assistant connection." },
+  { "replacement provider after cutover", "The new driver didn’t stay connected to Home Assistant Connection." },
+  { "driver release after cutover", "A Home Assistant driver was updated during the switch-over." },
+  { "replacement state after cutover", "The new driver didn’t report the device’s state from Home Assistant." },
+  { "Home Assistant endpoint after cutover", "Home Assistant reported a different device after the switch-over." },
+  { "lighting after cutover", "The lighting scenes didn’t match after the switch-over." },
+  { "programming after cutover", "The new driver’s Programming didn’t match the old driver’s." },
+  { "target ownership after cutover", "Another driver uses the same Home Assistant device." },
+  { "connection layout after cutover", "Not every connection moved to the new driver." },
 }
 
 local function cutoverCause(step)
@@ -1315,20 +1313,6 @@ function Upgrade:resume(token)
   end
   local checkingMovedScenes = revision == self.batch.revision and hasMovedSceneRecovery(self.batch)
   if revision ~= self.batch.revision or checkingMovedScenes then
-    if revision and revision > self.batch.revision then
-      for _, record in ipairs(self.batch.records) do
-        if record.phase == PHASE.cutover then
-          if token ~= self.batch.token then
-            return { error = "Choose Refresh status, then restore the original connections." }
-          end
-          if self:restoreControl(record) then
-            recover(record, "updated_during_cutover")
-          end
-          self:save()
-          return self:state()
-        end
-      end
-    end
     if not self.hub.online then
       return { error = "Wait for Home Assistant to reconnect before continuing." }
     end
