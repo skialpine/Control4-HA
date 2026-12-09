@@ -5,6 +5,7 @@ local ids = require("ha.identities")
 local project = require("ha.commissioning-project")
 local companions = require("ha.selected-companions")
 local persist = require("lib.persist")
+local log = require("lib.logging")
 local deferred = require("deferred")
 local metrics = require("ha.performance").shared
 local choices = require("ha.choices")
@@ -703,11 +704,14 @@ function Commissioning:execute(id)
                   return attention("retired")
                 end
                 if not ready then
-                  return attention("driver_install_failed")
+                  log:warn("Quick Setup: this Home Assistant Connection does not carry %s", item.file)
+                  return attention("driver_not_carried")
                 end
                 return self:_deploy(item, id, revision)
-              end, function()
+              end, function(err)
                 metrics:finish(install, "failed")
+                -- Printed whatever the Log Mode: the page sends the installer here for the reason.
+                log:print("Quick Setup could not save %s in the driver store: %s", item.file, tostring(err))
                 return attention("driver_install_failed")
               end)
             end

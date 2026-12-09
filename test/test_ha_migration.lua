@@ -356,6 +356,24 @@ do
   )
 end
 
+T.section("A check that fails just before cutover names what changed")
+do
+  local changed = fixture()
+  changed.settings = settings(62, 750)
+  changed.wizard.batch.records = { changed.record }
+  changed.wizard.destination = function()
+    return resolved(61)
+  end
+  local revisionOf = installed.upgradeRevision
+  installed.upgradeRevision = function(coordinator, device, family)
+    local current = revisionOf(coordinator, device, family)
+    return device and current and current + 1 or current
+  end
+  local row = changed.wizard:run().rows[1]
+  T.eq("the original stays connected", { row.state, changed.link }, { "attention", gateway })
+  T.contains("the message names the update", row.message, "A Home Assistant driver was updated during the migration.")
+end
+
 T.section("Every driver a migration adds is installed before any record starts")
 do
   -- The project's first device of a family: the controller does not have its
@@ -1689,6 +1707,15 @@ f.selected = true
 local unverified = f.wizard:resume(f.wizard.batch.token)
 T.eq("a newer release leaves the original connected", { f.record.phase, f.link, #f.calls }, { "review", gateway, 0 })
 T.contains("the installer is directed to check the two drivers", unverified.error, "Check the original and replacement")
+
+T.section("Continuing while the suite drivers are on different versions says so")
+f = fixture()
+f.record.phase = "review"
+f.wizard.batch.records, f.wizard.batch.token = { f.record }, "staged-before-update"
+installed.upgradeRevision = function() end
+local mixed = f.wizard:resume(f.wizard.batch.token)
+T.eq("the original stays connected", { f.record.phase, f.link, #f.calls }, { "review", gateway, 0 })
+T.contains("the installer is told the versions differ", mixed.error, "all on the same version")
 
 T.section("A verified blank legacy stage survives a suite update")
 f = fixture()

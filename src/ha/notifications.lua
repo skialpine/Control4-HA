@@ -4,6 +4,7 @@
 -- has, with the same commands their Programming actions send. Control4's cloud
 -- delivers them, which needs a 4Sight or Connect subscription.
 local log = require("lib.logging")
+local escape = require("ha.msp-xml").escape
 
 local M = {}
 
@@ -18,10 +19,6 @@ local function agent(file)
   local ok, found = pcall(C4.GetDevicesByC4iName, C4, file)
   local id = ok and type(found) == "table" and next(found)
   return tonumber(id)
-end
-
-local function escape(text)
-  return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
 -- An address the Email Notification agent can take: one address, no spaces.

@@ -515,36 +515,38 @@ end
 EC.suppressDebug.HA_SUITE_V1 = true
 EC.HA_SUITE_V1 = function(params)
   if ready and hub then
-    -- C4's generic error handler includes incoming parameters. Contain private
-    -- state/request payloads at this boundary, including malformed JSON errors.
-    pcall(function()
-      local message = codec.decode(params.PAYLOAD)
+    -- A decode error can quote the payload, which carries Home Assistant
+    -- state; it is not logged. Any other error reaches the handler error log.
+    local decoded, message = pcall(codec.decode, params.PAYLOAD)
+    if decoded then
       hub:receive(message)
-    end)
+    else
+      log:warn("Home Assistant Connection ignored a suite message it could not read")
+    end
   end
 end
 RFP.suppressDebug[1] = RFP.suppressDebug[1] or {}
 RFP.suppressDebug[1].HA_GET_STATE = true
 RFP.HA_GET_STATE = function(binding, _, params)
   if ready and legacy then
-    pcall(legacy.request, legacy, binding, params)
+    legacy:request(binding, params)
   end
 end
 RFP.suppressDebug[1].HA_RELEASE_STATES = true
 RFP.HA_RELEASE_STATES = function(binding, _, params)
   if ready and legacy then
-    pcall(legacy.release, legacy, binding, params)
+    legacy:release(binding, params)
   end
 end
 RFP.HA_GET_CONNECTION_STATUS = function(binding)
   if ready and legacy then
-    pcall(legacy.connectionStatus, legacy, binding, true)
+    legacy:connectionStatus(binding, true)
   end
 end
 RFP.suppressDebug[1].HA_CALL_SERVICE = true
 RFP.HA_CALL_SERVICE = function(binding, _, params)
   if ready and legacy then
-    pcall(legacy.service, legacy, binding, params)
+    legacy:service(binding, params)
   end
 end
 

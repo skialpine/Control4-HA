@@ -1289,7 +1289,7 @@ do
   }, { "add" })
 end
 
-T.section("A missing package can be imported without leaving an unresolved add")
+T.section("A package the Coordinator lacks or can't store is reported without leaving an unresolved add")
 do
   local commissioning = start()
   local fanFile = ids.packages.fan.file
@@ -1298,7 +1298,7 @@ do
   local draft = request({ choice_id = "fan.lab", family = "fan", room_id = 11 })
   local plan = assert(await(commissioning:preview(draft)).value)
   local result = assert(await(commissioning:execute(plan.id)).value)
-  T.eq("missing bundled file reports the install step", result.items[1].reason, "driver_install_failed")
+  T.eq("a file the Coordinator doesn't carry says so", result.items[1].reason, "driver_not_carried")
   T.eq("Director receives no add after a missing archive", addCount, 0)
   T.eq("no unresolved add receipt is written", persist:get("HA.Commissioning", nil, true), nil)
 
@@ -1308,9 +1308,19 @@ do
     return -1
   end
   plan = assert(await(commissioning:preview(draft)).value)
+  local printed, realPrint = {}, print
+  print = function(line)
+    printed[#printed + 1] = tostring(line)
+  end
   result = assert(await(commissioning:execute(plan.id)).value)
+  print = realPrint
   C4.FileWrite = write
-  T.eq("failed archive write reports the same action", result.items[1].reason, "driver_install_failed")
+  T.eq("a failed store write names the store", result.items[1].reason, "driver_install_failed")
+  T.contains(
+    "the Lua output the page points to gives the reason with logging off",
+    table.concat(printed, "\n"),
+    "could not save " .. fanFile .. " in the driver store"
+  )
   T.eq("a failed archive write leaves no add or staged file", { addCount, ShimFiles("C4Z_ROOT")[fanFile] }, { 0 })
 
   -- No device runs the file yet, so its version can't be read: a copy that differs from the carried one is the

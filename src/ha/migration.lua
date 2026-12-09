@@ -1046,6 +1046,10 @@ local function lookFor(name)
   return "Look for “" .. name .. "” in this room in Composer, then return to Quick Setup to continue."
 end
 
+-- The next step when the controller lacks or can't load a carried driver:
+-- Update Drivers puts every carried driver back in the driver store.
+local REINSTALL = "Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
+
 -- The phase and message of a record whose new drivers were not all added, so
 -- nothing moved: a review step the installer takes in Composer, or what to
 -- fix before Retry driver setup. nil for any other problem.
@@ -1058,14 +1062,14 @@ local function stagingProblem(problem)
     return PHASE.attention,
       "Quick Setup could not install "
         .. table.concat(files, " and ")
-        .. ", so nothing changed and the old driver remains in place. Import "
-        .. (#files > 1 and "them" or "it")
-        .. " from the release in Composer, then choose Retry driver setup."
+        .. ", so nothing changed and the old driver remains in place. "
+        .. REINSTALL
   elseif problem.driverLoad then
     return PHASE.attention,
       "Control4 could not load "
         .. problem.driverLoad
-        .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer, then choose Retry driver setup."
+        .. ", so nothing changed and the old driver remains in place. "
+        .. REINSTALL
   elseif problem.lateAdd then
     return PHASE.attention, lookFor(problem.lateAdd)
   elseif problem.review then
@@ -1361,6 +1365,12 @@ function Upgrade:resume(token)
       self:save()
       return self:state()
     end
+  end
+  if not revision then
+    return {
+      error = "Quick Setup can’t confirm that the Home Assistant drivers are all on the same version."
+        .. " Wait for any update to finish, or choose Update Drivers on Home Assistant Connection, then continue.",
+    }
   end
   local checkingMovedScenes = revision == self.batch.revision and hasMovedSceneRecovery(self.batch)
   if revision ~= self.batch.revision or checkingMovedScenes then

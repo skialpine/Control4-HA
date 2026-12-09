@@ -816,7 +816,7 @@ local function addApps(adapter, keys)
   end)
   return replies
 end
--- The project's other mini-apps, in the Great Room on its TV's App inputs, as
+-- The project's other mini-apps, in another room on its TV's App inputs, as
 -- { file, APP_NAME, output class, other variables }: catalog Universal
 -- Minidrivers, one the catalog doesn't know with its own Android TV package, a
 -- legacy suite mini-app and a TV maker's own app.

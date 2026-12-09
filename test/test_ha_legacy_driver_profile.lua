@@ -495,11 +495,13 @@ T.eq("the original values are kept for the review", original, {
   range = "2700-5500",
 })
 colorProperties["Light Type"] = "Auto Detect"
-T.eq(
-  "an automatic type has no verified equivalent",
-  { profiles.familySettings(colorProperties, lightProfile, "light.lamp") },
-  { nil, false, { kind = "Automatic" } }
-)
+local automatic = { profiles.familySettings(colorProperties, lightProfile, "light.lamp") }
+T.eq("an automatic type has no verified equivalent", { automatic[1], automatic[2], automatic[3] }, {
+  nil,
+  false,
+  { kind = "Automatic" },
+})
+T.contains("the review names the light settings to check", automatic[4], "Light Type, Preferred Color Mode")
 colorProperties["Light Type"] = "On/Off Only"
 T.eq(
   "an on/off light controlling a switch needs no overrides",
@@ -588,11 +590,9 @@ do
       { { proxy = "thermostatV2.c4i", port = 7000 } }
     )
   end
-  T.eq(
-    "a limit out of range keeps the original for review",
-    select(2, climate.settings({ ["Custom Setpoint Maximum"] = "300" })),
-    false
-  )
+  local outOfRange = { climate.settings({ ["Custom Setpoint Maximum"] = "300" }) }
+  T.eq("a limit out of range keeps the original for review", outOfRange[2], false)
+  T.contains("the review names the limit and its value", outOfRange[4], "Custom Setpoint Maximum’s “300”")
 end
 
 -- Every port a profile moves a connection to exists on the suite driver, faces

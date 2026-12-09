@@ -757,6 +757,12 @@ T.eq(
   end)(),
   50
 )
+OnPropertyChanged("Speed thresholds")
+T.contains(
+  "the installer is told what Speed thresholds needs",
+  Variables["Last Command Result"],
+  "needs 5 whole numbers from 1 to 99, each higher than the one before, such as 16,33,50,66,83."
+)
 Properties["Speed thresholds"] = "10,20,30,35,50"
 OnPropertyChanged("Speed thresholds")
 T.eq("changed thresholds apply to the reported speed at once", rig.notes[#rig.notes].params.SPEED, 5)

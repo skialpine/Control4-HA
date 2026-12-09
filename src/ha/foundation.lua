@@ -106,10 +106,11 @@ function M.init(family, address, restoreVariables)
         SetPropertyVisible(name, false)
       end
     end
-    if Variables.ENTITY_ID ~= nil and not values:getValue("ENTITY_ID") then
-      -- BP Light registered this name first. Record it before restoring the
-      -- other variables so older Director versions keep allocating it first.
-      values:update("ENTITY_ID", Variables.ENTITY_ID, "STRING", true)
+    if not values:getValue("ENTITY_ID") and (Variables.ENTITY_ID ~= nil or not next(values:getValues())) then
+      -- Every Light offers the BP Light's ENTITY_ID, which BP registered first.
+      -- A new Light registers it first too; an existing suite layout restores
+      -- its own slots before appending it.
+      values:update("ENTITY_ID", Variables.ENTITY_ID or "", "STRING", true)
     end
   end
   if identities.packages[family] and identities.packages[family].retainsLegacyInput then
@@ -131,6 +132,9 @@ function M.init(family, address, restoreVariables)
     M.publishAddress(address)
   end
   values:restoreValues()
+  if family == "light" and not values:getValue("ENTITY_ID") then
+    values:update("ENTITY_ID", "", "STRING", true)
+  end
   if family == "coordinator" and (address ~= nil or not values:getValue("HA URL")) then
     M.publishAddress(address)
   end

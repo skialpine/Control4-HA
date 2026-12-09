@@ -289,19 +289,19 @@ function M.resolved(value)
 end
 
 --- What a migration tells the installer when Quick Setup could not install
---- file, or Control4 could not load it: nothing changed, import it, retry.
+--- file, or Control4 could not load it: nothing changed, reinstall, retry.
 function M.notInstalled(file)
   return "Quick Setup could not install "
     .. file
-    .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer,"
-    .. " then choose Retry driver setup."
+    .. ", so nothing changed and the old driver remains in place."
+    .. " Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
 end
 
 function M.notLoaded(file)
   return "Control4 could not load "
     .. file
-    .. ", so nothing changed and the old driver remains in place. Import it from the release in Composer,"
-    .. " then choose Retry driver setup."
+    .. ", so nothing changed and the old driver remains in place."
+    .. " Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
 end
 
 return M

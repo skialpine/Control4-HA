@@ -1787,6 +1787,11 @@ for _, familyName in ipairs({ "light", "switch" }) do
       OFF_COLOR = "000000",
     })
     T.eq("saving tracking colors does not change hardware", #c.sent, 0)
+    T.eq(
+      "the Top button's colors are kept where the proxy is told them again after a restart",
+      require("lib.persist"):get("button_colors", {})["0"],
+      { on_color = "00FF00", off_color = "000000" }
+    )
   end
   other.color_supported = false
   update()
@@ -2340,6 +2345,9 @@ T.section("An in-place Light update restores only an established direct target")
 do
   local entity = "light.original"
   local c = fixture("light", function()
+    -- A prototype Light had no saved variables.
+    persist:delete("Values")
+    Variables.ENTITY_ID = nil
     Properties["Entity ID"] = entity
   end)
   T.eq("prototype direct target is restored exactly", selected[#selected], { entity })

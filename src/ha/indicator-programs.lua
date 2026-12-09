@@ -146,13 +146,10 @@ local function save(owner, row, field, value)
   local off = (field == "all" or field == "OFF_COLOR") and value or trackingColor(row, saved, false)
   store[key][row.id] = { ON_COLOR = on, OFF_COLOR = off }
   owner.trackingRows, owner.nativeColorRows = nil, nil
-  if native[row.role] ~= nil then
-    SendToProxy(
-      ids.proxy,
-      "BUTTON_INFO",
-      { BUTTON_ID = native[row.role], ON_COLOR = on, OFF_COLOR = off, CURRENT_COLOR = row.confirmed_color },
-      "NOTIFY"
-    )
+  local light = native[row.role] ~= nil and owner.adapter and owner.adapter.light
+  if light then
+    -- The library keeps the proxy's button colors and tells the proxy again when it comes online.
+    light:setting("SET_BUTTON_COLOR", { BUTTON_ID = tostring(native[row.role]), ON_COLOR = on, OFF_COLOR = off })
   end
   return true
 end

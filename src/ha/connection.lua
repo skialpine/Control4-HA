@@ -312,8 +312,9 @@ function Connection:_open()
   ws:SetOfflineFunction(offline)
   ws:SetClosedByRemoteFunction(offline)
 
-  -- The template dispatcher prints raw network input if a handler throws.
-  -- Catch failures before that boundary and discard their private error text.
+  -- A network handler that throws leaves the socket in an unknown state, so
+  -- the connection fails and reconnects. Its error text, which can hold the
+  -- message Home Assistant sent, is not logged.
   local receive, status = RFN[ws.netBinding], OCS[ws.netBinding]
   local function guarded(callback, ...)
     if active() then

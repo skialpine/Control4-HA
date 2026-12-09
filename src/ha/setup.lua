@@ -72,7 +72,8 @@ function Setup:legacyDirect()
     return nil
   end
   local mode = Properties["Operation Mode"]
-  local bp = Variables.ENTITY_ID ~= nil
+  -- A BP Light saved its load in ENTITY_ID; every Light has the variable.
+  local bp = (Variables.ENTITY_ID or "") ~= ""
   if
     (mode ~= "Control HA Device" and not (bp and (mode == nil or mode == "")))
     or (bp and (domain ~= "light" or Variables.ENTITY_ID ~= entity))
@@ -345,7 +346,7 @@ function Setup:activate()
     end
   end
   values:update("Selected Endpoint", config and config.key or "", "STRING")
-  if (retainedEndpoint(self.family) or self.family == "light" and Variables.ENTITY_ID ~= nil) and config then
+  if (self.family == "light" or retainedEndpoint(self.family)) and config then
     local target = config.controlled_load
     local entity = target and self:mode() == NATIVE and target.entity_id or ""
     values:update("ENTITY_ID", entity, "STRING")
@@ -602,7 +603,7 @@ function Setup:propertyChanged(original)
       self.originalEntity = ""
       UpdateProperty("Entity ID", "")
     end
-    if (self.family == "light" or retainedEndpoint(self.family)) and Variables.ENTITY_ID ~= nil then
+    if self.family == "light" or retainedEndpoint(self.family) then
       values:update("ENTITY_ID", "", "STRING")
     end
     if retainedEndpoint(self.family) then

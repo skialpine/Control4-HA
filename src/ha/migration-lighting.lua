@@ -291,6 +291,14 @@ function M.snapshot()
   local okScenes, scenes = pcall(function()
     return sceneDefinitions(C4:GetProjectItems("AGENTS"))
   end)
+  if not (okGroups and okScenes) then
+    -- A part that can't be read stays unknown; the trace says why.
+    log:trace(
+      "Lighting snapshot unreadable: groups %s, scenes %s",
+      tostring(okGroups or groups),
+      tostring(okScenes or scenes)
+    )
+  end
   return { scenes = okScenes and scenes or nil, groups = okGroups and groups or nil }
 end
 

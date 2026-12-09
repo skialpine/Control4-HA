@@ -78,6 +78,15 @@ local function thresholds(count)
   return #list == count - 1 and list or nil
 end
 
+-- Even thresholds for count speeds, such as "33,66" for three, to show the format.
+local function example(count)
+  local steps = {}
+  for speed = 1, count - 1 do
+    steps[speed] = math.floor(speed * 100 / count)
+  end
+  return table.concat(steps, ",")
+end
+
 local function percentFor(speed, count)
   local steps = thresholds(count)
   if steps then
@@ -339,6 +348,15 @@ end
 function definition.install(adapter)
   seedPredecessor()
   adapter:handle(OPC, "Speed_thresholds", function()
+    local count = speeds()
+    if count >= 2 and (Properties["Speed thresholds"] or "") ~= "" and not thresholds(count) then
+      adapter:refuse(
+        ("Speed thresholds needs %d whole numbers from 1 to 99, each higher than the one before, such as %s."):format(
+          count - 1,
+          example(count)
+        ) .. " The fan uses even steps until then."
+      )
+    end
     rethreshold(adapter)
   end)
   local commands = { Turn_On = power.ON, Turn_Off = power.OFF, Toggle = power.TOGGLE }
