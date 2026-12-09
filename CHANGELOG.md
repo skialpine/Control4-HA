@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120904 - 2026-12-09
+
 ### Fixed
 
 - The Light's **State** and **Available** variables follow the light, as the
