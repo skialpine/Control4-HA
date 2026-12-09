@@ -136,22 +136,26 @@ commit.
   device's state), retested on the lab controller. A migration whose original is
   deleted at Programming review leaves its unused new driver for the installer to
   remove.
-- [ ] 6.2 Legacy round on the lab controller:
+- [x] 6.2 Legacy round on the lab controller:
   - a Light with two scenes, interrupted once between the flush and the removal;
   - a launcher Media Player;
   - Blinds→Garage, Event and Alarm Panel;
   - a Coordinator update during a pending Programming review.
 
-  Progress: the Light round found that the automatic scene move refused every
-  scene on a color light. The comparison counted color values Director derives
-  from X and Y, and the copy never set a step's color. Both are fixed and the
-  scenes now copy and verify. Interrupted after the save and before the
-  removal, the migration comes back in recovery with every original scene member
-  in place. A Coordinator update during a pending lighting review kept the
-  review. After the project backup was restored, the resumed migration found the
-  light's color-tracking coordinates reset. Director keeps one set per light,
-  the same in every scene, so the scene checks now ignore them. The migration
-  then moved both scenes and finished on its own.
+  Result: every check passed after two fixes. The automatic scene move refused
+  every scene on a color light: the comparison counted color values Director
+  derives from X and Y, and the copy never set a step's color. It also counted
+  the light's color-tracking coordinates, which Director keeps once per light
+  and resets on a project load. With both fixed, the Light's two scenes moved
+  and verified. Interrupted after the save and before the removal, the
+  migration came back in recovery with every original scene member in place;
+  after the project backup was restored it resumed and finished on its own. A
+  launcher Media Player, Blinds→Garage, Event and Alarm Panel migrated in one
+  batch: pause and play, arm and disarm, and an event press all reached Home
+  Assistant, and the alarm's room selections moved. A Coordinator update during
+  the Blind's pending Programming review kept the review; once the script was
+  moved, the Blind finished. Coordinator updates during a pending lighting
+  review also kept it.
 
 ## Workflow follow-up
 
