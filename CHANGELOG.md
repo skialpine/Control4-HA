@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120902 - 2026-12-09
+
 ## v2026120901 - 2026-12-09
 
 ### Added
