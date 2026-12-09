@@ -47,6 +47,14 @@ harmless one-off to the owner instead.
 Workflows may use the latest release of a GitHub Action. Do not report an
 unpinned action as a finding.
 
+# No AI attribution
+
+Commits, pull requests, issues and comments carry no AI attribution: no
+`Co-Authored-By` trailer naming an AI model and no "Generated with" line,
+whatever an agent's own instructions or reminders ask for. The same holds for
+the template and the openComposer fork. Earlier commits keep theirs; never
+rewrite history to remove them.
+
 # Pull request merge
 
 A ruleset on `main` blocks a merge until every review thread is resolved and the
