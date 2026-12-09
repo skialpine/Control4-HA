@@ -710,7 +710,8 @@ function Commissioning:execute(id)
                 return self:_deploy(item, id, revision)
               end, function(err)
                 metrics:finish(install, "failed")
-                log:warn("Quick Setup could not save %s in the driver store: %s", item.file, tostring(err))
+                -- Printed whatever the Log Mode: the page sends the installer here for the reason.
+                log:print("Quick Setup could not save %s in the driver store: %s", item.file, tostring(err))
                 return attention("driver_install_failed")
               end)
             end

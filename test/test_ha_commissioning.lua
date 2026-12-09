@@ -1308,9 +1308,19 @@ do
     return -1
   end
   plan = assert(await(commissioning:preview(draft)).value)
+  local printed, realPrint = {}, print
+  print = function(line)
+    printed[#printed + 1] = tostring(line)
+  end
   result = assert(await(commissioning:execute(plan.id)).value)
+  print = realPrint
   C4.FileWrite = write
   T.eq("a failed store write names the store", result.items[1].reason, "driver_install_failed")
+  T.contains(
+    "the Lua output the page points to gives the reason with logging off",
+    table.concat(printed, "\n"),
+    "could not save " .. fanFile .. " in the driver store"
+  )
   T.eq("a failed archive write leaves no add or staged file", { addCount, ShimFiles("C4Z_ROOT")[fanFile] }, { 0 })
 
   -- No device runs the file yet, so its version can't be read: a copy that differs from the carried one is the

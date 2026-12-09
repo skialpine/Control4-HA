@@ -437,6 +437,24 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- When Quick Setup can't install a driver, it now says whether Home Assistant
+  Connection doesn't include it (choose **Update Drivers** in its Actions) or
+  the controller couldn't save it (its Lua output gives the reason). A migration
+  that can't install or load a driver points to **Update Drivers** instead of
+  importing the driver in Composer.
+- A migration that stops just before moving control names what changed, such as
+  the device being unavailable, a driver update or changed Programming, instead
+  of "The project or Home Assistant target changed". One that keeps the original
+  for review because of a saved setting names the setting and its value.
+  **Continue** says when the drivers aren't all on the same version.
+- Every Light offers the **ENTITY_ID** variable in Programming, not only one
+  updated from a BP Light. Existing variables keep their numbers.
+- Indicator colors chosen on the Light's setup page are kept after a restart.
+- An invalid Fan **Speed thresholds** value now says in **Last Command Result**
+  what it needs. The fan still uses even steps until it is fixed.
+
 ## v2026120902 - 2026-12-09
 
 ## v2026120901 - 2026-12-09
