@@ -28,7 +28,9 @@ KNOWN = set(
     " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
     " SensorValueParams SetPropertyVisible SetTimer ShowOnlyInRoom TableDeepCopy"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"
-    " UnregisterVariableListener UpdateProperty XMLTag".split()
+    " UnregisterVariableListener UpdateProperty XMLTag"
+    # The template updater's names, and the repository the Coordinator's entry file sets
+    " DRIVER_GITHUB_REPO IsEmpty ONE_MINUTE toboolean UpdateDrivers".split()
 )
 
 
