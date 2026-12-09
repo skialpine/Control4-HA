@@ -343,7 +343,8 @@ The migration SHALL require a project backup and explicit approval of the review
 
 - **WHEN** the replacement has verified feedback and references and the installer completes the listed functional checks
 - **THEN** the replacement keeps the original name and room and the wizard offers a separate review of the clearly named retired driver
-- **AND** the review identifies the backup or verified recovery path and leaves removal to the installer
+- **AND** the review identifies the backup or verified recovery path
+- **AND** Quick Setup removes a retired driver only after the installer asks it to, as the requirement "Remove the verified old drivers on request" describes
 
 #### Scenario: A mixed batch has completed drivers and outstanding connection checks
 
@@ -363,3 +364,50 @@ The migration SHALL require a project backup and explicit approval of the review
 - **THEN** Quick Setup drops that driver from the saved batch the next time it reads it
 - **AND** the installer can start other migrations without recovering the removed driver's record
 - **AND** a record that already moved control still requires recovery
+
+### Requirement: Remove the verified old drivers on request
+
+Quick Setup SHALL offer to remove the old drivers that its removal review found
+ready. It SHALL remove a driver only after the installer confirms. It SHALL
+recheck each driver just before removing it, and confirm afterwards that
+Control4 no longer has it. It SHALL never remove a driver that did not just pass
+that check. When Control4 refuses a removal, Quick Setup SHALL keep the driver,
+say why, and leave the installer the Composer steps.
+
+#### Scenario: The removal review finds old drivers ready
+
+- **WHEN** Check removal marks at least one old driver ready to remove
+- **THEN** Quick Setup offers Remove old drivers next to Check removal
+- **AND** the old drivers that are not ready keep the check that holds them, and are not offered for removal
+
+#### Scenario: The installer asks to remove the old drivers
+
+- **WHEN** the installer chooses Remove old drivers
+- **THEN** Quick Setup lists the drivers it will remove, by name and room, including a legacy player's retired mini-apps
+- **AND** it says that the removal can't be undone in Composer and that only a project backup brings the drivers back
+- **AND** nothing is removed until the installer confirms
+
+#### Scenario: Each old driver is rechecked before it is removed
+
+- **WHEN** the installer confirms the removal
+- **THEN** Quick Setup removes the drivers one at a time
+- **AND** just before each removal it checks that driver as Check removal does
+- **AND** a driver that no longer passes, for example because programming now uses it again, is kept and its row names the check that failed
+- **AND** the other drivers are still checked and removed
+
+#### Scenario: A removal is confirmed
+
+- **WHEN** Control4 accepts a removal
+- **THEN** Quick Setup confirms that Control4 no longer has the driver before the driver's row reads removed
+- **AND** when every old driver of the migration is removed, the migration finishes as it does when the installer removed them in Composer, and Done leaves it
+
+#### Scenario: Control4 refuses a removal
+
+- **WHEN** Control4 refuses a removal, or does not answer, or still has the driver afterwards
+- **THEN** the driver's row says that Quick Setup could not remove it and tells the installer to delete it in Composer and then choose Check removal
+- **AND** Quick Setup does not retry the removal by itself
+
+#### Scenario: The page has no controller session
+
+- **WHEN** the page was opened without a session that can reach the controller's web API
+- **THEN** Quick Setup does not offer Remove old drivers and shows the Composer steps as it does today
