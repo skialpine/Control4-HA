@@ -566,9 +566,10 @@ local STREAM_HANDLERS = {
 function Consumer:_deliver(kind, data)
   if self.onMessage then
     local span = metrics:start("consumer.handler")
-    local handled = pcall(self.onMessage, kind, data)
+    local handled, err = pcall(self.onMessage, kind, data)
     metrics:finish(span, handled and "ok" or "failed")
     if not handled then
+      log:error("Handling Home Assistant %s failed: %s", kind, tostring(err))
       self:_invalidate("handler", data.entity_id)
       return false
     end

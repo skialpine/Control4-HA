@@ -44,6 +44,26 @@ local additionalLoad = shared.additionalLoad
 local additionalIdentity = shared.additionalIdentity
 local approvedSceneMoves = shared.approvedSceneMoves
 
+-- What the installer reads when a check just before cutover finds the project
+-- changed. Each names what changed and the next step.
+local CHANGED = {
+  original = "The original driver’s name, room or Home Assistant device changed in Composer. Refresh the list.",
+  replacement = "The new driver changed in Composer before control moved. Refresh the list.",
+  gateway = "The original driver’s connection to its Home Assistant gateway changed. Check it in Composer, then refresh the list.",
+  release = "A Home Assistant driver was updated during the migration. Wait for the update to finish, then try again.",
+}
+
+-- Runs named checks in order, each `{ name, check, message }`, and returns the
+-- message of the first that fails. A check may return its own message second.
+local function firstIssue(checks)
+  for _, item in ipairs(checks) do
+    local passed, message = item[2]()
+    if not migrationCheck(passed, item[1]) then
+      return message or item[3]
+    end
+  end
+end
+
 local M = {}
 local Upgrade = {}
 local additionalStatus, additionalLighting
@@ -868,17 +888,46 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, wrongCount)
     self:save()
     return false
   end
-  assert(
-    migrationCheck(sameOriginal(record, original), "original before migration")
-      and migrationCheck(blankStage(record, new, self.coordinator), "staged replacement identity")
-      and migrationCheck(contract.integer(proxy) and not wrongCount, "replacement has its family's proxies")
-      and migrationCheck(legacyProfile.gateway(original) == record.gateway, "original gateway still connected")
-      and migrationCheck(
-        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
-        "staged driver release"
-      ),
-    "Review the staged legacy driver again."
-  )
+  local issue = firstIssue({
+    {
+      "original before migration",
+      function()
+        return sameOriginal(record, original)
+      end,
+      CHANGED.original,
+    },
+    {
+      "staged replacement identity",
+      function()
+        return blankStage(record, new, self.coordinator)
+      end,
+      CHANGED.replacement,
+    },
+    {
+      "replacement has its family's proxies",
+      function()
+        return contract.integer(proxy) and not wrongCount
+      end,
+      "The new driver doesn’t have the proxies its kind of device needs. Remove it in Composer, then choose Retry driver setup.",
+    },
+    {
+      "original gateway still connected",
+      function()
+        return legacyProfile.gateway(original) == record.gateway
+      end,
+      CHANGED.gateway,
+    },
+    {
+      "staged driver release",
+      function()
+        return installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision
+      end,
+      CHANGED.release,
+    },
+  })
+  if issue then
+    error(issue, 0)
+  end
   return true
 end
 
@@ -1247,31 +1296,75 @@ function Upgrade:verifyAdditionalStage(plan, state, scope)
   local record, device = plan.record, plan.device
   local source, target = record.source, additionalLoad(record)
   local live, staged = assess.assess(source.id, { skipLighting = true }), project.device(device)
-  assert(
-    migrationCheck(
-      -- Covers, sensors and the other families report their own states.
-      contract.state(state, target) and state.state ~= "unavailable",
-      "live Home Assistant load state"
-    )
-      and migrationCheck(sameOriginal(record, live), "original identity before cutover")
-      and migrationCheck(blankStage(record, staged, self.coordinator), "replacement identity before cutover")
-      and migrationCheck(legacyProfile.gateway(live) == record.gateway, "original gateway before cutover")
-      and migrationCheck(
-        sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, scope)),
-        "Home Assistant endpoint before cutover"
-      )
-      and migrationCheck(
-        installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision,
-        "driver release before cutover"
-      )
-      and migrationCheck(additionalProgramming(source, live, device), "programming before cutover")
-      and not additionalConnectionIssue(record, device, live)
-      and migrationCheck(
-        self:checkOwnership(record, device, { entity_id = target }, nil, scope),
-        "target ownership before cutover"
-      ),
-    "The project or Home Assistant target changed."
-  )
+  local issue = firstIssue({
+    {
+      "live Home Assistant load state",
+      function()
+        -- Covers, sensors and the other families report their own states.
+        return contract.state(state, target) and state.state ~= "unavailable"
+      end,
+      "Home Assistant reports the device unavailable. Check it in Home Assistant, then try again.",
+    },
+    {
+      "original identity before cutover",
+      function()
+        return sameOriginal(record, live)
+      end,
+      CHANGED.original,
+    },
+    {
+      "replacement identity before cutover",
+      function()
+        return blankStage(record, staged, self.coordinator)
+      end,
+      CHANGED.replacement,
+    },
+    {
+      "original gateway before cutover",
+      function()
+        return legacyProfile.gateway(live) == record.gateway
+      end,
+      CHANGED.gateway,
+    },
+    {
+      "Home Assistant endpoint before cutover",
+      function()
+        return sameEndpoint(record.endpoint, self:additionalEndpoint(record, nil, scope))
+      end,
+      "Home Assistant now reports a different device. Check it in Home Assistant, then refresh the list.",
+    },
+    {
+      "driver release before cutover",
+      function()
+        return installed.upgradeRevision(self.coordinator, device, source.family) == self.batch.revision
+      end,
+      CHANGED.release,
+    },
+    {
+      "programming before cutover",
+      function()
+        return additionalProgramming(source, live, device)
+      end,
+      "The original driver’s Programming changed. Review it in Composer, then refresh the list.",
+    },
+    {
+      "connections before cutover",
+      function()
+        local problem = additionalConnectionIssue(record, device, live)
+        return not problem, problem
+      end,
+    },
+    {
+      "target ownership before cutover",
+      function()
+        return self:checkOwnership(record, device, { entity_id = target }, nil, scope)
+      end,
+      "Another driver now controls this Home Assistant device. Check it in Composer, then refresh the list.",
+    },
+  })
+  if issue then
+    error(issue, 0)
+  end
   traceLegacy("project preflight verified before gateway release")
   return staged
 end

@@ -238,12 +238,12 @@ function Legacy:service(binding, params)
   if type(peers) ~= "table" then
     return
   end
-  local target, authorized = request.target.entity_id, nil
+  local target, authorized, outputs = request.target.entity_id, nil, {}
   for _, peer in pairs(peers) do
     local device = reciprocalPeer(owner, peer)
     local model, prototype = family(device)
     if not model then
-      if not verifiedSuite(owner, peer) then
+      if not verifiedSuite(owner, peer, outputs) then
         return
       end
     else

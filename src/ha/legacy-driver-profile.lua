@@ -97,6 +97,17 @@ local profiles = {
   },
 }
 
+-- Why a saved setting keeps the original for review, naming the property and,
+-- when given, its value.
+local function unmatched(name, value)
+  local saved = value ~= nil and ("’s “%s”"):format(tostring(value)) or ""
+  return nil,
+    false,
+    nil,
+    ("The original driver’s %s%s has no matching setting on the new driver."):format(name, saved)
+      .. " Change it in the original’s Properties in Composer, then refresh the list."
+end
+
 -- Settings a legacy driver saved, translated to the suite driver's properties.
 -- A value outside the declared choices leaves the original for review.
 local function choices(map)
@@ -106,7 +117,7 @@ local function choices(map)
       local value = properties[legacy]
       local mapped = value == nil and rule.default or rule.values[value]
       if not mapped then
-        return nil, false
+        return unmatched(legacy, value)
       end
       settings[rule.property], original[legacy] = mapped, value
       changed = changed or mapped ~= rule.default
@@ -195,15 +206,16 @@ local function fanSettings(count)
   return function(properties)
     local tops = {}
     for speed = 1, count - 1 do
-      local value = tonumber(properties[("Speed %d Threshold (1-100)"):format(speed)])
+      local name = ("Speed %d Threshold (1-100)"):format(speed)
+      local value = tonumber(properties[name])
       if not value or value ~= math.floor(value) or value < 1 or value > 99 or (tops[#tops] or 0) >= value then
-        return nil, false
+        return unmatched(name, properties[name])
       end
       tops[#tops + 1] = value
     end
     local power = powerStates[properties["Default Fan Power State"] or "Previous State"]
     if not power then
-      return nil, false
+      return unmatched("Default Fan Power State", properties["Default Fan Power State"])
     end
     local original = { ["Default Fan Power State"] = properties["Default Fan Power State"] }
     for speed = 1, count - 1 do
@@ -333,23 +345,23 @@ local function alerts(names)
   return function(properties)
     local enabled = properties[NOTIFICATIONS]
     if enabled ~= nil and enabled ~= "On" and enabled ~= "Off" then
-      return nil, false
+      return unmatched(NOTIFICATIONS, enabled)
     end
-    local settings, mapped, original
+    local settings, mapped, original, issue
     if enabled == "Off" then
       mapped, original = true, { [NOTIFICATIONS] = enabled }
     else
-      settings, mapped, original = notify(properties)
+      settings, mapped, original, issue = notify(properties)
     end
     if not mapped then
-      return nil, false
+      return nil, false, nil, issue
     end
     local email = properties["Email Address"]
     if email == nil or email == "" then
       return settings, true, original
     end
     if not notifications.carriedEmail(email) then
-      return nil, false
+      return unmatched("Email Address")
     end
     settings, original = settings or {}, original or {}
     settings[notifications.EMAIL], original["Email Address"] = email, email
@@ -503,9 +515,9 @@ profiles[identity.file("alarm")] = {
           .. " Check that Home Assistant asks for the alarm’s code, clear PIN Code Authentication in the original’s"
           .. " Properties in Composer, then refresh the list."
     end
-    local settings, mapped, original = alarmChoices(properties)
+    local settings, mapped, original, issue = alarmChoices(properties)
     if not mapped then
-      return nil, false
+      return nil, false, nil, issue
     end
     settings, original = settings or {}, original or {}
     for legacy, property in pairs({
@@ -515,7 +527,7 @@ profiles[identity.file("alarm")] = {
       local value = properties[legacy]
       local seconds = tonumber(value or "60")
       if not seconds or seconds ~= math.floor(seconds) or seconds < 0 or seconds > 600 then
-        return nil, false
+        return unmatched(legacy, value)
       end
       if seconds ~= 60 then
         settings[property], original[legacy] = tostring(seconds), value
@@ -527,9 +539,9 @@ profiles[identity.file("alarm")] = {
     elseif zones ~= "" then
       settings["Alarm zones"], original[ALARM_ZONES] = zones, zoneNames
     end
-    local alertSettings, alertsMapped, alertsOriginal = alarmAlerts(properties)
+    local alertSettings, alertsMapped, alertsOriginal, alertsIssue = alarmAlerts(properties)
     if not alertsMapped then
-      return nil, false
+      return nil, false, nil, alertsIssue
     end
     for name, value in pairs(alertSettings or {}) do
       settings[name] = value
@@ -584,8 +596,14 @@ profiles[identity.file("climate")] = {
       return value and value == math.floor(value) and value >= 0 and value <= 230 and tostring(value) or nil
     end
     local low, high = limit("Custom Setpoint Minimum"), limit("Custom Setpoint Maximum")
-    if not enabled or not low or not high then
-      return nil, false
+    for _, check in ipairs({
+      { "Custom Minimum/Maximum Setpoint", enabled },
+      { "Custom Setpoint Minimum", low },
+      { "Custom Setpoint Maximum", high },
+    }) do
+      if check[2] == nil then
+        return unmatched(check[1], properties[check[1]])
+      end
     end
     if enabled == "Off" and low == "0" and high == "0" then
       return nil, true
@@ -675,7 +693,7 @@ for kind, platform in pairs({
         local value = properties[name]
         if value ~= nil and value ~= "" then
           if type(value) ~= "string" or #value > 255 then
-            return nil, false
+            return unmatched(name)
           end
           settings[name], original[name] = value, value
         end
@@ -1058,9 +1076,17 @@ profiles[identity.file("light")].settings = function(properties, entity)
   if source and source.kind == "On/off" and contract.loadDomain(entity) ~= "light" then
     return nil, true, original
   end
-  local settings = source and require("ha.light-compatibility").migrationSettings(entity, source)
+  if not source then
+    local _, _, _, issue = unmatched("Light Type, Preferred Color Mode or color temperature range")
+    return nil, false, original, issue
+  end
+  local settings = require("ha.light-compatibility").migrationSettings(entity, source)
   if not settings then
-    return nil, false, original
+    return nil,
+      false,
+      original,
+      "The original driver’s Light Type, Preferred Color Mode or color temperature range doesn’t fit the light"
+        .. " Home Assistant reports. Check them in the original’s Properties in Composer, then refresh the list."
   end
   -- The overrides carry the original type, format and range unchanged.
   local same = {}

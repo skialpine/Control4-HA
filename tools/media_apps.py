@@ -16,6 +16,7 @@ import hashlib
 import inspect
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -132,24 +133,19 @@ def catalog_lua(apps):
     return "\n".join(lines)
 
 
-STYLUA_ARGS = [
-    "--indent-type",
-    "Spaces",
-    "--column-width",
-    "120",
-    "--line-endings",
-    "Unix",
-    "--indent-width",
-    "2",
-    "--quote-style",
-    "AutoPreferDouble",
-]
+def stylua_args():
+    """The StyLua options the Makefile's fmt-lua and check targets use."""
+    text = (ROOT / "Makefile").read_text()
+    match = re.search(r"^STYLUA_ARGS\s*:=\s*((?:.*\\\n)*.*)$", text, re.M)
+    if not match:
+        raise SystemExit("Makefile has no STYLUA_ARGS")
+    return match.group(1).replace("\\\n", " ").split()
 
 
 def formatted(lua):
     """The Lua as the repository's stylua check formats it."""
     return subprocess.run(
-        ["stylua", *STYLUA_ARGS, "-"],
+        ["stylua", *stylua_args(), "-"],
         input=lua,
         text=True,
         capture_output=True,

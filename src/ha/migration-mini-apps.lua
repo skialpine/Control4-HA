@@ -162,8 +162,8 @@ local function idleCopy(entry)
 end
 
 -- What the run tells the installer when a replacement was not added. A
--- Universal Minidriver comes from Control4, not from the release, so the
--- common advice to import it from the release does not apply. An add that
+-- Universal Minidriver comes from Control4, not from the Coordinator, so the
+-- common advice to choose Update Drivers does not apply. An add that
 -- answered too late leaves its copy in the room for the next attempt to
 -- connect (idleCopy); the common advice to look for it by name would point at
 -- the legacy mini-app, which has the same name.

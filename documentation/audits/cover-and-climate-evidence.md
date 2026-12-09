@@ -77,7 +77,7 @@ and tilt separately.
 The legacy Blind offers a relay and closed and opened contacts for Control4
 relay-controller blind drivers, a Step-by-Step link and a State Unavailable
 event. The suite Blinds now declares Blind Relay, Closed Limit Contact and Open
-Limit Contact, shares the Garage Door relay and contact behavior, and fires
+Limit Contact, shares the Garage Door contact behavior, and fires
 Blind became unavailable once when Home Assistant stops reporting the cover. The
 closed contact closes at the closed position and the open contact only at a
 reported position of 100%.

@@ -1,14 +1,10 @@
 -- Navigator Extras uses XML attributes for both display names and command values.
 local codec = require("ha.codec")
+local attribute = require("ha.msp-xml").escape
 local M = {}
-local entities = { ["&"] = "&amp;", ['"'] = "&quot;", ["<"] = "&lt;", [">"] = "&gt;", ["'"] = "&apos;" }
 
 function M.valid(name)
   return type(name) == "string" and #name > 0 and #name <= 255 and not name:find("%c")
-end
-
-local function attribute(text)
-  return (text:gsub("[&<>\"']", entities))
 end
 
 function M.read(attrs)

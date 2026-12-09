@@ -1,5 +1,5 @@
--- The text the Media Player sends touch screens in its lists: escaped XML
--- elements, and names cleaned so a list row can show them.
+-- XML text for the suite: escaped values and elements, and names cleaned so a
+-- touch screen list row can show them.
 local M = {}
 
 local TEXT_LIMIT = 256

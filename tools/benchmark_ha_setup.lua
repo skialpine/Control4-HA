@@ -194,6 +194,8 @@ local function fixture(rowCount, peerCount, width, companion)
     C4:Bind(coordinator, input, firstPeer + index, input)
   end
   ShimSetDriverFiles({ packageInfo.file })
+  -- The Coordinator carries the package, as a release does.
+  ShimFiles("C4Z/c4z")[packageInfo.file] = "Bundled package"
   persist:delete("HA.Commissioning")
   local commissioning = Commissioning.new(catalog, function(id, query)
     updates[id] = query.choice_id
