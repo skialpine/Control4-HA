@@ -385,29 +385,6 @@ function M.complete(snapshot)
     and type(snapshot.members.groups) == "table"
 end
 
-function M.checkpointProof(snapshot)
-  if not M.complete(snapshot) then
-    return nil
-  end
-  -- Director can return decoded Lua tables without JSON object markers. These
-  -- four fields are maps, so {} and [] represent the same empty inventory.
-  local function copyMaps(root)
-    local copy = {}
-    for key, value in pairs(root) do
-      copy[key] = value
-    end
-    for _, kind in ipairs({ "scenes", "groups" }) do
-      if root[kind] ~= codec.null and not next(root[kind]) then
-        copy[kind] = codec.object({})
-      end
-    end
-    return copy
-  end
-  local proof = copyMaps(snapshot)
-  proof.members = copyMaps(snapshot.members)
-  return codec.encode(proof)
-end
-
 local function sceneSteps(member)
   local elements = Select(member, "all_elements", "element")
   if codec.isObject(elements) and next(elements) then

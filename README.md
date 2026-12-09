@@ -461,6 +461,22 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Updating the Coordinator puts this release's copy of every driver it carries
   in the controller's driver store, including drivers no device uses yet. Those
   files used to stay at whichever release first put them there.
+- When a migration step fails, Quick Setup says what failed instead of only "The
+  old driver remains in place", and the Coordinator's log records it.
+- An older driver you removed in Composer before its migration moved control no
+  longer stops you from starting another migration.
+- Quick Setup checks a moved Turn On, Turn Off or Toggle inside an If block or a
+  loop, as it does at the top level of a Programming event.
+
+### Changed
+
+- A BP Switch migrates in Quick Setup the same way as the older suite drivers,
+  with one list, one review and one result. Its relay and its On, Off and Toggle
+  button links move to the new Switch. Only the Coordinator the switch uses
+  lists it, and a switch that controls a dimmable light finds it in the light
+  list.
+- Programming that Quick Setup can't check keeps the older driver in place until
+  you change it. Quick Setup no longer asks you to confirm that you moved it.
 
 ## v2026120802 - 2026-12-08
 

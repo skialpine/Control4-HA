@@ -1,7 +1,7 @@
 local T = require("testlib")
 local assessment = require("ha.migration-assessment")
 local project = require("ha.commissioning-project")
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 
 local filename = require("ha.legacy-identity").file("light")
 local room = {

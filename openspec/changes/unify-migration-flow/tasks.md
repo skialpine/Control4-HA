@@ -79,33 +79,38 @@ commit.
 
 ## 4. Simplify the engine
 
-- [ ] 4.1 Replace `M.attach`, `flowFor` / `flowOf` and the hook tables with
+- [x] 4.1 Replace `M.attach`, `flowFor` / `flowOf` and the hook tables with
   direct calls:
   - turn `savedStage`, `hiddenLoads`, `programActions`, `commandAliases` and
     `trace` into constants;
   - turn the launcher-only hooks into `profile.companion` branches.
-- [ ] 4.2 Split the code into `src/ha/migration.lua` (batch),
+- [x] 4.2 Split the code into `src/ha/migration.lua` (batch),
   `src/ha/migration-cutover.lua` (per-record steps) and
   `src/ha/migration-programming.lua` (pure programming checks). Update the
   Coordinator's wiring and the module paths in the tests. Rename
   `test_ha_additional_migration.lua` to `test_ha_migration.lua`.
-- [ ] 4.3 Reduce the scene step:
+- [x] 4.3 Reduce the scene step:
   - save the batch at `scene_transfer`, flush, then remove members;
   - delete `readDurableObject`, `pollReadback`, `SCENE_REMOVAL_KEY`,
     `confirmCutover` and `lighting.checkpointProof`, with their storage tests;
   - keep the test that a restart at `scene_transfer` goes to recovery.
-- [ ] 4.4 Measure the result with `wc -l` against the design's targets (about
+- [x] 4.4 Measure the result with `wc -l` against the design's targets (about
   2,700 lines for the three engine modules; about 8,800 lines for the 14
   migration files). Report any large shortfall.
 
+  Measured: the three engine modules total 3,164 lines (about 460 over), and the
+  14 migration files total 9,030 (about 230 over). Most of the gap is in
+  `migration-cutover.lua`. The per-record steps stay methods the engine
+  inherits through a metatable instead of functions called with the engine.
+
 ## 5. Docs
 
-- [ ] 5.1 CHANGELOG and README:
+- [x] 5.1 CHANGELOG and README:
   - a BP Switch migrates like any other predecessor;
   - Programming Quick Setup cannot verify holds the driver until it is changed;
   - a failed step names its cause;
   - a removed original no longer blocks other migrations.
-- [ ] 5.2 Update `documentation/compatibility.md`,
+- [x] 5.2 Update `documentation/compatibility.md`,
   `documentation/template-reuse.md` and `documentation/first-demo-packages.md`
   for one flow, removing the prototype button-mode and scene-checkpoint
   descriptions.

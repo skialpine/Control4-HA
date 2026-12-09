@@ -68,21 +68,6 @@ T.truthy(
   "readback still verifies after serializing and restoring the staged journal",
   migration.compare(checkpoint, second, 51, 52)
 )
-local untyped = codec.storedObject(JSON:decode(codec.encode(checkpoint)))
-T.neq("decoded persistence drops the empty group map markers", codec.encode(untyped), codec.encode(checkpoint))
-T.eq(
-  "empty map markers do not affect the durable proof",
-  migration.checkpointProof(untyped),
-  migration.checkpointProof(checkpoint)
-)
-untyped.members.scenes["0"]["51"] = edited.members.scenes["0"]["52"]
-T.neq(
-  "a changed member still invalidates the durable proof",
-  migration.checkpointProof(untyped),
-  migration.checkpointProof(checkpoint)
-)
-untyped.members.groups = nil
-T.eq("a missing group map cannot prove a scene checkpoint", migration.checkpointProof(untyped), nil)
 T.falsy(
   "a missing group read is never treated as an empty group inventory",
   migration.compare(first, { version = 2, scenes = second.scenes }, 51, 52)

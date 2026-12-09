@@ -879,6 +879,10 @@ off.
 
 ## Revision 2026-11-19 Switch migration mode verification
 
+Superseded: Prototype Switch 107 was never deployed, and its migration paths,
+including this mode check, were removed when every predecessor moved to one
+migration flow. Only BP Switch 106 migrates.
+
 The Coordinator's Quick Setup wizard and the replacement's Device Setup
 migration review use the same eligibility check. BP 106 does not have an
 operation mode property. Prototype 107 must report direct mode before automatic

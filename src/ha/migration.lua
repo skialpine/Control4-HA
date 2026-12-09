@@ -1,4 +1,6 @@
--- One explicitly confirmed operation, shared by every switch in its review.
+-- The migration engine: one explicitly confirmed batch of originals, from
+-- review through cutover to the removal review. Each record's steps are in
+-- ha.migration-cutover; their programming checks in ha.migration-programming.
 local assess = require("ha.migration-assessment")
 local MODE = require("ha.setup-page").MODE
 local codec = require("ha.codec")
@@ -17,9 +19,9 @@ local persist = require("lib.persist")
 local project = require("ha.commissioning-project")
 require("lib.bindings")
 
-local Upgrade = {}
+local legacy = require("ha.migration-cutover")
+local Upgrade = setmetatable({}, { __index = legacy.steps })
 Upgrade.__index = Upgrade
-local legacyMigration = require("ha.legacy-migration")
 local shared = require("ha.upgrade-shared")
 local blankStage = shared.blankStage
 local hasProgrammingWork = shared.hasProgrammingWork
@@ -34,18 +36,11 @@ local PHASE = states.phase
 local approvedSceneMoves = shared.approvedSceneMoves
 local KEY, LIMIT = "HA.SwitchUpgrade.v1", 16
 local PROJECT_CHANGED = "The project changed. Review the drivers again before starting."
-local SCENE_REMOVAL_KEY = "HA.SwitchUpgrade.SceneRemoval.v1."
 local movedScenesVerified =
   "The lighting scenes already use the new driver. Choose Continue migration to finish moving control."
 local metrics = require("ha.performance").shared
--- The migration flow (ha.legacy-migration), attached when it loads.
-local legacyFlow
-local function flowFor()
-  return assert(legacyFlow, "the migration flow is not attached")
-end
-local function flowOf()
-  return flowFor()
-end
+-- The commands each moved action may use, by its name and its programming name.
+local PROGRAM_ACTIONS = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } }
 
 local function checkpoint(batch)
   persist:set(KEY, codec.encode(batch), true)
@@ -60,95 +55,8 @@ local function savedBatch()
   end
 end
 
-local function canStartSceneRemoval(record)
-  return record.phase == PHASE.prepared
-    or record.phase == PHASE.review
-    or record.phase == PHASE.attention
-    or record.phase == PHASE.cutover and record.movingScenes == true
-end
-
-local function sceneRemovalIntent(batch, record)
-  return {
-    token = batch.token,
-    revision = batch.revision,
-    source = record.source.id,
-    destination = record.destination,
-    attempt = record.sceneRemovalAttempt,
-  }
-end
-
-local function sceneAttemptIssue(expected, saved)
-  if saved == expected then
-    return nil
-  elseif saved == nil then
-    return "saved scene attempt missing"
-  elseif not contract.integer(saved) or not contract.integer(expected) then
-    return "saved scene attempt invalid"
-  elseif saved < expected then
-    return "saved scene attempt older than the active attempt"
-  end
-  return "saved scene attempt newer than the active attempt"
-end
-
-local function readDurableObject(key)
-  -- The template cache acknowledges writes before Director has stored them.
-  local ok, raw = pcall(C4.PersistGetValue, C4, key, true)
-  if not ok then
-    return nil, false, "storage read failed"
-  end
-  if raw == nil or raw == "" then
-    return nil, true
-  end
-  local stored = codec.storedObject(raw)
-  return stored, stored ~= nil, not stored and "stored value is invalid" or nil
-end
-
--- A durable write is read back every READBACK_INTERVAL_MS, up to READBACK_CHECKS
--- times, before the step that depends on it goes ahead.
-local READBACK_CHECKS, READBACK_INTERVAL_MS = 17, 125
-
--- Calls check(attempt) until it returns true. A second return of false stops
--- the checks early. giveUp(attempt, timerUnavailable) runs when they stop.
-local function pollReadback(check, giveUp)
-  local function run(attempt)
-    local done, retry = check(attempt)
-    if done then
-      return
-    end
-    if retry ~= false and attempt < READBACK_CHECKS then
-      local scheduled, timer = pcall(C4.SetTimer, C4, READBACK_INTERVAL_MS, function()
-        run(attempt + 1)
-      end)
-      if scheduled and timer then
-        return
-      end
-      return giveUp(attempt, true)
-    end
-    giveUp(attempt, false)
-  end
-  run(1)
-end
-
-local function restorableBatch()
-  local batch = savedBatch()
-  for index, record in ipairs(batch and batch.records or {}) do
-    if
-      canStartSceneRemoval(record)
-      and not record.sceneMoveVerified
-      and record.source.family == "light"
-      and record.destination
-    then
-      local stored, readable = readDurableObject(SCENE_REMOVAL_KEY .. index)
-      if not readable or stored and codec.encode(stored) == codec.encode(sceneRemovalIntent(batch, record)) then
-        record.phase = PHASE.scene_transfer
-      end
-    end
-  end
-  return batch
-end
-
 local function needsReleaseRecheck(record)
-  return flowOf(record).needsReleaseRecheck(record)
+  return legacy.needsReleaseRecheck(record)
 end
 
 -- A recovery whose moved scenes a check on the same release can reopen.
@@ -195,7 +103,7 @@ local function worklist(programs, original)
   for _, reference in ipairs(programs.incoming) do
     local item = assess.programReference(reference)
     local mapped = 0
-    for _, action in ipairs(flowFor().programActions) do
+    for _, action in ipairs(PROGRAM_ACTIONS) do
       local name = action[1]
       local count = ((reference.commands or {})[name] or 0)
         + (action[2] ~= name and (reference.commands or {})[action[2]] or 0)
@@ -244,7 +152,7 @@ local function view(record, preview, context)
     tested = record.tested == true or nil,
     referencesReviewed = record.referencesReviewed == true or nil,
   }
-  flowOf(record).viewDetails(row, record, preview, context or {})
+  legacy.viewDetails(row, record, preview, context or {})
   if record.namesVerified then
     row.replacement, row.oldDriver = s.name, record.retiredName
   elseif record.phase == PHASE.ready then
@@ -261,7 +169,7 @@ local function view(record, preview, context)
   if preview or record.phase == PHASE.review then
     local programs = s.programs
     local details = worklist(programs, s)
-    flowOf(record).referenceDetails(record, details)
+    legacy.referenceDetails(record, details)
     row.details = details
     if #details > 0 then
       row.programming = "found"
@@ -279,7 +187,7 @@ function Upgrade.new(hub, notify)
     hub = hub,
     notify = notify,
     coordinator = tonumber(C4:GetDeviceID()),
-    batch = restorableBatch(),
+    batch = savedBatch(),
     serial = 0,
   }, Upgrade)
 end
@@ -378,156 +286,26 @@ function Upgrade:traceSavedRecovery()
   end
 end
 
-function Upgrade:checkpointSceneRemoval(record)
-  local receipt = deferred.new()
-  local index
-  for position, row in ipairs(self.batch.records) do
-    if row == record then
-      index = position
-      break
-    end
-  end
-  local key = SCENE_REMOVAL_KEY .. assert(index)
-  local expected = sceneRemovalIntent(self.batch, record)
-  local intent = codec.encode(expected)
-  local lightingProof = codec.encode(record.source.lighting)
-  local normalizedProof = lighting.checkpointProof(record.source.lighting)
-  local reportedNormalization
-  local function savedPlanIssue()
-    local saved, _, readIssue = readDurableObject(KEY)
-    if not saved then
-      return readIssue and "saved migration " .. readIssue or "saved migration missing"
-    end
-    local prior = type(saved.records) == "table" and saved.records[index]
-    if type(prior) ~= "table" or type(prior.source) ~= "table" then
-      return "saved driver record missing"
-    elseif saved.token ~= expected.token or saved.revision ~= expected.revision then
-      return "saved migration batch differs"
-    elseif
-      prior.gateway ~= record.gateway
-      or prior.source.id ~= expected.source
-      or prior.destination ~= expected.destination
-    then
-      return "saved scene driver identity differs"
-    elseif codec.encode(prior.source.lighting) ~= lightingProof then
-      if not normalizedProof or lighting.checkpointProof(prior.source.lighting) ~= normalizedProof then
-        return "saved scene settings differ"
-      elseif not reportedNormalization then
-        pcall(log.trace, log, "Saved scene checkpoint matches after normalizing empty maps")
-        reportedNormalization = true
-      end
-    end
-    local attemptIssue = sceneAttemptIssue(expected.attempt, prior.sceneRemovalAttempt)
-    if attemptIssue then
-      return attemptIssue
-    elseif not canStartSceneRemoval(prior) or prior.sceneMoveVerified then
-      return "saved migration phase does not permit scene removal"
-    end
-  end
-  local wroteIntent, previousStatus, checkpointStatus = false, nil, nil
-  record.phase = PHASE.scene_transfer
-  pollReadback(function(attempt)
-    checkpointStatus = "operation closed"
-    if not self.closed then
-      local planIssue = savedPlanIssue()
-      if not wroteIntent and not planIssue then
-        -- Record the destructive boundary independently of the full batch. A restart
-        -- sees the intent even when the last full save is still the prepared record.
-        persist:set(key, intent, true)
-        persist:flush(key)
-        wroteIntent = true
-      end
-      checkpointStatus = planIssue or "saved removal intent missing"
-      if wroteIntent then
-        local stored, _, readIssue = readDurableObject(key)
-        if not planIssue then
-          if stored and codec.encode(stored) == intent then
-            pcall(log.trace, log, "Scene migration removal checkpoint verified after %d checks", attempt)
-            receipt:resolve()
-            return true
-          elseif readIssue then
-            checkpointStatus = "removal intent " .. readIssue
-          elseif stored then
-            checkpointStatus = "saved removal intent differs"
-          end
-        end
-      end
-    end
-    if checkpointStatus ~= previousStatus then
-      pcall(log.trace, log, "Scene migration removal checkpoint check %d: %s", attempt, checkpointStatus)
-      previousStatus = checkpointStatus
-    end
-    return false, not self.closed
-  end, function(attempt, timerUnavailable)
-    if timerUnavailable then
-      checkpointStatus = checkpointStatus .. " (readback timer unavailable)"
-    end
-    pcall(
-      log.trace,
-      log,
-      "Scene migration removal checkpoint unavailable after %d checks: %s",
-      attempt,
-      checkpointStatus
-    )
-    receipt:reject({ reason = "scene_checkpoint_unavailable" })
-  end)
-  return receipt, function()
-    if wroteIntent then
-      persist:delete(key)
-    end
-  end
+-- Saves the batch where Director keeps it before a step that a restart must
+-- not repeat blindly.
+function Upgrade:saveDurably()
+  self:save()
+  persist:flush(KEY)
 end
 
-function Upgrade:confirmCutover(record, active)
-  local receipt = deferred.new()
-  local issue
-  pollReadback(function()
-    if self.closed or not active() then
-      receipt:resolve(false)
-      return true
-    end
-    local batch, _, readIssue = readDurableObject(KEY)
-    issue = readIssue and "saved migration " .. readIssue or "saved migration missing"
-    if batch then
-      issue = "saved migration batch differs"
-    end
-    if
-      batch
-      and batch.token == self.batch.token
-      and batch.revision == self.batch.revision
-      and type(batch.records) == "table"
-    then
-      issue = "saved driver record missing"
-      for _, saved in ipairs(batch.records) do
-        if type(saved) == "table" and type(saved.source) == "table" and saved.source.id == record.source.id then
-          if saved.destination ~= record.destination or saved.gateway ~= record.gateway then
-            issue = "saved cutover driver identity differs"
-          else
-            issue = sceneAttemptIssue(record.sceneRemovalAttempt, saved.sceneRemovalAttempt)
-            if not issue then
-              if saved.phase == PHASE.cutover and saved.movingScenes == record.movingScenes then
-                receipt:resolve(true)
-                return true
-              end
-              issue = "saved migration phase does not match cutover"
-            end
-          end
-        end
-      end
-    end
-    return false
-  end, function(attempt)
-    traceLegacy("gateway release stopped after %d checkpoint checks: %s", attempt, issue)
-    receipt:resolve(false)
-  end)
-  return receipt
+-- Scene members are removed only after the batch is saved at scene_transfer:
+-- a restart from then on asks for recovery instead of moving them again.
+function Upgrade:checkpointSceneRemoval(record)
+  record.phase = PHASE.scene_transfer
+  self:saveDurably()
+  return resolve(true)
 end
 
 -- The record's original and the other old drivers its migration retired, as
 -- Director IDs (strings): each keeps the migration open until it is removed.
 local function oldDriverIds(record)
   local old = { tostring(record.source.id) }
-  for _, retired in ipairs(flowOf(record).retiredDrivers(record)) do
+  for _, retired in ipairs(legacy.retiredDrivers(record)) do
     old[#old + 1] = tostring(retired)
   end
   return old
@@ -623,7 +401,7 @@ function Upgrade:availability()
     if originals[tostring(source.id)] then
       return { count = 0, pending = true }
     end
-    if flowFor(source.origin).upgradeable(self, source) then
+    if legacy.upgradeable(self, source) then
       count = count + 1
     end
   end
@@ -711,7 +489,7 @@ function Upgrade:forgetDeletedReplacement(record)
     and not next(C4:GetDevices({ DeviceIds = tostring(id) }) or {})
     and (C4:GetDeviceData(id, "name") or "") == ""
   then
-    flowOf(record).trace("replacement %s is no longer in the project; adding another", id)
+    traceLegacy("replacement %s is no longer in the project; adding another", id)
     record.destination, record.addReceipt = nil, nil
     self:save()
     return true
@@ -741,16 +519,15 @@ function Upgrade:destination(record)
     missing:reject("Check the prepared driver in Composer before continuing.")
     return missing
   end
-  local flow = flowOf(record)
   local original = assess.assess(record.source.id, { skipPrograms = true })
-  if not sameOriginal(record, original) or not flow.originalLinked(self, record, original) then
+  if not sameOriginal(record, original) or not legacy.originalLinked(self, record, original) then
     local changed = deferred.new()
     changed:reject("original_changed")
     return changed
   end
   record.addAttempt = (record.addAttempt or 0) + 1
   local suffix = " (new driver " .. self.batch.token .. "-" .. record.source.id .. "-" .. record.addAttempt .. ")"
-  if flow.shortReplacementName(record) and record.addAttempt == 1 then
+  if legacy.shortReplacementName(record) and record.addAttempt == 1 then
     local shortSuffix = " (new driver)"
     record.name = page.cut(record.source.name, 128 - #shortSuffix) .. shortSuffix
     if #preparedInRoom(record) == 0 then
@@ -801,7 +578,7 @@ function Upgrade:destination(record)
 end
 
 function Upgrade:rollback(record)
-  return flowOf(record).rollback(self, record)
+  return legacy.rollback(self, record)
 end
 
 function Upgrade:restoreControl(record, stagedScenes)
@@ -830,14 +607,14 @@ function Upgrade:restoreControl(record, stagedScenes)
     recover(record, "unverified_control")
     return false
   end
-  flowOf(record).restored(self, record, stagedScenes)
+  legacy.restored(self, record, stagedScenes)
   return true
 end
 
 function Upgrade:waitReady(record)
   local pending = deferred.new()
   local attempts = 0
-  local probe = flowOf(record).readiness(self, record)
+  local probe = legacy.readiness(self, record)
   local feedbackSpan = metrics:start("migration.feedback")
   local function finish(outcome)
     metrics:finish(probe.selectionSpan, outcome)
@@ -885,11 +662,11 @@ function Upgrade:waitReady(record)
 end
 
 function Upgrade:checkReplacement(record, requireReady, evidence, verifyAllScenes, verifiedProxy)
-  return flowOf(record).checkReplacement(self, record, requireReady, evidence, verifyAllScenes, verifiedProxy)
+  return legacy.checkReplacement(self, record, requireReady, evidence, verifyAllScenes, verifiedProxy)
 end
 
 function Upgrade:finishRecordNames(record, tested, evidence, verifiedProxy)
-  return flowOf(record).finishNames(self, record, tested, evidence, verifiedProxy)
+  return legacy.finishNames(self, record, tested, evidence, verifiedProxy)
 end
 
 -- Names the drivers; a failure leaves the installer a next step.
@@ -986,12 +763,12 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
         elseif type(rowsById) ~= "table" then
           row.message = "Keep this driver until its replacement and project details are verified."
         else
-          row.state, row.message = flowOf(record).removalReview(self, record, source, assess.assess(source.id), new)
+          row.state, row.message = legacy.removalReview(self, record, source, assess.assess(source.id), new)
         end
       end
-      flowOf(record).trace("old driver removal review: %s", row.state)
+      traceLegacy("old driver removal review: %s", row.state)
       rows[#rows + 1] = row
-      for _, extra in ipairs(flowOf(record).removalRows(record)) do
+      for _, extra in ipairs(legacy.removalRows(record)) do
         rows[#rows + 1] = extra
       end
     end
@@ -1042,7 +819,7 @@ local function checkOwnership(self, record, device, load, buttons, ownerInventor
     end
     loadRegistry = load.registry_id
     if catalog and not loadRegistry then
-      local _, _, registry = catalog:loadDetails(load.entity_id, flowOf(record).hiddenLoads)
+      local _, _, registry = catalog:loadDetails(load.entity_id, true)
       loadRegistry = registry
     end
   end
@@ -1128,7 +905,7 @@ function Upgrade:checkOwnership(record, device, load, buttons, ownerInventory, e
   metrics:finish(span, owned and "ok" or "rejected")
   if not owned then
     local refused = peer or {}
-    flowOf(record).trace(
+    traceLegacy(
       "ownership of %s refused by driver %s (%s, selection %s): %s",
       load and load.entity_id or buttons and buttons.gesture_entity_id or "the target",
       tostring(refused.id),
@@ -1187,8 +964,7 @@ function Upgrade:stageRecord(record, missing)
   if file and missing[file] then
     error({ missingDrivers = { file } }, 0)
   end
-  local flow = flowOf(record)
-  local needs = flow.checkDrivers(self, record)
+  local needs = legacy.checkDrivers(self, record)
   self:showProgress("Adding the new drivers…")
   local span = metrics:start("migration.stage")
   local staged
@@ -1198,7 +974,7 @@ function Upgrade:stageRecord(record, missing)
     end)
     :next(function(device)
       staged = device
-      return flow.addDrivers(self, record, device, needs)
+      return legacy.addDrivers(self, record, device, needs)
     end)
     :next(function()
       metrics:finish(span, "ok")
@@ -1221,7 +997,7 @@ function Upgrade:applyStaged(record, device)
       local blocked = phase == PHASE.review or phase == PHASE.attention or phase == PHASE.recovery
       metrics:finish(span, phase == PHASE.upgraded and "ok" or blocked and "rejected" or "accepted")
       if not self.closed then
-        flowOf(record).trace("run finished in phase %s", record.phase)
+        traceLegacy("run finished in phase %s", record.phase)
       end
     end, function(problem)
       metrics:finish(span, "failed")
@@ -1423,7 +1199,7 @@ function Upgrade:start(token, backup, evidence, roomPlayers)
     local current = latest[record.source.id]
     local unchanged = current and codec.encode(current) == codec.encode(record)
     if not unchanged and current then
-      unchanged = flowOf(record).sameReview(current, record)
+      unchanged = legacy.sameReview(current, record)
     end
     if not unchanged then
       return { error = PROJECT_CHANGED }
@@ -1433,7 +1209,7 @@ function Upgrade:start(token, backup, evidence, roomPlayers)
   -- chosen again.
   local players = {}
   for index, record in ipairs(preview.records) do
-    local player = flowOf(record).roomPlayerChoice(record, roomPlayers)
+    local player = legacy.roomPlayerChoice(record, roomPlayers)
     if player == false then
       return { error = PROJECT_CHANGED }
     end
@@ -1449,7 +1225,7 @@ function Upgrade:start(token, backup, evidence, roomPlayers)
   return self:run()
 end
 
-function Upgrade:stagedReleaseIssue(revision, restoredRecord)
+function Upgrade:stagedReleaseIssue(revision)
   local batch = self.batch
   if not batch or #batch.records == 0 then
     return "no_saved_migration"
@@ -1458,27 +1234,21 @@ function Upgrade:stagedReleaseIssue(revision, restoredRecord)
     return "release_not_newer"
   end
   for _, record in ipairs(batch.records) do
-    local source, issue = record.source, nil
-    if record == restoredRecord then
-      issue = installed.upgradeRevision(self.coordinator, record.destination) ~= revision and "replacement_release"
-        or nil
-    else
-      local check = flowOf(record).stageCheck(self, record)
-      if check then
-        issue = check(self, record, revision)
-      elseif record.phase ~= PHASE.upgraded or not record.namesVerified then
-        -- Only a stage the flow can check again continues on a new release.
-        issue = "saved_stage"
-      end
+    local check, issue = legacy.stageCheck(self, record), nil
+    if check then
+      issue = check(self, record, revision)
+    elseif record.phase ~= PHASE.upgraded or not record.namesVerified then
+      -- Only a stage the flow can check again continues on a new release.
+      issue = "saved_stage"
     end
     if issue then
-      return issue, source.id
+      return issue, record.source.id
     end
   end
 end
 
-function Upgrade:recheckStagedRelease(revision, restoredRecord)
-  local issue = self:stagedReleaseIssue(revision, restoredRecord)
+function Upgrade:recheckStagedRelease(revision)
+  local issue = self:stagedReleaseIssue(revision)
   if issue then
     traceLegacy("saved release recheck rejected: %s", issue)
     return false, issue
@@ -1503,13 +1273,9 @@ function Upgrade:resume(token)
   if self.running or not self.batch then
     return self:state()
   end
-  self.batch = restorableBatch() or self.batch
-  if token ~= self.batch.token then
-    for _, record in ipairs(self.batch.records) do
-      if flowOf(record).savedStage then
-        return { error = "Choose Refresh status, then continue." }
-      end
-    end
+  self.batch = savedBatch() or self.batch
+  if token ~= self.batch.token and #self.batch.records > 0 then
+    return { error = "Choose Refresh status, then continue." }
   end
   local revision = installed.upgradeRevision(self.coordinator)
   local recovery = recoveryRequired(self.batch, revision)
@@ -1532,9 +1298,6 @@ function Upgrade:resume(token)
             return { error = "Choose Refresh status, then restore the original connections." }
           end
           if self:restoreControl(record) then
-            if not flowOf(record).savedStage and self:recheckStagedRelease(revision, record) then
-              return self:state()
-            end
             recover(record, "updated_during_cutover")
           end
           self:save()
@@ -1560,7 +1323,7 @@ function Upgrade:resume(token)
       return self:state()
     end
     for _, record in ipairs(self.batch.records) do
-      if flowOf(record).savedStage and (record.phase == PHASE.prepared or record.phase == PHASE.review) then
+      if record.phase == PHASE.prepared or record.phase == PHASE.review then
         return self:run()
       end
     end
@@ -1573,7 +1336,5 @@ function Upgrade:destroy()
   self.closed = true
   pcall(CancelTimer, "HA.SwitchUpgrade.Readiness")
 end
-
-legacyFlow = legacyMigration.attach(Upgrade)
 
 return Upgrade

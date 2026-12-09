@@ -154,7 +154,7 @@ property, variables = "", ""
 local empty = assessment.assess(51)
 T.eq("an original with no device selected claims none", { empty.entity, empty.claims }, { nil, {} })
 
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 T.section("The review plans each connection onto the suite Switch")
 function C4:GetDeviceID()
   return 42

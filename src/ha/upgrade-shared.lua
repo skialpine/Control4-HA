@@ -1,5 +1,5 @@
--- Helpers both migration flows use: the BP Switch upgrade in ha.switch-upgrade
--- and the Legacy HA migration in ha.legacy-migration.
+-- Helpers the migration engine (ha.migration) and its record steps
+-- (ha.migration-cutover) share.
 local assess = require("ha.migration-assessment")
 local MODE = require("ha.setup-page").MODE
 local contract = require("ha.contract")

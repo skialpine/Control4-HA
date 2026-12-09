@@ -1,4 +1,4 @@
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 local assess = require("ha.migration-assessment")
 local legacyProfile = require("ha.legacy-driver-profile")
 local deferred = require("deferred")

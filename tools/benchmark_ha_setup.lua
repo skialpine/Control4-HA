@@ -12,7 +12,7 @@ local native = require("ha.native-catalog")
 local persist = require("lib.persist")
 local project = require("ha.commissioning-project")
 local selection = require("ha.migration-selection")
-local Upgrade = require("ha.switch-upgrade")
+local Upgrade = require("ha.migration")
 
 local clock = fixtures.virtualClock()
 fixtures.captureTcpClient()
