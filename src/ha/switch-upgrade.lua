@@ -38,6 +38,7 @@ local sameOriginal = shared.sameOriginal
 local sameSource = shared.sameSource
 local sameStage = shared.sameStage
 local sceneRecoveryMessage = shared.sceneRecoveryMessage
+local recover = shared.recover
 local traceLegacy = shared.traceLegacy
 local status = shared.status
 local states = require("ha.migration-states")
@@ -160,11 +161,6 @@ end
 local function restorableBatch()
   local batch = savedBatch()
   for index, record in ipairs(batch and batch.records or {}) do
-    -- A recheck after the scene move saves its result as this message; the
-    -- restored record keeps it as the verified flag.
-    if record.sceneAttempted and record.phase == PHASE.prepared and record.message == movedScenesVerified then
-      record.sceneMoveVerified = true
-    end
     if
       canStartSceneRemoval(record)
       and not record.sceneMoveVerified
@@ -187,10 +183,9 @@ local function needsReleaseRecheck(record)
   return flowOf(record).needsReleaseRecheck(record)
 end
 
+-- A recovery whose moved scenes a check on the same release can reopen.
 local function canRecheckSaved(record, revision, savedRevision)
-  return revision
-    and needsReleaseRecheck(record)
-    and (revision > savedRevision or revision == savedRevision and movedScenesNeedRecheck(record))
+  return revision ~= nil and revision == savedRevision and needsReleaseRecheck(record)
 end
 
 local function recoveryRequired(batch, revision)
@@ -929,12 +924,68 @@ local function oldDriverIds(record)
   return old
 end
 
+-- The phases before a migration moves any control from its original.
+local untouched = {
+  [PHASE.pending] = true,
+  [PHASE.adding] = true,
+  [PHASE.prepared] = true,
+  [PHASE.review] = true,
+  [PHASE.attention] = true,
+}
+
+-- Drops each record whose original was removed in Composer before its
+-- migration moved anything, so it no longer holds the batch open. A record
+-- that moved control still needs recovery. Leaves the batch as it is when
+-- Director cannot list the originals.
+function Upgrade:dropRemovedOriginals()
+  local batch = self.batch
+  if self.running or not batch then
+    return
+  end
+  local function droppable(record)
+    return untouched[record.phase] and not record.relayStarted
+  end
+  local wanted = {}
+  for _, record in ipairs(batch.records) do
+    if droppable(record) then
+      wanted[#wanted + 1] = tostring(record.source.id)
+    end
+  end
+  if #wanted == 0 then
+    return
+  end
+  local devices = C4:GetDevices({ DeviceIds = table.concat(wanted, ",") })
+  if type(devices) ~= "table" then
+    return
+  end
+  local kept = {}
+  for _, record in ipairs(batch.records) do
+    local id = record.source.id
+    if droppable(record) and not (devices[id] or devices[tostring(id)]) then
+      traceLegacy("original %s was removed before its migration moved control; it leaves the batch", id)
+    else
+      kept[#kept + 1] = record
+    end
+  end
+  if #kept == #batch.records then
+    return
+  end
+  batch.records = kept
+  if #kept == 0 then
+    persist:delete(KEY)
+    self.batch = nil
+  else
+    checkpoint(batch)
+  end
+end
+
 function Upgrade:availability()
-  local records = self.batch and self.batch.records or {}
-  local originals, sourceIds = {}, {}
   if self.running then
     return { count = 0, pending = true }
   end
+  self:dropRemovedOriginals()
+  local records = self.batch and self.batch.records or {}
+  local originals, sourceIds = {}, {}
   for _, record in ipairs(records) do
     if record.phase ~= PHASE.upgraded and record.phase ~= PHASE.manual then
       return { count = 0, pending = true }
@@ -1314,7 +1365,7 @@ function Upgrade:restoreControl(record, stagedScenes)
       end
     end
     if stagedScenes == nil then
-      record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+      recover(record, "scene_transfer")
       return false
     end
     record.movingScenes = nil
@@ -1324,8 +1375,7 @@ function Upgrade:restoreControl(record, stagedScenes)
   local ok, restored = pcall(self.rollback, self, record)
   metrics:finish(span, ok and restored and "ok" or "failed")
   if not ok or not restored then
-    record.phase, record.message =
-      PHASE.recovery, "Control could not be verified. Restore the project backup before continuing."
+    recover(record, "unverified_control")
     return false
   end
   flowOf(record).restored(self, record, stagedScenes)
@@ -1677,6 +1727,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
   if scope ~= removalScope(self.batch) then
     return { error = "Choose Refresh status, then continue." }
   end
+  self:dropRemovedOriginals()
   for _, record in ipairs(self.batch.records) do
     if
       record.namesVerified
@@ -2634,6 +2685,17 @@ local function stagingProblem(problem)
   end
 end
 
+-- The installer-facing text a failed step carried, such as an assert's
+-- message, or nil for a code, a table or an empty message.
+local function failureCause(problem)
+  if type(problem) ~= "string" then
+    return nil
+  end
+  -- error() puts where it was raised before the message.
+  local text = problem:gsub("^[^%s:]+:%d+: ", "")
+  return text:find("%s") and text:find("[%.%?]$") and text or nil
+end
+
 -- Records why a record stopped and what the installer does next.
 function Upgrade:recordFailure(record, problem)
   if self.closed then
@@ -2641,17 +2703,23 @@ function Upgrade:recordFailure(record, problem)
   end
   local stagedPhase, staged = stagingProblem(problem)
   local loadRetry = type(problem) == "table" and loadRetryMessages[problem.migrationLoad]
-  local flow = flowOf(record)
+  local cause = failureCause(problem)
   local step = record.cutoverStep and ": " .. record.cutoverStep or ""
-  flow.trace("run failed in phase %s%s: %s", record.phase, step, staged or tostring(problem))
+  local detail = staged or cause
+  if not detail and type(problem) == "table" then
+    local encoded, text = pcall(codec.encode, problem)
+    detail = encoded and text or nil
+  end
+  detail = detail or tostring(problem)
+  traceLegacy("run failed in phase %s%s: %s", record.phase, step, detail)
   if record.phase == PHASE.cutover then
     local restored = self:restoreControl(record)
-    flow.trace("original gateway recovery: %s", restored and "verified" or "unverified")
+    traceLegacy("original gateway recovery: %s", restored and "verified" or "unverified")
   elseif staged then
     record.phase, record.message = stagedPhase, staged
   elseif record.phase == PHASE.scene_transfer then
     record.movingScenes = true
-    record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+    recover(record, "scene_transfer")
   elseif record.phase == PHASE.naming then
     record.message = "Check the old and new driver names in Composer, then finish naming again."
   elseif record.phase == PHASE.adding then
@@ -2661,6 +2729,8 @@ function Upgrade:recordFailure(record, problem)
       PHASE.attention, "Check the original driver’s name, room and Home Assistant connection in Composer."
   elseif loadRetry then
     record.phase, record.message = PHASE.attention, loadRetry:format(families.noun(record.source.family))
+  elseif cause then
+    record.phase, record.message = PHASE.attention, cause .. " The old driver remains in place."
   else
     record.phase, record.message =
       PHASE.attention, "The old driver remains in place. Check the Home Assistant connection and new driver."
@@ -2829,6 +2899,7 @@ function Upgrade:start(token, backup, evidence, roomPlayers)
     selected[record.source.id] = true
   end
   local outstanding = {}
+  self:dropRemovedOriginals()
   if self.batch then
     for _, record in ipairs(self.batch.records) do
       if record.phase ~= PHASE.manual and (record.phase ~= PHASE.upgraded or not record.namesVerified) then
@@ -2991,7 +3062,7 @@ function Upgrade:recheckStagedRelease(revision, restoredRecord)
       record.sceneMoveVerified = movedScenesNeedRecheck(record) or nil
       record.message = record.sceneMoveVerified and movedScenesVerified
         or "The saved migration checks passed. Choose Continue migration to proceed."
-      record.phase, record.lightingReview = PHASE.prepared, nil
+      record.phase, record.lightingReview, record.recovery = PHASE.prepared, nil, nil
       recovered = true
     end
   end
@@ -3037,10 +3108,7 @@ function Upgrade:resume(token, confirmed)
             if not flowOf(record).savedStage and self:recheckStagedRelease(revision, record) then
               return self:state()
             end
-            record.phase, record.message =
-              PHASE.recovery,
-              "The original driver’s connections were restored."
-                .. " Restore the project backup before starting a new migration on the updated drivers."
+            recover(record, "updated_during_cutover")
           end
           self:save()
           return self:state()

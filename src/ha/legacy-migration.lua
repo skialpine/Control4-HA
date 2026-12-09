@@ -32,11 +32,10 @@ local readMigrationLoad = shared.readMigrationLoad
 local replacementDevice = shared.replacementDevice
 local replacementProxies = shared.replacementProxies
 local reply = shared.reply
-local restoredControlRecovery = shared.restoredControlRecovery
+local recover = shared.recover
 local sameOriginal = shared.sameOriginal
 local sameSource = shared.sameSource
 local sameStage = shared.sameStage
-local sceneRecoveryMessage = shared.sceneRecoveryMessage
 local settingsTransferIssue = shared.settingsTransferIssue
 local traceLegacy = shared.traceLegacy
 local additionalLoad = shared.additionalLoad
@@ -619,7 +618,7 @@ function legacyFlow.restored(_, record, stagedScenes)
   then
     record.phase, record.message = PHASE.attention, "The original is connected. Retry driver setup to continue."
   else
-    record.phase, record.message = PHASE.recovery, restoredControlRecovery
+    recover(record, "restored_control")
   end
 end
 
@@ -1014,17 +1013,13 @@ function Upgrade:additionalPreflight(plan, evidence, original, new, wrongCount)
   record.cutoverStep = nil
   if programmingBlock(source.programs, source) then
     traceLegacy("check rejected: saved programming")
-    record.phase, record.message =
-      PHASE.recovery,
-      "Quick Setup cannot verify the saved programming for this replacement. Restore the project backup to undo staging and any Composer edits."
+    recover(record, "saved_programming")
     self:save()
     return false
   end
   if not lighting.complete(source.lighting) then
     traceLegacy("check rejected: saved lighting snapshot incomplete")
-    record.phase, record.message =
-      PHASE.recovery,
-      "Quick Setup cannot verify all saved lighting references for this replacement. Restore the project backup before trying again."
+    recover(record, "saved_lighting")
     self:save()
     return false
   end
@@ -1126,7 +1121,7 @@ function Upgrade:moveAdditionalScenes(plan)
         end
       else
         record.movingScenes = true
-        record.phase, record.message = PHASE.recovery, sceneRecoveryMessage
+        recover(record, "scene_transfer")
       end
       self:save()
       return false
@@ -1213,7 +1208,7 @@ function Upgrade:additionalDependencies(plan, original)
   local ok, issue, approvedMoves, currentLighting = additionalLighting(record, proxy, self.batch.records)
   if record.sceneMoveVerified and not ok then
     metrics:finish(verification, "rejected")
-    record.phase, record.message = PHASE.recovery, restoredControlRecovery
+    recover(record, "restored_control")
     self:save()
     return false
   end
@@ -1730,16 +1725,8 @@ function Upgrade:legacyStageIssue(record, revision)
   traceLegacy("saved stage verified on the updated release")
 end
 
-local previousReleaseRecovery =
-  "The drivers were updated during migration. Restore the project backup before starting again."
-
 function legacyFlow.needsReleaseRecheck(record)
-  return record.phase == PHASE.recovery
-    and (
-      record.message == previousReleaseRecovery
-      or record.sceneAttempted and not record.movingScenes and record.message == sceneRecoveryMessage
-      or movedScenesNeedRecheck(record)
-    )
+  return movedScenesNeedRecheck(record)
 end
 
 -- Every Legacy HA driver in the project can migrate.

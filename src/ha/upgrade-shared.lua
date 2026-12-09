@@ -11,6 +11,7 @@ local project = require("ha.commissioning-project")
 local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
 local ORIGIN = states.origin
+local PHASE = states.phase
 local REPLACEMENT = states.replacement
 
 local M = {}
@@ -118,9 +119,31 @@ local sceneRecoveryMessage =
 local restoredControlRecovery =
   "The original Home Assistant connection was restored. Restore the project backup to undo any reference changes."
 
+-- Why a record needs the project backup restored, by the reason saved with it.
+local recoveryMessages = {
+  scene_transfer = sceneRecoveryMessage,
+  restored_control = restoredControlRecovery,
+  unverified_control = "Control could not be verified. Restore the project backup before continuing.",
+  saved_programming = "Quick Setup cannot verify the saved programming for this replacement."
+    .. " Restore the project backup to undo staging and any Composer edits.",
+  saved_lighting = "Quick Setup cannot verify all saved lighting references for this replacement."
+    .. " Restore the project backup before trying again.",
+  updated_during_cutover = "The original driver’s connections were restored."
+    .. " Restore the project backup before starting a new migration on the updated drivers.",
+}
+
+-- Puts the record in recovery for reason, one of recoveryMessages.
+local function recover(record, reason)
+  record.phase, record.recovery = PHASE.recovery, reason
+  record.message = assert(recoveryMessages[reason], "unknown recovery reason")
+end
+
+-- A recovery whose scenes may already have moved, which a same-release check
+-- can reopen.
 local function movedScenesNeedRecheck(record)
-  return (record.sceneMoveVerified or record.sceneAttempted and record.source.family == "light")
-    and record.message == restoredControlRecovery
+  return record.phase == PHASE.recovery
+    and record.recovery == "restored_control"
+    and (record.sceneMoveVerified or record.sceneAttempted and record.source.family == "light")
 end
 
 local function sameProxies(a, b)
@@ -399,6 +422,7 @@ M.loadRetryMessages = loadRetryMessages
 M.settingsTransferIssue = settingsTransferIssue
 M.migrationCheck = migrationCheck
 M.movedScenesNeedRecheck = movedScenesNeedRecheck
+M.recover = recover
 M.oldDriverName = oldDriverName
 M.isOldDriverName = isOldDriverName
 M.ownershipMessage = ownershipMessage
