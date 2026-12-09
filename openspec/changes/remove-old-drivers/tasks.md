@@ -133,7 +133,7 @@
 
 - [x] 5.1 Run `make fmt-lua`, `make fmt-md`, `make check`, `make test`,
   `make build` and `make verify`. All pass.
-- [ ] 5.2 Lab round on the lab controller:
+- [x] 5.2 Lab round on the lab controller:
   - migrate a legacy Light and a legacy launcher player with two mini-apps
     through Quick Setup, and confirm testing;
   - choose **Remove old drivers** and confirm;
@@ -155,8 +155,18 @@
   Programming was added to its old driver after Check removal: the removal
   check answered blocked with the reason, so no request is sent. With the line
   removed, the check answered ready, and the driver was removed and the
-  migration finished. Not yet run: a legacy Light and a launcher player with
-  two mini-apps in one batch.
+  migration finished.
+
+  Result (2026-12-08, legacy Light and Apple TV player): a legacy Light and a
+  legacy Apple TV player with Netflix and Plex mini-apps were migrated in one
+  batch. Review flagged the project's missing Plex Universal Minidriver and
+  held the player while the Light migrated; once the minidriver was added in
+  Composer, the player resumed and both apps moved to HA Media Apps. Check
+  removal listed the old player, its two retired mini-apps and the old Light as
+  ready. Each was checked again and removed in that order, the player first:
+  both mini-apps still passed their checks after it was gone. Every request
+  answered `Deleted`, and Check removal reported all four removed and the
+  migration done.
 
 ## Workflow follow-up
 
