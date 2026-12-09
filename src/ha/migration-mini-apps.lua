@@ -402,7 +402,7 @@ function M.removalRows(source, switcher, retired)
         C4:GetDeviceDisplayName(on) or "its replacement"
       )
     else
-      row.state, row.message = "ready", "Ready to remove in Composer."
+      row.state, row.message = "ready", "Ready to remove."
     end
     found[#found + 1] = row
   end

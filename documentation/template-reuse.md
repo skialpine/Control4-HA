@@ -55,6 +55,26 @@ so a migration that finds the value already in the new format leaves it
 unwritten. Each migration runs at every driver start, so it must accept data
 already in the new format.
 
+### Page kit: no authenticated write
+
+The template's page kit (`lib.ui.page`) reads the controller session Composer
+opens a driver page with, and offers an authenticated read, `Kit.getJson`. It
+has no exported write. Quick Setup's **Remove old drivers** needs one write,
+`DELETE /api/v1/items/<id>`, so `switch-upgrade-ui.js` carries a narrow adapter,
+`removeItem`. It reads the same address parameters, keeps to the controller's
+origin, sends only that one request to an integer id, and accepts only a
+`Deleted` answer. The template copy is unchanged.
+
+When the template offers a guarded write next to `getJson`, the adapter is
+replaced by it. A matching upstream issue is drafted for the owner, not filed:
+
+> **Page kit: an authenticated write next to `Kit.getJson`.** Driver pages that
+> change the project through the controller's web API (for example removing a
+> device with `DELETE /api/v1/items/<id>`) have to parse `apitoken` themselves,
+> because the kit's `api()` helper is not exported. Could the kit export a
+> guarded write with the same rules as `getJson` (a relative path on the
+> controller's origin, no redirects), rejecting on a non-OK status?
+
 ### Template features the suite does not use
 
 A review of the pinned template (v0.10.7) records why the suite leaves these

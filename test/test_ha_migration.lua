@@ -1706,6 +1706,57 @@ T.eq("one Continue carries the approved stage forward and applies it", {
   f.link,
 }, { revision + 1, "naming", 0 })
 
+T.section("The page asks for one old driver's removal check and reports what its removals answered")
+do
+  local uiPage = require("lib.ui.page")
+  local sendPage = uiPage.send
+  local owner = { online = false, catalogFor = function() end }
+  local asked, reviewed = {}, {}
+  owner.switchUpgrade = {
+    prepareRemoval = function(_, id, scope)
+      asked = { id, scope }
+      return { id = id, ready = true, state = "ready" }
+    end,
+    reviewRemoval = function(_, tested, referencesReviewed, _, scope)
+      reviewed = { tested, referencesReviewed, scope }
+      return { rows = {} }
+    end,
+  }
+  require("ha.switch-upgrade-page").install(function()
+    return owner
+  end)
+  local reply
+  uiPage.send = function(_, data)
+    reply = data
+  end
+  local function request(params)
+    UIR.HA_SWITCH_UPGRADE({ DATA = C4:Base64Encode(JSON:encode(params)) })
+    return reply
+  end
+  local answer = request({ request = "r1", action = "prepare_removal", id = 51, scope = "batch-scope" })
+  T.eq("the check names the driver and the batch", asked, { 51, "batch-scope" })
+  T.eq("the reply carries the check's answer", { answer.id, answer.ready }, { 51, true })
+  local lines = {}
+  local trace = require("lib.logging").trace
+  require("lib.logging").trace = function(_, format, ...)
+    lines[#lines + 1] = format:format(...)
+  end
+  request({
+    request = "r2",
+    action = "review_removal",
+    tested = true,
+    referencesReviewed = true,
+    scope = "batch-scope",
+    removalResults = { { id = 51, outcome = "Deleted" }, { id = 91, outcome = "HTTP 403" } },
+  })
+  require("lib.logging").trace = trace
+  T.eq("the closing review is the usual one", reviewed, { true, true, "batch-scope" })
+  local logged = table.concat(lines, "\n")
+  T.contains("the log has each removal's outcome", logged, "Old driver 51 removal: Deleted")
+  T.contains("including a refused one", logged, "Old driver 91 removal: HTTP 403")
+  uiPage.send = sendPage
+end
+
 T.section("Quick Setup retries the migration list from fresh readiness checks")
 do
   local uiPage = require("lib.ui.page")
@@ -2812,6 +2863,66 @@ do
     "blocked"
   )
   project.inventory, profile.gatewayOrigin = inventory, gatewayOrigin
+end
+
+T.section("Each old driver is checked again just before Quick Setup removes it")
+do
+  local cutover = require("ha.migration-cutover")
+  local scenario = removalFixture()
+  local wizard = scenario.wizard
+  local scope = wizard:state().removalScope
+  T.eq(
+    "nothing is removed before testing is confirmed",
+    wizard:prepareRemoval(51, scope).error,
+    "Confirm testing and review scenes and programming before removing old drivers."
+  )
+  T.eq("the review records the confirmation", reviewRemoval(wizard, true, true).rows[1].state, "ready")
+  T.eq("a ready original may be removed", wizard:prepareRemoval(51, scope), {
+    id = 51,
+    ready = true,
+    state = "ready",
+    message = "Ready to remove.",
+  })
+  T.eq("a page id read as text names the same driver", wizard:prepareRemoval("51", scope).ready, true)
+  T.eq(
+    "another batch's scope removes nothing",
+    wizard:prepareRemoval(51, "previous" .. scope).error,
+    "Choose Refresh status, then continue."
+  )
+  local stranger = wizard:prepareRemoval(77, scope)
+  T.eq("a driver outside the migration is never ready", { stranger.ready, stranger.message }, {
+    nil,
+    "This driver is not part of the migration.",
+  })
+  T.eq("an id that is not a device id is never ready", wizard:prepareRemoval("51; 52", scope).ready, nil)
+  local programs = scenario.programs
+  scenario.programs = incoming("Turn On", 2)
+  local changed = wizard:prepareRemoval(51, scope)
+  T.eq("Programming added after the review keeps the driver", { changed.ready, changed.state }, { nil, "blocked" })
+  T.truthy("and its row says why", changed.message)
+  scenario.programs = programs
+  local retiredDrivers, removalRows = cutover.retiredDrivers, cutover.removalRows
+  cutover.retiredDrivers = function()
+    return { 91 }
+  end
+  cutover.removalRows = function()
+    return { { id = 91, name = "Netflix (old driver)", room = "Den", state = "ready", message = "Ready to remove." } }
+  end
+  T.eq("a retired mini-app is checked with its player", wizard:prepareRemoval(91, scope).ready, true)
+  cutover.retiredDrivers, cutover.removalRows = retiredDrivers, removalRows
+  wizard.running = true
+  T.contains(
+    "nothing is removed while the migration runs",
+    wizard:prepareRemoval(51, scope).error,
+    "Wait for the migration"
+  )
+  wizard.running = nil
+  wizard.batch = nil
+  T.eq(
+    "a finished migration removes nothing",
+    wizard:prepareRemoval(51, scope).error,
+    "This migration is finished. Choose Refresh status."
+  )
 end
 
 C4.GetDevices, C4.GetDeviceDisplayName = devicesBeforeRemoval, displayNameBeforeRemoval

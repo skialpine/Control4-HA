@@ -704,6 +704,56 @@ function Upgrade:finishNames(evidence)
   return self:state()
 end
 
+-- Whether a record retired this driver: its original or one of its mini-apps.
+local function retired(record, id)
+  if record.source.id == id then
+    return true
+  end
+  for _, driver in ipairs(legacy.retiredDrivers(record)) do
+    if driver == id then
+      return true
+    end
+  end
+end
+
+-- One row per old driver a verified migration retired, each ready, blocked
+-- with the check that holds it, or removed. With `only`, just the rows of the
+-- migration that retired that driver.
+function Upgrade:removalRows(evidence, only)
+  local rows = {}
+  for _, record in ipairs(self.batch.records) do
+    if record.namesVerified and (not only or retired(record, only)) then
+      local source = record.source
+      local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
+      local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
+      -- Once the installer has deleted the old driver, its replacement checks no longer decide anything.
+      if type(rowsById) == "table" and not (rowsById[source.id] or rowsById[tostring(source.id)]) then
+        row.state = "removed"
+        row.message = "Removed from Control4."
+      else
+        local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
+        if not new then
+          row.message = issue or "Keep this driver until its replacement and project details are verified."
+        elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
+          row.message = "Rename the new driver back to “"
+            .. tostring(source.name)
+            .. "” in Composer, then choose Check removal."
+        elseif type(rowsById) ~= "table" then
+          row.message = "Keep this driver until its replacement and project details are verified."
+        else
+          row.state, row.message = legacy.removalReview(self, record, source, assess.assess(source.id), new)
+        end
+      end
+      traceLegacy("old driver removal review: %s", row.state)
+      rows[#rows + 1] = row
+      for _, extra in ipairs(legacy.removalRows(record)) do
+        rows[#rows + 1] = extra
+      end
+    end
+  end
+  return rows
+end
+
 function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
   if self.running then
     return { error = "Confirm that you tested the new drivers and reviewed their programming." }
@@ -739,37 +789,7 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
   if changed then
     self:save()
   end
-  local rows = {}
-  for _, record in ipairs(self.batch.records) do
-    if record.namesVerified then
-      local source = record.source
-      local row = { id = source.id, name = record.retiredName, room = source.room, state = PHASE.blocked }
-      local rowsById = C4:GetDevices({ DeviceIds = tostring(source.id) })
-      -- Once the installer has deleted the old driver, its replacement checks no longer decide anything.
-      if type(rowsById) == "table" and not (rowsById[source.id] or rowsById[tostring(source.id)]) then
-        row.state = "removed"
-        row.message = "Removed from Control4."
-      else
-        local new, proxy, issue = self:checkReplacement(record, true, evidence, true)
-        if not new then
-          row.message = issue or "Keep this driver until its replacement and project details are verified."
-        elseif C4:GetDeviceDisplayName(proxy) ~= source.name then
-          row.message = "Rename the new driver back to “"
-            .. tostring(source.name)
-            .. "” in Composer, then choose Check removal."
-        elseif type(rowsById) ~= "table" then
-          row.message = "Keep this driver until its replacement and project details are verified."
-        else
-          row.state, row.message = legacy.removalReview(self, record, source, assess.assess(source.id), new)
-        end
-      end
-      traceLegacy("old driver removal review: %s", row.state)
-      rows[#rows + 1] = row
-      for _, extra in ipairs(legacy.removalRows(record)) do
-        rows[#rows + 1] = extra
-      end
-    end
-  end
+  local rows = self:removalRows(evidence)
   -- Once every driver is moved and every old driver is gone, the migration is
   -- done: it is cleared, so the page no longer offers its results.
   local done = #rows > 0
@@ -785,6 +805,37 @@ function Upgrade:reviewRemoval(tested, referencesReviewed, evidence, scope)
     pcall(log.trace, log, "Migration done: every old driver was removed")
   end
   return { rows = rows, done = done or nil }
+end
+
+-- Whether one old driver can be removed now. The page removes a driver only
+-- after this answers ready for that same driver, just before the removal.
+function Upgrade:prepareRemoval(id, scope, evidence)
+  if self.running then
+    return { error = "Wait for the migration to finish, then choose Check removal." }
+  end
+  if not self.batch then
+    return { error = "This migration is finished. Choose Refresh status." }
+  end
+  local recovery = recoveryRequired(self.batch)
+  if recovery then
+    return { error = recovery }
+  end
+  if scope ~= removalScope(self.batch) then
+    return { error = "Choose Refresh status, then continue." }
+  end
+  for _, record in ipairs(self.batch.records) do
+    if record.namesVerified and not (record.tested and record.referencesReviewed) then
+      return { error = "Confirm testing and review scenes and programming before removing old drivers." }
+    end
+  end
+  id = contract.integer(tonumber(id)) and tonumber(id) or nil
+  for _, row in ipairs(id and self:removalRows(evidence, id) or {}) do
+    if row.id == id then
+      traceLegacy("old driver %d removal check: %s", id, row.state)
+      return { id = id, ready = row.state == PHASE.ready or nil, state = row.state, message = row.message }
+    end
+  end
+  return { id = id, state = PHASE.blocked, message = "This driver is not part of the migration." }
 end
 
 function Upgrade:bindReplacement(device, room, input)

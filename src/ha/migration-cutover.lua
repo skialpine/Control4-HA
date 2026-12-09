@@ -1570,7 +1570,7 @@ function M.removalReview(_, record, source, original, new)
     and migrationCheck(#additionalEdges(original) == 0, "original connections clear during removal review")
     and migrationCheck(additionalProgramming(source, original, new.id), "programming verified during removal review")
   then
-    return PHASE.ready, "Ready to remove in Composer."
+    return PHASE.ready, "Ready to remove."
   end
   return PHASE.blocked, "Keep this driver until its connections and programming are verified."
 end

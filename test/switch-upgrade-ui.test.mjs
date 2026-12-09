@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 import elementLookup from "./html-fixture.mjs";
 
-function fixture() {
+function fixture(options = {}) {
   const page = fs.readFileSync(path.join(import.meta.dirname, "../src/ha/switch-upgrade-ui.js"), "utf8");
   const listeners = {};
   const sent = [];
@@ -45,7 +45,13 @@ function fixture() {
   };
   const context = {
     document,
+    window: { location: { search: options.search || "" } },
+    URLSearchParams,
+    AbortController,
+    Promise,
+    fetch: options.fetch,
     Kit: {
+      apiHost: options.apiHost,
       sendCommand(_, params) { sent.push(params); },
       listen(event, callback) { listeners[event] = callback; },
     },
@@ -783,7 +789,7 @@ test("Check removal lists a mini-app left after its player is deleted, with its 
   assert.equal(sent.at(-1).action, "review_removal");
   reply({ rows: [
     { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "removed", message: "Removed from Control4." },
-    { id: 3601, name: "Netflix", room: "Den", state: "ready", message: "Ready to remove in Composer." },
+    { id: 3601, name: "Netflix", room: "Den", state: "ready", message: "Ready to remove." },
   ] });
   assert.equal(get("migration-heading").textContent, "Remove old Control4 drivers");
   assert.equal(get("migration-next").textContent, "Check removal");
@@ -791,7 +797,7 @@ test("Check removal lists a mini-app left after its player is deleted, with its 
     return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean);
   }
   const shown = copy(get("migration-switches")).join("\n");
-  assert.match(shown, /Netflix[\s\S]*Ready to remove in Composer\./);
+  assert.match(shown, /Netflix[\s\S]*Ready to remove\./);
   assert.match(shown, /Den Apple TV \(old driver 51\)[\s\S]*Removed from Control4\./);
 });
 
@@ -818,4 +824,193 @@ test("once every old driver is removed, Done leaves the migration and nothing le
   reply({ rows: [{ id: 90, name: "Porch", room: "Porch", state: "blocked", message: "Home Assistant does not offer it." }] });
   assert.equal(get("migration-heading").textContent, "Migrate older drivers");
   assert.equal(back.hidden, true, "the finished migration's results are gone");
+});
+
+// A removal review reached through Show old drivers to remove, with the
+// controller session Composer opens the page with unless `session` is false.
+function removalReview(rows, { session = true, fetch } = {}) {
+  const calls = [];
+  const fx = fixture(session ? {
+    search: "?apihost=controller.test&driverid=820&apitoken=page-session",
+    apiHost: "controller.test",
+    fetch: (url, init) => {
+      calls.push({ url, method: init.method, auth: init.headers.Authorization, redirect: init.redirect });
+      return fetch ? fetch(url, init) : Promise.resolve(answer(200, { status: "Deleted" }));
+    },
+  } : {});
+  // The page's close listener is the stub element's `close`, so dialog.close() closes it.
+  const dialog = fx.get("migration-remove-dialog");
+  dialog.showModal = () => { dialog.open = true; };
+  fx.context.SwitchUpgradePage.connect();
+  fx.reply({ pending: true });
+  fx.reply({ saved: true, canReviewRemoval: true, removalScope: "batch|51:61", rows: [
+    { id: 51, state: "upgraded", name: "Den Apple TV", room: "Den", oldDriver: "Den Apple TV (old driver 51)",
+      tested: true, referencesReviewed: true },
+  ] });
+  fx.get("migration-cleanup").onclick();
+  fx.reply({ rows });
+  return { ...fx, calls, dialog };
+}
+function answer(status, body) {
+  return { ok: status >= 200 && status < 300, status, json: () => body === undefined ? Promise.reject(new Error("not JSON")) : Promise.resolve(body) };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+// Objects made inside the page's sandbox, as plain test values.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const readyRows = () => [
+  { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "ready", message: "Ready to remove." },
+  { id: 3601, name: "Netflix", room: "Den", state: "ready", message: "Ready to remove." },
+  { id: 71, name: "Porch (old driver 71)", room: "Porch", state: "blocked", message: "Move the programming first." },
+];
+
+test("Remove old drivers is offered only with a controller session and a driver ready to remove", () => {
+  const offered = removalReview(readyRows());
+  assert.equal(offered.get("migration-remove").hidden, false);
+  assert.match(offered.get("migration-summary").textContent, /Choose Remove old drivers/);
+  const noSession = removalReview(readyRows(), { session: false });
+  assert.equal(noSession.get("migration-remove").hidden, true);
+  assert.match(noSession.get("migration-summary").textContent, /In the Composer project tree/);
+  const noneReady = removalReview([readyRows()[2]]);
+  assert.equal(noneReady.get("migration-remove").hidden, true);
+});
+
+test("the confirmation lists the drivers to remove, and Cancel removes nothing", () => {
+  const { get, sent, dialog, calls, document } = removalReview(readyRows());
+  const remove = get("migration-remove");
+  remove.onclick();
+  assert.equal(dialog.open, true);
+  assert.deepEqual(plain(get("migration-remove-list").children.map((item) => item.textContent)),
+    ["Den Apple TV (old driver 51) in Den", "Netflix in Den"]);
+  const html = fs.readFileSync(path.join(import.meta.dirname, "../src/ha/switch-upgrade.html"), "utf8");
+  assert.match(html, /id="migration-remove-message">[^<]*only a project backup brings these drivers back/);
+  const before = sent.length;
+  dialog.returnValue = "cancel";
+  dialog.close();
+  assert.equal(sent.length, before, "nothing is asked of the Coordinator");
+  assert.equal(calls.length, 0, "nothing is removed");
+  assert.equal(document.activeElement, remove, "focus returns to the button");
+});
+
+test("each driver is checked just before its removal, and Check removal confirms the result", async () => {
+  const { get, sent, reply, dialog, calls } = removalReview(readyRows());
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  assert.deepEqual({ action: sent.at(-1).action, id: sent.at(-1).id, scope: sent.at(-1).scope },
+    { action: "prepare_removal", id: 51, scope: "batch|51:61" });
+  assert.equal(get("migration-heading").textContent, "Removing old drivers");
+  assert.equal(get("migration-next").hidden, true, "nothing else can run meanwhile");
+  assert.equal(calls.length, 0, "nothing is removed before the check answers");
+  reply({ id: 51, ready: true, state: "ready" });
+  await settle();
+  assert.deepEqual(calls, [{ url: "https://controller.test/api/v1/items/51", method: "DELETE",
+    auth: "Bearer page-session", redirect: "error" }]);
+  assert.equal(sent.at(-1).action, "prepare_removal");
+  assert.equal(sent.at(-1).id, 3601);
+  reply({ id: 3601, state: "blocked", message: "Move the programming that uses this driver to Netflix, then choose Check removal." });
+  await settle();
+  assert.equal(calls.length, 1, "a driver whose check fails is kept");
+  assert.equal(sent.at(-1).action, "review_removal");
+  assert.deepEqual(plain(sent.at(-1).removalResults), [{ id: 51, outcome: "Deleted" }]);
+  assert.equal(sent.at(-1).removalResults.some((entry) => JSON.stringify(entry).includes("page-session")), false);
+  reply({ rows: [
+    { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "removed", message: "Removed from Control4." },
+    { id: 3601, name: "Netflix", room: "Den", state: "blocked", message: "Move the programming that uses this driver to Netflix, then choose Check removal." },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Remove old Control4 drivers");
+  assert.equal(get("migration-next").textContent, "Check removal");
+  assert.equal(get("migration-remove").hidden, true);
+});
+
+test("when every old driver is removed, the migration finishes with Done", async () => {
+  const { get, sent, reply, dialog } = removalReview(readyRows().slice(0, 1));
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  reply({ id: 51, ready: true, state: "ready" });
+  await settle();
+  assert.equal(sent.at(-1).action, "review_removal");
+  reply({ done: true, rows: [
+    { id: 51, name: "Den Apple TV (old driver 51)", room: "Den", state: "removed", message: "Removed from Control4." },
+  ] });
+  assert.equal(get("migration-heading").textContent, "Old drivers removed");
+  assert.equal(get("migration-next").textContent, "Done");
+});
+
+test("a check that answers for another driver removes nothing", async () => {
+  const { get, sent, reply, dialog, calls } = removalReview(readyRows().slice(0, 1));
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  reply({ id: 52, ready: true, state: "ready" });
+  await settle();
+  assert.equal(calls.length, 0);
+  assert.equal(sent.at(-1).action, "review_removal");
+});
+
+test("a removal Control4 refuses keeps the driver and says to delete it in Composer", async () => {
+  const outcomes = { 51: answer(500, { error: "busy" }), 3601: answer(200) };
+  const { get, sent, reply, dialog } = removalReview(readyRows(), {
+    fetch: (url) => Promise.resolve(outcomes[url.split("/").at(-1)]),
+  });
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  reply({ id: 51, ready: true, state: "ready" });
+  await settle();
+  assert.equal(sent.at(-1).id, 3601, "the run goes on after a refusal");
+  reply({ id: 3601, ready: true, state: "ready" });
+  await settle();
+  assert.deepEqual(plain(sent.at(-1).removalResults), [{ id: 51, outcome: "HTTP 500" }, { id: 3601, outcome: "HTTP 200" }]);
+  reply({ rows: readyRows().slice(0, 2) });
+  const shown = get("migration-switches").children.map(function copy(node) {
+    return [node.textContent, ...node.children.flatMap(copy)].filter(Boolean).join("\n");
+  }).join("\n");
+  assert.match(shown, /Quick Setup couldn’t remove this driver\. Delete it in Composer, then choose Check removal\./);
+  assert.equal(get("migration-remove").hidden, false, "choosing it again rechecks and retries");
+});
+
+test("a session that may not remove devices stops the run and leaves the Composer steps", async () => {
+  const { get, sent, reply, dialog, calls } = removalReview(readyRows(), {
+    fetch: () => Promise.resolve(answer(403, { error: "forbidden" })),
+  });
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  reply({ id: 51, ready: true, state: "ready" });
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(sent.at(-1).action, "review_removal", "no other driver is tried");
+  assert.deepEqual(plain(sent.at(-1).removalResults), [{ id: 51, outcome: "HTTP 403" }]);
+  reply({ rows: readyRows() });
+  assert.equal(get("migration-remove").hidden, true);
+  assert.match(get("migration-summary").textContent, /In the Composer project tree/);
+});
+
+test("a removal that doesn't answer in 15 seconds is reported as a timeout", async () => {
+  const fx = removalReview(readyRows().slice(0, 1), {
+    fetch: (_, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+    }),
+  });
+  fx.get("migration-remove").onclick();
+  fx.dialog.returnValue = "remove";
+  fx.dialog.close();
+  fx.reply({ id: 51, ready: true, state: "ready" });
+  await settle();
+  assert.equal(fx.advance(15000), true);
+  await settle();
+  assert.deepEqual(plain(fx.sent.at(-1).removalResults), [{ id: 51, outcome: "timeout" }]);
+});
+
+test("an id that is not a device id is never sent to the controller", async () => {
+  const rows = [{ id: "51; 52", name: "Odd", room: "Den", state: "ready", message: "Ready to remove." }];
+  const { get, sent, reply, dialog, calls } = removalReview(rows);
+  get("migration-remove").onclick();
+  dialog.returnValue = "remove";
+  dialog.close();
+  reply({ id: "51; 52", ready: true, state: "ready" });
+  await settle();
+  assert.equal(calls.length, 0);
+  assert.deepEqual(plain(sent.at(-1).removalResults), [{ id: "51; 52", outcome: "not sent" }]);
 });
