@@ -30,10 +30,13 @@
 --      not read as part of the next one's handshake (proposed on #12).
 --  11. Ping() leaves an unanswered ping's PongResponse deadline in place rather than
 --      setting it again, which never let it expire when pongResponseTimeout >= pingInterval.
+--  12. parseHTTPPacket reads frames that arrived in the same read as the upgrade response,
+--      which otherwise wait for the next read (snap-one/drivers-common-public#20).
 --
 -- test/test_websocket.lua covers 1 to 4 and 9 to 11, and the upstream fixes the fork once
 -- carried as its own: the zero-padded 64-bit length (v17), the pong echo and the split
 -- frame header (v18, snap-one/drivers-common-public#11).
+-- test/test_ha_connection.lua covers 12.
 
 COMMON_WEBSOCKET_VER = 18
 
@@ -677,6 +680,11 @@ function WebSocket:parseHTTPPacket()
       self.running = true
       if self.Established then
         self:Established()
+      end
+
+      -- Delta 12: the server's first frames can arrive in the same read as the upgrade response.
+      if self.running and #self.buf > 0 then
+        self:parseWSPacket()
       end
     end
   end

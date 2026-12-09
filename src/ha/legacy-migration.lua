@@ -139,18 +139,28 @@ local function programmingBlock(programs, source)
   end
 end
 
+-- The profile's role for an original connection: either direction of a
+-- reviewed port on the original or one of its proxies, by the bound class.
+local function profileRole(edge, source)
+  local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
+  return role and legacyProfile.resolve(role, edge)
+end
+
 -- The original's connections a migration moves. Links between the original
--- driver and its own proxies stay with it, and so does each legacy mini-app,
--- which a replacement app takes over (ha.migration-mini-apps).
+-- driver and its own proxies stay with it, and so do each legacy mini-app,
+-- which a replacement app takes over (ha.migration-mini-apps), and a link the
+-- suite driver has no equivalent for, which goes when the original is removed.
 local function additionalEdges(source)
   local gateway = legacyProfile.gatewayLink(source).input
   local result = {}
   for _, edge in ipairs(source.edges) do
     local internal = relays.member(source, edge.owner) and relays.member(source, edge.device)
     local role = edge.direction == "input" and assess.destination(edge.binding, source, edge.owner)
+    local resolved = profileRole(edge, source)
     if
       not internal
       and not (role and role.miniApp)
+      and not (resolved and resolved.stays)
       and not (edge.owner == source.id and edge.binding == gateway and edge.direction == "input")
     then
       result[#result + 1] = edge
@@ -159,11 +169,9 @@ local function additionalEdges(source)
   return result
 end
 
--- The suite role an original connection moves to, or nil when it cannot move:
--- either direction of a reviewed port on the original or one of its proxies.
+-- The suite role an original connection moves to, or nil when it cannot move.
 local function movableRole(edge, source)
-  local role = relays.member(source, edge.owner) and assess.destination(edge.binding, source, edge.owner)
-  role = role and legacyProfile.resolve(role, edge)
+  local role = profileRole(edge, source)
   if role and role.new then
     return role
   end
@@ -505,6 +513,9 @@ function Upgrade:additionalRecord(scan, source)
   elseif not source.interfaces then
     record.message = "The original has a connection Quick Setup does not recognize."
       .. " Check its Connections in Composer, then refresh the list."
+  elseif not record.mappedConnections then
+    record.message = "The original has a connection Quick Setup cannot move to the new driver."
+      .. " Remove it in Composer, then refresh the list."
   elseif not source.room_id or not source.name then
     record.message = "Check the original driver's name and room in Composer, then refresh the list."
   elseif not load then

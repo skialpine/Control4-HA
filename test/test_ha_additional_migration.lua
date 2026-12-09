@@ -1032,6 +1032,19 @@ do
     message({ entity = "sensor.head_temp", interfaces = false }),
     "does not recognize"
   )
+  -- An oscillating fan's Oscillation output in use: the suite Fan has no such output.
+  f = fixture("fan", {
+    file = require("ha.legacy-identity").file("fan_3_speed"),
+    entity = "fan.porch",
+    proxies = { { id = 52, file = "fan.c4i" } },
+  })
+  f.wizard.hub.catalog.exactLoadChoice = function() end
+  f.original.edges = { { owner = 51, binding = 10, direction = "output", device = 77, port = 1, class = "RELAY" } }
+  T.contains(
+    "a connection with nowhere to go on the new driver holds the original before it starts",
+    f.wizard:additionalRecord({ revision = "r" }, f.original).message,
+    "cannot move to the new driver"
+  )
 end
 
 T.section("A legacy Binary Sensor, Lock and Climate migrate through the same staged cutover")
@@ -1064,6 +1077,32 @@ T.eq(
   "review moves a temperature sensor on the Climate's input to the suite's input",
   f.wizard:additionalRecord({}, f.original).mappedConnections,
   { { from = 500, to = 1, device = 77, port = 1, class = "TEMPERATURE_VALUE", input = true } }
+)
+f = fixture("climate", {
+  file = require("ha.legacy-identity").file("climate"),
+  proxies = { { id = 52, file = "thermostatV2.c4i" } },
+})
+f.original.edges = {
+  { owner = 52, binding = 7000, direction = "output", device = 247, port = 12, class = "TEMPERATURE" },
+  { owner = 52, binding = 7000, direction = "output", device = 247, port = 13, class = "TEMPERATURE_CONTROL" },
+}
+f.wizard.hub.catalog.exactLoadChoice = function() end
+local function roomLink(port, class)
+  return {
+    from = 7000,
+    to = 7000,
+    device = 247,
+    port = port,
+    class = class,
+    proxy = "thermostatV2.c4i",
+    autobind = true,
+    owner = 52,
+  }
+end
+T.eq(
+  "review moves the thermostat's room temperature links to the new thermostat",
+  f.wizard:additionalRecord({}, f.original).mappedConnections,
+  { roomLink(12, "TEMPERATURE"), roomLink(13, "TEMPERATURE_CONTROL") }
 )
 -- A temperature sensor 77 on a Climate input: who provides each consumer port,
 -- and the consumer ports each driver declares with their class, which the

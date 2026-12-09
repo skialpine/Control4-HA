@@ -199,6 +199,9 @@ for count = 2, 6 do
       [90] = { class = "BUTTON_LINK", name = "Toggle / cycle", provider = true, new = 205 },
       [91] = { class = "BUTTON_LINK", name = "Cycle up", provider = true, new = 203 },
       [92] = { class = "BUTTON_LINK", name = "Cycle down", provider = true, new = 204 },
+      -- Added for a fan that oscillates. The suite Fan oscillates by command,
+      -- so a connected Oscillation output leaves the original in place.
+      [10] = { class = "RELAY", name = "Oscillation", provider = true, dynamic = true },
     },
     events = { [1] = 1002 },
     domains = { fan = true },
@@ -246,6 +249,30 @@ for kind, names in pairs({
   }
 end
 
+-- A thermostat proxy's Room Selection feeds each room's temperature and
+-- temperature control. Director connects a new thermostat to every room with
+-- none; the migration keeps only the original's rooms. The suite Humidifier
+-- reports no temperature, so a room's temperature link stays with the original
+-- and goes when the installer removes it.
+local function thermostatRooms(reportsTemperature)
+  local function room(class)
+    return {
+      class = class,
+      name = "Room selection",
+      provider = true,
+      new = 7000,
+      onProxy = "thermostatV2.c4i",
+      autobind = true,
+    }
+  end
+  local role = room("TEMPERATURE_CONTROL")
+  role.byClass = {
+    TEMPERATURE = reportsTemperature and room("TEMPERATURE")
+      or { class = "TEMPERATURE", name = "Room temperature", provider = true, stays = true },
+  }
+  return { ["thermostatV2.c4i"] = { [7000] = role } }
+end
+
 -- The legacy Humidifier shows humidity on a thermostat's temperature, so only
 -- its own unavailable event has an equivalent; thermostat events do not.
 profiles[identity.file("humidifier")] = {
@@ -256,6 +283,7 @@ profiles[identity.file("humidifier")] = {
   proxies = { "thermostatV2.c4i" },
   gateway = legacyGateway,
   bindings = { [5] = input, [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true } },
+  proxyBindings = thermostatRooms(false),
   events = { [1] = 1000 },
   domains = { humidifier = true },
 }
@@ -516,6 +544,7 @@ profiles[identity.file("climate")] = {
     [500] = { class = "TEMPERATURE_VALUE", name = "Temperature in", provider = false, new = 1 },
     [5001] = { class = "THERMOSTAT", name = "Thermostat", provider = true },
   },
+  proxyBindings = thermostatRooms(true),
   events = { [1] = 1002 },
   domains = { climate = true },
   settings = function(properties)
@@ -647,7 +676,8 @@ end
 
 -- The role for one connection of a port: the role itself, or for a port with
 -- byClass the role for the class the connection is bound with. A role marked
--- boundClass binds again with that class. nil when the connection cannot move.
+-- boundClass binds again with that class, and one marked stays is left with the
+-- original. nil when the connection cannot move.
 function M.resolve(role, edge)
   if role.byClass and edge.class ~= role.class then
     return role.byClass[edge.class]

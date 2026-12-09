@@ -71,6 +71,15 @@ T.falsy(
 )
 bindings[94] = nil
 
+T.section("A fan that oscillates adds an Oscillation relay")
+bindings[10] = { "RELAY", true }
+T.truthy(
+  "the unconnected Oscillation output does not hold the fan back",
+  assessment.assess(61, { skipPrograms = true }).interfaces
+)
+T.falsy("nothing on the suite Fan takes it", assessment.destination(10, fan).new)
+bindings[10] = nil
+
 T.section("Every legacy speed variant has a profile")
 local counts = {}
 for count = 2, 6 do

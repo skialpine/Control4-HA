@@ -699,6 +699,7 @@ return {
       remoteSensor = 1,
       setpoints = { "dual" },
       customFanModes = true,
+      customHumidityModes = true,
     })
     return owner
   end,

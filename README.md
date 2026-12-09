@@ -439,6 +439,25 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- A Coordinator connected to Home Assistant over HTTP signs in at once. It used
+  to miss Home Assistant's first message on almost every connection, so each
+  reconnect took minutes and some never signed in. HTTPS was not affected.
+- A thermostat with Scheduling Enabled off no longer applies a scheduled preset,
+  and turning scheduling off releases an Until Next hold.
+- Guided migration of an earlier HA Switch finishes again. It had stopped before
+  moving control with "The old driver remains in place", because it counted the
+  old switch's own Home Assistant connection as a connection left behind.
+- An older Chowmain fan for a fan that oscillates can be migrated. Its unused
+  Oscillation connection used to stop the migration with "a connection Quick
+  Setup does not recognize".
+- Migrating an older Chowmain Climate moves its thermostat's room temperature
+  connections to the new thermostat, and an older Chowmain Humidifier moves its
+  room temperature control. The migration used to stop and ask for a review of
+  them in Composer. The new Humidifier reports no temperature, so the room's
+  temperature link stays with the old driver and goes when you remove it.
+- Quick Setup no longer offers to migrate an older driver with a connection it
+  cannot move. It says to remove that connection in Composer first. Such a
+  migration used to start and then stop with no way to finish.
 - Updating the Coordinator puts this release's copy of every driver it carries
   in the controller's driver store, including drivers no device uses yet. Those
   files used to stay at whichever release first put them there.

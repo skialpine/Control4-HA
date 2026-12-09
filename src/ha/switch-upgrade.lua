@@ -308,7 +308,14 @@ end
 
 local function expectedRelays(record, current)
   if record.relayStarted or record.mappedConnections then
-    return relays.canRestore(record, record.destination, current)
+    -- The original's Home Assistant link is not a connection the migration moves.
+    local edges = {}
+    for _, edge in ipairs(current.edges) do
+      if not (edge.owner == current.id and edge.binding == LEGACY_INPUT and edge.direction == "input") then
+        edges[#edges + 1] = edge
+      end
+    end
+    return relays.canRestore(record, record.destination, { edges = edges })
   end
   return sameRelayPlan(record.source, current)
 end

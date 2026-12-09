@@ -113,6 +113,15 @@ The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
 selection while exercising the template's socket cache.
 
+The WebSocket copy carries one change pending upstream in
+snap-one/drivers-common-public#20, with template issue
+finitelabs/control4-driver-template#319. After the upgrade response it reads any
+frames that arrived in the same read. Over plain HTTP, Home Assistant sends
+`auth_required` in that read on almost every connection (28 of 30 on the lab
+server). Without the change the challenge waited until Home Assistant closed the
+socket, and a Coordinator took minutes to sign in, or never did. Take the module
+as delivered once a template release includes the fix.
+
 The Coordinator uses the template's GitHub updater and update settings as
 delivered, wired as Finite Labs' ESPHome driver wires them: **Automatic
 Updates** starts `updateAll` every 30 minutes on the lowest-numbered
@@ -535,6 +544,29 @@ The v0.10.9 to v0.10.10 diff under `example-driver/drivers/example_light` is
 empty. `make test` now runs a repo's `test/*.test.mjs` page tests with
 `node --test`, so the suite's setup page tests take that name and the
 `Makefile.local` target that ran them is gone.
+
+### v0.10.10 to main at 5bc1ee3
+
+The suite takes upstream `main` at `5bc1ee3`, after its three pending pull
+requests merged, and keeps the fourth pending. The diff under
+`example-driver/drivers/example_light` is empty.
+
+- [#312](https://github.com/finitelabs/control4-driver-template/pull/312)
+  merged: the properties card draws named properties in a page's own sections.
+  The suite takes `page.js`, `style.css` and `tab-properties.lua` as delivered;
+  the setup page already wraps each section in `data-property-section`.
+- [#313](https://github.com/finitelabs/control4-driver-template/pull/313)
+  merged: a Fahrenheit thermostat's values reach the proxy in its own unit, to
+  two decimals rather than the display's resolution.
+- [#315](https://github.com/finitelabs/control4-driver-template/pull/315)
+  merged: a thermostat whose device doesn't run the schedule applies no
+  scheduled preset, and its Until Next hold is released. The climate adapter
+  already sets `device.schedule` from Scheduling Enabled.
+- [#314](https://github.com/finitelabs/control4-driver-template/pull/314) is
+  still pending. Its copies now carry the opt-ins its review asked for: the
+  Humidifier's profile sets `humidityOnDial` and `customHumidityModes`, and the
+  Thermostat's sets `customHumidityModes`, so each keeps the device's own
+  humidity modes and the Humidifier keeps humidity on the dial.
 
 ### Applying the rule by driver
 
