@@ -6,10 +6,9 @@ local codec = require("ha.codec")
 local ids = require("ha.identities")
 local identity = require("ha.legacy-identity")
 local contract = require("ha.contract")
+local identified = require("ha.migration-states").origin.legacy
 local haUrl = require("ha.ha-url")
-local states = require("ha.migration-states")
 local notifications = require("ha.notifications")
-local ORIGIN = states.origin
 local M = {}
 
 local input = { class = "HOMEASSISTANT_DEVICES", name = "Home Assistant connection", provider = false }
@@ -36,7 +35,38 @@ local gatewayFile = identity.file("gateway")
 -- The separate legacy suite reaches Home Assistant through its own gateway.
 local legacyGateway = { input = 5, class = "HOMEASSISTANT_DEVICES", port = 5, files = { gatewayFile } }
 
+-- The BP Switch reaches Home Assistant through this Coordinator itself.
+local coordinatorGateway = {
+  input = 999,
+  class = "HA_DEVICE",
+  port = ids.coordinatorBinding,
+  files = { ids.packages.coordinator.file },
+  self = true,
+}
+
 local profiles = {
+  -- The BP Switch 106 in the field. Its On, Off and Toggle button links land on
+  -- the suite Switch's Top, Bottom and Toggle links.
+  ["HA.Switch.c4z"] = {
+    family = "switch",
+    model = "HA Switch",
+    manufacturer = "BP",
+    version = "106",
+    proxies = {},
+    gateway = coordinatorGateway,
+    bindings = {
+      [999] = { class = "HA_DEVICE", name = "Home Assistant connection", provider = false },
+      [1] = { class = "RELAY", name = "Relay", provider = true, new = ids.relay },
+      [200] = { class = "BUTTON_LINK", name = "On button", provider = true, new = ids.links.top },
+      [201] = { class = "BUTTON_LINK", name = "Off button", provider = true, new = ids.links.bottom },
+      [202] = { class = "BUTTON_LINK", name = "Toggle button", provider = true, new = ids.links.toggle },
+    },
+    events = {},
+    -- Its Entity ID property and ENTITY_ID variable must name the same entity.
+    selectionVariable = "ENTITY_ID",
+    -- A Switch can control a dimmable light, which the catalog lists as a light.
+    loadFamilies = { "switch", "light" },
+  },
   [identity.file("light")] = {
     family = "light",
     model = "Home Assistant Light",
@@ -695,8 +725,9 @@ function M.resolve(role, edge)
   return role
 end
 
+-- The profile that identified source, by its model, maker and version.
 function M.forSource(source)
-  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local profile = source and source.origin == identified and profiles[source.file] or nil
   return profile and profile.variants and profile.variants[source.family] or profile
 end
 
@@ -717,7 +748,7 @@ end
 -- Every family a legacy driver can move to: its own, and one per variant, such
 -- as Garage Door for a legacy Blind on a garage door.
 function M.families(source)
-  local profile = source and source.origin == ORIGIN.legacy and profiles[source.file] or nil
+  local profile = source and source.origin == identified and profiles[source.file] or nil
   local result = { source and source.family }
   for family in pairs(profile and profile.variants or {}) do
     result[#result + 1] = family
@@ -919,7 +950,13 @@ end
 -- an empty list when its settings select none, nil when they cannot be read.
 -- A Manual Entity ID and a different Automatic selection both count, since
 -- either may be the one in use.
-function M.claims(properties)
+function M.claims(properties, profile, variable)
+  if profile and profile.selectionVariable then
+    if type(properties) ~= "table" or variable == nil then
+      return nil
+    end
+    return M.distinctEntities(properties["Entity ID"], variable)
+  end
   if
     type(properties) ~= "table"
     or type(properties["Entity ID"]) ~= "string" and type(properties["Entity ID Selected"]) ~= "string"
@@ -933,8 +970,19 @@ function M.claims(properties)
   return M.distinctEntities(manual, automatic)
 end
 
-function M.selection(properties, profile)
+-- The original's selected entity, or nil, true when its settings name two.
+-- variable is the profile's selectionVariable as the original reports it.
+function M.selection(properties, profile, variable)
   if type(properties) ~= "table" then
+    return
+  end
+  if profile and profile.selectionVariable then
+    local entity = properties["Entity ID"]
+    if entity == variable and selectable(profile, entity) then
+      return entity
+    elseif contract.entity(entity) and contract.entity(variable) then
+      return nil, true
+    end
     return
   end
   local mode, manual, automatic, name = readSelection(properties)

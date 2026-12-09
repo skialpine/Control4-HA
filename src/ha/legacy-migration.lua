@@ -16,7 +16,6 @@ local project = require("ha.commissioning-project")
 local relays = require("ha.migration-relays")
 local topology = require("ha.media-topology")
 local states = require("ha.migration-states")
-local ORIGIN = states.origin
 local PHASE = states.phase
 local metrics = require("ha.performance").shared
 require("lib.bindings")
@@ -49,7 +48,6 @@ local legacyFlow = {
   savedStage = true,
   hiddenLoads = true,
   programActions = { { "Turn On", "TurnOn" }, { "Turn Off", "TurnOff" }, { "Toggle", "Toggle" } },
-  commandAliases = true,
   trace = traceLegacy,
 }
 local additionalStatus, additionalLighting
@@ -430,8 +428,12 @@ function Upgrade:listAdditional(scan, rows, records)
   for _, record in ipairs(self.batch and self.batch.records or {}) do
     inProgress[record.source.id] = true
   end
-  for _, item in ipairs(assess.sources(nil, true)) do
-    if item.origin == ORIGIN.legacy and not inProgress[item.id] then
+  for _, item in ipairs(assess.sources()) do
+    local profile = legacyProfile.forSource(item)
+    -- A driver that reaches Home Assistant through a Coordinator is listed
+    -- only by the Coordinator it uses.
+    local elsewhere = profile.gateway.self and legacyProfile.gatewayAt(item.id, profile.gateway) ~= self.coordinator
+    if not inProgress[item.id] and not elsewhere then
       -- A failed read (false) is kept, so the list reads Programming once.
       if scan.programming == nil then
         scan.programming = assess.programmingSnapshot()
@@ -449,8 +451,25 @@ function Upgrade:listAdditional(scan, rows, records)
 end
 
 -- What to change when the original's selected device has no replacement.
+-- The catalog's load for the original's entity, as exactLoadChoice returns
+-- it, trying each family the profile's replacement can control. Only the
+-- family's own may stand in a visible wrapper for the entity.
+local function sourceLoad(catalog, source)
+  local profile = legacyProfile.forSource(source)
+  for index, family in ipairs(profile and profile.loadFamilies or { source.family }) do
+    local load, target, registry = catalog:exactLoadChoice(source.entity, family)
+    if load and (index == 1 or not target) then
+      return load, target, registry
+    end
+  end
+end
+
 local function selectionIssue(source)
-  if source.selection_disagrees then
+  local profile = legacyProfile.forSource(source)
+  if source.selection_disagrees and profile and profile.selectionVariable then
+    return "The original's Entity ID property and its ENTITY_ID variable name different devices."
+      .. " Re-enter the Entity ID in its Properties in Composer, then refresh the list."
+  elseif source.selection_disagrees then
     return "The original's Entity ID and Entity ID Selected name different devices."
       .. " Re-enter the one it should use in its Properties in Composer, then refresh the list."
   elseif not source.entity then
@@ -477,7 +496,7 @@ function Upgrade:additionalRecord(scan, source)
   local catalog = self.hub:catalogFor(source.family)
   local load, target, targetRegistry
   if source.entity and catalog then
-    load, target, targetRegistry = catalog:exactLoadChoice(source.entity, source.family)
+    load, target, targetRegistry = sourceLoad(catalog, source)
   end
   local record = { source = source, phase = PHASE.ready, gateway = gateway, mappedConnections = additionalPlan(source) }
   record.settings = source.settings
@@ -915,7 +934,7 @@ function Upgrade:additionalEndpoint(record, addresses, evidence, target, targetR
   end
   if record.endpoint and record.endpoint.entity then
     local _
-    _, target, targetRegistry = catalog:exactLoadChoice(record.source.entity, record.source.family)
+    _, target, targetRegistry = sourceLoad(catalog, record.source)
     if target ~= record.endpoint.entity then
       return nil, "device"
     end
@@ -1454,10 +1473,8 @@ function Upgrade:additionalScope(plan, operation)
   if installation then
     return timeEvidence(operation, function()
       local sources = {}
-      for _, source in ipairs(assess.sources(nil, true)) do
-        if source.origin == ORIGIN.legacy then
-          sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
-        end
+      for _, source in ipairs(assess.sources()) do
+        sources[#sources + 1] = { file = source.file, legacy_provider = legacyProfile.gateway(source) }
       end
       return installation:prepare(sources, plan.record.gateway)
     end)
@@ -1761,10 +1778,6 @@ function legacyFlow.retiredDrivers(record)
     retired[#retired + 1] = entry.driver
   end
   return retired
-end
-
-function legacyFlow.apply(self, record, device)
-  return self:applyAdditional(record, device)
 end
 
 local function reviewedPlan(record)

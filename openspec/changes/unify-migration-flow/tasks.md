@@ -31,7 +31,7 @@ commit.
 
 ## 2. The BP Switch as a profile
 
-- [ ] 2.1 Add the `HA.Switch.c4z` version 106 profile to
+- [x] 2.1 Add the `HA.Switch.c4z` version 106 profile to
   `legacy-driver-profile.lua`:
   - Relay 1→2;
   - button links 200→300, 201→302, 202→301;
@@ -39,11 +39,11 @@ commit.
   - a selection reader for the Entity ID property and variable, which must agree.
 
   The driver-XML role check must pass for it.
-- [ ] 2.2 Make `migration-assessment.source`, `forSource` and `families` resolve
+- [x] 2.2 Make `migration-assessment.source`, `forSource` and `families` resolve
   the BP Switch through the profile and key on having a profile, not on origin.
   Remove the prototype-107 mode checks (`switchMigrationModeIssue`), and do the
   same in `upgrade-shared.lua`.
-- [ ] 2.3 Add profile and assessment tests for the BP Switch:
+- [x] 2.3 Add profile and assessment tests for the BP Switch:
   - 106 is a source;
   - 107 is not;
   - an Entity ID property and variable that disagree hold it;
@@ -51,7 +51,7 @@ commit.
 
 ## 3. One flow
 
-- [ ] 3.1 Route BP Switch records through the legacy flow, and port the BP 106
+- [x] 3.1 Route BP Switch records through the legacy flow, and port the BP 106
   scenarios from `test_ha_switch_upgrade.lua` to real-assessment scenarios in
   `test_ha_additional_migration.lua`:
   - relay and button-link moves;
@@ -61,7 +61,7 @@ commit.
   - another-Coordinator exclusion;
   - a duplicate entity;
   - a `light.*` entity.
-- [ ] 3.2 Delete the BP flow:
+- [x] 3.2 Delete the BP flow:
   - `switchFlow` and its helpers in `switch-upgrade.lua` (connection planning,
     power actions and worklist, `stageProgrammingNames`, button-device transfer,
     `approveTarget`, `moveManualRelays`, `recheckConnections`, `listSwitches`);
@@ -70,11 +70,11 @@ commit.
     `stageNames`);
   - `catalog:legacySwitchChoice` if it has no other caller;
   - `test_ha_switch_upgrade.lua` and `test_ha_switch_replacement.lua`.
-- [ ] 3.3 Remove the `approve_target`, `move_relays` and `recheck_connections`
+- [x] 3.3 Remove the `approve_target`, `move_relays` and `recheck_connections`
   page actions from `switch-upgrade-page.lua`. Remove the BP-only paths
   (`confirmLoad`, relay move, programming confirmation, copied settings) from
   `switch-upgrade-ui.js` and `switch-upgrade-ui.test.mjs`.
-- [ ] 3.4 Remove `PHASE.manual`, `PHASE.target` and `PHASE.restored`, and every
+- [x] 3.4 Remove `PHASE.manual`, `PHASE.target` and `PHASE.restored`, and every
   remaining origin-based branch in migration code.
 
 ## 4. Simplify the engine

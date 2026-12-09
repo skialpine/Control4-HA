@@ -940,8 +940,8 @@ T.eq("the Blind reaches naming", f.record.phase, "naming")
 do
   local scenario = legacyBlind()
   local sources, inventory, lightingSnapshot = assess.sources, project.inventory, lighting.snapshot
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   project.inventory = function()
     return {}
@@ -1481,8 +1481,8 @@ end
 do
   local scenario = colorLight()
   local sources, inventory, lightingSnapshot = assess.sources, project.inventory, lighting.snapshot
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   project.inventory = function()
     return {}
@@ -1617,6 +1617,49 @@ f.originalPrograms = emptyPrograms
 f.programs = incoming("Toggle", 2)
 f.wizard:applyAdditional(f.record, 61)
 T.eq("the mapped native Toggle passes Switch recheck", f.record.phase, "naming")
+
+T.section("A BP Switch 106 moves like any legacy driver")
+local function bpSwitch()
+  local bp = fixture("switch", {
+    file = "HA.Switch.c4z",
+    version = "106",
+    gateway = coordinator,
+    proxies = {},
+    entity = "switch.hall",
+  })
+  bp.original.model = "HA Switch"
+  return bp
+end
+f = bpSwitch()
+f.wizard:applyAdditional(f.record, 61)
+T.eq("its Home Assistant link (999) is released, not moved, and the new driver takes over", {
+  f.releasedInput,
+  f.link,
+  f.selected,
+  f.record.phase,
+}, { 999, 0, true, "naming" })
+for _, command in ipairs({ { "TurnOn", "Turn On" }, { "TurnOff", "Turn Off" } }) do
+  f = bpSwitch()
+  f.original.programs = incoming(command[1], 2)
+  f.originalPrograms = emptyPrograms
+  f.programs = incoming(command[2], 2)
+  f.wizard:applyAdditional(f.record, 61)
+  T.eq("a moved " .. command[2] .. " action is verified", f.record.phase, "naming")
+end
+f = bpSwitch()
+f.original.programs = incoming("TurnOn", 2)
+f.originalPrograms = emptyPrograms
+f.programs = incoming("Turn Off", 2)
+f.wizard:applyAdditional(f.record, 61)
+T.eq("an action that changed command holds the original", f.link, coordinator)
+f = bpSwitch()
+f.duplicate = true
+f.wizard:applyAdditional(f.record, 61)
+T.eq("a Switch that already uses its entity holds the original", { f.link, f.selected }, { coordinator })
+f = bpSwitch()
+f.link, f.replacement.provider = 0, coordinator
+T.truthy("rollback can restore the original", f.wizard:restoreControl(f.record))
+T.eq("rollback rebinds 999 to the Coordinator's port 1", f.restoredBinding, { coordinator, 1, 51, 999 })
 
 T.section("Unverifiable staged programming has a recovery path")
 f = fixture()
@@ -2486,8 +2529,8 @@ do
   scenario.wizard.hub.catalog.exactLoadChoice = function()
     return { name = "Lamp" }
   end
-  assess.sources = function(_, includeAdditional)
-    return includeAdditional and { { id = 51, origin = "Legacy HA" } } or {}
+  assess.sources = function()
+    return { { id = 51, origin = "Legacy HA", file = scenario.original.file } }
   end
   assess.programmingSnapshot = function()
     return {}
@@ -2887,6 +2930,33 @@ T.eq("scene edit invalidates existing removal approval", edited.state, "blocked"
 T.contains("the row says what to check instead of a general warning", edited.message, "Advanced Lighting scenes")
 f.settings, f.oldRemoved = settings(62, 750), true
 T.eq("actual removal is reported only after readback", reviewRemoval(f.wizard).rows[1].state, "removed")
+
+T.section("A later migration keeps the earlier one's old drivers in the removal review")
+do
+  local scenario = removalFixture()
+  local earlier = scenario.record
+  local later = { source = { id = 71, name = "Porch", file = scenario.original.file, origin = "Legacy HA" } }
+  scenario.wizard.preview = { token = "later", revision = revision, records = { later } }
+  scenario.wizard.list = function()
+    return nil, { [71] = later }, revision
+  end
+  local ran
+  scenario.wizard.run = function(wizard)
+    ran = wizard.batch.records
+    return {}
+  end
+  scenario.wizard:start("later", true)
+  T.eq("the new batch carries the earlier record whose old driver remains", {
+    #ran,
+    ran[1].source.id,
+    ran[2] == earlier,
+  }, { 2, 71, true })
+  scenario.oldRemoved = true
+  scenario.wizard.batch = { revision = revision, records = { earlier } }
+  scenario.wizard.preview = { token = "next", revision = revision, records = { later } }
+  scenario.wizard:start("next", true)
+  T.eq("an earlier record whose old driver is gone is not carried", #ran, 1)
+end
 
 T.section("Naming and removal carry the proven installation scope")
 f = removalFixture()

@@ -10,9 +10,7 @@ local migrationSelection = require("ha.migration-selection")
 local project = require("ha.commissioning-project")
 local lighting = require("ha.migration-lighting")
 local states = require("ha.migration-states")
-local ORIGIN = states.origin
 local PHASE = states.phase
-local REPLACEMENT = states.replacement
 
 local M = {}
 
@@ -176,36 +174,30 @@ local function sameSettings(a, b)
   return true
 end
 
-local function sameSource(planned, now, buttonMigration)
+local function sameSource(planned, now)
   return now
     and now.family == planned.family
-    and (buttonMigration or now.interfaces)
+    and now.interfaces
     and now.file == planned.file
     and now.version == planned.version
     and now.room_id == planned.room_id
-    and (buttonMigration or now.entity == planned.entity)
-    and now.mode == planned.mode
-    and (
-      planned.origin ~= ORIGIN.legacy
-      or (
-        now.origin == planned.origin
-        and sameProxies(now, planned)
-        and sameSettings(now.settings, planned.settings)
-        and now.settingsMapped == planned.settingsMapped
-      )
-    )
+    and now.entity == planned.entity
+    and now.origin == planned.origin
+    and sameProxies(now, planned)
+    and sameSettings(now.settings, planned.settings)
+    and now.settingsMapped == planned.settingsMapped
 end
 
 local function sameStage(record, device)
   return device
     and device.family == record.source.family
     and device.room_id == record.source.room_id
-    and (device.name == record.name or (record.stageNames and device.name == record.source.name))
+    and device.name == record.name
 end
 
 local function sameOriginal(record, current)
-  return sameSource(record.source, current, record.buttonBehavior)
-    and (current.name == record.source.name or (record.stageNames and current.name == record.retiredName))
+  return sameSource(record.source, current)
+    and current.name == record.source.name
     and current.entity == record.source.entity
 end
 
@@ -295,44 +287,32 @@ local function reply(promiseValue)
   return promise
 end
 
--- What a Switch's own selection means for the original's Home Assistant device.
-local function status(device, source)
-  local ok, statusReply = pcall(SendUIRequest, device, "HA_SWITCH_UPGRADE_STATUS", { ENTITY = source.entity })
-  return ok and type(statusReply) == "string" and statusReply:match("^<upgrade>(%a+)</upgrade>$") or REPLACEMENT.unknown
-end
-
 local function blankStage(record, device, coordinator)
-  if record.source.origin == ORIGIN.legacy then
-    local selection = device
-      and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
-    local passed = sameStage(record, device)
-      and (device.provider == 0 or device.provider == coordinator)
-      and selection
-      and selection.stable
-      and (
-        selection.key == ""
-        or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
-      )
-    if not passed then
-      -- Which part failed, without names or selections.
-      traceLegacy(
-        "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
-        device ~= nil,
-        device ~= nil and device.family == record.source.family,
-        device ~= nil and device.room_id == record.source.room_id,
-        device ~= nil and device.name == record.name,
-        device ~= nil and (device.provider == 0 or device.provider == coordinator),
-        selection ~= nil,
-        selection ~= nil and selection.stable,
-        selection ~= nil and selection.key == ""
-      )
-    end
-    return passed
-  end
-  return sameStage(record, device)
-    and device.selected == ""
+  local selection = device
+    and migrationSelection.read(device.id, record.resumeSelection and record.settings, record.resumeSelection)
+  local passed = sameStage(record, device)
     and (device.provider == 0 or device.provider == coordinator)
-    and (record.buttonBehavior ~= nil or status(device.id, record.source) == REPLACEMENT.blank)
+    and selection
+    and selection.stable
+    and (
+      selection.key == ""
+      or record.resumeSelection and device.provider == 0 and additionalIdentity(record, selection)
+    )
+  if not passed then
+    -- Which part failed, without names or selections.
+    traceLegacy(
+      "staged identity: found %s, family %s, room %s, name %s, provider %s, selection %s, stable %s, blank %s",
+      device ~= nil,
+      device ~= nil and device.family == record.source.family,
+      device ~= nil and device.room_id == record.source.room_id,
+      device ~= nil and device.name == record.name,
+      device ~= nil and (device.provider == 0 or device.provider == coordinator),
+      selection ~= nil,
+      selection ~= nil and selection.stable,
+      selection ~= nil and selection.key == ""
+    )
+  end
+  return passed
 end
 
 local function oldDriverSuffix(id)
@@ -370,7 +350,6 @@ local function approvedSceneMoves(record, records)
     if
       peer ~= record
       and peer.destination
-      and sibling.origin == ORIGIN.legacy
       and sibling.family == "light"
       and lighting.complete(sibling.lighting)
       and #sibling.proxies == 1
@@ -437,7 +416,6 @@ M.sameSource = sameSource
 M.sameStage = sameStage
 M.sceneRecoveryMessage = sceneRecoveryMessage
 M.traceLegacy = traceLegacy
-M.status = status
 M.additionalLoad = additionalLoad
 M.approvedSceneMoves = approvedSceneMoves
 M.additionalIdentity = additionalIdentity

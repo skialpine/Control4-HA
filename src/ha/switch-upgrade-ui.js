@@ -78,13 +78,8 @@ var SwitchUpgradePage = (function () {
     return phase === "list" || phase === "waiting" ? "Refresh list" : "Refresh status";
   }
 
-  function requestFailed(action, message, errorTarget) {
-    if (errorTarget) {
-      errorTarget.textContent = message;
-      if (errorTarget.parentElement.contains(document.activeElement)) {
-        errorTarget.scrollIntoView({ block: "nearest" });
-      }
-    } else if (action === "availability" && phase === "loading") {
+  function requestFailed(action, message) {
+    if (action === "availability" && phase === "loading") {
       panel.hidden = false;
       summary.textContent = "Couldn’t check for older Home Assistant drivers. Check the connection, then choose Retry migration check.";
       button(refresh, true, "Retry migration check");
@@ -99,15 +94,14 @@ var SwitchUpgradePage = (function () {
     return action === "start" || action === "resume";
   }
 
-  function request(action, params, answer, errorTarget, retried) {
+  function request(action, params, answer, retried) {
     if (pending) return;
     var payload = params || {};
     var id = prefix + (++sequence);
     var startingMigration = startsMigration(action);
     payload.action = action;
     payload.request = id;
-    if (errorTarget) errorTarget.textContent = "";
-    pending = { id: id, action: action, answer: answer, errorTarget: errorTarget, token: payload.token,
+    pending = { id: id, action: action, answer: answer, token: payload.token,
       payload: payload, retried: retried, timer: setTimeout(function () {
       if (!pending || pending.id !== id) return;
       if ((action === "availability" || action === "status") && !retried) {
@@ -118,7 +112,7 @@ var SwitchUpgradePage = (function () {
           read(true, false, payload.token);
         } else {
           requestFailed(action, (action === "status" ? "Couldn’t confirm migration status." : "The Coordinator did not reply.")
-            + " Check the connection, then choose " + refreshLabel() + ".", errorTarget);
+            + " Check the connection, then choose " + refreshLabel() + ".");
         }
       }
       changed();
@@ -134,7 +128,7 @@ var SwitchUpgradePage = (function () {
     var task = pending;
     clearTimeout(task.timer);
     pending = null;
-    request(task.action, Object.assign({}, task.payload), task.answer, task.errorTarget, true);
+    request(task.action, Object.assign({}, task.payload), task.answer, true);
   }
 
   function receive(data) {
@@ -153,108 +147,12 @@ var SwitchUpgradePage = (function () {
     clearTimeout(task.timer);
     pending = null;
     if (data.error) {
-      requestFailed(task.action, data.error, task.errorTarget);
+      requestFailed(task.action, data.error);
     } else {
       task.answer(data.running && task.progress && task.progress.token === data.token ? task.progress : data);
       if (data.running && task.completedBeforeReply) read(true, false, data.token);
     }
     changed();
-  }
-
-  function inlineStatus(container) {
-    var status = document.createElement("p");
-    status.className = "setup-detail upgrade-step-status";
-    status.setAttribute("role", "status");
-    container.appendChild(status);
-    return status;
-  }
-
-  function manualSteps(item, row) {
-    var device = row.selectedDevice ? "“" + row.selectedDevice + "”" : "the original Home Assistant device";
-    if (row.copiedSettings) {
-      var copied = document.createElement("p");
-      copied.textContent = "Copied Button behavior (" + row.buttonBehavior + ")"
-        + (row.ledBehavior ? " and LED Behavior (" + row.ledBehavior + ")" : "") + ".";
-      item.appendChild(copied);
-    }
-    if (row.unresolvedConnections) {
-      var recheck = document.createElement("button");
-      recheck.type = "button";
-      recheck.className = "btn btn-outline";
-      recheck.textContent = "Check connections";
-      item.appendChild(recheck);
-      var connectionStatus = inlineStatus(item);
-      recheck.onclick = function () {
-        request("recheck_connections", { token: resultToken, manual: row.id },
-          function (data) { renderStatus(data, true); }, connectionStatus);
-      };
-      if ((row.connections || []).some(function (link) { return link.migratePeerFirst; })) return;
-    }
-    var steps = document.createElement("ol");
-    steps.className = "upgrade-worklist";
-    var test = row.buttonBehavior === "Buttons only" ? "Test the buttons on the new driver."
-      : "Test on/off control and the buttons you use on the new driver.";
-    if (row.connectedAutomatically) {
-      var check = document.createElement("p");
-      check.textContent = driverLabel(row.replacement, row.room) + " is ready to test. "
-        + test + (row.hadProgramming ? " Run the programming you moved." : "");
-      item.appendChild(check);
-      return;
-    }
-    var connect = [
-        "In System Design, find " + driverLabel(row.replacement, row.room) + ". In Device Setup, make sure " + device + " is available before disconnecting the original.",
-        "In Connections, disconnect " + driverLabel(row.oldDriver || row.name, row.room)
-        + " from Home Assistant. Save " + device + " in the new driver’s Device Setup."
-        + (row.copiedSettings ? "" : " Set Button behavior to " + row.buttonBehavior + "."
-          // The new driver starts at Use Device Setting, so that one needs no step.
-          + (row.ledBehavior && row.ledBehavior !== "Use Device Setting" ? " Set LED Behavior to " + row.ledBehavior + "." : ""))
-        + ((row.connections || []).some(function (link) { return !link.transfer; })
-          ? " Check the remaining connections shown above in Composer." : "")
-    ];
-    var transferStep = connect.length;
-    connect.concat([
-      row.relayMigration === "available" ? "After saving the device, move the verified connections to the new driver."
-        : row.relayMigration === "moved" && !row.connectedAutomatically ? "Connections moved and verified." : "",
-      row.hadProgramming ? "Run the programming you moved and verify any affected scenes." : "",
-      test + (row.namesPrepared ? " Then confirm testing." : " Then apply the original name.")
-    ]).forEach(function (instruction, index) {
-      if (!instruction) return;
-      var step = document.createElement("li");
-      step.textContent = instruction;
-      if (index === transferStep && row.relayMigration === "available") {
-        var move = document.createElement("button");
-        move.type = "button";
-        move.className = "btn btn-primary";
-        move.textContent = "Move verified connections";
-        move.setAttribute("aria-label", "Move verified connections for " + driverLabel(row.name, row.room));
-        var actions = document.createElement("div");
-        actions.className = "setup-actions";
-        var confirm = document.createElement("label"), same = document.createElement("input");
-        confirm.className = "upgrade-backup upgrade-programming-confirm";
-        same.type = "checkbox";
-        confirm.appendChild(same);
-        confirm.appendChild(document.createTextNode("I checked that the replacement uses the original Home Assistant device and load."));
-        step.appendChild(confirm);
-        move.disabled = true;
-        same.onchange = function () { move.disabled = !same.checked; };
-        actions.appendChild(move);
-        step.appendChild(actions);
-        var relayStatus = inlineStatus(step);
-        move.onclick = function () {
-          request("move_relays", { token: resultToken, manual: row.id, confirmed: same.checked }, function (data) {
-            var focused = document.activeElement === move;
-            renderStatus(data, false);
-            var confirmed = list.querySelector('[data-relay-moved="' + row.id + '"]');
-            if (focused && confirmed) confirmed.focus();
-          }, relayStatus);
-        };
-      } else if (index === transferStep && row.relayMigration === "moved") {
-        step.dataset.relayMoved = row.id;
-        step.tabIndex = -1;
-      }
-      steps.appendChild(step);
-    });
-    item.appendChild(steps);
   }
 
   function showLoad(item, target) {
@@ -272,43 +170,10 @@ var SwitchUpgradePage = (function () {
     item.appendChild(detail);
   }
 
-  function confirmLoad(item, row) {
-    var target = row.targetToConfirm;
-    showLoad(item, target);
-    var help = document.createElement("p");
-    help.textContent = "Quick Setup matched the original’s button events to a Home Assistant control. "
-      + "If the load shown here is what the new driver should control, confirm the transfer. "
-      + "Quick Setup rechecks the match and connections before transferring control.";
-    item.appendChild(help);
-    var fallback = document.createElement("p");
-    fallback.className = "setup-detail";
-    fallback.textContent = "If the load looks wrong or you’re unsure, get manual setup steps. The original stays connected.";
-    item.appendChild(fallback);
-    var actions = document.createElement("div");
-    actions.className = "setup-actions";
-    var manual = document.createElement("button"), approve = document.createElement("button");
-    manual.type = "button";
-    manual.className = "btn btn-outline";
-    manual.textContent = "Get manual setup steps";
-    approve.type = "button";
-    approve.className = "btn btn-primary";
-    approve.textContent = "Confirm load and transfer";
-    actions.appendChild(approve);
-    actions.appendChild(manual);
-    item.appendChild(actions);
-    var notice = inlineStatus(item);
-    function choose(accepted) {
-      request("approve_target", { token: resultToken, manual: row.id, key: target.key, accepted: accepted },
-        function (data) { renderStatus(data, true); }, notice);
-    }
-    manual.onclick = function () { choose(false); };
-    approve.onclick = function () { choose(true); };
-  }
-
   function showConnections(item, row) {
     var heading = document.createElement("p");
     heading.className = "setup-detail";
-    heading.textContent = row.selectedDevice ? "Home Assistant device: " + row.selectedDevice : "Control4 connections";
+    heading.textContent = "Control4 connections";
     item.appendChild(heading);
     if (!row.connections || !row.connections.length) {
       var status = document.createElement("p");
@@ -321,8 +186,7 @@ var SwitchUpgradePage = (function () {
     links.className = "upgrade-worklist";
     row.connections.forEach(function (link) {
       var line = document.createElement("li");
-      line.textContent = link.role + " → " + link.target
-        + (link.migratePeerFirst ? " · Migrate this device first" : link.transfer ? "" : " · Check in Composer");
+      line.textContent = link.role + " → " + link.target + (link.transfer ? "" : " · Check in Composer");
       links.appendChild(line);
     });
     item.appendChild(links);
@@ -365,40 +229,6 @@ var SwitchUpgradePage = (function () {
       list.appendChild(line);
     });
     item.appendChild(list);
-  }
-
-  function manualNaming(item, row) {
-    var label = document.createElement("label"), tested = document.createElement("input");
-    label.className = "upgrade-backup upgrade-programming-confirm";
-    tested.type = "checkbox";
-    label.appendChild(tested);
-    label.appendChild(document.createTextNode("I verified " + driverLabel(row.replacement, row.room)
-      + " uses the same Home Assistant device" + (row.buttonBehavior === "Buttons only" ? "." : " and load.")
-      + " I tested its buttons"
-      + (row.buttonBehavior === "Buttons only" ? "" : " and on/off control")
-      + " and checked the programming, scenes and connections I moved."));
-    item.appendChild(label);
-    var apply = document.createElement("button");
-    apply.type = "button";
-    // Moving the verified connections comes first while it is still available.
-    apply.className = row.relayMigration === "available" ? "btn btn-outline" : "btn btn-primary";
-    apply.textContent = row.namesPrepared ? "Confirm testing" : "Apply original name";
-    apply.setAttribute("aria-label", row.namesPrepared ? "Confirm testing for " + driverLabel(row.name, row.room)
-      : "Apply the name " + driverLabel(row.name, row.room) + " to the new driver");
-    apply.disabled = true;
-    var explanation = document.createElement("p");
-    explanation.className = "setup-detail";
-    explanation.textContent = row.namesPrepared ? "Quick Setup rechecks the driver names and connections before removal review."
-      : "This renames the original as the old driver and gives the new driver the name “" + row.name + "”.";
-    item.appendChild(explanation);
-    item.appendChild(apply);
-    var namingStatus = inlineStatus(item);
-    tested.onchange = function () { apply.disabled = !tested.checked; };
-    apply.onclick = function () {
-      request("finish_names", { token: resultToken, manual: row.id, tested: tested.checked }, function (data) {
-        renderStatus(data, true);
-      }, namingStatus);
-    };
   }
 
   function detailLine(text, tag) {
@@ -445,7 +275,7 @@ var SwitchUpgradePage = (function () {
 
   // What to change in Composer for a row whose replacement waits for review.
   function reviewTargets(body, row) {
-    if (!row.confirmProgramming && row.details && row.details.length) {
+    if (row.details && row.details.length) {
       body.appendChild(detailLine(row.details.some(function (entry) { return entry.moveTimer; })
         ? "In Composer Programming, follow the steps below for the light events and the timer event."
         : row.details.some(function (entry) { return entry.action; })
@@ -472,18 +302,11 @@ var SwitchUpgradePage = (function () {
         ? "Currently controls " + row.reviewedLoad.previous
         : "Controls " + row.device, "span"));
     }
-    if (testRow) {
-      body.appendChild(detailLine(row.buttonBehavior === "Buttons only" ? "Test the buttons you use."
-        : row.buttonBehavior ? "Test on/off control and the buttons you use."
-        : row.test));
-    }
+    if (testRow) body.appendChild(detailLine(row.test));
     var namedConnectionReview = connectionReview && row.programming === "none" && row.replacement && row.oldDriver;
-    if (row.message && !namedConnectionReview || phase === "review" && row.buttonBehavior) {
+    if (row.message && !namedConnectionReview) {
       body.appendChild(detailLine(phase === "review" && row.unresolvedConnections
         ? "Resolve the connections marked below. The original stays connected."
-        : phase === "review" && row.buttonBehavior
-        ? "Quick Setup adds a Home Assistant Switch in " + row.room
-          + ", copies its supported settings and transfers control when it can verify the device and connections."
         : row.message));
     }
     if (phase === "review" && programmingNotes[row.programming]) {
@@ -576,7 +399,7 @@ var SwitchUpgradePage = (function () {
   }
 
   function programTests(item, row) {
-    var events = row.testEvents || row.verifiedActions || [];
+    var events = row.testEvents || [];
     item.appendChild(detailLine(events.length ? "In Programming → Device Events, select each event below. Click Execute in the Script pane and verify the new driver responds."
       : "Run the programming you changed and verify the new driver responds."));
     if (events.length) item.appendChild(worklist("ul", events, eventLabel));
@@ -606,37 +429,11 @@ var SwitchUpgradePage = (function () {
       item.appendChild(details);
       return;
     }
-    if (row.state === "manual") {
-      var heading = document.createElement("p");
-      heading.textContent = "Programming to move";
-      item.appendChild(heading);
-    }
     item.appendChild(references);
   }
 
-  function programmingConfirmation(item, row) {
-    var reviewLabel = document.createElement("label"), reviewed = document.createElement("input");
-    reviewLabel.className = "upgrade-backup upgrade-programming-confirm";
-    reviewed.type = "checkbox";
-    reviewed.dataset.manualReview = row.id;
-    reviewLabel.appendChild(reviewed);
-    reviewLabel.appendChild(document.createTextNode(
-      "I verified the programming uses " + driverLabel(row.replacement, row.room) + "."));
-    item.appendChild(reviewLabel);
-  }
-
-  function verifiedActions(item, row) {
-    var confirmation = document.createElement("p");
-    confirmation.textContent = "Programming check passed";
-    item.appendChild(confirmation);
-    item.appendChild(worklist("ul", row.verifiedActions, function (entry) {
-      return entry.location + " · " + (entry.event || "Event " + entry.eventId)
-        + " → " + entry.command + " on " + driverLabel(row.name, row.room);
-    }));
-  }
-
   // One row of the list. view holds what every row shares: selectable,
-  // running, mixed, open (expanded rows), focusId, and restore (the control to refocus).
+  // mixed, open (expanded rows), focusId, and restore (the control to refocus).
   function renderRow(row, view) {
     var item = document.createElement("li");
     item.dataset.row = row.id;
@@ -655,38 +452,28 @@ var SwitchUpgradePage = (function () {
     if (phase === "review") {
       if (row.reviewedLoad) reviewedLoad(item, row);
       if (row.roomPlayers) roomPlayerChoice(item, row);
-    } else if (row.recheckLoad) showLoad(item, row.recheckLoad);
+    }
     if (row.lighting && row.lighting.length && (phase === "review" || row.state === "review" || testRow)) {
       lightingList(item, row, testRow);
     }
     if (testRow && row.hadProgramming) programTests(item, row);
-    if (phase === "review" || row.state === "manual" || connectionReview || row.family && row.state === "review") {
+    if (phase === "review" || connectionReview || row.family && row.state === "review") {
       showConnections(item, row);
     }
     if (row.miniApps && row.miniApps.length) miniAppList(item, row, view);
-    if (!view.running && row.state === "manual") manualSteps(item, row);
-    if (!view.running && row.state === "target" && row.targetToConfirm) confirmLoad(item, row);
-    if ((row.state === "review" || row.state === "manual" || phase === "review") && row.details && row.details.length) {
+    if ((row.state === "review" || phase === "review") && row.details && row.details.length) {
       programmingChanges(item, row, view);
-    }
-    if (!view.running && row.state === "manual"
-      && !(row.connections || []).some(function (link) { return link.migratePeerFirst; })) manualNaming(item, row);
-    if (!view.running && row.state === "review" && row.confirmProgramming) programmingConfirmation(item, row);
-    if (!testRow && row.state === "upgraded" && row.verifiedActions && row.verifiedActions.length) {
-      verifiedActions(item, row);
     }
     return item;
   }
 
-  function display(heading, message, rows, selectable, focus, running) {
+  function display(heading, message, rows, selectable, focus) {
     var title = el("heading");
     if (title.textContent !== heading) title.textContent = heading;
     if (summary.textContent !== message) summary.textContent = message;
     var readyForTesting = phase === "result" && rows.length && rows.every(function (row) { return row.state === "upgraded"; });
-    var secondary = readyForTesting || phase === "result" && rows.some(function (row) { return row.state === "manual"; })
-      && rows.every(function (row) { return row.state === "manual" || row.state === "upgraded"; });
-    next.classList.toggle("btn-primary", !secondary);
-    next.classList.toggle("btn-outline", !!secondary);
+    next.classList.toggle("btn-primary", !readyForTesting);
+    next.classList.toggle("btn-outline", !!readyForTesting);
     cleanup.classList.toggle("btn-primary", !!readyForTesting);
     cleanup.classList.toggle("btn-outline", !readyForTesting);
     guide.hidden = !rows.some(function (row) {
@@ -699,7 +486,6 @@ var SwitchUpgradePage = (function () {
     var focusRow = active && active.closest("[data-row]");
     var view = {
       selectable: selectable,
-      running: running,
       mixed: phase === "result" && rows.some(function (row) { return row.state === "review"; }),
       open: new Set(Array.from(list.querySelectorAll("details[open]")).map(function (item) { return item.dataset.id; })),
       focusId: focusRow && focusRow.dataset.row,
@@ -838,20 +624,20 @@ var SwitchUpgradePage = (function () {
 
   // A saved migration that must be restored or rechecked before anything else.
   function showHold(heading, message, rows, focus, nextLabel) {
-    display(heading, message, rows, false, focus, false);
+    display(heading, message, rows, false, focus);
     el("backup-label").hidden = true;
     button(back, false);
     button(refresh, true, "Refresh status");
     button(cleanup, false);
     button(next, !!nextLabel, nextLabel);
-    if (nextLabel) next.dataset.command = "recheck_release";
+    if (nextLabel) next.dataset.command = "resume";
     changed();
   }
 
   function showRunning(data, rows, focus) {
     display("Migrating drivers", data.progress || "Checking the project and Home Assistant connection…", rows.map(function (row) {
       return { id: row.id, name: row.name, room: row.room, device: row.device };
-    }), false, focus, true);
+    }), false, focus);
     el("backup-label").hidden = true;
     button(back, false);
     button(cleanup, false);
@@ -867,20 +653,18 @@ var SwitchUpgradePage = (function () {
   function showSavedHold(data, rows, focus) {
     var recovery = rows.filter(function (row) { return row.state === "recovery"; });
     var releaseRecheck = rows.filter(function (row) { return row.state === "release_recheck"; });
-    var interrupted = data.interruptedCutover;
     if (recovery.length) {
       showHold("Restore the project backup", "After restoring the backup, choose Refresh status.", recovery, focus);
     } else if (releaseRecheck.length) {
       showHold("Check the saved migration", "Quick Setup will check the original drivers, their replacements, and the saved lighting scenes. Then you can review what to do next.",
         releaseRecheck, focus, "Check saved migration");
-    } else if (interrupted || data.releaseChanged) {
-      showHold(interrupted ? "Migration was interrupted" : "Drivers were updated",
-        interrupted ? "The drivers were updated before migration finished. Restore the original connections before trying again."
-          : "The drivers were updated after migration started. Choose Check saved migration to recheck the original and its replacement before confirming the Home Assistant load.",
-        rows.filter(function (row) { return interrupted ? row.state === "cutover" : row.targetToConfirm; }).map(function (row) {
-          return { id: row.id, name: row.name, room: row.room, recheckLoad: row.targetToConfirm,
+    } else if (data.interruptedCutover) {
+      showHold("Migration was interrupted",
+        "The drivers were updated before migration finished. Restore the original connections before trying again.",
+        rows.filter(function (row) { return row.state === "cutover"; }).map(function (row) {
+          return { id: row.id, name: row.name, room: row.room,
             message: row.replacement ? "Staged replacement · " + driverLabel(row.replacement, row.room) : "" };
-        }), focus, interrupted ? "Restore original connections" : "Check saved migration");
+        }), focus, "Restore original connections");
     } else {
       return false;
     }
@@ -893,12 +677,9 @@ var SwitchUpgradePage = (function () {
     ["needsNames", "Finish naming the new drivers"],
     ["apps", "Add the missing apps"],
     ["programming", "Update programming"],
-    ["targetPending", "Confirm the Home Assistant load"],
     ["lighting", "Update lighting scenes"],
     ["connections", "Fix the marked connections"],
     ["attention", "Driver setup needs attention"],
-    ["testPending", "Test the new drivers"],
-    ["manual", "Finish migration in Composer"],
     ["allTested", "Ready to remove the old drivers"],
     ["allUpgraded", "Test the new drivers"],
   ];
@@ -916,7 +697,6 @@ var SwitchUpgradePage = (function () {
     }],
     ["apps", function () { return "Add each Universal Minidriver listed below in Composer, then choose Check Composer changes."; }],
     ["programming", function () { return "Complete the Composer changes below, then choose Check Composer changes. The original drivers stay connected while you work."; }],
-    ["targetPending", function () { return "Check the load below, then choose Confirm load and transfer. If it looks wrong, choose Get manual setup steps. The original stays connected until then."; }],
     ["lighting", function () { return "Make the listed lighting changes in Composer, then choose Check Composer changes. The original drivers stay connected while you work."; }],
     ["connections", function (s) {
       return "Fix the marked connections in Composer, then choose Check connections."
@@ -926,10 +706,6 @@ var SwitchUpgradePage = (function () {
       return "Check the devices with setup issues below, then choose Retry driver setup."
         + (s.confirmingTests ? " You can test the drivers that are ready." : "");
     }],
-    ["testPending", function () {
-      return "Test each new driver below. Then check its box and choose Confirm testing or Apply original name.";
-    }],
-    ["manual", function () { return "Follow the steps under each driver, then choose the button below them."; }],
   ];
   function firstMatch(table, states) {
     for (var index = 0; index < table.length; index++) {
@@ -952,10 +728,6 @@ var SwitchUpgradePage = (function () {
       connections: any(function (row) { return row.state === "review" && row.unresolvedConnections; }),
       lighting: any(function (row) { return row.state === "review" && row.lightingReview; }),
       attention: any(function (row) { return row.state === "attention"; }),
-      manual: any(function (row) { return row.state === "manual"; }),
-      stageDone: rows.every(function (row) { return row.state === "upgraded" || row.state === "manual"; }),
-      testPending: any(function (row) { return row.state === "manual" && row.connectedAutomatically; }),
-      targetPending: any(function (row) { return row.state === "target"; }),
       tested: tested,
       allUpgraded: count === rows.length,
       allTested: count === rows.length && tested,
@@ -963,7 +735,7 @@ var SwitchUpgradePage = (function () {
         return row.state === "upgraded" && row.oldDriver && (!row.tested || !row.referencesReviewed);
       }),
       canResume: any(function (row) {
-        return ["review", "attention", "pending", "adding", "prepared", "cutover", "restored"].indexOf(row.state) >= 0;
+        return ["review", "attention", "pending", "adding", "prepared", "cutover"].indexOf(row.state) >= 0;
       }),
     };
   }
@@ -990,20 +762,20 @@ var SwitchUpgradePage = (function () {
     var s = resultStates(data, rows, noOtherDrivers);
     el("backup-label").hidden = true;
     var heading = firstMatch(resultHeadings, s) || "Continue migration";
-    var nextTaskAppeared = !s.programming && (s.targetPending || s.allUpgraded && !s.tested)
+    var nextTaskAppeared = !s.programming && s.allUpgraded && !s.tested
       && el("heading").textContent !== heading;
     var summaryText = firstMatch(resultSummaries, s);
     var message = summaryText ? summaryText(s) : "Follow the next step for each driver below.";
-    display(heading, message, rows, false, focus || nextTaskAppeared, false);
+    display(heading, message, rows, false, focus || nextTaskAppeared);
     button(back, false);
     button(refresh, true, "Refresh status");
     button(cleanup, !s.programming && data.canReviewRemoval,
       s.confirmingTests ? (s.count < rows.length ? "Confirm tests for ready drivers" : "Confirm testing") : "Show old drivers to remove");
-    button(next, (data.needsNames || (s.stageDone && !noOtherDrivers) || s.canResume),
-      data.needsNames ? "Finish naming drivers" : s.stageDone ? "Review more drivers"
+    button(next, (data.needsNames || (s.allUpgraded && !noOtherDrivers) || s.canResume),
+      data.needsNames ? "Finish naming drivers" : s.allUpgraded ? "Review more drivers"
         : s.programming || s.lighting ? "Check Composer changes" : s.connections ? "Check connections"
         : s.attention ? "Retry driver setup" : "Continue migration");
-    next.dataset.command = data.needsNames ? "finish_names" : s.stageDone ? "scan" : "resume";
+    next.dataset.command = data.needsNames ? "finish_names" : s.allUpgraded ? "scan" : "resume";
     changed();
   }
 
@@ -1116,17 +888,8 @@ var SwitchUpgradePage = (function () {
       checkAvailability(true);
     } else if (next.dataset.command === "scan") {
       scan(true);
-    } else if (next.dataset.command === "recheck_release") {
-      request("resume", { token: resultToken }, function (data) { renderStatus(data, true); });
     } else {
-      var params = {};
-      if (next.dataset.command === "resume") {
-        params.token = resultToken;
-        var reviewed = Array.from(list.querySelectorAll("[data-manual-review]:checked"), function (checkbox) {
-          return Number(checkbox.dataset.manualReview);
-        });
-        if (reviewed.length) params.reviewed = reviewed;
-      }
+      var params = next.dataset.command === "resume" ? { token: resultToken } : {};
       request(next.dataset.command, params, function (data) {
         renderStatus(data, true);
       });
