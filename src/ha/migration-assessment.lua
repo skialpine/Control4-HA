@@ -388,14 +388,15 @@ local function fixedArguments(params, only)
   return codec.encode(parts)
 end
 
--- Only single, unconditional actions have a verified mapping: power commands
--- with empty arguments, and the family's commands that carry their arguments
--- over unchanged, named with them. On a proxy the replacement has of the same
--- type (withArguments.sameProxy), only the commands the replacement carries
--- out count, by the settings that identify them.
-local function mappedCommand(node, depth, nativePower, withArguments)
+-- Only enabled actions have a verified mapping, at any depth inside If blocks
+-- and loops: power commands with empty arguments, and the family's commands
+-- that carry their arguments over unchanged, named with them. On a proxy the
+-- replacement has of the same type (withArguments.sameProxy), only the
+-- commands the replacement carries out count, by the settings that identify
+-- them.
+local function mappedCommand(node, nativePower, withArguments)
   local xml = type(node.cmdcond) == "table" and node.cmdcond.xml
-  if depth ~= 1 or node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
+  if node.enabled == false or type(xml) ~= "string" or #xml > 2048 then
     return
   end
   local ok, parsed = pcall(ParseXml, xml)
@@ -490,12 +491,15 @@ local function timerScript(code, agent)
 end
 
 local function programming(members, programs, nativePower, ignoreEmpty, lightProxy, withArguments)
-  local summary = { readable = false, attached = {}, incoming = {}, opaque = false }
+  local summary = { readable = false, attached = {}, incoming = {} }
   if type(programs) ~= "table" or type(programs.event_mgr) ~= "table" then
     return summary
   end
   local remaining = 25000
-  local function visit(node, depth, location, active, position)
+  -- path names an action by its slot in each enclosing block, such as "2.1"
+  -- for the first action inside the second top-level If. A disabled block
+  -- leaves every action inside it unverified.
+  local function visit(node, depth, location, active, path)
     remaining = remaining - 1
     if remaining < 0 or depth > 64 or type(node) ~= "table" then
       error("unsupported program structure")
@@ -504,22 +508,24 @@ local function programming(members, programs, nativePower, ignoreEmpty, lightPro
     if target and members[target] then
       location.actionCount = location.actionCount + 1
       local command = active
-        and mappedCommand(node, depth, nativePower and nativePower[target], withArguments and withArguments[target])
+        and depth >= 1
+        and mappedCommand(node, nativePower and nativePower[target], withArguments and withArguments[target])
       if command then
         location.commands[command] = (location.commands[command] or 0) + 1
-        if ignoreEmpty and type(position) == "number" and position >= 1 and position == math.floor(position) then
-          location.positions[tostring(position)] = command
+        if ignoreEmpty and path then
+          location.positions[path] = command
         end
       end
-    end
-    if type(node.cmdcond) == "table" and node.cmdcond.xml ~= nil and node.cmdcond.xml ~= "" then
-      summary.opaque = true
     end
     if node.subitems ~= nil and type(node.subitems) ~= "table" then
       error("unsupported branch structure")
     end
+    local inside = active and (depth == 0 or node.enabled ~= false)
     for slot, child in pairs(node.subitems or {}) do
-      visit(child, depth + 1, location, active, slot)
+      local whole = type(slot) == "number" and slot >= 1 and slot == math.floor(slot)
+      local step = whole and string.format("%d", slot)
+      local childPath = step and (depth == 0 and step or path and path .. "." .. step)
+      visit(child, depth + 1, location, inside, childPath)
     end
   end
   for _, event in pairs(programs.event_mgr) do

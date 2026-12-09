@@ -290,7 +290,7 @@ for _, ver in ipairs({ "106", "1" }) do
   restoreBindings()
 end
 
-T.section("only directly mapped enabled power commands are projected")
+T.section("enabled power commands are projected at any depth")
 fixture("106")
 local function command(name, params)
   return {
@@ -306,7 +306,23 @@ programs.event_mgr[2].codeitem.subitems = {
   { device = 0, subitems = { command("Turn Off") } },
 }
 local observed = assessment.assess(51).programs.incoming[1]
-T.eq("recognized very limited command names", observed.commands, { ["Turn On"] = 1 })
-T.eq("unsupported branches are counted as unresolved", observed.actionCount, 3)
+T.eq("a Turn Off inside an If block verifies like a top-level one", observed.commands, {
+  ["Turn On"] = 1,
+  ["Turn Off"] = 1,
+})
+T.eq("a command with arguments stays unresolved", observed.actionCount, 3)
 T.check("projected actions omit private arguments", not codec.encode(observed):find(secret, 1, true))
+local disabledIf = { device = 0, enabled = false, subitems = { command("Turn Off") } }
+local condition = {
+  device = 51,
+  cmdcond = { xml = "<devicecondition><condition>Is On</condition></devicecondition>" },
+  subitems = { command("Turn On") },
+}
+programs.event_mgr[2].codeitem.subitems = { disabledIf, condition }
+observed = assessment.assess(51).programs.incoming[1]
+T.eq(
+  "an action in a disabled block and an If on the original stay unresolved",
+  { observed.commands, observed.actionCount },
+  { { ["Turn On"] = 1 }, 3 }
+)
 T.finish()

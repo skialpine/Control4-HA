@@ -24,7 +24,7 @@ commit.
   Replace the message comparisons in `upgrade-shared.lua`, `legacy-migration.lua`
   and `recoveryRequired`, and update the assertions that compared message text.
 
-- [ ] 1.5 Verify moved actions inside If blocks and loops. Record each action by
+- [x] 1.5 Verify moved actions inside If blocks and loops. Record each action by
   its path through the blocks, not only its top-level position, so a Turn On
   inside an If block verifies like a top-level one for every family. Disabled
   actions and conditions on the original still hold the driver.
