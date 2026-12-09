@@ -93,7 +93,16 @@ function M.install(current)
         return wizard:resume(params.token)
       elseif params.action == "finish_names" then
         return wizard:finishNames(evidence)
+      elseif params.action == "prepare_removal" then
+        return wizard:prepareRemoval(params.id, params.scope, evidence)
       elseif params.action == "review_removal" then
+        -- What the page's removals answered, for the log: an id and a status or
+        -- error kind each, never the page's session.
+        for _, result in ipairs(type(params.removalResults) == "table" and params.removalResults or {}) do
+          if type(result) == "table" then
+            pcall(log.trace, log, "Old driver %s removal: %s", tostring(result.id), tostring(result.outcome))
+          end
+        end
         return wizard:reviewRemoval(params.tested, params.referencesReviewed, evidence, params.scope)
       end
       return { error = "Choose Refresh list to continue." }
@@ -125,7 +134,7 @@ function M.install(current)
     end
     local reviewing = scan or params.action == "review" or params.action == "start"
     local scopeRequired = reviewing
-    if params.action == "finish_names" or params.action == "review_removal" then
+    if params.action == "finish_names" or params.action == "review_removal" or params.action == "prepare_removal" then
       for _, record in ipairs(wizard.batch and wizard.batch.records or {}) do
         if record.phase == PHASE.naming or record.phase == PHASE.upgraded then
           scopeRequired = true

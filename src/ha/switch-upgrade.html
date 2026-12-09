@@ -19,6 +19,7 @@
         <button class="btn btn-outline" id="migration-refresh" type="button" hidden>Refresh list</button>
         <button class="btn btn-primary" id="migration-next" type="button" hidden>Review drivers</button>
         <button class="btn btn-outline" id="migration-cleanup" type="button" hidden>Show old drivers to remove</button>
+        <button class="btn btn-primary" id="migration-remove" type="button" hidden>Remove old drivers</button>
       </div>
     </div>
   </section>
@@ -28,5 +29,14 @@
     <form method="dialog" class="setup-actions">
       <button class="btn btn-outline" value="back" autofocus>Back</button>
       <button class="btn btn-primary" value="start">Start migration</button>
+    </form>
+  </dialog>
+  <dialog class="upgrade-start-dialog" id="migration-remove-dialog" aria-labelledby="migration-remove-title" aria-describedby="migration-remove-message">
+    <h2 id="migration-remove-title">Remove old drivers</h2>
+    <p id="migration-remove-message">Quick Setup checks each driver again just before it removes it. Composer can’t undo a removal: only a project backup brings these drivers back.</p>
+    <ul class="upgrade-remove-list" id="migration-remove-list"></ul>
+    <form method="dialog" class="setup-actions">
+      <button class="btn btn-outline" value="cancel" autofocus>Cancel</button>
+      <button class="btn btn-primary" value="remove">Remove old drivers</button>
     </form>
   </dialog>

@@ -61,8 +61,12 @@ as they are until you migrate them. Save a project backup and review the listed
 changes before starting. Migration keeps your devices, names and rooms. Test
 that each new driver controls its device and run any programming you changed.
 Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
-choose **Show old drivers to remove**. The wizard identifies which originals you
-can delete separately in Composer.
+choose **Show old drivers to remove**. Choose **Remove old drivers** and confirm
+to remove the originals marked ready. Quick Setup checks each one again just
+before it removes it, and keeps any that no longer pass. Composer can't undo a
+removal: only a project backup brings the drivers back. If Quick Setup can't
+remove a driver, delete it in the Composer project tree, then choose **Check
+removal**.
 
 When a driver needs programming changes, Quick Setup prepares a replacement and
 shows the driver name and its Control4 room. The original still controls the

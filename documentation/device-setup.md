@@ -85,14 +85,20 @@ device it will control. A Light used for an on/off load keeps its Light role.
    replacement in **System Design** to test its controls. The replacement uses
    the original name and room. Run the scenes and programming listed under the
    driver, then return to Quick Setup and choose **Confirm testing**.
-1. Confirm the checks and choose **Show old drivers to remove**. Delete the
-   drivers marked ready in Composer, then return to Quick Setup and choose
-   **Check removal**. A legacy player's mini-apps are listed with it, renamed as
-   old drivers, and each is ready once its replacement is connected. If one is
-   not, connect the app that replaces it to the named **App** input in Composer
-   Connections, then choose **Check removal**. When every old driver is removed,
-   the migration is finished: choose **Done**. Quick Setup clears it and lists
-   any other drivers left to migrate.
+1. Confirm the checks and choose **Show old drivers to remove**. A legacy
+   player's mini-apps are listed with it, renamed as old drivers, and each is
+   ready once its replacement is connected. If one is not, connect the app that
+   replaces it to the named **App** input in Composer Connections, then choose
+   **Check removal**.
+1. Choose **Remove old drivers**, check the list of drivers it will remove, and
+   confirm. Quick Setup checks each driver again just before it removes it. A
+   driver that no longer passes, for example because programming uses it again,
+   is kept and its row says why. Composer can't undo a removal: only a project
+   backup brings the drivers back. If Quick Setup can't remove a driver, its row
+   says so: delete it in the Composer project tree, then choose **Check
+   removal**.
+1. When every old driver is removed, the migration is finished: choose **Done**.
+   Quick Setup clears it and lists any other drivers left to migrate.
 
 If a setting or connection needs review, leave the original in place. If the
 wizard reports that a migration must be recovered, use the saved project backup

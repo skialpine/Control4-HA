@@ -20,6 +20,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- **Remove old drivers** finishes a migration from Quick Setup. After **Check
+  removal**, it removes the old drivers marked ready, a legacy player's retired
+  mini-apps included, so you no longer delete each one in Composer. Quick Setup
+  asks you to confirm, checks each driver again just before removing it, and
+  keeps any driver that no longer passes. If it can't remove a driver, the row
+  tells you to delete it in Composer.
+
 ### Fixed
 
 - A Coordinator connected to Home Assistant over HTTP signs in at once. It used

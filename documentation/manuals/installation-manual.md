@@ -112,9 +112,10 @@ Programming to the new driver in Composer, such as copying each listed event's
 script, and Quick Setup checks your changes (**Check Composer changes**) before
 moving control. A legacy Apple TV or Android TV player's mini-apps are replaced
 by Control4's Universal Minidrivers for their apps; add any the project lacks in
-Composer. Test the result before you remove the original. See **Migrate older
-drivers** in the Home Assistant Connection chapter and **Replace a legacy Home
-Assistant driver** in the Device Setup chapter.
+Composer. Test the result, then choose **Remove old drivers** to remove the
+originals Quick Setup checks as ready. See **Migrate older drivers** in the Home
+Assistant Connection chapter and **Replace a legacy Home Assistant driver** in
+the Device Setup chapter.
 
 After moving a driver, send a safe command from a Control4 app, check that its
 state is shown, and run one program that uses it. Keep the backup until every

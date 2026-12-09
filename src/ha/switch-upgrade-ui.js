@@ -15,6 +15,11 @@ var SwitchUpgradePage = (function () {
   var summary = el("summary"), next = el("next"), back = el("back"), refresh = el("refresh");
   var backup = el("backup"), list = el("switches"), cleanup = el("cleanup");
   var startDialog = el("start-dialog");
+  var remove = el("remove"), removeDialog = el("remove-dialog");
+  // The rows the last Check removal showed, and whether Control4 refused this
+  // page's session a removal, after which only the Composer steps are offered.
+  var removalRows = [], removalRefused = false;
+  var REFUSED = "Quick Setup couldn’t remove this driver. Delete it in Composer, then choose Check removal.";
   var guide = el("guide"), programmingNotes = {
     found: "Programming to update",
     check: "Programming needs a Composer check",
@@ -40,6 +45,42 @@ var SwitchUpgradePage = (function () {
   function button(element, visible, label) {
     element.hidden = !visible;
     if (label) element.textContent = label;
+  }
+
+  // The controller session Composer opens this page with. The page kit reads
+  // the same address parameters but offers only reads, so Quick Setup's one
+  // write, removing an old driver, is sent here.
+  function controllerSession() {
+    var token = new URLSearchParams(window.location.search).get("apitoken");
+    return Kit.apiHost && token ? { host: Kit.apiHost, token: token } : null;
+  }
+
+  // Removes one device through the controller's web API. It resolves only when
+  // Control4 answers that the device was deleted, and rejects with what went
+  // wrong (an HTTP status, a timeout or a network error), never the session.
+  function removeItem(id) {
+    var session = controllerSession();
+    if (!session || !/^[1-9][0-9]{0,9}$/.test(String(id))) {
+      return Promise.reject({ kind: "not sent" });
+    }
+    var origin = /^https?:\/\//i.test(session.host) ? session.host.replace(/\/$/, "") : "https://" + session.host;
+    var abort = new AbortController();
+    var timer = setTimeout(function () { abort.abort(); }, 15000);
+    return fetch(origin + "/api/v1/items/" + id, {
+      method: "DELETE", headers: { Authorization: "Bearer " + session.token }, redirect: "error", signal: abort.signal,
+    }).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (body) {
+        if (response.ok && body && body.status === "Deleted") return "Deleted";
+        throw { kind: "HTTP " + response.status, status: response.status };
+      });
+    }, function () {
+      throw { kind: abort.signal.aborted ? "timeout" : "network error" };
+    }).finally(function () { clearTimeout(timer); });
+  }
+
+  function canRemove(rows) {
+    return !removalRefused && !!controllerSession() && typeof removeDialog.showModal === "function"
+      && rows.some(function (row) { return row.state === "ready"; });
   }
 
   // Whether a row waits for a Universal Minidriver the installer adds in
@@ -469,6 +510,8 @@ var SwitchUpgradePage = (function () {
 
   function display(heading, message, rows, selectable, focus) {
     var title = el("heading");
+    // Only the removal review offers it, after it displays its rows.
+    button(remove, false);
     if (title.textContent !== heading) title.textContent = heading;
     if (summary.textContent !== message) summary.textContent = message;
     var readyForTesting = phase === "result" && rows.length && rows.every(function (row) { return row.state === "upgraded"; });
@@ -805,9 +848,17 @@ var SwitchUpgradePage = (function () {
     });
   }
 
-  function checkRemoval() {
-    request("review_removal", { tested: backup.checked, referencesReviewed: backup.checked, scope: removalScope }, function (data) {
+  function checkRemoval(outcomes) {
+    var params = { tested: backup.checked, referencesReviewed: backup.checked, scope: removalScope };
+    if (outcomes) params.removalResults = outcomes;
+    var refused = new Set((outcomes || []).filter(function (entry) { return entry.outcome !== "Deleted"; })
+      .map(function (entry) { return entry.id; }));
+    request("review_removal", params, function (data) {
       var rows = data.rows || [];
+      rows.forEach(function (row) {
+        if (refused.has(row.id) && row.state !== "removed") row.message = REFUSED;
+      });
+      removalRows = rows;
       var removed = rows.length && rows.every(function (row) { return row.state === "removed"; });
       var ready = rows.some(function (row) { return row.state === "ready"; });
       // The migration is done and cleared: nothing leads back to its results.
@@ -817,16 +868,82 @@ var SwitchUpgradePage = (function () {
       }
       phase = removed ? "cleanup-done" : "cleanup";
       el("backup-label").hidden = true;
+      var removable = !removed && canRemove(rows);
       display(removed ? "Old drivers removed" : "Remove old Control4 drivers",
         removed ? "Control4 confirms the old drivers were removed."
+          : removable ? "Choose Remove old drivers to remove the drivers marked ready. You can also delete them in the Composer project tree, then choose Check removal."
           : ready ? "In the Composer project tree, right-click each driver marked ready to remove and choose Delete. Then choose Check removal."
           : "Resolve the check shown under each old driver, then choose Check removal.",
         rows, false, true);
       button(back, !removed, "Back to migration results");
       button(refresh, false);
       button(cleanup, false);
+      button(remove, removable);
+      next.classList.toggle("btn-primary", !removable);
+      next.classList.toggle("btn-outline", removable);
       button(next, true, removed ? "Done" : "Check removal");
     });
+  }
+
+  remove.onclick = function () {
+    if (pending) return;
+    var items = el("remove-list");
+    items.textContent = "";
+    removalRows.filter(function (row) { return row.state === "ready"; }).forEach(function (row) {
+      var item = document.createElement("li");
+      item.textContent = driverLabel(row.name, row.room);
+      items.appendChild(item);
+    });
+    removeDialog.returnValue = "";
+    removeDialog.showModal();
+  };
+  removeDialog.addEventListener("close", function () {
+    if (removeDialog.returnValue === "remove") removeOldDrivers();
+    else remove.focus();
+  });
+
+  // Removes the ready drivers one at a time. The Coordinator checks each again
+  // just before; the page removes a driver only when that check answers ready
+  // for the same driver. Check removal then confirms what is gone.
+  function removeOldDrivers() {
+    var queue = removalRows.filter(function (row) { return row.state === "ready"; });
+    var outcomes = [];
+    phase = "removing";
+    [back, refresh, cleanup, remove, next].forEach(function (element) { button(element, false); });
+    function show() {
+      display("Removing old drivers", "Quick Setup checks each old driver again, then removes it.", removalRows, false, false);
+    }
+    function step() {
+      var row = queue.shift();
+      if (!row) {
+        phase = "cleanup";
+        checkRemoval(outcomes);
+        return;
+      }
+      row.message = "Removing…";
+      show();
+      request("prepare_removal", { id: row.id, scope: removalScope }, function (answer) {
+        if (!answer.ready || answer.id !== row.id) {
+          row.state = answer.state || "blocked";
+          row.message = answer.message || "Keep this driver until its replacement and project details are verified.";
+          step();
+          return;
+        }
+        removeItem(row.id).then(function (outcome) {
+          outcomes.push({ id: row.id, outcome: outcome });
+          step();
+        }, function (failure) {
+          outcomes.push({ id: row.id, outcome: failure.kind });
+          if (failure.status === 401 || failure.status === 403) {
+            // The session can't remove devices: every later removal would be refused too.
+            removalRefused = true;
+            queue = [];
+          }
+          step();
+        });
+      });
+    }
+    step();
   }
   cleanup.onclick = function () {
     backup.checked = false;
@@ -846,7 +963,7 @@ var SwitchUpgradePage = (function () {
       + " I checked that no scenes, agent settings or programming still use the old drivers.";
     el("backup-label").hidden = false;
     display("Confirm testing before removal",
-      "Use the checkbox after testing and checking the old drivers’ references. Then choose Show old drivers to remove to see which ones are ready to delete in Composer.",
+      "Use the checkbox after testing and checking the old drivers’ references. Then choose Show old drivers to remove to see which ones are ready to remove.",
       completed.map(function (row) {
         return { id: row.id, name: row.replacement || row.name, room: row.room,
           message: "Old driver to check · " + driverLabel(row.oldDriver, row.room) };
