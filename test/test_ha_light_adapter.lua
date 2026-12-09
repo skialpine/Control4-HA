@@ -90,6 +90,18 @@ do
   f.done()
 end
 
+T.section("Light sets the State and Available variables Programming reads")
+do
+  local f = fixture("light.lamp")
+  f.state("on")
+  T.eq("on", { Variables.State, Variables.Available }, { "On", "1" })
+  f.state("off")
+  T.eq("off", { Variables.State, Variables.Available }, { "Off", "1" })
+  f.state("unavailable")
+  T.eq("unavailable", { Variables.State, Variables.Available }, { "Unavailable", "0" })
+  f.done()
+end
+
 T.section("A binary light keeps its optional Control4 keypad links without claiming physical HA indicators")
 do
   local f = fixture("switch.lamp")

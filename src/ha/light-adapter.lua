@@ -17,6 +17,7 @@ local Effects = require("ha.light-effects")
 local OnColor = require("lib.light.oncolor")
 local Settings = require("lib.light.settings")
 local persist = require("lib.persist")
+local values = require("lib.values")
 local log = require("lib.logging")
 
 local Adapter = {}
@@ -154,6 +155,21 @@ function Adapter.new()
     color = true,
     cct = true,
   })
+  -- Programming reads the State and Available variables the suite drivers
+  -- share. Every report and loss the library hears sets them, as the Switch's do.
+  local report, lost = self.light.report, self.light.lost
+  function self.light.report(light, heard)
+    values:update("Available", true, "BOOL")
+    if heard.on ~= nil then
+      values:update("State", heard.on and "On" or "Off", "STRING")
+    end
+    return report(light, heard)
+  end
+  function self.light.lost(light)
+    values:update("Available", false, "BOOL")
+    values:update("State", "Unavailable", "STRING")
+    return lost(light)
+  end
   -- Commands this driver owns are taken ahead of the library: a Home
   -- Assistant effect, and in connected mode the linked light's commands and
   -- the paddles. The rest go to the library's own handlers. A link's color
