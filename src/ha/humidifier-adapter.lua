@@ -78,7 +78,7 @@ return {
           refused()
         end
       end,
-    }, { api = Thermostat.API, customHumidityModes = true, humidityOnDial = true })
+    }, { api = Thermostat.API, customHumidityModes = true, misreportHumidityAsTemperature = true })
     return owner
   end,
 }
