@@ -963,7 +963,7 @@ var SwitchUpgradePage = (function () {
       + " I checked that no scenes, agent settings or programming still use the old drivers.";
     el("backup-label").hidden = false;
     display("Confirm testing before removal",
-      "Use the checkbox after testing and checking the old drivers’ references. Then choose Show old drivers to remove to see which ones are ready to delete in Composer.",
+      "Use the checkbox after testing and checking the old drivers’ references. Then choose Show old drivers to remove to see which ones are ready to remove.",
       completed.map(function (row) {
         return { id: row.id, name: row.replacement || row.name, room: row.room,
           message: "Old driver to check · " + driverLabel(row.oldDriver, row.room) };

@@ -25,12 +25,19 @@
     the JSON `status`.
   - A project editor that caches the project kept showing the removed device
     until it reloaded. Task 1.2 settles whether Composer Pro behaves the same.
-- [ ] 1.2 Owner check in Composer Pro (needs the owner, since only the owner
+- [x] 1.2 Owner check in Composer Pro (needs the owner, since only the owner
   runs Composer Pro):
   - remove a throwaway driver through the same request while Composer Pro has
     the project open;
   - record whether the project tree drops the driver without a refresh, and
     whether Composer's own page token is accepted.
+
+  Result (2026-12-08): the owner migrated a legacy Switch in Composer Pro's
+  Quick Setup and chose **Remove old drivers**. The button was offered, so the
+  page had Composer's controller session; the removal was accepted, the row
+  read "Removed from Control4." and the page showed **Done**. Director no
+  longer lists the old driver, and the replacement remains. The project tree
+  dropped the old driver without a refresh, so the docs need no refresh note.
 
   If the tree keeps the driver, the result text in task 3.4 tells the
   installer to refresh Composer.
