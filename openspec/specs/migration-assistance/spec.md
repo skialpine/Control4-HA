@@ -80,7 +80,7 @@ The migration SHALL account for the legacy driver and its proxy, including incom
 - **WHEN** the installer approves a migration involving direct scene loads with one saved action each
 - **THEN** Quick Setup can stage the corresponding replacement members through the Advanced Lighting agent
 - **AND** it verifies the complete saved settings and sibling membership in every affected scene before removing the original members
-- **AND** it confirms the approved scene plan and the removal intent in Director storage before issuing the first original-member removal
+- **AND** it saves the migration at its scene-transfer step before issuing the first original-member removal
 - **AND** a mismatch before removing original members keeps the migration in review with the affected scene identified
 - **AND** when color tracking and the scene color action are disabled, Director may initialize unused color coordinates. For a single non-flashing replacement Off action, the disabled color fade may equal the level fade or use zero to represent that same level fade. All active settings and original and sibling scene members must still match.
 - **AND** preview approval, staging, recovery, and removal use the same comparison for original, replacement, and sibling members. Unused tracking coordinates may differ only when tracking and every color action on that member are explicitly disabled.
@@ -88,7 +88,7 @@ The migration SHALL account for the legacy driver and its proxy, including incom
 
 #### Scenario: An automatic scene transfer is interrupted after removal begins
 
-- **WHEN** Quick Setup has saved its recovery checkpoint and an original scene member may have been removed without completing cutover
+- **WHEN** Quick Setup has saved the scene-transfer step and an original scene member may have been removed without completing cutover
 - **THEN** Quick Setup requires restoring the project backup and withholds further migration and removal approval
 - **AND** the recovery instruction remains visible after reopening Quick Setup
 
@@ -120,50 +120,6 @@ The migration SHALL account for the legacy driver and its proxy, including incom
 
 - **WHEN** a used link applies a brightness, temperature, or hue action whose equivalent cannot be verified
 - **THEN** the review shows the linked keypad and required behavior and leaves the original usable until the reference is resolved
-
-### Requirement: Verify replacement settings before cutover
-
-The migration SHALL require a project backup and explicit approval of the reviewed plan. It SHALL preserve verified settings and require review of any setting that cannot be read or mapped. It SHALL verify target feedback and recheck references and ownership before cutover. A changed plan or failed verification SHALL keep the affected original usable or require backup recovery.
-
-#### Scenario: An installation has a compatibility override
-
-- **WHEN** a legacy Light uses a nondefault supported light type, color format, or temperature range
-- **THEN** the review displays the original and proposed settings and verifies the replacement settings before cutover
-
-#### Scenario: Supported transfer cannot preserve a reference
-
-- **WHEN** a reference requires an installer change
-- **THEN** Quick Setup shows the exact Composer location and expected result and rechecks the reference after the installer continues
-
-#### Scenario: Progress is interrupted after staging
-
-- **WHEN** the installer reopens Quick Setup
-- **THEN** it finds the recorded replacement, rechecks affected state, and offers the next safe step without duplicating the device or changing an unreviewed reference
-- **AND** automatic driver installation waits while a staged migration still has work to do
-
-#### Scenario: An explicit suite update happens while a replacement is staged
-
-- **WHEN** the original still owns the connection, the replacement is blank, and the saved plan and project identities can be verified
-- **THEN** one explicit Continue revalidates the stage on the new release and resumes using the saved plan
-- **AND** an interrupted transfer follows the recovery path, while an unverifiable stage before cutover remains available to check
-
-#### Scenario: An older release stored a generic backup warning for an intact stage
-
-- **WHEN** an installer opens a saved migration that was blocked by the generic release warning
-- **THEN** Quick Setup offers a check of the original driver, blank replacement and applicable scene members
-- **AND** a successful check reopens the stage for a separate explicit continuation
-- **AND** an inconclusive check leaves the project unchanged and explains what to check
-
-#### Scenario: The replacement passes testing
-
-- **WHEN** the replacement has verified feedback and references and the installer completes the listed functional checks
-- **THEN** the replacement keeps the original name and room and the wizard offers a separate review of the clearly named retired driver
-- **AND** the review identifies the backup or verified recovery path and leaves removal to the installer
-
-#### Scenario: A mixed batch has completed drivers and outstanding connection checks
-
-- **WHEN** Quick Setup offers confirmation for a completed driver in a mixed batch
-- **THEN** it shows that driver's pending scene and programming tests before accepting confirmation
 
 ### Requirement: Every legacy driver has an upgrade or migration path
 
@@ -284,8 +240,22 @@ migration SHALL begin only after an installer request.
 #### Scenario: A legacy use depends on an unmapped Programming action
 
 - **WHEN** assessment cannot verify an equivalent action on the new driver
-- **THEN** the installer sees the manual review required and the original driver
-  is kept available until the path is verified
+- **THEN** the list holds that driver and shows the device and event of the
+  Programming to change, and the original driver stays in control
+- **AND** the installer changes the Programming in Composer and refreshes the
+  list; Quick Setup offers no confirmation that bypasses the check
+
+#### Scenario: A BP Switch is migrated
+
+- **WHEN** the installer migrates a BP Switch 106 connected to this Coordinator
+- **THEN** it migrates through the same review, cutover, recovery and removal
+  steps as a legacy-suite driver
+- **AND** its Relay and its Top, Bottom and Toggle button links move to the
+  matching connections of the suite Switch, and its Turn On and Turn Off
+  Programming moves to the same commands
+- **AND** its Home Assistant link to the Coordinator is released at cutover and
+  restored if the migration rolls back
+- **AND** a BP Switch connected to another Coordinator is not offered
 
 ### Requirement: Loading the suite updates predecessors in place
 Loading the suite SHALL update every predecessor that shares a suite file name in place, and no predecessor SHALL keep running beside a suite driver of the same file. A predecessor that only a migration can replace SHALL be migrated to keep working with the suite.
@@ -342,3 +312,54 @@ Introducing a family SHALL preserve verified operation of existing suite drivers
 #### Scenario: A project has an original Garage Door and a new Fan
 - **WHEN** the new Fan is added to the existing Coordinator
 - **THEN** the fan and garage door retain separate scoped commands and confirmed feedback
+
+### Requirement: Verify the replacement before cutover and report every outcome
+
+The migration SHALL require a project backup and explicit approval of the reviewed plan. It SHALL preserve verified settings and require review of any setting that cannot be read or mapped. It SHALL verify target feedback and recheck references and ownership before cutover. A changed plan or failed verification SHALL keep the affected original usable or require backup recovery.
+
+#### Scenario: An installation has a compatibility override
+
+- **WHEN** a legacy Light uses a nondefault supported light type, color format, or temperature range
+- **THEN** the review displays the original and proposed settings and verifies the replacement settings before cutover
+
+#### Scenario: Supported transfer cannot preserve a reference
+
+- **WHEN** a reference requires an installer change
+- **THEN** Quick Setup shows the exact Composer location and expected result and rechecks the reference after the installer continues
+
+#### Scenario: Progress is interrupted after staging
+
+- **WHEN** the installer reopens Quick Setup
+- **THEN** it finds the recorded replacement, rechecks affected state, and offers the next safe step without duplicating the device or changing an unreviewed reference
+- **AND** automatic driver installation waits while a staged migration still has work to do
+
+#### Scenario: An explicit suite update happens while a replacement is staged
+
+- **WHEN** the original still owns the connection, the replacement is blank, and the saved plan and project identities can be verified
+- **THEN** one explicit Continue revalidates the stage on the new release and resumes using the saved plan
+- **AND** an interrupted transfer follows the recovery path, while an unverifiable stage before cutover remains available to check
+
+#### Scenario: The replacement passes testing
+
+- **WHEN** the replacement has verified feedback and references and the installer completes the listed functional checks
+- **THEN** the replacement keeps the original name and room and the wizard offers a separate review of the clearly named retired driver
+- **AND** the review identifies the backup or verified recovery path and leaves removal to the installer
+
+#### Scenario: A mixed batch has completed drivers and outstanding connection checks
+
+- **WHEN** Quick Setup offers confirmation for a completed driver in a mixed batch
+- **THEN** it shows that driver's pending scene and programming tests before accepting confirmation
+
+#### Scenario: A migration step fails
+
+- **WHEN** a step before cutover fails, such as adding the replacement, reading its selection or moving a connection
+- **THEN** Quick Setup shows the cause the step reported and says the original driver remains in place
+- **AND** opt-in Coordinator logging records the failed step and its cause
+- **AND** every predecessor, the BP Switch included, reports a failure the same way
+
+#### Scenario: An original is removed before its migration moved control
+
+- **WHEN** the installer removes an original driver in Composer while its saved migration has not yet moved connections, scenes or the Home Assistant link
+- **THEN** Quick Setup drops that driver from the saved batch the next time it reads it
+- **AND** the installer can start other migrations without recovering the removed driver's record
+- **AND** a record that already moved control still requires recovery
