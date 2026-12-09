@@ -42,12 +42,12 @@ driver's version.
 For a release, open a pull request titled `release: v<revision>` that moves the
 `## Unreleased` entries in `CHANGELOG.md` under `## v<revision> - <date>`, then
 runs `make docs-readme` so the README's embedded changelog matches.
-`git fetch --tags && git tag | python3 tools/package.py next-tag` prints the
-next release tag; add `--pre-release` for the next pre-release. Once the pull
-request merges, tag that commit, such as `v2026120801-rc1`. The template's
-release workflow publishes every `.c4z`, the PDFs and the ZIP, with GitHub's
-list of the pull requests merged since the previous tag, which leaves out the
-release pull request and template updates (`skip-release-notes`).
+`make next-tag` prints the next release tag, past every tag on GitHub;
+`make next-tag PRE=1` prints the next pre-release. Once the pull request merges,
+tag that commit, such as `v2026120801-rc1`. The template's release workflow
+publishes every `.c4z`, the PDFs and the ZIP, with GitHub's list of the pull
+requests merged since the previous tag, which leaves out the release pull
+request and template updates (`skip-release-notes`).
 
 `provenance/sources.json` records each copied template file by hash. A file the
 template seeds once for the project to own, such as `CHANGELOG.md`, stays

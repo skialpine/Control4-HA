@@ -129,14 +129,14 @@ The HA connection waits for the template WebSocket deletion callback before
 reusing a probed URL. Virtual-clock tests cover automatic and manual port
 selection while exercising the template's socket cache.
 
-The WebSocket copy carries one change pending upstream in
-snap-one/drivers-common-public#20, with template issue
-finitelabs/control4-driver-template#319. After the upgrade response it reads any
-frames that arrived in the same read. Over plain HTTP, Home Assistant sends
-`auth_required` in that read on almost every connection (28 of 30 on the lab
-server). Without the change the challenge waited until Home Assistant closed the
-socket, and a Coordinator took minutes to sign in, or never did. Take the module
-as delivered once a template release includes the fix.
+The template's WebSocket reads any frames that arrive in the same read as the
+upgrade response
+([#321](https://github.com/finitelabs/control4-driver-template/pull/321), from
+template issue #319 and snap-one/drivers-common-public#20). Over plain HTTP,
+Home Assistant sends `auth_required` in that read on almost every connection (28
+of 30 on the lab server). Before the fix the challenge waited until Home
+Assistant closed the socket, and a Coordinator took minutes to sign in, or never
+did.
 
 The Coordinator uses the template's GitHub updater and update settings as
 delivered, wired as Finite Labs' ESPHome driver wires them: **Automatic
@@ -578,11 +578,29 @@ requests merged, and keeps the fourth pending. The diff under
   merged: a thermostat whose device doesn't run the schedule applies no
   scheduled preset, and its Until Next hold is released. The climate adapter
   already sets `device.schedule` from Scheduling Enabled.
-- [#314](https://github.com/finitelabs/control4-driver-template/pull/314) is
-  still pending. Its copies now carry the opt-ins its review asked for: the
-  Humidifier's profile sets `humidityOnDial` and `customHumidityModes`, and the
-  Thermostat's sets `customHumidityModes`, so each keeps the device's own
-  humidity modes and the Humidifier keeps humidity on the dial.
+- [#314](https://github.com/finitelabs/control4-driver-template/pull/314) was
+  still pending, and its copies carried the opt-ins its review asked for.
+
+### v0.10.11
+
+The diff from `5bc1ee3` (rewritten upstream as `e0bbd91`, the same tree) to
+v0.10.11 under `example-driver/drivers/example_light` is empty. The suite takes
+every copy as delivered; none is pending upstream.
+
+- [#314](https://github.com/finitelabs/control4-driver-template/pull/314)
+  merged: a humidity-only proxy, the device's humidity step and its own humidity
+  modes. Review renamed the dial option to `misreportHumidityAsTemperature`. The
+  Humidifier's profile sets it and `customHumidityModes`, and the Thermostat's
+  sets `customHumidityModes`, so each keeps the device's own humidity modes and
+  the Humidifier keeps humidity on the dial.
+- [#321](https://github.com/finitelabs/control4-driver-template/pull/321)
+  merged: the WebSocket reads a server's first frame when it arrives with the
+  upgrade response, the change the suite's copy carried.
+- [#317](https://github.com/finitelabs/control4-driver-template/pull/317) adds
+  `make next-tag`, which `documentation/build.md` now gives for the next release
+  tag.
+- [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
+  changes `lib.diagnostics`, which the open-source build doesn't render.
 
 ### Applying the rule by driver
 

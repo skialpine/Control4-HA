@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "5bc1ee3a000bebc7cd9604f300638c5431bbc78c",
+      "revision": "85838e7abe112c982a654625d84e8387c8fab94d",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "78f774bda922f1971522b93fd36671d54df3e359db7e7b24883599fda391d14a",
+          "sha256": "8f5300871e6b14b7f8eb4e6034ec140276e7853b2089ce3b79a8937548a3ce6f",
           "changes": "Unmodified copy"
         },
         {
@@ -215,8 +215,8 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "ea79c0dfbf2cf30da2a6e1514a2aa83b8363c6223af321ca155267102dac78fa",
-          "changes": "Documents the humidity-only proxy and its opt-ins; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "619a5183e39937929914da8a5fb4409387900dd1c47778a7d002ef1acd6e5d27",
+          "changes": "Unmodified copy"
         },
         {
           "path": ".gitignore",
@@ -227,12 +227,12 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "3853d4adb5ed586dc7914b1bb4e651c47129704da94b2ca4895b21a3feb17c45",
+          "sha256": "af885261e8ddbfa7872b7aa5e95665019dc703ac2ce80f073994aed1faf1bb10",
           "changes": "Unmodified copy"
         },
         {
           "path": "tools/package.py",
-          "source_path": "template/tools/package.py",
+          "source_path": "template/tools/package.py.jinja",
           "sha256": "e85d1636ae5ba1194886a6643ce032acd3b7b31cf7d21a69f317b2a7e7aadcb7",
           "changes": "Unmodified copy"
         },
@@ -244,7 +244,7 @@
         },
         {
           "path": "tools/test_package.py",
-          "source_path": "template/tools/test_package.py",
+          "source_path": "template/tools/test_package.py.jinja",
           "sha256": "ac3c27eced932911491267d9c2dcdf483bee3450f1e4ffc7912718ff4ffcc981",
           "changes": "Unmodified copy"
         },
@@ -491,7 +491,7 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "a877caf7e5b2a7f035e65e6abe1898ea2fc10ee644bc6aee49036a8fac501201",
+          "sha256": "5b588edbe3b4cb14172d07cc0869bd8241e5a67fe7965dfcf8ba27cb92ccbf32",
           "changes": "Unmodified copy"
         },
         {
@@ -874,7 +874,7 @@
         },
         {
           "path": ".github/workflows/label-release-pr.yml",
-          "source_path": "template/.github/workflows/label-release-pr.yml",
+          "source_path": "template/.github/workflows/label-release-pr.yml.jinja",
           "sha256": "df90c4e04ff8b282d12278f47a16ded1d37a1f5ee85e3c60d39419f14c8dacb3",
           "changes": "Unmodified copy"
         },
@@ -935,14 +935,14 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "ca091b5b2ef6c0e18fd7cb29ffb41995920244b02cfe1e92a324b7b6b242116e",
-          "changes": "Humidity-only proxy and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "98910f50ef8089161ee2265962489610d60910b0d6f28463194eb0b2c2ba422b",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/caps.lua",
           "source_path": "template/src/lib/thermostat/caps.lua",
-          "sha256": "1a3fc467fab2c72d637bcdb3e28fa8e3f750fbf2c489a9e755b8c7b0841a3ba9",
-          "changes": "Humidity-only proxy from driver.xml, the opt-in humidity dial and humidity modes, and the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "28a1c34f9e2b7d77df9912e8905a733e3d7e280362b68c504ee308076261f672",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/display.lua",
@@ -990,13 +990,13 @@
           "path": "src/lib/thermostat/presets.lua",
           "source_path": "template/src/lib/thermostat/presets.lua",
           "sha256": "3938cf92331bcca093c957ef27d388f449b1d34e6db442a4c657341091cbe8b1",
-          "changes": "Preset humidity on the device's humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/proxy.lua",
           "source_path": "template/src/lib/thermostat/proxy.lua",
-          "sha256": "135be6fb530fa462d0e9c1996ef2a8040f63c14e5b54bd7f83d6ee446d1664ad",
-          "changes": "Humidity-only proxy, with the opt-in humidity dial; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "80463a04dc46c60969e7860685978e506fc58c6ce5914d51842edd0e434012cd",
+          "changes": "Unmodified copy"
         },
         {
           "path": "src/lib/thermostat/scale.lua",
@@ -1013,14 +1013,14 @@
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "33f3088a5377c7fd1376ad8465166d23844bc43aa8c9147d691f90c59638677b",
-          "changes": "Annotations for the humidity-only proxy, the humidity dial and humidity modes opt-ins, and the humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "b69f4ea70f71981e1ef9421ca5fd1860e02df9752cf294daecddaadcc7334f6a",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/thermostat_conformance.lua",
           "source_path": "template/test/thermostat_conformance.lua",
-          "sha256": "78f4e7e984e6e13e655e12e189772bbb984dcdf9e14b86c5caa040d7b8ccbb0e",
-          "changes": "Cases for the humidity-only proxy and the humidity step; pending upstream in finitelabs/control4-driver-template#314"
+          "sha256": "0d8c3f3056818e37d550ed72517254ff7c4727fa050658f691b20f4083aec5c5",
+          "changes": "Unmodified copy"
         },
         {
           "path": "test/thermostat_drivers.lua",
@@ -1181,7 +1181,7 @@
     {
       "id": "vendor/control4",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "6f7e1e665177384c450b6f56ec6ac19a7c714eb1",
+      "revision": "85838e7abe112c982a654625d84e8387c8fab94d",
       "credit": "Snap One, LLC / Control4",
       "terms": "Retain Snap One copyright and the original terms; the project maintainer confirmed authorization for these copies in the public suite.",
       "permission": "established",
@@ -1193,8 +1193,8 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "d408057f79c7dfdc1916543eb7835f70ef11e1837044ff30e2acbbabc236226b",
-          "changes": "Reads frames that arrive with the upgrade response; pending upstream in snap-one/drivers-common-public#20"
+          "sha256": "dd126506c10174dacbb598f10d993bf9892d72c6533153bc45ac63da944ec680",
+          "changes": "Unmodified copy"
         },
         {
           "path": "vendor/drivers-common-public/global/url.lua",
