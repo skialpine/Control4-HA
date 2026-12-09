@@ -148,8 +148,10 @@ commit.
   scenes now copy and verify. Interrupted after the save and before the
   removal, the migration comes back in recovery with every original scene member
   in place. A Coordinator update during a pending lighting review kept the
-  review. The remaining items wait on restoring the project backup, the only way
-  out of recovery.
+  review. After the project backup was restored, the resumed migration found the
+  light's color-tracking coordinates reset. Director keeps one set per light,
+  the same in every scene, so the scene checks now ignore them. The migration
+  then moved both scenes and finished on its own.
 
 ## Workflow follow-up
 

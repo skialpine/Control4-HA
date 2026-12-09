@@ -51,8 +51,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Quick Setup checks a moved Turn On, Turn Off or Toggle inside an If block or a
   loop, as it does at the top level of a Programming event.
 - Migrating a color Light moves its Advanced Lighting scenes, whether a scene
-  sets the light's color or leaves it alone. Such a scene used to stop the
-  migration and ask you to move the light in Composer.
+  sets the light's color or leaves it alone, and after you restore a project
+  backup. Such a scene used to stop the migration and ask you to move the light
+  in Composer.
 
 ### Changed
 

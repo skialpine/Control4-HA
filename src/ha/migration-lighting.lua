@@ -465,6 +465,13 @@ local function sceneSettingsForComparison(expected, observed, exact)
       dropReadbackColor(sourceStep, currentStep)
     end
   end
+  local cached = validTrackingCoordinates(saved) and validTrackingCoordinates(actual)
+  if cached then
+    -- Director caches these per light: every scene on the light holds the same
+    -- values, and loading a project resets them to zero.
+    saved.track_color_x, saved.track_color_y = nil, nil
+    actual.track_color_x, actual.track_color_y = nil, nil
+  end
   if tonumber(saved.track_color_tracking) ~= 0 or tonumber(actual.track_color_tracking) ~= 0 then
     return saved, actual
   end
@@ -478,10 +485,7 @@ local function sceneSettingsForComparison(expected, observed, exact)
     end
     allColorDisabled = allColorDisabled and disabled
   end
-  if allColorDisabled and validTrackingCoordinates(saved) and validTrackingCoordinates(actual) then
-    -- These are cached tracking coordinates, shared across actions on this member.
-    saved.track_color_x, saved.track_color_y = nil, nil
-    actual.track_color_x, actual.track_color_y = nil, nil
+  if allColorDisabled and cached then
     -- Keep the existing native Off edit rule specific to a single replacement action.
     local sourceStep, replacementStep = savedSteps[1], actualSteps[1]
     local colorRate, levelRate = tonumber(replacementStep.colorRate), tonumber(replacementStep.levelRate)

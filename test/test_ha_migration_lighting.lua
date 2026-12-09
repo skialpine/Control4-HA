@@ -167,7 +167,7 @@ do
   C4.GetProjectItems, C4.SendUIRequest = readProject, readScene
 end
 
-T.section("Unused tracking coordinates may change for replacements and siblings")
+T.section("Valid tracking coordinates may change for replacements and siblings")
 do
   local function colorMember(id, tracked, enabled, x, y)
     return sceneMember(id, 750)
@@ -182,14 +182,14 @@ do
   end
   for _, case in ipairs({
     { 0, "False", 0.31, true },
-    { 1, "False", 0.31, false },
-    { 0, "True", 0.31, false },
+    { 1, "False", 0.31, true },
+    { 0, "True", 0.31, true },
     { 0, "False", "invalid", false },
   }) do
     local before = read(project(sceneAgent(colorMember(51, case[1], case[2], 0, 0))), 51)
     local after = read(project(sceneAgent(colorMember(52, case[1], case[2], case[3], 0.32))), 52)
     T.eq(
-      "replacement comparison tolerates only unused, valid tracking coordinates",
+      "replacement comparison tolerates only valid tracking coordinates",
       migration.compare(before, after, 51, 52),
       case[4]
     )
@@ -307,8 +307,8 @@ do
   )
   local active = step(40, 750, "True")
   local activeSaved = snapshot(51, first .. active, 0.2)
-  T.falsy(
-    "coordinate drift cannot be ignored if any step has active color",
+  T.truthy(
+    "Director's per-light coordinates may change beside an active color step",
     migration.compare(activeSaved, snapshot(52, spellings .. active, 0.4), 51, 52)
   )
   T.truthy(
