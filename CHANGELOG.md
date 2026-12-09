@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- The Light's **State** and **Available** variables follow the light, as the
+  Switch's do. They used to stay at Unknown and false, so Programming that read
+  them never saw the light's state.
+
 ## v2026120903 - 2026-12-09
 
 ### Fixed
