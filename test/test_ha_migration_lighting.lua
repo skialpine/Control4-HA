@@ -226,6 +226,30 @@ do
       false,
     },
     { "check color when the scene action is enabled", "True", 0, nil, color, false },
+    {
+      "accept readback-only color values an enabled X and Y color derives",
+      "True",
+      0,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.45</colorX><colorY>0.41</colorY>" .. color,
+      true,
+    },
+    {
+      "check the X and Y color itself",
+      "True",
+      0,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.30</colorX><colorY>0.41</colorY>" .. color,
+      false,
+    },
+    {
+      "accept derived color values while the scene tracks an X and Y color",
+      "True",
+      2,
+      "<colorX>0.45</colorX><colorY>0.41</colorY>",
+      "<colorX>0.45</colorX><colorY>0.41</colorY>" .. color,
+      true,
+    },
     { "check color while the scene tracks it", "False", 1, nil, color, false },
     { "reject an invalid readback value", "False", 0, nil, "<colorHue>invalid</colorHue>", false },
     { "retain an explicit saved value if the readback omits it", "False", 0, color, nil, false },
@@ -488,6 +512,32 @@ do
   log:setLogLevel("3 - Info")
   C4.GetProjectItems, C4.SendUIRequest, C4.SetTimer, C4.GetTickCount, print =
     originalItems, originalRequest, originalTimer, originalClock, originalPrint
+end
+
+T.section("A scene action's color is part of the edit that copies it")
+do
+  local function colored(color)
+    local member = sceneMember(51, 750):gsub("</element>", color .. "</element>")
+    local snapshot = codec.storedObject(codec.encode(migration.checkpoint(read(project(sceneAgent(member)), 51))))
+    return migration.directScenePlan(snapshot, 51)
+  end
+  local plans =
+    colored("<colorEnabled>True</colorEnabled><colorX>0.46</colorX><colorY>0.41</colorY><colorMode>1</colorMode>")
+  T.eq("an X and Y color is copied with its mode", plans and plans[1].element, {
+    level = 80,
+    level_rate = 750,
+    color_enabled = "True",
+    color_x = 0.46,
+    color_y = 0.41,
+    color_mode = 1,
+  })
+  plans = colored("<colorEnabled>False</colorEnabled>")
+  T.eq(
+    "an action that leaves color alone says so",
+    plans and plans[1].element,
+    { level = 80, level_rate = 750, color_enabled = "False" }
+  )
+  T.falsy("a color without X and Y is not copied", colored("<colorEnabled>True</colorEnabled><colorHue>40</colorHue>"))
 end
 
 T.section("Direct scene transfer verifies settings before removing the original member")

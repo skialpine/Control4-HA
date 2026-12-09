@@ -438,6 +438,17 @@ local function normalizeSteps(member, steps)
   end
 end
 
+-- Native readback can supply color values the project projection omitted.
+-- Keeps any value explicitly saved.
+local function dropReadbackColor(sourceStep, currentStep)
+  for _, field in ipairs({ "colorHue", "colorSaturation", "colorTemperature" }) do
+    local value = tonumber(currentStep[field])
+    if sourceStep[field] == nil and value and value >= 0 and value < math.huge then
+      currentStep[field] = nil
+    end
+  end
+end
+
 local function sceneSettingsForComparison(expected, observed, exact)
   local saved, actual = codec.storedObject(expected), codec.storedObject(observed)
   local savedSteps, actualSteps = sceneSteps(saved), sceneSteps(actual)
@@ -446,6 +457,14 @@ local function sceneSettingsForComparison(expected, observed, exact)
   end
   normalizeSteps(saved, savedSteps)
   normalizeSteps(actual, actualSteps)
+  for index, sourceStep in ipairs(savedSteps) do
+    local currentStep = actualSteps[index]
+    -- An action that keeps its color as X and Y, still compared, has hue,
+    -- saturation and temperature derived from them.
+    if sourceStep.colorX and sourceStep.colorY and currentStep.colorX and currentStep.colorY then
+      dropReadbackColor(sourceStep, currentStep)
+    end
+  end
   if tonumber(saved.track_color_tracking) ~= 0 or tonumber(actual.track_color_tracking) ~= 0 then
     return saved, actual
   end
@@ -453,18 +472,11 @@ local function sceneSettingsForComparison(expected, observed, exact)
   local allColorDisabled = true
   for index, sourceStep in ipairs(savedSteps) do
     local currentStep = actualSteps[index]
-    if colorDisabled(sourceStep) and colorDisabled(currentStep) then
-      -- Native readback can supply color values the project projection omitted.
-      -- Retain any value explicitly saved, even for a disabled action.
-      for _, field in ipairs({ "colorHue", "colorSaturation", "colorTemperature" }) do
-        local value = tonumber(currentStep[field])
-        if sourceStep[field] == nil and value and value >= 0 and value < math.huge then
-          currentStep[field] = nil
-        end
-      end
-    else
-      allColorDisabled = false
+    local disabled = colorDisabled(sourceStep) and colorDisabled(currentStep)
+    if disabled then
+      dropReadbackColor(sourceStep, currentStep)
     end
+    allColorDisabled = allColorDisabled and disabled
   end
   if allColorDisabled and validTrackingCoordinates(saved) and validTrackingCoordinates(actual) then
     -- These are cached tracking coordinates, shared across actions on this member.
@@ -622,6 +634,17 @@ local function singleElement(saved)
         end
         args[argument] = rate
       end
+    end
+    local enabled = element.colorEnabled ~= nil and tostring(element.colorEnabled):lower()
+    if enabled == "false" then
+      args.color_enabled = "False"
+    elseif enabled == "true" then
+      -- A color action is copied by its X and Y and the mode they were set in.
+      local x, y, mode = tonumber(element.colorX), tonumber(element.colorY), tonumber(element.colorMode)
+      if not (x and y and mode and x >= 0 and x <= 1 and y >= 0 and y <= 1) then
+        return
+      end
+      args.color_enabled, args.color_x, args.color_y, args.color_mode = "True", x, y, mode
     end
     return args
   end
@@ -955,12 +978,11 @@ local function stageScene(run, plan, current)
     return
   end
   local actual, expected = singleElement(current[new]), plan.element
-  if
-    not actual
-    or actual.level == expected.level
-      and actual.level_rate == expected.level_rate
-      and actual.color_rate == expected.color_rate
-  then
+  local editable = false
+  for argument, value in pairs(expected) do
+    editable = editable or actual and actual[argument] ~= value
+  end
+  if not editable then
     traceScene(
       "staged settings rejected",
       run.order[plan],

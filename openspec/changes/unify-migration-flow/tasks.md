@@ -142,6 +142,15 @@ commit.
   - Blinds→Garage, Event and Alarm Panel;
   - a Coordinator update during a pending Programming review.
 
+  Progress: the Light round found that the automatic scene move refused every
+  scene on a color light. The comparison counted color values Director derives
+  from X and Y, and the copy never set a step's color. Both are fixed and the
+  scenes now copy and verify. Interrupted after the save and before the
+  removal, the migration comes back in recovery with every original scene member
+  in place. A Coordinator update during a pending lighting review kept the
+  review. The remaining items wait on restoring the project backup, the only way
+  out of recovery.
+
 ## Workflow follow-up
 
 - Open the pull request when the tasks are done or blocked on the owner. Merge
