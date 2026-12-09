@@ -33,8 +33,10 @@ loads. Then check **Update Channel**, which starts at **Production**.
 
 Update by hand also when a certificate file is kept in Home Assistant
 Connection's folder rather than pasted into Properties, since an update replaces
-that folder. To go back to an earlier release, import its drivers by hand. After
-an update stopped partway or a return to an earlier release, check each affected
-driver's device, connections, control and state, and each driver's **Device
-Setup** tab. If you cannot restore a working setup, restore the project backup
-and import the drivers from the release it used.
+that folder. To go back to an earlier release, first set **Automatic Updates**
+to **Off**, or the next check installs the newer release again. Then import the
+earlier release's drivers by hand: Home Assistant Connection and each driver the
+project uses. After an update stopped partway or a return to an earlier release,
+check each affected driver's device, connections, control and state, and each
+driver's **Device Setup** tab. If you cannot restore a working setup, restore
+the project backup and import the drivers from the release it used.

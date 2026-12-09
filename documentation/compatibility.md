@@ -11,10 +11,13 @@ controller used Control4 OS 3.4.3. The
 checks from remaining Composer, Navigator and physical observations. A separate
 Director rehearsal also verified the manufacturer label update.
 
-HA Gesture Bridge 0.1.3 is the optional companion exercised on Home Assistant
-2026.11.1 and 2026.11.2. The isolated matrix exercised the built suite against
-both versions with simulated Director IPC. Check the exact release and test
-scope in the [first-demo record](first-demo-packages.md) before updating.
+The supported pair is Home Assistant 2026.12.0 with HA Gesture Bridge 0.1.4, the
+optional companion. Both were used for the release candidate's controller
+checks: clean installation, control of every device family, restart, reconnect,
+updates and rollback, and operation with HA Gesture Bridge disabled. Earlier
+records exercised HA Gesture Bridge 0.1.3 on Home Assistant 2026.11.1 and
+2026.11.2 with simulated Director IPC; see the
+[first-demo record](first-demo-packages.md).
 
 | Family      | Candidate package      | Intended first-demo path                                                                                                                            |
 | ----------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

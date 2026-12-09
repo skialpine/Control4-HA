@@ -1,6 +1,6 @@
 ---
 name: control4-ha-setup
-description: Guide installation, device selection, troubleshooting, and verified migration for the Home Assistant Connection, Light, and Switch drivers for Control4. Use for the Control4–Home Assistant integration, including HA Gesture Bridge paddles and indicators.
+description: Guide installation, device selection, troubleshooting, and verified migration for the Home Assistant drivers for Control4, from Home Assistant Connection and its Quick Setup to every driver it adds. Use for the Control4–Home Assistant integration, including HA Gesture Bridge paddles and indicators.
 ---
 
 # Home Assistant for Control4 setup

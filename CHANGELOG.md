@@ -20,6 +20,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- The requirements now name the tested versions: Home Assistant 2026.12.0 and HA
+  Gesture Bridge 0.1.4.
+- To go back to an earlier release, the update instructions now say to turn off
+  **Automatic Updates** first, so the next check doesn't reinstall the newer
+  release.
+- The setup skill covers every driver Quick Setup adds, not only the Light and
+  Switch, and points to the Installation Manual's chapter for each driver.
+
 ## v2026120904 - 2026-12-09
 
 ### Fixed

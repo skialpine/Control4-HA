@@ -14,6 +14,7 @@ checkout, read the same paths from the repository root.
 | Choose a native or companion device, recover selection, or program buttons and indicators | [Device Setup](https://github.com/skialpine/Control4-HA/blob/main/documentation/device-setup.md) |
 | Connect a paddle to an existing Control4 light or group | [Connected lighting](https://github.com/skialpine/Control4-HA/blob/main/documentation/connected-control4-lighting.md) |
 | Review the exact Quick Setup and switch migration steps in Composer | [Coordinator Documentation](https://github.com/skialpine/Control4-HA/blob/main/drivers/coordinator/www/documentation/index.md) |
+| Set up any kind of device, with its settings, Programming and limits | The Installation Manual PDF attached to the release, which has a chapter for each driver; the same text is on each driver's Documentation tab in Composer |
 | Check the current release channel and update behavior | [Update the drivers](https://github.com/skialpine/Control4-HA/blob/main/documentation/updates.md) |
 
 Use an assistant that loads Agent Skills, such as Codex or Claude Code. To

@@ -275,8 +275,8 @@ indicator keyboard recovery. The native Composer pass is recorded separately.
 
 | Task | Reuse this evidence | Still missing |
 | --- | --- | --- |
-| 8.4 | Published prerelease assets, same-day version ordering and channel selection passed. The draft workflow passed 28 cases, including simulated stable publication and a partial-upload resume. A read-only rerun verified the published prerelease assets. | Qualify a real stable promotion through the authorized release process. |
-| 11.4 | The packages, inventory, manuals, portable setup skill and compatibility report already have evidence. | Complete the qualification gates and deliver the matching package set. This is a handoff dependency. |
+| 8.4 | Published prerelease assets, same-day version ordering and channel selection passed. On candidate v2026120904-rc19, Update Drivers changed nothing on Production with no stable release, then finished a stopped update of 15 drivers on Prerelease without a downgrade. The draft workflow passed 28 cases, including simulated stable publication and a partial-upload resume. A read-only rerun verified the published prerelease assets. | Qualify a real stable promotion through the authorized release process. |
+| 11.4 | The packages, inventory, manuals, portable setup skill and compatibility report already have evidence. Candidate v2026120904-rc19 passed the controller, archive, version-pair, manual and Quick Start gates. [Release readiness](../../../documentation/release-readiness.md#candidate-v2026120904-rc19) | The release audit gate, then the stable release of the matching package set. |
 
 ### Final operator sessions
 

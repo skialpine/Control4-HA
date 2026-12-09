@@ -58,12 +58,14 @@ If these drivers help you, you can support the project:
 - Control4 OS 3.3.0 or later, and Composer Pro to set up the project
 - A current Home Assistant release that the Control4 controller can reach by
   host name or IPv4 address, over HTTP or HTTPS (tested with Home Assistant
-  2026.11)
+  2026.12.0)
 - A Home Assistant administrator account, to create a long-lived access token
 - Optional: the
   [HA Gesture Bridge](https://github.com/skialpine/HA-Gesture-Bridge)
   integration in Home Assistant, for wall switches, dimmers and remotes with
-  button presses and indicators
+  button presses and indicators (tested with HA Gesture Bridge 0.1.4). If Quick
+  Setup or Device Setup asks you to update the driver and HA Gesture Bridge to
+  compatible versions, install the HA Gesture Bridge release listed here
 - Optional: [Lock Code Manager](https://github.com/raman325/lock_code_manager)
   from the Home Assistant marketplace, for lock users and their codes under
   Manage Lock
@@ -436,6 +438,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Changed
+
+- The requirements now name the tested versions: Home Assistant 2026.12.0 and HA
+  Gesture Bridge 0.1.4.
+- To go back to an earlier release, the update instructions now say to turn off
+  **Automatic Updates** first, so the next check doesn't reinstall the newer
+  release.
+- The setup skill covers every driver Quick Setup adds, not only the Light and
+  Switch, and points to the Installation Manual's chapter for each driver.
 
 ## v2026120904 - 2026-12-09
 
