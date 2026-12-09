@@ -31,6 +31,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- The Light's **Entity Selection** list shows each device by name and room
+  instead of its Home Assistant ID. Choosing a device Home Assistant then
+  refuses keeps showing the device the light still controls.
+- A Switch command sent while the switch is unavailable, or before Home
+  Assistant is connected, now says why in **Last Command Result**, as the other
+  drivers do. It used to leave the previous result in place.
 - A Coordinator connected to Home Assistant over HTTP signs in at once. It used
   to miss Home Assistant's first message on almost every connection, so each
   reconnect took minutes and some never signed in. HTTPS was not affected.

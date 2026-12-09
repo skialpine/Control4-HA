@@ -116,9 +116,20 @@ function Adapter:_commandResult(command, status)
   end
 end
 
+-- Declines a command the switch cannot take now, saying why in Last Command
+-- Result: Home Assistant reports it unavailable, or the connection is down.
+function Adapter:unready()
+  if self.onResult then
+    self.onResult(self.reportedUnavailable and "unavailable" or "disconnected")
+  end
+  return false
+end
+
 function Adapter:command(action)
-  if self.destroyed or not self.state or not serviceActions[action] then
+  if self.destroyed or not serviceActions[action] then
     return false
+  elseif not self.state then
+    return self:unready()
   end
   local generation = self.generation
   local command = {
@@ -134,11 +145,14 @@ function Adapter:command(action)
   end, function()
     return not self.destroyed and generation == self.generation
   end, "switch." .. action)
-  if not sent and self.pending == command then
-    self.inFlight = self.inFlight - 1
-    self:_clearFeedback()
+  if not sent then
+    if self.pending == command then
+      self.inFlight = self.inFlight - 1
+      self:_clearFeedback()
+    end
+    return self:unready()
   end
-  return sent and generation == self.generation
+  return generation == self.generation
 end
 
 function Adapter:publish(state, event)
@@ -234,7 +248,7 @@ function Adapter:bind(consumer, entity, onResult, _, feedbackChanged)
     return
   end
   self:lost()
-  self.consumer, self.onResult = consumer, onResult
+  self.consumer, self.onResult, self.reportedUnavailable = consumer, onResult, nil
   self.feedbackUnavailable, self.feedbackChanged = nil, feedbackChanged
   self.entity = contract.loadDomain(entity) and entity or nil
 end
@@ -266,6 +280,7 @@ function Adapter:message(kind, data)
   if kind ~= "snapshot" and kind ~= "state" then
     return
   end
+  self.reportedUnavailable = data.state == "unavailable"
   if data.state ~= "on" and data.state ~= "off" then
     self:lost(self.entity)
     return

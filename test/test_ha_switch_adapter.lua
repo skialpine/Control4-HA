@@ -58,6 +58,14 @@ T.eq("On before snapshot", EC.TurnOn(), false)
 T.eq("relay before snapshot", ReceivedFromProxy(ids.relay, "CLOSE"), false)
 T.eq("Navigator before snapshot", ReceivedFromProxy(ids.proxy, "SELECT"), false)
 T.eq("no commands before snapshot", #rig.requests, 0)
+T.eq(
+  "each declined command asks to check the connection",
+  rig.results,
+  { "disconnected", "disconnected", "disconnected" }
+)
+while #rig.results > 0 do
+  table.remove(rig.results)
+end
 T.eq("no On or Off assertion", { TestCondition("IS_ON"), TestCondition("IS_OFF") }, { false, false })
 
 T.section("Only exact selected state publishes a native icon and confirmed relay")
@@ -124,9 +132,9 @@ T.eq("unavailable icon", rig.notes[#rig.notes], icon("unavailable", "Unavailable
 T.eq("native unavailable event", rig.events[#rig.events], ids.events.unavailable)
 T.eq("no guessed Off on loss", TestCondition("IS_OFF"), false)
 T.eq("no command on lost link", EC.TurnOff(), false)
-T.eq("late acceptance suppressed", #rig.results, 0)
+T.eq("a declined command says the switch is unavailable", rig.results, { "unavailable" })
 rig.requests[3].promise:resolve({})
-T.eq("loss retired unresolved request result", #rig.results, 0)
+T.eq("loss retired unresolved request result", rig.results, { "unavailable" })
 
 state("snapshot", "off")
 current = false
