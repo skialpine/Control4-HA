@@ -439,6 +439,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026120905 - 2026-12-09
+
 ### Changed
 
 - The requirements now name the tested versions: Home Assistant 2026.12.0 and HA
