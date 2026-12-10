@@ -1317,8 +1317,8 @@ native Director receipt support different parts of the qualification. Remaining
 first-demo checks include the full native mixed-project cutovers, the rendered
 Composer and Navigator screens, and physical indicators. The coordinated
 unattended installer also needs a supported Control4 installation interface. The
-[OpenSpec tasks](../openspec/changes/build-ha-driver-suite/tasks.md) track the
-handoff conditions.
+[OpenSpec tasks](../openspec/changes/archive/2026-12-10-build-ha-driver-suite/tasks.md)
+track the handoff conditions.
 
 ## Revision 2026-11-19 Quick Setup recovery
 
