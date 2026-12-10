@@ -439,6 +439,13 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026121002 - 2026-12-10
+
+### Changed
+
+- First stable release, with the same driver code as v2026121001. Drivers on the
+  **Production** update channel install it.
+
 ## v2026121001 - 2026-12-10
 
 ### Changed
