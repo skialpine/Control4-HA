@@ -170,7 +170,7 @@ Suite GA needs a qualified, published HA integration release, installed from its
 
 ### 10. Follow-up family roadmap after feedback
 
-Use the corresponding BP `Control4-HA-*` repository and its released driver to identify installer and homeowner tasks for each follow-up family. The [provenance inventory](../../../provenance/sources.json) pins all 13 BP repositories, including the initial Coordinator, Light and Switch and the shared Base reference. Apply the same common setup and feature-matrix standards to the nine follow-up families after feedback on the initial drivers. Check reuse terms before taking any source code.
+Use the corresponding BP `Control4-HA-*` repository and its released driver to identify installer and homeowner tasks for each follow-up family. The [provenance inventory](../../../../provenance/sources.json) pins all 13 BP repositories, including the initial Coordinator, Light and Switch and the shared Base reference. Apply the same common setup and feature-matrix standards to the nine follow-up families after feedback on the initial drivers. Check reuse terms before taking any source code.
 
 | Family | Native C4 expansion to assess against supported HA behavior |
 | --- | --- |
