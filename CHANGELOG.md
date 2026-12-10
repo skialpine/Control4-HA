@@ -20,6 +20,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- The README says the project is in beta, and that stable releases are the ones
+  to run while prereleases are previews for testing.
+
 ## v2026121002 - 2026-12-10
 
 ### Changed
