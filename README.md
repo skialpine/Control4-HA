@@ -450,6 +450,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026121003 - 2026-12-10
+
 ### Changed
 
 - The README says the project is in beta, and that stable releases are the ones
