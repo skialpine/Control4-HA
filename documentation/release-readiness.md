@@ -135,6 +135,20 @@ Checked on 2026-12-10 against Home Assistant 2026.12.0 and HA Gesture Bridge
   **Update Drivers** reinstalled the release, with every device connected again
   within a minute.
 
+### Stable promotion, 2026-12-10
+
+The first stable releases were published on 2026-12-10 from the qualified
+package set. Their driver code is byte for byte the code the 2026-12-10
+qualification checked; only the version number and documentation changed.
+
+- **Archives:** all 48 assets of each stable release match their published
+  SHA-256 digests, all 23 packages carry one version, and Home Assistant
+  Connection carries the other 22 byte for byte.
+- **Production channel:** a Control4 controller running the qualified prerelease
+  was set to **Production**. At a scheduled check it installed the newest stable
+  release by itself, with no downgrade. Every suite device then ran the stable
+  release, and each one that connects to Home Assistant was connected.
+
 HA Gesture Bridge needs a qualified, published release for general availability,
 installed from its repository. Its Marketplace listing is its own publication
 step and does not block the suite's general availability: the owner decided this
