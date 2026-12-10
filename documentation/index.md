@@ -7,6 +7,16 @@ ______________________________________________________________________
 > DISCLAIMER: This software is neither affiliated with nor endorsed by either
 > Control4 or Home Assistant.
 
+> [!IMPORTANT]
+> This project is in beta. Its drivers pass lab testing on Control4 controllers,
+> but few real projects run them yet. Two kinds of release are published:
+>
+> - **Stable releases** are the ones to run. GitHub marks the newest one
+>   **Latest**, and the drivers' default **Production** update channel installs
+>   only these.
+> - **Prereleases** are previews for testing. Choose the **Prerelease** update
+>   channel only if you want to help test them.
+
 Bring the devices you already run in
 [Home Assistant](https://www.home-assistant.io) into Control4. One driver,
 **Home Assistant Connection**, connects to your Home Assistant server on the
@@ -153,12 +163,13 @@ before you remove the original in Composer.
 ## Driver Installation
 
 > [!NOTE]
-> Current releases are prereleases for testing. Read the release notes before
-> changing an existing project, and keep a project backup.
+> Install the latest stable release. Prereleases are previews for testing. Read
+> the release notes before changing an existing project, and keep a project
+> backup.
 
-1. Download `HA.Coordinator.c4z` from the latest
-   [release](https://github.com/skialpine/Control4-HA/releases). It carries
-   every other driver in the suite.
+1. Download `HA.Coordinator.c4z` from the latest stable
+   [release](https://github.com/skialpine/Control4-HA/releases/latest). It
+   carries every other driver in the suite.
 
 1. In Home Assistant, check that each device you plan to use works, give it a
    name you will recognize, and set its area. A device whose area matches a
