@@ -13,13 +13,14 @@ troubleshooting, read the Installation Manual from the same release.
 
 - A Control4 controller on OS 3.3.0 or later, and Composer Pro for the project.
 - Home Assistant on your network, with the devices you want to use already
-  working there.
+  working there. This release is tested with Home Assistant 2026.12.0.
 - A Home Assistant administrator account, to create an access token.
 - `HA.Coordinator.c4z` from the release on
   [GitHub](https://github.com/skialpine/Control4-HA/releases). It carries every
   other driver in the suite.
 - Optional: the **HA Gesture Bridge** integration in Home Assistant, if you want
-  wall switches, dimmers or remotes with button presses and indicators.
+  wall switches, dimmers or remotes with button presses and indicators. This
+  release is tested with HA Gesture Bridge 0.1.4.
 
 ## 1. Prepare Home Assistant
 

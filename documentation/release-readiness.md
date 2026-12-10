@@ -27,20 +27,67 @@ since the run, naming the build each run used.
 
 - [ ] Run the release source and test audit on the candidate. Recheck fixes and
   resolve all Critical, High and Medium findings in scope.
-- [ ] Show clean installation, restart and reconnect, scene persistence, and a
+- [x] Show clean installation, restart and reconnect, scene persistence, and a
   suite update and recovery without Composer on a Control4 controller. A run
   counts for the candidate when the candidate's runtime code is unchanged since
   it; record the build each run used.
-- [ ] Verify the candidate's archives, provenance, install guide and rollback
+- [x] Verify the candidate's archives, provenance, install guide and rollback
   instructions, and list the device families the release supports.
-- [ ] Publish the supported Home Assistant and HA Gesture Bridge version pair.
+- [x] Publish the supported Home Assistant and HA Gesture Bridge version pair.
   Confirm the suite works with HA Gesture Bridge absent, and that an installer
   can identify an unsupported HA Gesture Bridge version.
-- [ ] Complete the installation, troubleshooting, upgrade and rollback manuals
+- [x] Complete the installation, troubleshooting, upgrade and rollback manuals
   and verify the portable setup skill against the published versions.
-- [ ] Follow the release's Quick Start on a Control4 controller from a project
+- [x] Follow the release's Quick Start on a Control4 controller from a project
   with no Home Assistant drivers to one light controlled from Control4, and
   record any step the manual is missing.
+
+### Revision 2026-12-09 qualification
+
+Checked on 2026-12-09 against Home Assistant 2026.12.0 and HA Gesture Bridge
+0.1.4. Every run below used the same published prerelease build. Documentation
+changed afterwards; runtime code did not.
+
+- **Archives:** all 48 release assets match their published SHA-256 digests. All
+  23 packages carry one version, Home Assistant Connection carries the other 22
+  byte for byte, and the release ZIP holds the same 23 packages and the 24
+  manuals.
+- **Quick Start and clean installation:** on a Control4 controller, every suite
+  device and every suite file in the driver store was removed. Home Assistant
+  Connection was installed from the release download and connected; the first
+  light was added by Quick Setup and switched from Control4, with its State and
+  Available variables following. Quick Setup then added one device of every
+  family, and Home Assistant Connection installed each driver file itself. The
+  manual had no missing step.
+- **Control:** Light, Switch, Fan, Blinds, Thermostat, Lock, Alarm Panel, Media
+  Player and Humidifier followed in Home Assistant. Sensor, Binary Sensor and
+  Event matched Home Assistant's state. Select's command was accepted by Home
+  Assistant; the lab's select entity ignores option changes even from Home
+  Assistant. Media Apps added Netflix to its room. Garage Door connected;
+  driving it needs a wired relay controller.
+- **Restart:** each of the 15 device drivers was replaced by the previous
+  prerelease's file and restarted connected.
+- **Update and recovery without Composer:** on Production, with no stable
+  release, **Update Drivers** changed nothing. After a change to Prerelease, it
+  returned the 15 drivers to the checked build in 21 seconds, with no downgrade.
+- **Rollback:** importing the previous Home Assistant Connection by hand kept it
+  connected and left the drivers it carries alone; **Update Drivers** brought it
+  back. The update guide now says to turn off **Automatic Updates** before going
+  back, since the next check would reinstall the newer release.
+- **Scene persistence:** an Advanced Lighting scene set the light to 35% before
+  and after the restarts.
+- **Reconnect:** after a Home Assistant restart, Home Assistant Connection and
+  all 14 devices were connected within 26 seconds, and control worked.
+- **HA Gesture Bridge absent:** with the integration disabled, Quick Setup
+  listed devices, added a light, and control worked.
+- **Unsupported HA Gesture Bridge:** a reply with another contract version is
+  reported as "Update the driver and HA Gesture Bridge to compatible versions"
+  in Quick Setup and Device Setup, and the requirements name the tested release.
+  The hub and selection tests feed a version-2 reply; a live version-2 Bridge
+  was not available.
+- **Manuals and setup skill:** the Quick Start, Installation Manual chapters and
+  setup skill were checked against these versions; the requirements now name
+  them.
 
 HA Gesture Bridge needs a qualified, published release for general availability,
 installed from its repository. Its Marketplace listing is its own publication
