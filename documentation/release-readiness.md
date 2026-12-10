@@ -25,7 +25,7 @@ since the run, naming the build each run used.
 
 ## General availability
 
-- [ ] Run the release source and test audit on the candidate. Recheck fixes and
+- [x] Run the release source and test audit on the candidate. Recheck fixes and
   resolve all Critical, High and Medium findings in scope.
 - [x] Show clean installation, restart and reconnect, scene persistence, and a
   suite update and recovery without Composer on a Control4 controller. A run
@@ -45,8 +45,10 @@ since the run, naming the build each run used.
 ### Revision 2026-12-09 qualification
 
 Checked on 2026-12-09 against Home Assistant 2026.12.0 and HA Gesture Bridge
-0.1.4. Every run below used the same published prerelease build. Documentation
-changed afterwards; runtime code did not.
+0.1.4. Every run below used the same published prerelease build. Afterwards only
+documentation and Home Assistant Connection's code changed; the other 22
+packages' code is byte for byte the same, and Home Assistant Connection was
+checked again in the 2026-12-10 qualification.
 
 - **Archives:** all 48 release assets match their published SHA-256 digests. All
   23 packages carry one version, Home Assistant Connection carries the other 22
@@ -88,6 +90,50 @@ changed afterwards; runtime code did not.
 - **Manuals and setup skill:** the Quick Start, Installation Manual chapters and
   setup skill were checked against these versions; the requirements now name
   them.
+
+### Release audit, 2026-12-09
+
+The release source and test audit ran on 2026-12-09, with each High finding
+rechecked in the code. Its findings were resolved as follows:
+
+- **Fixed:** Quick Setup and migration failures now name their cause and the
+  installer's next step; every Light has the same **ENTITY_ID** variable, and
+  its **State** and **Available** variables follow the light; indicator colors
+  set from Programming survive a reconnect; the Coordinator's driver file is a
+  thin entry point, with its logic in suite modules; an invalid fan **Speed
+  thresholds** value is reported; the Quick Setup benchmark runs again; and a
+  test no longer uses a real room name.
+- **Kept, with the reason:** the connection's own handler wrapper stays, because
+  a handler that fails must close the connection so that it reconnects; only its
+  comment was out of date. The repository's lab scripts stay as working code, by
+  the owner's decision.
+- **Out of scope for this release, with the reason:**
+  - A schedule preset keeps the cool setpoint Home Assistant reports, rather
+    than applying one Home Assistant doesn't report.
+  - Media Player's Automatic mode keeps its Apple TV default, which Apple TV
+    players without a remote entity rely on.
+  - Blinds keep the documented open and close relays; no fault was observed.
+  - Code paths for a Switch revision that never shipped are left for a separate
+    cleanup.
+
+### Revision 2026-12-10 qualification
+
+Checked on 2026-12-10 against Home Assistant 2026.12.0 and HA Gesture Bridge
+0.1.4, on the published prerelease that carries the thin Coordinator.
+
+- **Archives:** all 48 release assets match their published SHA-256 digests, all
+  23 packages carry one version, Home Assistant Connection carries the other 22
+  byte for byte, and only Home Assistant Connection's code differs from the
+  2026-12-09 build.
+- **Update without Composer:** a Control4 controller on the Prerelease channel
+  installed the release by itself at its scheduled check, and all 20 devices
+  reconnected.
+- **Home Assistant Connection:** Quick Setup listed devices; a light switched
+  off and on from Control4, with its **State**, **Available** and **ENTITY_ID**
+  variables correct; diagnostics, **Retry linked device connections**,
+  **Disconnect** and **Connect** worked; a property edit reconnected; and
+  **Update Drivers** reinstalled the release, with every device connected again
+  within a minute.
 
 HA Gesture Bridge needs a qualified, published release for general availability,
 installed from its repository. Its Marketplace listing is its own publication

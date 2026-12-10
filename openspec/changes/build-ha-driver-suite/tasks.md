@@ -276,7 +276,7 @@ indicator keyboard recovery. The native Composer pass is recorded separately.
 | Task | Reuse this evidence | Still missing |
 | --- | --- | --- |
 | 8.4 | Published prerelease assets, same-day version ordering and channel selection passed. In the 2026-12-09 qualification, Update Drivers changed nothing on Production with no stable release, then finished a stopped update of 15 drivers on Prerelease without a downgrade. The draft workflow passed 28 cases, including simulated stable publication and a partial-upload resume. A read-only rerun verified the published prerelease assets. | Qualify a real stable promotion through the authorized release process. |
-| 11.4 | The packages, inventory, manuals, portable setup skill and compatibility report already have evidence. The 2026-12-09 qualification passed the controller, archive, version-pair, manual and Quick Start gates. [Release readiness](../../../documentation/release-readiness.md#revision-2026-12-09-qualification) | The release audit gate, then the stable release of the matching package set. |
+| 11.4 | The packages, inventory, manuals, portable setup skill and compatibility report already have evidence. The 2026-12-09 and 2026-12-10 qualifications and the 2026-12-09 release audit passed every readiness gate. [Release readiness](../../../documentation/release-readiness.md#revision-2026-12-09-qualification) | The stable release of the matching package set. |
 
 ### Final operator sessions
 
