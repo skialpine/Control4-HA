@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "264092b0c4a07ef2a2b6921022ee04a40bedf378",
+      "revision": "9ae1f4af1f78cedcdaa54a8647dc5608f79b09e4",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "5a9d9f644cb00ad745a53012b60cc9a85cf4335716e0a210269b987b970dfdbd",
+          "sha256": "fc87252b4e1ed58ccb16c2ce416ee675526ac96fb6bd2cecb3fb6c13967c0b8f",
           "changes": "Unmodified copy"
         },
         {
@@ -815,7 +815,7 @@
         {
           "path": "src/lib/light/color.lua",
           "source_path": "template/src/lib/light/color.lua",
-          "sha256": "e05392009a334c6a5964384d299dcd4b7f9b273aa45254eb800ff4af0c664771",
+          "sha256": "248bc82ccb9e9a2d062ddc7b3c21820a31feccf68fd178b76b957f45482927db",
           "changes": "Unmodified copy"
         },
         {

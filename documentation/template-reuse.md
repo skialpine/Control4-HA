@@ -602,6 +602,20 @@ every copy as delivered; none is pending upstream.
 - [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
   changes `lib.diagnostics`, which the open-source build doesn't render.
 
+### v0.10.14
+
+The suite takes v0.10.14 as delivered; no copy is pending upstream. It changes
+nothing under `example-driver`.
+
+- [#331](https://github.com/finitelabs/control4-driver-template/pull/331): two
+  whites are alike within a 10 K step plus half a mired, so a light that takes
+  mireds and reports the Kelvin it rounded to isn't news. Many Home Assistant
+  integrations work in mireds, so an HA Light set to 6500 K can report 6493 K.
+  `test_ha_light_adapter.lua` covers it through the HA adapter, and the case
+  fails on v0.10.13. The allowance grows with the Kelvin, from about 15 K at
+  3000 K to about 31 K at 6500 K, so HA moving 3000 K to 2970 K is still told,
+  as the v0.10.13 case checks.
+
 ### v0.10.13
 
 The suite takes v0.10.12 and v0.10.13 as delivered; no copy is pending upstream.
