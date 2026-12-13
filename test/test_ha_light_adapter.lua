@@ -1161,7 +1161,8 @@ do
   local function tap(f, link)
     f.proxy:link(link, "DO_PUSH")
     f.proxy:link(link, "DO_CLICK")
-    f.clock.run(100)
+    -- Past the click rate: a light without transitions takes a white with no known start at its end.
+    f.clock.run(1000)
     return f.rpc().service_data
   end
   local function hue(data)
@@ -1269,6 +1270,33 @@ do
   f.proxy:link(links.hueOn, "DO_CLICK")
   f.clock.run(1000)
   T.eq("a Hue link on a light without color does nothing", #f.calls, before)
+  f.done()
+end
+
+T.section("A white HA moves a few Kelvin reaches the proxy")
+do
+  local f = fixture("light.white")
+  local attrs = {
+    supported_color_modes = codec.array({ "color_temp" }),
+    min_color_temp_kelvin = 2000,
+    max_color_temp_kelvin = 6500,
+    color_mode = "color_temp",
+    color_temp_kelvin = 3000,
+    brightness = 200,
+  }
+  f.state("on", attrs)
+  f.clock.run(1000)
+  f.proxy:mark()
+  attrs.color_temp_kelvin = 2970
+  f.state("on", attrs)
+  f.clock.run(1000)
+  local x, y = color.kelvinToXY(2970)
+  local notification = f.proxy:last("LIGHT_COLOR_CHANGED") or {}
+  T.eq("HA moving the white 30 K is told to the proxy once, at HA's white", {
+    f.proxy:count("LIGHT_COLOR_CHANGED"),
+    notification.LIGHT_COLOR_CURRENT_X,
+    notification.LIGHT_COLOR_CURRENT_Y,
+  }, { 1, x, y })
   f.done()
 end
 

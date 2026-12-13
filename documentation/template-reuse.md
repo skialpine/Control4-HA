@@ -602,6 +602,32 @@ every copy as delivered; none is pending upstream.
 - [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
   changes `lib.diagnostics`, which the open-source build doesn't render.
 
+### v0.10.13
+
+The suite takes v0.10.12 and v0.10.13 as delivered; no copy is pending upstream.
+The diff from v0.10.11 under `example-driver/drivers/example_light` changes only
+its DriverCentral documentation (license updates, Support Code, support
+contact), which the open-source build doesn't render.
+
+- [#330](https://github.com/finitelabs/control4-driver-template/pull/330): two
+  whites are alike only when they also read as one color temperature in the
+  controller's 10 K steps, in `Color.alike` and the Ledger. An HA Light whose
+  white HA moves a few Kelvin now tells the proxy. `test_ha_light_adapter.lua`
+  covers it through the HA adapter (HA moving 3000 K to 2970 K), and the case
+  fails on v0.10.11. The adapter already sent a white command a few Kelvin from
+  the one shown, so that half of the fix changes nothing here. A light without
+  transitions now takes a white with no known start at the end of the click rate
+  rather than at once, so the White link test waits past the rate.
+- [#327](https://github.com/finitelabs/control4-driver-template/pull/327): the
+  Build workflow uploads artifacts only after a finished build, passes no build
+  secrets to a Dependabot pull request and checks the StyLua download against
+  its sha256. The Build and Release workflows pin their third-party actions to
+  commit SHAs. The suite's workflows are all template copies, so no suite
+  workflow needs the same change.
+- [#325](https://github.com/finitelabs/control4-driver-template/pull/325) and
+  [#328](https://github.com/finitelabs/control4-driver-template/pull/328) change
+  only the template's example documentation.
+
 ### Applying the rule by driver
 
 Light uses `example_light` as its Light V2 reference. Keep native membership,

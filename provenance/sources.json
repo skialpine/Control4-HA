@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "85838e7abe112c982a654625d84e8387c8fab94d",
+      "revision": "264092b0c4a07ef2a2b6921022ee04a40bedf378",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "8f5300871e6b14b7f8eb4e6034ec140276e7853b2089ce3b79a8937548a3ce6f",
+          "sha256": "5a9d9f644cb00ad745a53012b60cc9a85cf4335716e0a210269b987b970dfdbd",
           "changes": "Unmodified copy"
         },
         {
@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "619a5183e39937929914da8a5fb4409387900dd1c47778a7d002ef1acd6e5d27",
+          "sha256": "1ecccbdfc830fb1766d09849560e382abb2f47f5fe611553190e33ce069aa203",
           "changes": "Unmodified copy"
         },
         {
@@ -257,7 +257,7 @@
         {
           "path": "tools/preprocess.py",
           "source_path": "template/tools/preprocess.py",
-          "sha256": "492a78c394bca8a7fc14e6e15a593694d2382ef133d8251a5c3354c49e93a6b0",
+          "sha256": "41f317076dd4846959592c3ead98f9643ca2c06f2a499c1a6cf31667877945dd",
           "changes": "Unmodified copy"
         },
         {
@@ -815,7 +815,7 @@
         {
           "path": "src/lib/light/color.lua",
           "source_path": "template/src/lib/light/color.lua",
-          "sha256": "24e08a431f08ada035faa3a907a90a9bb06973836c5ba0f60f694a6e26701b3c",
+          "sha256": "e05392009a334c6a5964384d299dcd4b7f9b273aa45254eb800ff4af0c664771",
           "changes": "Unmodified copy"
         },
         {
@@ -857,19 +857,19 @@
         {
           "path": "src/lib/light/ledger.lua",
           "source_path": "template/src/lib/light/ledger.lua",
-          "sha256": "91c0a198cd331160d42317299d6e1da82ad59a0f6fcf5af3c29a74e3f27d0004",
+          "sha256": "e4d3df064e255d1e95695589790726991b547198e395c435f4e58cb4c6549417",
           "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/release.yml",
           "source_path": "template/.github/workflows/release.yml",
-          "sha256": "04e8990beae0625bb35c16e06068d1da462eb4db2fbd84bc11ae3684230ffaa7",
+          "sha256": "a547deecd6ca1ad9f666e39807f083f1b0cac875171b14f39ba8329d56a2c2b5",
           "changes": "Unmodified copy"
         },
         {
           "path": ".github/workflows/build.yml",
           "source_path": "template/.github/workflows/build.yml.jinja",
-          "sha256": "892e12bf8a350861f6a427d3ec4d4b1bee18e7057265c37e9975a69ebc4da417",
+          "sha256": "deea9061e20dc055d173cb4ded75e8f56aebb3945f7391fd7dbdf69ce4c24484",
           "changes": "Unmodified copy"
         },
         {
