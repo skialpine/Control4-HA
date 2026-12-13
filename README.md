@@ -450,6 +450,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026121301 - 2026-12-13
+
 ### Fixed
 
 - An HA Light with color temperature shows its white when Home Assistant moves
