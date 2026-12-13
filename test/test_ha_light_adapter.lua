@@ -1300,4 +1300,34 @@ do
   f.done()
 end
 
+T.section("A white HA rounds to a whole mired keeps the Kelvin asked")
+do
+  local f = fixture("light.mireds")
+  local attrs = {
+    supported_color_modes = codec.array({ "color_temp" }),
+    min_color_temp_kelvin = 2000,
+    max_color_temp_kelvin = 6500,
+    color_mode = "color_temp",
+    color_temp_kelvin = 4000,
+    brightness = 200,
+  }
+  f.state("on", attrs)
+  f.clock.run(1000)
+  f.proxy:mark()
+  local x, y = color.kelvinToXY(6500)
+  f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = x, LIGHT_COLOR_TARGET_Y = y, LIGHT_COLOR_TARGET_MODE = 1 })
+  f.clock.run(5000)
+  T.eq("the white is asked of HA at 6500 K", f.rpc().service_data.color_temp_kelvin, 6500)
+  -- A light that takes mireds rests at 154 mireds, which HA reports as 6494 K.
+  attrs.color_temp_kelvin = 6494
+  f.state("on", attrs)
+  f.clock.run(1000)
+  local notification = f.proxy:last("LIGHT_COLOR_CHANGED") or {}
+  T.eq("the proxy keeps the 6500 K it asked for", {
+    notification.LIGHT_COLOR_CURRENT_X,
+    notification.LIGHT_COLOR_CURRENT_Y,
+  }, { x, y })
+  f.done()
+end
+
 T.finish()

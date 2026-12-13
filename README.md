@@ -450,6 +450,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- An HA Light keeps showing the white it was set to when its light works in
+  mireds and Home Assistant reports a few Kelvin off, such as 6494 K for 6500 K.
+
 ## v2026121301 - 2026-12-13
 
 ### Fixed
