@@ -612,8 +612,9 @@ nothing under `example-driver`.
   mireds and reports the Kelvin it rounded to isn't news. Many Home Assistant
   integrations work in mireds, so an HA Light set to 6500 K can report 6494 K.
   `test_ha_light_adapter.lua` covers it through the HA adapter, and the case
-  fails on v0.10.13. A white moved a few tens of Kelvin is still told, as the
-  v0.10.13 case checks.
+  fails on v0.10.13. The allowance grows with the Kelvin, from about 15 K at
+  3000 K to about 31 K at 6500 K, so HA moving 3000 K to 2970 K is still told,
+  as the v0.10.13 case checks.
 
 ### v0.10.13
 
