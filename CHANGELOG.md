@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026121302 - 2026-12-13
+
 ### Fixed
 
 - An HA Light keeps showing the white it was set to when its light works in
