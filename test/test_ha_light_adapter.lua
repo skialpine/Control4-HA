@@ -1273,7 +1273,7 @@ do
   f.done()
 end
 
-T.section("A white a few Kelvin off reaches the proxy and HA")
+T.section("A white HA moves a few Kelvin reaches the proxy")
 do
   local f = fixture("light.white")
   local attrs = {
@@ -1297,19 +1297,6 @@ do
     notification.LIGHT_COLOR_CURRENT_X,
     notification.LIGHT_COLOR_CURRENT_Y,
   }, { 1, x, y })
-  local before = #f.calls
-  x, y = C4:ColorCCTtoXY(3000)
-  f.proxy:send("SET_COLOR_TARGET", {
-    LIGHT_COLOR_TARGET_X = x,
-    LIGHT_COLOR_TARGET_Y = y,
-    LIGHT_COLOR_TARGET_MODE = 1,
-    LIGHT_COLOR_TARGET_COLOR_RATE = 0,
-  })
-  f.clock.run(100)
-  T.eq("a 3000 K command while the proxy shows 2970 K reaches HA", {
-    #f.calls - before,
-    f.rpc().service_data.color_temp_kelvin,
-  }, { 1, 3000 })
   f.done()
 end
 

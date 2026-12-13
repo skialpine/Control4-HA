@@ -613,10 +613,11 @@ contact), which the open-source build doesn't render.
   whites are alike only when they also read as one color temperature in the
   controller's 10 K steps, in `Color.alike` and the Ledger. An HA Light whose
   white HA moves a few Kelvin now tells the proxy. `test_ha_light_adapter.lua`
-  covers it through the HA adapter (HA moving 3000 K to 2970 K, then a 3000 K
-  command); the first case fails on v0.10.11. A light without transitions now
-  takes a white with no known start at the end of the click rate rather than at
-  once, so the White link test waits past the rate.
+  covers it through the HA adapter (HA moving 3000 K to 2970 K), and the case
+  fails on v0.10.11. The adapter already sent a white command a few Kelvin from
+  the one shown, so that half of the fix changes nothing here. A light without
+  transitions now takes a white with no known start at the end of the click rate
+  rather than at once, so the White link test waits past the rate.
 - [#327](https://github.com/finitelabs/control4-driver-template/pull/327): the
   Build workflow uploads artifacts only after a finished build, passes no build
   secrets to a Dependabot pull request and checks the StyLua download against
