@@ -1318,8 +1318,8 @@ do
   f.proxy:send("SET_COLOR_TARGET", { LIGHT_COLOR_TARGET_X = x, LIGHT_COLOR_TARGET_Y = y, LIGHT_COLOR_TARGET_MODE = 1 })
   f.clock.run(5000)
   T.eq("the white is asked of HA at 6500 K", f.rpc().service_data.color_temp_kelvin, 6500)
-  -- A light that takes mireds rests at 154 mireds, which HA reports as 6494 K.
-  attrs.color_temp_kelvin = 6494
+  -- A light that takes mireds rests at 154 mireds, which HA reports as 6493 K.
+  attrs.color_temp_kelvin = 6493
   f.state("on", attrs)
   f.clock.run(1000)
   local notification = f.proxy:last("LIGHT_COLOR_CHANGED") or {}
