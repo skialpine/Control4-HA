@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- An HA Light with color temperature shows its white when Home Assistant moves
+  it only a few Kelvin, such as from 3000 K to 2970 K, and a white command a few
+  Kelvin from the one shown reaches the light.
+
 ## v2026121003 - 2026-12-10
 
 ### Changed
