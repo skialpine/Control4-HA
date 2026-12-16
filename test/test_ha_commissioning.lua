@@ -1558,4 +1558,21 @@ do
   )
 end
 
+T.section("A refused transfer names its step and passes on what the driver didn't keep")
+do
+  local transfer = Transfer.new({ prefix = "test.transfer." })
+  local job = { phase = "confirm", promise = deferred.new() }
+  transfer.job = job
+  local failure
+  job.promise:next(nil, function(err)
+    failure = err
+  end)
+  transfer:finish(job, "configuration_unconfirmed", { rejected = { "Level" } })
+  T.eq("the failure, its step and the settings not kept", failure, {
+    kind = "configuration_unconfirmed",
+    step = "confirm",
+    rejected = { "Level" },
+  })
+end
+
 T.finish()

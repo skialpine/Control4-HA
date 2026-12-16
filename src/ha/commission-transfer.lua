@@ -22,11 +22,7 @@ function Transfer:finish(job, failure, detail)
   pcall(CancelTimer, self.hub.prefix .. "commission.offer")
   pcall(CancelTimer, self.hub.prefix .. "commission.readback")
   if failure then
-    local rejection = { kind = failure, step = job.phase }
-    for key, value in pairs(detail or {}) do
-      rejection[key] = value
-    end
-    job.promise:reject(rejection)
+    job.promise:reject(TableMerge({ kind = failure, step = job.phase }, detail))
   else
     job.promise:resolve(true)
   end

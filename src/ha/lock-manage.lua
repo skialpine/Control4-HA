@@ -69,12 +69,7 @@ end
 -- The app's own request, as its reply: Control4's lock drivers answer a user
 -- change with the params the app sent, in the user's slot.
 local function echo(params, slot)
-  local answer = {}
-  for key, value in pairs(params) do
-    answer[key] = value
-  end
-  answer.USER_ID = slot
-  return answer
+  return TableMerge(params, { USER_ID = slot })
 end
 -- What a user change did, in Last Command Result. A refused change says why
 -- through the shared refusal instead.

@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "9ae1f4af1f78cedcdaa54a8647dc5608f79b09e4",
+      "revision": "4be0622c7eb585ab5e7f2a46844b559601be57a0",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "fc87252b4e1ed58ccb16c2ce416ee675526ac96fb6bd2cecb3fb6c13967c0b8f",
+          "sha256": "de7fb56ba18aab48698099789669880178b5533f4f199f3a2ec48c086c13532d",
           "changes": "Unmodified copy"
         },
         {
@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "1ecccbdfc830fb1766d09849560e382abb2f47f5fe611553190e33ce069aa203",
+          "sha256": "2d29773fa037e912056da13822839fbcdbdb033c65104f3dd5d90e9d705edef2",
           "changes": "Unmodified copy"
         },
         {
@@ -353,7 +353,13 @@
         {
           "path": "test/test_c4_shim.lua",
           "source_path": "template/test/test_c4_shim.lua",
-          "sha256": "7234e357f20f1a7ae83d1bcf374f78c16481035e093305a4ce7f180314373f6a",
+          "sha256": "7f0144e6a417a2dddafe43b57281efdd97f22d82faf3c8af92bf09a433121793",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_table_merge.lua",
+          "source_path": "template/test/test_table_merge.lua",
+          "sha256": "afc25138967f9c4b445e2f9a5eafb243e4d0b6556668f988e2bf3251a527ef19",
           "changes": "Unmodified copy"
         },
         {
@@ -389,7 +395,7 @@
         {
           "path": "test/c4_shim.lua",
           "source_path": "template/test/c4_shim.lua",
-          "sha256": "3c8332b173448893e8e23e657ba4328de01870b9c5b937c588c964309ec09ab1",
+          "sha256": "b73552d59456ed4f8958c5846cc8c4a86104a04d4ff5692c03fb799bf8e52001",
           "changes": "Unmodified copy"
         },
         {
@@ -491,13 +497,13 @@
         {
           "path": "test/test_websocket.lua",
           "source_path": "template/test/test_websocket.lua",
-          "sha256": "5b588edbe3b4cb14172d07cc0869bd8241e5a67fe7965dfcf8ba27cb92ccbf32",
+          "sha256": "adab8800fca1cb2e3adfad62e8877768aed3f5eda15eba78ecbc8b492e94a769",
           "changes": "Unmodified copy"
         },
         {
           "path": "test/test_logging_levels.lua",
           "source_path": "template/test/test_logging_levels.lua",
-          "sha256": "3ab37fb96cdc23bdd75288facb7118f71b476f514072d558dcce8920b84e24c2",
+          "sha256": "3de52bcd7b34139a04a0eddd6bfb5ee2b789b769ead9d194f0047155da584412",
           "changes": "Unmodified copy"
         },
         {
@@ -569,7 +575,7 @@
         {
           "path": "src/lib/drivercentral.lua",
           "source_path": "template/src/lib/drivercentral.lua.jinja",
-          "sha256": "6f20b2a28b6345109736ed1920b5ac4d90a8be7618160a95d4b6d0baf2c1c7cc",
+          "sha256": "381e0c99752361adf9ca4cb3355486788c83da8e1f8aa2e99c9fcb97de1a3d56",
           "changes": "Unmodified copy"
         },
         {
@@ -623,7 +629,7 @@
         {
           "path": "src/lib/utils.lua",
           "source_path": "template/src/lib/utils.lua",
-          "sha256": "9b749c1900375ad4edcd006b5099596b3dc7d4f38442e600eb20c02c8e9965bb",
+          "sha256": "ad1c0146e1a8b166171290d1b7e46e10abea1f1864e64624c1b5c1235069b2e9",
           "changes": "Unmodified copy"
         },
         {
@@ -641,7 +647,7 @@
         {
           "path": "src/lib/logging.lua",
           "source_path": "template/src/lib/logging.lua",
-          "sha256": "f9b8056367e4400634689297b6e739c3e624553d4d843e37434580fcd00e7ca2",
+          "sha256": "10868d327e4373cdacdbcfd698017ddf92e0bfbecb2d3373c883ad6af69a0fe0",
           "changes": "Unmodified copy"
         },
         {
@@ -935,7 +941,7 @@
         {
           "path": "src/lib/thermostat.lua",
           "source_path": "template/src/lib/thermostat.lua",
-          "sha256": "98910f50ef8089161ee2265962489610d60910b0d6f28463194eb0b2c2ba422b",
+          "sha256": "e6581513d20236354ef20bd55e725fcf9ae159a971851221f8a70495d798dd2e",
           "changes": "Unmodified copy"
         },
         {
@@ -983,7 +989,7 @@
         {
           "path": "src/lib/thermostat/ledger.lua",
           "source_path": "template/src/lib/thermostat/ledger.lua",
-          "sha256": "96f55f49aea7d6b2faad8135869739632265ad7aefff7a16ebda99933df35596",
+          "sha256": "e2f32e0b143273c47f162817a695f81b1b6da6e6701c59715a88e87ad299bf5f",
           "changes": "Unmodified copy"
         },
         {
@@ -1013,7 +1019,7 @@
         {
           "path": "src/lib/thermostat/types.lua",
           "source_path": "template/src/lib/thermostat/types.lua",
-          "sha256": "b69f4ea70f71981e1ef9421ca5fd1860e02df9752cf294daecddaadcc7334f6a",
+          "sha256": "8cb0f1ff0fcb624046b788aa65e9535e4c05c2c77abc9a2f1d233d2493607eaa",
           "changes": "Unmodified copy"
         },
         {
@@ -1061,7 +1067,7 @@
         {
           "path": "test/test_callback_errors.lua",
           "source_path": "template/test/test_callback_errors.lua",
-          "sha256": "67e1e1339d94a910e1691d3a0206f1746918e1b0205cc2fb07fbcad4369cabaf",
+          "sha256": "a5c5fc09b20879b8acaa660d1a6468a891421e1c564dd35746d82b6216b8920a",
           "changes": "Unmodified copy"
         },
         {
@@ -1181,7 +1187,7 @@
     {
       "id": "vendor/control4",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "85838e7abe112c982a654625d84e8387c8fab94d",
+      "revision": "4be0622c7eb585ab5e7f2a46844b559601be57a0",
       "credit": "Snap One, LLC / Control4",
       "terms": "Retain Snap One copyright and the original terms; the project maintainer confirmed authorization for these copies in the public suite.",
       "permission": "established",
@@ -1193,7 +1199,7 @@
         {
           "path": "vendor/drivers-common-public/module/websocket.lua",
           "source_path": "template/vendor/drivers-common-public/module/websocket.lua",
-          "sha256": "dd126506c10174dacbb598f10d993bf9892d72c6533153bc45ac63da944ec680",
+          "sha256": "1cb4537e91dda510b5bf3ff4ff4599dc9b8f75462d7406b6fbc45ad78e085b88",
           "changes": "Unmodified copy"
         },
         {

@@ -602,6 +602,49 @@ every copy as delivered; none is pending upstream.
 - [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
   changes `lib.diagnostics`, which the open-source build doesn't render.
 
+### v0.10.15 to v0.10.17
+
+The suite takes v0.10.15, v0.10.16 and v0.10.17 as delivered; no copy is pending
+upstream. The example-driver changes are documentation only.
+
+- [#338](https://github.com/finitelabs/control4-driver-template/pull/338): the
+  vendored WebSocket reports an error in a driver's message, established,
+  offline and closed callbacks to `ON_HANDLER_ERROR`, which logs it at Error as
+  the other dispatchers do. Home Assistant Connection's message handler gets
+  this as is; `test_ha_connection.lua` checks a failing handler is logged and
+  the connection stays up, and the case fails on v0.10.14. The same pull
+  request:
+  - Adds `thermostat:bound()`, which forgets the last device's readings and
+    setpoints at a bind. The suite doesn't call it: choosing another entity
+    already ends the thermostat's windows through `lost()`, and the new entity's
+    first report tells the proxy its whole state, so a probe of HA Thermostat
+    showed the same notifications with and without it.
+  - Stops a thermostat answering a sensor output's read while offline. HA
+    Thermostat has a remote sensor input and no sensor output, so nothing
+    changes here.
+  - Reworks the blind library, which the suite doesn't use.
+  - Lists every template-managed file in CONTRIBUTING.
+- [#336](https://github.com/finitelabs/control4-driver-template/pull/336):
+  `TableMerge` returns a shallow merge of two tables. Commissioning's failure
+  detail and Manage Lock's echo of a user change use it in place of their own
+  copy loops.
+- [#335](https://github.com/finitelabs/control4-driver-template/pull/335): a log
+  message with no arguments is no longer formatted, so a `%` in it can't raise.
+  No suite log call has one.
+- [#334](https://github.com/finitelabs/control4-driver-template/pull/334): the
+  test shim gains DriverWorks servers and records `C4:FireEvent`. The suite
+  opens no server and fires its events by ID, so its tests don't need either.
+- [#337](https://github.com/finitelabs/control4-driver-template/pull/337)
+  re-vendors crypto and noiseprotocol, which the suite doesn't carry.
+- [#333](https://github.com/finitelabs/control4-driver-template/pull/333): the
+  WebSocket can open its connection to an address other than the URL host. The
+  suite doesn't use it, since HA Host is already the address the Coordinator
+  connects to.
+- [#332](https://github.com/finitelabs/control4-driver-template/pull/332)
+  changes only the example documentation. The suite's Log Mode entry already
+  says logging turns off after three hours, and only Home Assistant Connection
+  has Automatic Updates.
+
 ### v0.10.14
 
 The suite takes v0.10.14 as delivered; no copy is pending upstream. It changes

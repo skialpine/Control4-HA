@@ -53,6 +53,8 @@ with `copier update`.
   [Log Level](#log-level))
 - `lru.lua`: LRU cache utility
 - `persist.lua`: persistent storage abstraction
+- `proxy-capabilities.lua`: reads what `driver.xml` declares for the driver's
+  proxy
 - `redact.lua`: masks credentials in log lines below Ultra and in diagnostics
   reports
 - `support-code.lua`: the DriverCentral edition's Support Code, which this
@@ -90,26 +92,33 @@ with `copier update`.
   `#ifdef`/`#ifndef` branch took away, such as a `local function` inside an
   `#ifdef` that shared code calls. The tests load the source with every branch
   in, so they can't see it.
+- `globals.lua`: reads the globals out of each Lua file for `globals.py`
 - `package.py`: packaging helpers (driver.xml stamping, zip bundling)
 - `deps.py`: build preflight, checks the `.venv` against `requirements.txt`
 - `gen-squishy.lua`: auto-generates squishy files from driver.c4zproj
 - `github-markdown.css`: vendored stylesheet for the rendered docs
 - `github-setup`: checks the GitHub repo against the standard settings and
   prints the drift; `--apply` fixes it
-- `test_preprocess.py`: tests for `preprocess.py`'s `#embed` and
-  `#driver-filenames` directives
+- `icons.py`: `make icons`, which exports the icons from the repo's Sketch file
+- `support_code.py`: the DriverCentral edition's, which this repo doesn't use
+- `test_globals.py`, `test_package.py`, `test_preprocess.py` and
+  `test_support_code.py`: these tools' tests, which `make test` runs
 
 **Other:**
 
 - `.gitignore`, `LICENSE`, `CONTRIBUTING.md`
 - `requirements.txt`, the build-time Python dependency list
 - `test/testlib.lua`, `test/c4_fixtures.lua`, `test/c4_shim.lua`,
-  `test/run_test.sh`, `test/driver_restores_probe.lua`, and the
-  `test/test_*.lua` suites covering shared code
+  `test/run_test.sh`, `test/driver_restores_probe.lua`,
+  `test/values_harness.lua`, and the `test/test_*.lua` suites covering shared
+  code
 - `test/light_proxy_fake.lua`, `test/light_rig.lua`, `test/light_group_rig.lua`,
   `test/light_drivers.lua`, `test/light_conformance.lua`,
   `test/test_light_conformance.lua`, `test/light_contract_cases.lua` and
   `test/light_setup/`, the Light V2 conformance kit
+- `test/thermostat_proxy_fake.lua`, `test/thermostat_rig.lua`,
+  `test/thermostat_drivers.lua`, `test/thermostat_conformance.lua` and
+  `test/test_thermostat_conformance.lua`, the thermostatV2 conformance kit
 - `.copier-answers.yml`, which Copier maintains; never edit it by hand
 
 ### What's Driver-Specific (Yours to Edit)
@@ -528,10 +537,13 @@ at any time, and never makes the thermostat connected.
 
 `Thermostat.new(adapter, profile)` runs once, at the driver chunk's top level.
 `thermostat:start()` runs in `OnDriverLateInit`, and `thermostat:reset()` from
-Reset Driver. Every temperature the library takes or gives is in degrees
-Celsius. A device whose own unit is Fahrenheit declares `reportScale = "F"`, so
-the proxy is told its readings and setpoints in Fahrenheit, to two decimals
-rather than the display's resolution, and converts them once.
+Reset Driver. A driver that gets its device over a connection calls
+`thermostat:bound()` when that is bound, so nothing the last device reported is
+told as the new one's. Every temperature the library takes or gives is in
+degrees Celsius. A device whose own unit is Fahrenheit declares
+`reportScale = "F"`, so the proxy is told its readings and setpoints in
+Fahrenheit, to two decimals rather than the display's resolution, and converts
+them once.
 
 The library reads `driver.xml`'s capabilities from its proxy the first time it
 needs them, and holds them to its checks: each capability the thermostat needs
