@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026121501 - 2026-12-15
+
 ### Fixed
 
 - Home Assistant Connection logs an error, at Error, when handling a message
