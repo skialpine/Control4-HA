@@ -26,7 +26,7 @@ KNOWN = set(
     " InstallDrivers IsList ONE_HOUR ParseDeviceIdPropertyList ParseXml PersistData"
     " RefreshNavs RegisterVariableListener reject RenameDevice resolve"
     " Select SendSecretToDevice SendSecretToProxy SendToDevice SendToProxy SendUIRequest"
-    " SensorValueParams SetPropertyVisible SetTimer ShowOnlyInRoom TableDeepCopy"
+    " SensorValueParams SetPropertyVisible SetTimer ShowOnlyInRoom TableDeepCopy TableMerge"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"
     " UnregisterVariableListener UpdateProperty XMLTag"
     # The template updater's names, and the repository the Coordinator's entry file sets

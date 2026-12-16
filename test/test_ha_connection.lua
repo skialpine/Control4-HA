@@ -395,6 +395,23 @@ do
   connection:destroy()
 end
 
+T.section("a message handler's error is logged and the connection stays up")
+do
+  local connection, ws = start()
+  upgrade(ws, nil, frame('{"type":"auth_required"}'))
+  deliver(ws, '{"type":"auth_ok"}')
+  connection.onMessage = function()
+    error("fixture handler failure")
+  end
+  local before = #captured
+  deliver(ws, '{"type":"event"}')
+  local text = table.concat(captured, "\n", before + 1)
+  T.contains("the error is logged with the callback it came from", text, "WebSocket.ProcessMessage Lua error:")
+  T.contains("and its text", text, "fixture handler failure")
+  T.eq("the connection stays up", connection.state, "connected")
+  finish(connection)
+end
+
 T.section("credentials and private messages are absent below Ultra")
 local output = table.concat(captured, "\n")
 T.excludes("token not logged", output, token)

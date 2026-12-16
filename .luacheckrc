@@ -57,7 +57,7 @@ read_globals = {
   "SendSecretToProxy", "SendToDevice", "SendToNetwork", "SendToProxy", "SendUIRequest",
   "SensorValueParams", "Serialize", "SerializeSafe", "SetDeviceProperties", "SetPropertyVisible",
   "SetTimer", "SetVariable", "ShowOnlyInRoom", "ShowPopupEverywhere", "SortList", "TC", "TableDeepCopy",
-  "TableKeys", "TableLength", "TableMap", "TableReverse", "TableValues", "TagCharsByAscii",
+  "TableKeys", "TableLength", "TableMap", "TableMerge", "TableReverse", "TableValues", "TagCharsByAscii",
   "TemperatureScaleLetter", "Timer", "TimerFunctions", "ToCelsius", "URLDecode", "URLEncode",
   "USER_AGENT", "USE_NEW_URL", "UniqueList", "UnlockC4ZRoot", "UnregisterDeviceEvent",
   "UnregisterVariableListener", "UpdateProperty", "UpdatePropertyList", "ValidVarTypes",

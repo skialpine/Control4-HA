@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Home Assistant Connection logs an error, at Error, when handling a message
+  from Home Assistant fails. Before, the message was dropped with nothing in the
+  log.
+
 ## v2026121302 - 2026-12-13
 
 ### Fixed
