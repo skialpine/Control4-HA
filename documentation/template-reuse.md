@@ -602,6 +602,22 @@ every copy as delivered; none is pending upstream.
 - [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
   changes `lib.diagnostics`, which the open-source build doesn't render.
 
+### v0.10.17 to v0.10.18
+
+The suite takes
+[v0.10.18](https://github.com/finitelabs/control4-driver-template/tree/e893703902d9e391c56c2071540a2498f3a26dde)
+as delivered. The diff under `example-driver/drivers/example_light` is empty. No
+example changes need to move into the HA adapter.
+
+The Light library keeps the selected color while dimming. The suite runs the
+updated `test/light_conformance.lua` cases through its Light adapter and takes
+the matching `test/test_light_api_contract.lua` from the same revision. The
+companion, room visibility and update settings tests cover the other library
+changes. The build uses the template's driver names for document titles. The Fan
+variants share the `HA Fan` title through the template's `pdf` setting. Without
+it each speed gets a different HTML title and the package comparison in
+`tools/check_packages.py` fails.
+
 ### v0.10.15 to v0.10.17
 
 The suite takes v0.10.15, v0.10.16 and v0.10.17 as delivered; no copy is pending

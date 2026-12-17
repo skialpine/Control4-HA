@@ -1,4 +1,5 @@
 {
+  "pdf": "HA Fan",
   "variants": [
     { "suffix": "", "PACKAGE": "HA.Fan", "SPEEDS": "6", "SPEED_NAMES": "1,2,3,4,5,6" },
     { "suffix": "1-speed", "PACKAGE": "HA.Fan.1-speed", "SPEEDS": "1", "SPEED_NAMES": "On" },

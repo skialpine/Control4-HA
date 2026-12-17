@@ -22,6 +22,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- All HA Fan speeds share one documentation PDF.
+- HA Light keeps the selected color when you dim a color light.
 - HA Light and Switch now list the same named button gestures. HA Light
   separates single paddle taps from hold releases. If you used release for a
   single tap, move that action to **Top - 1 tap** or **Bottom - 1 tap**.
