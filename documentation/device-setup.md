@@ -44,11 +44,16 @@ and no load defaults to **Buttons only**.
 
 ### Program button presses
 
-In Composer **Programming**, select the Light or Switch and look for the button
-and tap count, such as **Bottom - 3 taps**. Choose single, double or triple
-taps, hold or release, depending on what the selected device reports through HA
-Gesture Bridge. Refresh Composer after choosing a new device if its events do
-not appear.
+In Composer **Programming**, select the Light or Switch. Choose the button and
+tap count, such as **Top - 1 tap** or **Bottom - 3 taps**. Custom button names
+replace Top and Bottom. Hold and release have separate events. The choices
+follow what HA Gesture Bridge reports. Refresh Composer after choosing a new
+device if its events do not appear.
+
+On a Light, native double taps, triple taps, holds, releases and Toggle button
+actions still run. Assign each action in one place to avoid running it twice. If
+you used release for a single paddle tap, move that action to the matching **1
+tap** event.
 
 ### Replace a legacy Home Assistant driver
 

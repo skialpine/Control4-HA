@@ -224,7 +224,25 @@ T.eq(
   { releasesBefore + 3, "top" }
 )
 
-T.section("Light native programming survives reload without duplicate events on new projects")
+T.section("The Light and Switch setup paths declare the same button events")
+do
+  local Setup = require("ha.setup")
+  for _, family in ipairs({ "light", "switch" }) do
+    local setup = Setup.new(family, nil, require("ha." .. family .. "-adapter").new())
+    local baseline = frame(1)
+    local id = family .. "-buttons"
+    baseline.attributes.bridge_control_id = id
+    setup.gestures:bind({ gesture_entity_id = entity, control_id = id, device_id = device })
+    setup.gestures:message("snapshot", baseline, true)
+    for key, definition in pairs(formatter.capabilities(baseline.attributes)) do
+      local row = setup.gestures.registered[key]
+      T.eq(family .. " declares " .. key, row and row.id and ShimEvents()[row.id].name, definition.name)
+    end
+    setup:destroy()
+  end
+end
+
+T.section("Light and Switch share explicit events while saved Light actions still run")
 do
   local Light = require("ha.light-adapter")
   local native = {}
@@ -236,7 +254,6 @@ do
   end
   local saved
   local lightOptions = {
-    nativeAction = Light.nativeAction,
     publishNative = deliver,
     savedLightEvents = function()
       return saved
@@ -263,13 +280,14 @@ do
     return delta
   end
   T.eq("current suite custom program ID is also retained", verify(control), 1)
-  T.eq("fresh Light uses native Composer trigger once", verify("new-paddle"), 0)
+  T.eq("fresh Light also fires the same explicit double tap as Switch", verify("new-paddle"), 1)
   saved = {
     version = 1,
     next_event_id = 1202,
     allocations = { ["original/five/press_2"] = 1200, ["original/bottom/press_2"] = 1201 },
   }
-  T.eq("prototype standard tap keeps native proxy event", verify("original"), 0)
+  T.eq("prototype standard tap has one explicit event", verify("original"), 1)
+  T.eq("prototype double tap uses its reserved ID", fired[#fired - 1], 1201)
   T.eq("prototype fifth button fires its saved Composer ID", fired[#fired], 1200)
   local function single(id, button)
     local current = Gestures.new(lightOptions)

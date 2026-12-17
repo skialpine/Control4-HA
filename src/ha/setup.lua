@@ -105,7 +105,6 @@ function Setup.new(family, publish, adapter)
     savedLightEvents = family == "light" and function()
       return type(PersistData) == "table" and PersistData.DimmerGestureEventIDs or nil
     end or nil,
-    nativeAction = adapter and adapter.nativeAction,
     publishNative = adapter and adapter.publishNative and function(occurrence)
       if self.consumer:_current() then
         adapter:publishNative(occurrence)
