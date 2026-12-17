@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- HA Light now separates single paddle taps from hold releases. If you used
+  release for a single tap, move that action to **Top - 1 tap** or **Bottom - 1
+  tap**.
+
 ## v2026121501 - 2026-12-15
 
 ### Fixed

@@ -26,9 +26,14 @@ Warmer tap works. These links don't light the button's LED.
 If the selected light offers effects, choose **Effect** in Navigator to apply
 one. The displayed effect follows Home Assistant.
 
-In Composer Programming, select the Light to use the top, bottom or toggle
-paddle’s tap, double-tap, triple-tap, hold or release. Additional buttons and
-gestures appear under their own names when the wall control supports them.
+In Composer Programming, select the Light. For a single paddle tap, choose **Top
+\- 1 tap** or **Bottom - 1 tap**. Custom button names replace Top and Bottom. Use
+the button release event for the end of a hold. If you used a release action for
+a single tap, move that action to the matching single tap.
+
+Double taps, triple taps, holds and the toggle button keep their existing
+events. Additional buttons and gestures appear when the wall control supports
+them.
 
 <!-- #embed ../../../../documentation/device-setup.md -->
 

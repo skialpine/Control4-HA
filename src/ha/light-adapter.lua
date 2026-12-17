@@ -573,12 +573,16 @@ function Adapter:_button(role, action, identity)
   return false
 end
 
--- Native proxy ACTION values 2, 3 and 4 are completed single, double and triple taps.
 function Adapter.nativeAction(occurrence)
   if not occurrence.role or Buttons[occurrence.role:upper()] == nil then
     return
   end
   if occurrence.kind == "press" and occurrence.press_count >= 1 and occurrence.press_count <= 3 then
+    -- Light V2 runs the paddle release script for ACTION 2. Let the shared
+    -- gesture registry declare and fire a distinct single tap instead.
+    if occurrence.press_count == 1 and (occurrence.role == "top" or occurrence.role == "bottom") then
+      return
+    end
     return occurrence.press_count + 1
   elseif occurrence.kind == "hold_start" then
     return Buttons.PRESS

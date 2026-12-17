@@ -145,7 +145,6 @@ do
   f.state("off")
   for _, role in ipairs({ "top", "bottom", "toggle" }) do
     for _, event in ipairs({
-      { "press", 1, 2 },
       { "press", 2, 3 },
       { "press", 3, 4 },
       { "hold_start", false, 1 },
@@ -158,6 +157,13 @@ do
       })
     end
   end
+  f.proxy:mark()
+  for _, role in ipairs({ "top", "bottom" }) do
+    f.adapter:publishNative({ role = role, kind = "press", press_count = 1 })
+  end
+  T.eq("single taps cannot trigger the native release action", f.proxy:count("BUTTON_ACTION"), 0)
+  f.adapter:publishNative({ role = "toggle", kind = "press", press_count = 1 })
+  T.eq("toggle keeps its native click", f.proxy:last("BUTTON_ACTION"), { BUTTON_ID = 2, ACTION = 2 })
   f.proxy:mark()
   f.adapter:publishNative({ role = "bottom", kind = "press", press_count = 4 })
   f.adapter:publishNative({ button_id = "additional", kind = "press", press_count = 1 })
