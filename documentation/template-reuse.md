@@ -974,3 +974,9 @@ template implementation with these project-specific choices.
 Native verification remains open for Navigator visibility and the thermostat
 action. Check other rooms before and after a fresh add. Run the action only on
 an unassigned test thermostat and check both room connections in Composer.
+
+## Extend Template v0.0.4
+
+The extension now tests against Finite Labs v0.10.25. Copier changed only the
+extension version in the answers file. The generated modules, tests and Finite
+Labs base are unchanged. The example light has no changes to import.
