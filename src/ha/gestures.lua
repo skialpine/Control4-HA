@@ -71,6 +71,8 @@ function Gestures:bind(config)
   if not (contract.entity(entity) and entity:match("^event%.") and gestureContract.identity(control)) then
     entity, control, device = nil, nil, nil
   end
+  local programming = config and config.programming_control_id
+  self.programming = gestureContract.identity(programming) and programming or control
   if control ~= self.control or device ~= self.device then
     self.session, self.revision, self.sequence, self.registered = nil, nil, 0, {}
     self.retired = LRU:new(32)
@@ -90,7 +92,7 @@ function Gestures:declare(definitions)
     return true
   end
   table.sort(changed)
-  local namespace = "HA Gesture " .. self.control
+  local namespace = "HA Gesture " .. self.programming
   local stored = events:getEvents()
   local previous = stored[namespace] or {}
   -- Template dynamic event IDs occupy 10–999. Static state events start at
@@ -100,7 +102,7 @@ function Gestures:declare(definitions)
     return false
   end
   local function originalID(event)
-    return saved[self.control .. "/" .. event]
+    return saved[self.programming .. "/" .. event]
   end
   local allocated, required = 0, 0
   for _, group in pairs(stored) do

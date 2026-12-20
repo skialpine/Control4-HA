@@ -535,6 +535,10 @@ function Setup:start()
 end
 
 function Setup:commit(config, manual, verified)
+  -- A reviewed repair changes the input, but existing Programming belongs to this driver.
+  if verified and config.gesture_entity_id then
+    config.programming_control_id = self.config.programming_control_id or self.config.control_id
+  end
   if self.originalMode then
     config.prototype_mode = Prototype.mode(self.originalMode)
     config.prototype_mode_override = config.prototype_mode ~= "connected"

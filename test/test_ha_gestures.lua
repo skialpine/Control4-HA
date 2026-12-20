@@ -318,6 +318,19 @@ do
   local top = single("new-paddle", "top")
   T.truthy("paddles have independent tap events", top ~= single("new-paddle", "bottom"))
   T.eq("single tap keeps its ID on reload", single("new-paddle", "top"), top)
+  local previous = codec.decode(codec.encode(config))
+  config.control_id = "replacement"
+  local setup = setmetatable({ config = previous, activateSaved = function() end }, require("ha.setup"))
+  local verified
+  setup:commit(config, "", function(ok)
+    verified = ok
+  end)
+  ShimPersistLand()
+  clock.run(100)
+  T.eq("replacement stored", verified, true)
+  config = codec.decode(C4:PersistGetValue("HA.DeviceSelection", true))
+  T.eq("a repaired paddle fires the programmed ID after reload", single("replacement", "top"), top)
+  config.programming_control_id = nil
   saved.allocations["original/bottom/press_1"] = 1202
   saved.next_event_id = 1203
   T.eq("prototype single tap reuses its reserved ID", single("original", "bottom"), 1202)
