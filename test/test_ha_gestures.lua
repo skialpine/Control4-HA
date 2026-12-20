@@ -319,18 +319,31 @@ do
   T.truthy("paddles have independent tap events", top ~= single("new-paddle", "bottom"))
   T.eq("single tap keeps its ID on reload", single("new-paddle", "top"), top)
   local previous = codec.decode(codec.encode(config))
+  previous.key = "old"
+  previous.controlled_load_origin = "explicit_link"
+  previous.controlled_load = { entity_id = "light.original", domain = "light" }
   config.control_id = "replacement"
-  local setup = setmetatable({ config = previous, activateSaved = function() end }, require("ha.setup"))
+  config.controlled_load_origin = "explicit_link"
+  config.controlled_load = { entity_id = "light.other", domain = "light" }
+  local setup = require("ha.setup").new("light")
+  setup.config, setup.manual, setup.failures = previous, "", { ["light.original"] = "not_found" }
+  function setup.consumer.readiness:view()
+    return { binding = true, transport = true }
+  end
+  T.eq("a missing linked load does not authorize remote replacement", setup:missingSelection(previous.key), false)
+  setup.failures = { [entity] = "not_found" }
+  function setup:activateSaved() end
   local verified
-  setup:commit(config, "", function(ok)
+  setup.consumer.options.applyCommission(config, nil, previous.key, function(ok)
     verified = ok
   end)
   ShimPersistLand()
   clock.run(100)
   T.eq("replacement stored", verified, true)
   config = codec.decode(C4:PersistGetValue("HA.DeviceSelection", true))
+  T.eq("repair preserves the installer-linked load", config.controlled_load, previous.controlled_load)
   T.eq("a repaired paddle fires the programmed ID after reload", single("replacement", "top"), top)
-  config.programming_control_id = nil
+  config.programming_control_id, config.controlled_load, config.controlled_load_origin = nil, nil, nil
   saved.allocations["original/bottom/press_1"] = 1202
   saved.next_event_id = 1203
   T.eq("prototype single tap reuses its reserved ID", single("original", "bottom"), 1202)

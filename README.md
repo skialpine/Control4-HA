@@ -472,7 +472,7 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
-- Fixed lost gesture Programming when replacing a missing remote.
+- Fixed replacement remotes losing Programming or changing linked lights.
 - Fixed Quick Setup changing visibility in unrelated rooms when adding devices.
 - Fixed replacement choices for button remotes that control a separate light.
 - Fixed dimming when a button is held during a fade or a ramp starts twice.

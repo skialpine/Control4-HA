@@ -104,6 +104,9 @@ function Setup:missingSelection(key)
     local facts = self.consumer.readiness:view(entity)
     return facts.binding and facts.transport and not facts.snapshot
   end
+  if config.controlled_load_origin == "explicit_link" then
+    return missing(config.gesture_entity_id)
+  end
   return missing(config.controlled_load and config.controlled_load.entity_id) or missing(config.gesture_entity_id)
 end
 
@@ -160,15 +163,23 @@ function Setup.new(family, publish, adapter)
     end,
     stageSettings = adapter and adapter.stageMigrationSettings,
     applyCommission = function(config, settings, previous, done)
-      if
-        previous
-        and (
+      if previous then
+        local prior = self.config
+        if
           not self:missingSelection(previous)
-          or (self.config.gesture_entity_id ~= nil) ~= (config.gesture_entity_id ~= nil)
-          or (self.config.controlled_load ~= nil) ~= (config.controlled_load ~= nil)
-        )
-      then
-        return false
+          or (prior.gesture_entity_id ~= nil) ~= (config.gesture_entity_id ~= nil)
+        then
+          return false
+        end
+        -- Repair replaces the source. The installer owns the target and Programming.
+        if prior.controlled_load_origin == "explicit_link" then
+          config.controlled_load, config.controlled_load_origin = prior.controlled_load, prior.controlled_load_origin
+        elseif (prior.controlled_load ~= nil) ~= (config.controlled_load ~= nil) then
+          return false
+        end
+        if prior.gesture_entity_id then
+          config.programming_control_id = prior.programming_control_id or prior.control_id
+        end
       end
       if
         settings ~= nil
@@ -535,10 +546,6 @@ function Setup:start()
 end
 
 function Setup:commit(config, manual, verified)
-  -- A reviewed repair changes the input, but existing Programming belongs to this driver.
-  if verified and config.gesture_entity_id then
-    config.programming_control_id = self.config.programming_control_id or self.config.control_id
-  end
   if self.originalMode then
     config.prototype_mode = Prototype.mode(self.originalMode)
     config.prototype_mode_override = config.prototype_mode ~= "connected"
