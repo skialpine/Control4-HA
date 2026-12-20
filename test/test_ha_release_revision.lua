@@ -29,7 +29,7 @@ end
 local function eligible(channel)
   local names = {}
   updater
-    :getOutdatedDriverAssets("skialpine/Control4-HA", { coordinator, light, switch }, channel)
+    :getOutdatedDriverAssets("skialpine/Control4-Extend-HA", { coordinator, light, switch }, channel)
     :next(function(assets)
       for _, asset in ipairs(assets) do
         names[#names + 1] = asset.name

@@ -3,7 +3,7 @@
 -- Coordinator carries, and the automatic check every 30 minutes.
 local log = require("lib.logging")
 local driverFilenames = require("lib.driver-filenames")
-local githubUpdater = require("lib.github-updater")
+local githubUpdater = require("ha.rename-updater")
 local updateSettings = require("lib.update-settings")
 local embedded = require("lib.embedded")
 

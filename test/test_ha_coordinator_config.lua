@@ -909,8 +909,8 @@ do
   Properties["Update Channel"] = channel
   githubUpdater.updateAll = updateAll
   T.eq("each run forces the update, with prereleases only on Prerelease", calls, {
-    { "skialpine/Control4-HA", true, false, true },
-    { "skialpine/Control4-HA", true, true, true },
+    { "skialpine/Control4-Extend-HA", true, false, true },
+    { "skialpine/Control4-Extend-HA", true, true, true },
   })
 end
 

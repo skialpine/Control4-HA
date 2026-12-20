@@ -22,6 +22,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
+- Changed update checks to use both Control4-HA and Control4-Extend-HA during
+  the repository rename.
 - Changed the Coordinator to update active drivers at startup and prepare other
   packages when you add a device.
 - Changed Quick Setup to let you replace a missing source while keeping the

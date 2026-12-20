@@ -18,7 +18,7 @@ code.
 | `module/connected_light.lua` XML parsing, color conversion and native publishing      | XML helpers, `lib.light.color` / `.range`, `lib.light` native output                                | Paddle-link target resolution and watched target transport adapter         |
 | Custom `module/button_link.lua` output/hold work                                      | `lib.light` link/hold behavior and persistent `lib.bindings` for additional declared buttons        | Gesture freshness, sequence/session validation and release on source loss  |
 | Coordinator `InstallDrivers` and homegrown deployment sequencing                      | `ha.selected-companions` on the template's binding helpers                                          | Explicit selected-device preview, room/name decisions and rerun records    |
-| Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | None: used as delivered, wired as in Finite Labs' ESPHome driver           |
+| Per-driver update checks and settings                                                 | `lib.github-updater`, `lib.update-settings`, `lib.driver-filenames`                                 | Temporary release lookup during the repository rename                      |
 | Prototype Python build scripts and Base loader/submodule                              | Copier Makefile, preprocessor, dependency discovery, driverpackager and package tools               | Small suite-specific integrity/inventory/release checks                    |
 | Prototype `module/json.lua`                                                           | Template `JSON.lua` with its supported strict null/array options                                    | Boundary schema checks; never lose null/object/array distinctions          |
 
@@ -138,11 +138,17 @@ of 30 on the lab server). Before the fix the challenge waited until Home
 Assistant closed the socket, and a Coordinator took minutes to sign in, or never
 did.
 
-The Coordinator uses the template's GitHub updater and update settings as
-delivered, wired as Finite Labs' ESPHome driver wires them: **Automatic
-Updates** starts `updateAll` every 30 minutes on the lowest-numbered
-Coordinator, and **Update Drivers** starts it at once. The suite's own release
-check and installer were retired on 2026-12-07.
+The lowest-numbered Coordinator checks for updates every 30 minutes when
+**Automatic Updates** is on. **Update Drivers** starts the same check at once.
+During the repository rename, `ha.rename-updater` asks the template for the
+latest eligible release at both names. The newer version wins, with ties going
+to Control4-Extend-HA. The template handles downloads and installation once.
+Keep the old repository name reserved.
+
+After one or two transition releases, switch the import in
+`src/ha/coordinator-updates.lua` back to `lib.github-updater`. Delete
+`src/ha/rename-updater.lua` and `test/test_ha_rename_updater.lua`. The
+Coordinator already names Control4-Extend-HA as its permanent destination.
 
 Use the template test shim, virtual clocks, Light conformance kit and existing
 library tests. Translate prototype behavioral tests into adapter/contract tests
