@@ -12,6 +12,7 @@ function M.identity(config, behavior, mode)
     gesture = config and config.gesture_entity_id,
     control = config and config.control_id,
     device = config and config.device_id,
+    source = config and config.source_load and config.source_load.entity_id,
     load = load and load.entity_id,
     registry = load and load.registry_id,
     behavior = behavior,

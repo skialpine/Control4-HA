@@ -273,7 +273,7 @@ function Commissioning:missing(catalog, revision, devices, family)
           name = device.name,
           room = device.room,
           previous = saved.previous or device.name,
-          capability = saved.gesture and (saved.load and "combined" or "buttons") or "load",
+          capability = saved.gesture and (saved.source and "combined" or "buttons") or "load",
         }
       end
     end

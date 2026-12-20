@@ -1596,8 +1596,11 @@ do
   function catalog:hasVerifiedSnapshot(expected)
     return verified and revision == expected
   end
+  local source
   function identity.read(id)
-    return { stable = true, key = selected[id], missing = missing, saved = durable, previous = "Desk" }
+    local saved = identity.identity(source or { key = selected[id] })
+    saved.stable, saved.missing, saved.saved, saved.previous = true, missing, durable, "Desk"
+    return saved
   end
   for _, case in ipairs({ { "light", lightFile, "light.a" }, { "switch", switchFile, "switch.b" } }) do
     local family, file, key = unpack(case)
@@ -1632,6 +1635,25 @@ do
     T.eq("uncertain write is not success", await(owner:repair(p)).error, "repair_unconfirmed")
     T.eq("no additions", addCount, 0)
   end
+  local owner = start({ [20] = { deviceName = "Remote", driverFileName = switchFile, roomId = 11 } })
+  C4:Bind(me, 1, 20, consumerInput(20), class)
+  local remote = "device:" .. deviceId .. ":none"
+  selected[20] = remote
+  source = {
+    key = remote,
+    gesture_entity_id = gesture,
+    controlled_load = { entity_id = "light.desk" },
+    controlled_load_origin = "explicit_link",
+  }
+  local function capability()
+    local device = require("ha.commissioning-project").device(20)
+    return owner:missing(catalog, revision, { device }, "switch")[1].capability
+  end
+  T.eq("a separate linked light does not make the remote a combined switch", capability(), "buttons")
+  selected[20] = "device:" .. deviceId .. ":" .. string.rep("1", 32)
+  source.key = selected[20]
+  source.source_load = { entity_id = "switch.wall" }
+  T.eq("a physical load on the source still makes it combined", capability(), "combined")
   identity.read = read
 end
 
