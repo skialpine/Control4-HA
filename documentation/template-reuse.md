@@ -613,9 +613,9 @@ every copy as delivered; none is pending upstream.
 The
 [Finite Labs PR #355](https://github.com/finitelabs/control4-driver-template/tree/bed92602b7a1400f6073f89398bf2f9d817e8ed7)
 merge includes the package loader fix in PR #354. The diff under
-`example-driver/drivers/example_light` is empty. The thermostat example's room
-connection is unrelated to Light. The package boot tests load JSON for the shim
-and then clear it so an archive must supply its own copy.
+`example-driver/drivers/example_light` is empty. The thermostat example is
+covered below. The package boot tests load JSON for the shim and then clear it
+so an archive must supply its own copy.
 
 The Coordinator calls `lib.embedded` during late initialization, including on
 systems without a driver filename API. The template checks active child versions
@@ -938,9 +938,9 @@ publishes a DriverCentral listing.
 The base companion fix recognizes a device Director connected while adding it.
 Quick Setup uses shared Coordinator bindings and the exact add receipt. The
 commissioning test exercises automatic connection to this Coordinator and a
-different one. Both paths show a fresh Light only in the selected room and
-refresh Navigator once. Resuming a previously selected Light preserves its
-visibility. Native Navigator display still needs installer verification.
+different one. Both paths show a fresh Light in the selected room and refresh
+Navigator once. Resuming a previously selected Light preserves its visibility.
+Native Navigator display still needs installer verification.
 
 ## Finite Labs v0.10.25
 
@@ -954,3 +954,23 @@ HA Climate uses the base thermostat library for status after updates, remote
 sensor selection and scheduled presets. The upstream thermostat, preset and
 weekly schedule tests cover these changes. Native display and physical button
 behavior still need verification.
+
+### Full upgrade review from v0.10.17 through v0.10.25
+
+The light example is unchanged across all 26 upstream changes. The thermostat
+example adds the action and connections described below. Each group uses the
+template implementation with these project-specific choices.
+
+| Upstream PRs                      | Adoption and checks                                                                                                                                                                                                                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 339, 341, 342, 344, 346           | New selected devices use ShowInRoom and RefreshNavs. Selected companion and commissioning tests cover fresh adds, automatic binding and resume. Only Coordinators declare update settings, so added children have no settings to inherit.                                                                  |
+| 347, 349, 353, 358, 366           | The installer picks a source, room and name. Exact receipts on shared bindings replace automatic per-binding creation, spare matching by name, and renaming missing devices. Repair preserves local names. An already correct binding needs no second bind.                                                |
+| 348, 355                          | Late initialization updates active packages. Confirmed Quick Setup, migration and Media Apps additions use embedded preparation. External Universal Minidrivers stay installer supplied. Archive and startup tests verify all packaged files.                                                              |
+| 340, 352, 354, 356, 357, 359, 360 | Shared Fan PDF title, shim APIs, module discovery and XML-based startup checks ship as rendered. The changelog uses the new headings. No commercial listing, crypto or noiseprotocol module is selected.                                                                                                   |
+| 343, 362, 363                     | The native light library owns color retention, group Toggle, ramp and release behavior. Light conformance and upstream group and motion tests cover those changes.                                                                                                                                         |
+| 350, 351                          | HA Thermostat already declares both classes on connection 7000. Only the explicit room action uses KeepOnlyInThisRoom. The package check exercises dispatch and the upstream room tests cover connection handling. HA Humidifier only declares temperature control and must not supply a room temperature. |
+| 364, 365, 362                     | The thermostat library owns remote sensor selection, repeated scheduled presets and HVAC state restoration. Thermostat conformance and the upstream sensor and schedule tests cover them.                                                                                                                  |
+
+Native verification remains open for Navigator visibility and the thermostat
+action. Check other rooms before and after a fresh add. Run the action only on
+an unassigned test thermostat and check both room connections in Composer.

@@ -148,8 +148,8 @@ local function setProjectDevices(devices, withoutLight)
   ShimSetDevices(devices)
 end
 
-local show, shown = ShowOnlyInRoom, {}
-function ShowOnlyInRoom(proxy, room)
+local show, shown = ShowInRoom, {}
+function ShowInRoom(proxy, room)
   shown[#shown + 1] = { proxy, room }
   show(proxy, room)
 end
@@ -354,7 +354,7 @@ do
       me
     )
     T.eq("the approving Coordinator configures its fresh Light", #configuration, 1)
-    T.eq("the fresh Light is shown only in the selected room", shown, { { added + 1, A.room_id } })
+    T.eq("the fresh Light is shown in the selected room", shown, { { added + 1, A.room_id } })
     T.eq("a fresh Light refreshes Navigator once", #nav.writes - refreshes, 1)
     selected[added] = A.choice_id
     preview = await(commissioning:preview(request(A))).value

@@ -56,7 +56,7 @@ read_globals = {
   "SHA_ENC_DEFAULTS", "SSDP", "SaltedDecrypt", "SaltedEncrypt", "Select", "SendSecretToDevice",
   "SendSecretToProxy", "SendToDevice", "SendToNetwork", "SendToProxy", "SendUIRequest",
   "SensorValueParams", "Serialize", "SerializeSafe", "SetDeviceProperties", "SetPropertyVisible",
-  "SetTimer", "SetVariable", "ShowOnlyInRoom", "ShowPopupEverywhere", "SortList", "TC", "TableDeepCopy",
+  "SetTimer", "SetVariable", "KeepOnlyInThisRoom", "ShowInRoom", "ShowPopupEverywhere", "SortList", "TC", "TableDeepCopy",
   "TableKeys", "TableLength", "TableMap", "TableMerge", "TableReverse", "TableValues", "TagCharsByAscii",
   "TemperatureScaleLetter", "Timer", "TimerFunctions", "ToCelsius", "URLDecode", "URLEncode",
   "USER_AGENT", "USE_NEW_URL", "UniqueList", "UnlockC4ZRoot", "UnregisterDeviceEvent",

@@ -173,6 +173,12 @@ else
       if property.name == 'Manual entity ID' and property.readonly == false then found = true end
     end
     assert(found, 'Device Setup did not return its writable manual device field')
+    if config.model == 'HA Thermostat' then
+      local calls = 0
+      function KeepOnlyInThisRoom() calls = calls + 1 end
+      ExecuteCommand('Show_Only_in_This_Room', {{}})
+      assert(calls == 1, 'Thermostat room action did not reach the template')
+    end
     if {json.dumps(exercise_controls)} then
       dofile('test/packaged_picker.lua')(config.model == 'HA Light' and 'light' or 'switch')
     end

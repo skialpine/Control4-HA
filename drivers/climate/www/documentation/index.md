@@ -4,6 +4,12 @@ In the Home Assistant Coordinator, open **Quick Setup** and choose
 **Thermostat**. Select the climate device, review its destination room, and
 confirm the new driver. To change the thermostat later, open **Device Setup**.
 
+To limit this thermostat to its own room, use **Actions → Show Only in This
+Room**. This hides it from other rooms and disconnects those rooms from this
+thermostat. It fills vacant temperature and control connections in its own room
+and keeps any other thermostat already assigned there. Check the Lua tab for the
+result. Quick Setup never runs this action automatically.
+
 The native thermostat displays temperature, the selected mode, active heating or
 cooling, and setpoints as reported by Home Assistant. To set the temperature,
 use the single setting or heat and cool bounds shown by the thermostat. The

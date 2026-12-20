@@ -1,5 +1,5 @@
 -- The suite's exact-selected companion bind in ha.selected-companions: it binds the chosen device, and a new one is
--- shown only in its room's Navigators.
+-- shown in its room without changing any other room.
 --
 -- Run from the driver root:
 --   make test
@@ -48,7 +48,7 @@ end
 
 local need = { binding = 5012, file = LIGHT, consumer = 5002, class = "EXAMPLE_LIGHT", name = "Pendant", room = OFFICE }
 
-T.section("A new selected companion is bound and shown only in its room")
+T.section("A new selected companion is bound and shown in its room")
 project()
 T.eq(
   "the bind is confirmed",
@@ -58,9 +58,7 @@ T.eq(
   true
 )
 T.eq("it is bound to the binding", C4:GetBoundProviderDevice(COMPANION, 5002), ME)
-table.sort(shown)
-T.eq("its proxy is shown in the office and hidden in the kitchen", shown, {
-  string.format("%d %d true", KITCHEN, COMPANION + 1),
+T.eq("only the office is asked to show its proxy", shown, {
   string.format("%d %d false", OFFICE, COMPANION + 1),
 })
 T.eq("Navigators are refreshed once", refreshed, 1)

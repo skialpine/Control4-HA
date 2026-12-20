@@ -41,7 +41,7 @@ end
 -- Director may already have connected the exact child before the add returns.
 function M:finishSelected(need, deviceId, new)
   if new then
-    ShowOnlyInRoom(proxyOf(deviceId) or deviceId, roomOf(need))
+    ShowInRoom(proxyOf(deviceId) or deviceId, roomOf(need))
   end
   RefreshNavs()
 end

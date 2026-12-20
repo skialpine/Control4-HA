@@ -450,6 +450,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added **Show Only in This Room** to HA Thermostat to restrict visibility and
+  room connections when an installer requests it.
+
 ### Changed
 
 - Changed update checks to use both Control4-HA and Control4-Extend-HA during
@@ -467,6 +472,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Fixed
 
+- Fixed Quick Setup changing visibility in unrelated rooms when adding devices.
+- Fixed replacement choices for button remotes that control a separate light.
 - Fixed dimming when a button is held during a fade or a ramp starts twice.
 - Fixed Toggle switching a synchronized group of lights twice on one press.
 - Fixed missing thermostat status after a driver update.
