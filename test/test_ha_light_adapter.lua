@@ -1,3 +1,4 @@
+local Contracts = require("extend.contracts")
 local T = require("testlib")
 local F = require("c4_fixtures")
 local P = require("light_proxy_fake")
@@ -145,7 +146,6 @@ do
   f.state("off")
   for _, role in ipairs({ "top", "bottom", "toggle" }) do
     for _, event in ipairs({
-      { "press", 1, 2 },
       { "press", 2, 3 },
       { "press", 3, 4 },
       { "hold_start", false, 1 },
@@ -158,6 +158,13 @@ do
       })
     end
   end
+  f.proxy:mark()
+  for _, role in ipairs({ "top", "bottom" }) do
+    f.adapter:publishNative({ role = role, kind = "press", press_count = 1 })
+  end
+  T.eq("single taps cannot trigger the native release action", f.proxy:count("BUTTON_ACTION"), 0)
+  f.adapter:publishNative({ role = "toggle", kind = "press", press_count = 1 })
+  T.eq("toggle keeps its native click", f.proxy:last("BUTTON_ACTION"), { BUTTON_ID = 2, ACTION = 2 })
   f.proxy:mark()
   f.adapter:publishNative({ role = "bottom", kind = "press", press_count = 4 })
   f.adapter:publishNative({ button_id = "additional", kind = "press", press_count = 1 })
@@ -207,24 +214,18 @@ end
 T.section("binary switching always sends exact power commands")
 do
   local f = fixture("switch.lamp")
-  f.proxy:send("ON")
-  T.eq("no command before confirmed state", #f.calls, 0)
-  f.state("off")
-  T.eq("does not advertise dimming", f.adapter.light.device.dims, false)
-  f.proxy:send("ON")
-  T.eq("selected switch receives bare power service", f.rpc(), {
-    type = "call_service",
-    domain = "switch",
-    target = { entity_id = "switch.lamp" },
-    service = "turn_on",
-    service_data = codec.object({}),
-  })
-  f.state("on")
-  f.proxy:send("OFF")
-  T.eq("Off service has no brightness, color or transition", { f.rpc().service, f.rpc().service_data }, {
-    "turn_off",
-    codec.object({}),
-  })
+  Contracts.switch(f.proxy, f.state, function()
+    return #f.calls
+  end, function(on)
+    T.eq("does not advertise dimming", f.adapter.light.device.dims, false)
+    T.eq("exact power service without brightness or transition", f.rpc(), {
+      type = "call_service",
+      domain = "switch",
+      target = { entity_id = "switch.lamp" },
+      service = on and "turn_on" or "turn_off",
+      service_data = codec.object({}),
+    })
+  end)
   f.done()
 end
 
@@ -259,12 +260,9 @@ do
   attrs.brightness = 180
   f.state("on", attrs)
   f.clock.run(1500)
-  f.proxy:send("SET_LEVEL", { LEVEL = 100 })
-  T.eq("explicit 100 uses an exact brightness byte", f.rpc().service_data, codec.object({ brightness = 255 }))
-  f.proxy:send("SET_MAX_ON_LEVEL", { LEVEL = 80 })
-  f.proxy:send("SET_LEVEL", { LEVEL = 100 })
-  T.eq("template applies Max On", f.rpc().service_data.brightness, 204)
-  f.proxy:send("SET_MAX_ON_LEVEL", { LEVEL = 100 })
+  Contracts.levels(f.proxy, function(level)
+    T.eq("applies Max On to explicit level", f.rpc().service_data, codec.object({ brightness = level * 255 / 100 }))
+  end)
 
   f.state("unknown")
   local count = #f.calls

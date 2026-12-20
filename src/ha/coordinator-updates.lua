@@ -3,43 +3,13 @@
 -- Coordinator carries, and the automatic check every 30 minutes.
 local log = require("lib.logging")
 local driverFilenames = require("lib.driver-filenames")
-local githubUpdater = require("lib.github-updater")
+local githubUpdater = require("ha.rename-updater")
 local updateSettings = require("lib.update-settings")
-local carriedDrivers = require("ha.carried-drivers")
+local embedded = require("lib.embedded")
 
 local M = {}
 
---- This driver's file name. GetDriverFileName is absent on some controller OS versions.
-local function ownFilename()
-  return C4.GetDriverFileName and C4:GetDriverFileName() or require("ha.identities").packages.coordinator.file
-end
-
---- The project's Home Assistant Connections, lowest device ID first.
-local function coordinatorIds()
-  local ids = {}
-  for id in pairs(C4:GetDevicesByC4iName(ownFilename()) or {}) do
-    table.insert(ids, tointeger(id))
-  end
-  table.sort(ids)
-  return ids
-end
-
---- Installs the drivers this Coordinator carries, which brings the project's devices that run an older one up to date
---- and puts this release's copy of every other file in the driver store.
-local function updateCarriedDrivers()
-  if Select(coordinatorIds(), 1) ~= C4:GetDeviceID() then
-    return
-  end
-  local carried = {}
-  for _, filename in ipairs(driverFilenames) do
-    if filename ~= ownFilename() then
-      table.insert(carried, filename)
-    end
-  end
-  carriedDrivers.install(carried):next(nil, function(err)
-    log:warn("Couldn't install the drivers this Coordinator carries: %s", err)
-  end)
-end
+local coordinator = require("ha.identities").packages.coordinator.file
 
 --- Update the driver from the GitHub repository.
 --- @param forceUpdate? boolean Force the update even if the driver is up to date (optional).
@@ -61,7 +31,13 @@ end
 -- Only the lowest-numbered Coordinator checks, worked out each time in case
 -- that item was removed.
 local function check()
-  if Select(coordinatorIds(), 1) == C4:GetDeviceID() and toboolean(Properties["Automatic Updates"]) then
+  local own = C4.GetDriverFileName and C4:GetDriverFileName() or coordinator
+  for id in pairs(C4:GetDevicesByC4iName(own) or {}) do
+    if tointeger(id) < C4:GetDeviceID() then
+      return
+    end
+  end
+  if toboolean(Properties["Automatic Updates"]) then
     log:info("Checking for driver update (leader instance)")
     UpdateDrivers()
   end
@@ -97,7 +73,9 @@ function M.install(started)
   end
 end
 
-M.installCarried = updateCarriedDrivers
+function M.installCarried()
+  embedded:install()
+end
 
 -- Checks for a driver update every 30 minutes.
 function M.schedule()

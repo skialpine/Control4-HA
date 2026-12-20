@@ -26,10 +26,6 @@ Warmer tap works. These links don't light the button's LED.
 If the selected light offers effects, choose **Effect** in Navigator to apply
 one. The displayed effect follows Home Assistant.
 
-In Composer Programming, select the Light to use the top, bottom or toggle
-paddle’s tap, double-tap, triple-tap, hold or release. Additional buttons and
-gestures appear under their own names when the wall control supports them.
-
 <!-- #embed ../../../../documentation/device-setup.md -->
 
 **Set LED On Color** and **Set LED Off Color** save tracking preferences. **Set

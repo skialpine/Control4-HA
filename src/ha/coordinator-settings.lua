@@ -82,13 +82,20 @@ local function trustPath(name)
 end
 
 -- Certificate files apply only to HTTPS, as in the original driver.
-local function tlsSettings(scheme)
+local function tlsSettings(scheme, prefix)
   if scheme ~= "https" then
     return nil, nil
   end
   local files = {}
   for _, field in ipairs(tlsFields) do
-    files[field.kind] = trust.path(field.kind) or trustPath(field.path)
+    local path, problem = trust.path(field.kind)
+    if problem then
+      return nil,
+        nil,
+        ("Could not restore the %s file. In Actions, choose Connect to Home Assistant to retry."):format(field.label)
+    end
+    local configured = trustPath(field.path)
+    files[field.kind] = path or (configured and (prefix or "") .. configured)
   end
   return files.ca, (files.cert or files.key) and { cert = files.cert, key = files.key } or nil
 end
@@ -116,32 +123,24 @@ local function tlsKey(origin, ca, client)
 end
 
 local function connectionSettings()
-  if not legacySettings() then
-    local url = splitSettings() and splitURL() or Properties["HA URL"]
-    local _, scheme = Connection.authority(url)
-    local ca, client = tlsSettings(scheme)
-    return url, Properties["HA Token"], ca, client
+  local url, token, scheme, prefix
+  if legacySettings() then
+    local tls = legacyTLS()
+    if tls == nil then
+      return nil, nil
+    end
+    local host = Properties["Home Assistant URL"] or ""
+    scheme = tls and "https" or "http"
+    url = host ~= "" and (scheme .. "://" .. host) or ""
+    token = Properties["Long Lived Access Token"]
+    prefix = Properties["Directory Start Path"] == "Driver" and "./" or "../../../../"
+  else
+    url = splitSettings() and splitURL() or Properties["HA URL"]
+    token = Properties["HA Token"]
+    scheme = select(2, Connection.authority(url))
   end
-  local host = Properties["Home Assistant URL"] or ""
-  local tls = legacyTLS()
-  local url = host ~= "" and ((tls and "https://" or "http://") .. host) or ""
-  local token = Properties["Long Lived Access Token"]
-  if tls == nil then
-    return nil, nil
-  end
-  if not tls then
-    return url, token
-  end
-  local prefix = Properties["Directory Start Path"] == "Driver" and "./" or "../../../../"
-  -- A certificate kept from its file is used before the file's path.
-  local function path(name, kind)
-    local file = Properties[name]
-    return trust.path(kind) or (file and file ~= "" and prefix .. file or nil)
-  end
-  return url,
-    token,
-    path("CA Certificate Path", "ca"),
-    { cert = path("Certificate Path", "cert"), key = path("Private Key Path", "key") }
+  local ca, client, problem = tlsSettings(scheme, prefix)
+  return url, token, ca, client, problem
 end
 
 -- Every Coordinator shows one connection form. Carry an earlier driver's saved

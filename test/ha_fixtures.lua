@@ -6,6 +6,17 @@ local operations = require("ha.operations")
 
 require("lib.utils")
 
+-- Source tests run before preprocessing fills the host manifest.
+local installed = require("ha.installed-suite")
+local children = {}
+for _, child in ipairs(installed.packages) do
+  if child ~= installed.coordinator then
+    children[#children + 1] = string.format("%q", child.file)
+  end
+end
+package.loaded["lib.embedded"] =
+  require("c4_fixtures").builtEmbedded('["example.c4z"] = { ' .. table.concat(children, ", ") .. " },")
+
 local M = {}
 local shimGetDevices = C4.GetDevices
 -- The shim's SendToProxy checks its arguments as a controller does.

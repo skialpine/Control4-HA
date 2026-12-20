@@ -1,6 +1,4 @@
 -- Shared UI message correlation and user-facing picker projection.
-local page = require("lib.ui.page")
-local pageParams = require("lib.ui.page-params")
 local choices = require("ha.choices")
 local contract = require("ha.contract")
 local M = {}
@@ -111,31 +109,7 @@ function M.explainCommand(kind)
     or "Home Assistant could not complete the command. Check the device in Home Assistant."
 end
 
-function M.commands(current)
-  local function register(command, answer, handler)
-    UIR.suppressDebug[command] = true
-    UIR[command] = function(raw)
-      local params = pageParams(raw)
-      if type(params.request) ~= "string" or #params.request < 1 or #params.request > 96 then
-        return
-      end
-      local owner = current()
-      local function done(response)
-        if owner ~= current() then
-          return
-        end
-        response.request = params.request
-        page.send(answer, response)
-      end
-      if not owner then
-        done({ error = "Setup is unavailable. Check Driver Status and Next step in Properties, then try again." })
-        return
-      end
-      handler(owner, params, done)
-    end
-  end
-  return register
-end
+M.commands = require("extend.setup").commands
 function M.choices(catalogPage, includeFamilies, nativePicker)
   local result = {}
   for _, row in ipairs(catalogPage.entities) do

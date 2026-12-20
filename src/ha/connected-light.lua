@@ -1,3 +1,4 @@
+local Lighting = require("extend.lighting")
 -- A connected Control4 light owns its own level, presets, scenes and ramps.
 local Color = require("lib.light.color")
 local Settings = require("lib.light.settings")
@@ -533,18 +534,8 @@ local function route(state, command, params, onPreset)
     then
       return "connected.on", "ON", nil, preset
     end
-    if not state.device.dims then
-      if rate and rate > 0 then
-        return nil, "onOff"
-      end
-      return level > 0 and "connected.on" or "connected.off", level > 0 and "ON" or "OFF"
-    elseif rate and rate > 0 then
-      if not state.controls.ramp then
-        return nil, "ramp"
-      end
-      return "connected.ramp", "RAMP_TO_LEVEL", { LEVEL = level, TIME = rate }
-    end
-    return "connected.level", "SET_LEVEL", { LEVEL = level }
+    local operation, action, data = Lighting.route(state.device.dims, state.controls.ramp, level, rate)
+    return operation and "connected." .. operation or nil, action, data
   elseif command == "SET_COLOR_TARGET" then
     local data = colorIntent(state, params)
     if data then

@@ -279,9 +279,8 @@ function M.provider(device, outputs)
 end
 
 -- A SHA-256 digest in lowercase hex: catalog revisions and release asset hashes.
-function M.sha256(value)
-  return type(value) == "string" and #value == 64 and value:match("^[a-f0-9]+$") ~= nil
-end
+local Pages = require("extend.catalog")
+M.sha256 = Pages.sha256
 local catalogRevision = M.sha256
 
 -- A read's result crosses the Device Link in pages (ha.data-reads): each page
@@ -300,7 +299,7 @@ function M.dataPage(value)
 end
 
 -- The most rows a catalog may hold.
-M.CATALOG_MAX_ROWS = 5000
+M.CATALOG_MAX_ROWS = Pages.maxRows
 function M.catalogSensor(value)
   return entityDomain(value) == "sensor"
 end

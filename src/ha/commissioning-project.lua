@@ -12,7 +12,7 @@ require("lib.utils")
 local log = require("lib.logging")
 local companions = require("ha.selected-companions")
 local deviceData = require("ha.device-data")
-local carried = require("ha.carried-drivers")
+local embedded = require("lib.embedded")
 
 local M = {}
 local light, interimLight, switch = ids.packages.light, ids.packages.interimLight, ids.packages.switch
@@ -37,50 +37,11 @@ function M.fileFor(family, attributes)
   return package and families.packageFile(package, families.fanSpeeds(attributes or {}))
 end
 
--- Installs a package file when Director lacks it, the project runs an older
--- version, or no device runs it and the store's copy differs from the carried
--- one. Director then updates every device using that file in place, original
--- BP drivers included, before the new device is added.
-function M.stagePackage(file)
-  return M.stageFiles({ file }):next(function(missing)
-    return #missing == 0
-  end)
-end
-
--- Installs each file the same way, and resolves with the files the driver
--- store still lacks. Nothing is written when the store already has the current
--- file or the package is not carried, so the file itself shows whether it is
--- ready.
-function M.stageFiles(fileNames)
-  return carried.install(fileNames):next(function()
-    UnlockC4ZRoot()
-    local store, missing = C4:FileSetDir("C4Z_ROOT") ~= false, {}
-    for _, file in ipairs(fileNames) do
-      if not (store and C4:FileExists(file) == true) then
-        missing[#missing + 1] = file
-      end
-    end
-    return missing
-  end)
-end
-
 function M.requiresPackageCheck(family)
   return ids.packages[family] ~= nil and ids.coordinatorInput(family) == ids.lightCoordinatorBinding
 end
 
-function M.rooms()
-  local rooms = {}
-  for key, name in pairs(C4:GetDevicesByC4iName("roomdevice.c4i") or {}) do
-    local id = tonumber(key)
-    if contract.integer(id) and type(name) == "string" and name ~= "" then
-      rooms[#rooms + 1] = { id = id, name = name }
-    end
-  end
-  table.sort(rooms, function(a, b)
-    return a.name == b.name and a.id < b.id or a.name < b.name
-  end)
-  return rooms
-end
+M.rooms = require("extend.project").rooms
 
 local function stringVariable(id, name)
   local selected
@@ -437,17 +398,18 @@ function M.addNamed(need, late)
   return result
 end
 
--- Installs the carried copy of need.file when the driver store lacks it, then
--- adds the driver to need.room named need.name. Resolves the added { id };
--- rejects with what a migration tells the installer: { missingDrivers } when
--- the file is not in the store, { driverLoad } when Director added nothing,
--- or { lateAdd } with the name to look for when the add got no answer.
+-- Universal Minidrivers are already supplied by the project. Only the
+-- Coordinator's own companion can be prepared from its embedded packages.
 function M.addStaged(need)
-  return M.stageFiles({ need.file })
-    :next(function(absent)
-      if #absent > 0 then
-        error({ missingDrivers = absent }, 0)
-      end
+  local ready
+  if need.external then
+    UnlockC4ZRoot()
+    ready = C4:FileSetDir("C4Z_ROOT") ~= false and C4:FileExists(need.file) and resolve() or reject(need.file)
+  else
+    ready = embedded:prepare({ need.file })
+  end
+  return ready
+    :next(function()
       return M.addNamed(need, function() end):next(nil, function()
         error({ lateAdd = need.name }, 0)
       end)

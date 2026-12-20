@@ -32,6 +32,15 @@ function M.suggestedFamily(row)
   return row.families and row.families[1]
 end
 
+function M.repairCapability(row)
+  local choice = row.attributes.device_choice
+  if choice then
+    return choice.source_load and "combined" or "buttons"
+  end
+  -- A standalone Event is saved as a controlled endpoint, like other loads.
+  return "load"
+end
+
 function M.endpointKeys(row)
   local choice = row.attributes.device_choice
   local load = choice and choice.source_load

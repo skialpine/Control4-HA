@@ -1190,9 +1190,11 @@ do
   local files = { "HA.Media.Apps.c4z" }
   local result = operation(f, a, "install_apps", "media_player.lab", { files = files })
   T.eq("the Coordinator installs exactly the requested package", installs, {
-    { { name = "HA.Media.Apps.c4z" } },
+    { { name = "HA.Media.Apps.c4z", firstUse = true } },
   })
+  ShimFiles("C4Z_ROOT")[files[1]] = "Installed apps"
   answer:resolve({ "HA.Media.Apps.c4z" })
+  ShimFiles("C4Z_ROOT")[files[1]] = nil
   T.eq("the player hears it is installed", result.value, { status = "installed" })
   local failed = operation(f, a, "install_apps", "media_player.lab", { files = files })
   answer:reject("could not write the driver store")
@@ -1207,13 +1209,6 @@ do
   local slow = operation(f, a, "install_apps", "media_player.lab", { files = files })
   clock.run(45000)
   T.eq("an install with no answer times out", slow.failure, { kind = "timeout" })
-  ShimFiles("C4Z/c4z")["HA.Media.Apps.c4z"] = "Carried apps archive"
-  operation(f, a, "install_apps", "media_player.lab", { files = files })
-  T.eq("with no device running the file, the carried copy goes in as the body", installs[#installs], {
-    { name = "HA.Media.Apps.c4z", body = "Carried apps archive" },
-  })
-  answer:resolve({ "HA.Media.Apps.c4z" })
-  ShimFiles("C4Z/c4z")["HA.Media.Apps.c4z"] = nil
   InstallDrivers = savedInstall
   f.close()
 end

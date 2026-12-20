@@ -367,6 +367,75 @@ do
   T.eq("the replacement becomes ready with genuine HA feedback", view().status, "Device connected")
 end
 
+T.section("Reviewed repair transfers the selection without replacing the local driver")
+for _, kind in ipairs({ "light", "switch" }) do
+  local old, key = kind .. ".gone", kind .. ".new"
+  local connection, hub = fixture(kind, function()
+    Properties["Button behavior"] = "Home Assistant device"
+    local selection = require("ha.selection").directLoad(kind, old, "Previous lamp")
+    persist:set(saved, codec.encode(selection), true)
+  end)
+  connection:reply("subscribe_trigger")
+  connection:completeRead(old, nil, nil, "not_found")
+  local stale = codec.encode(envelopes[#envelopes])
+  local function settings()
+    return { Properties["Button behavior"], wire(C4:GetBindingsByDevice(consumer)) }
+  end
+  local baseline = settings()
+  local function identity()
+    return codec.decode(
+      C4:Base64Decode(UIR.HA_SELECTION_IDENTITY({ VERIFY_SAVED = "true" }):match("<selection>(.-)</selection>"))
+    )
+  end
+  T.eq(kind .. " missing assignment is confirmed", identity().missing, true)
+  local revision = string.rep("a", 64)
+  function hub.catalog:choice(id, family, rev)
+    assert(id == key and family == kind and rev == revision)
+    return { entity_id = id, domain = kind, name = "Replacement", attributes = {} }
+  end
+  local function apply(previous)
+    local result
+    at(coordinator, function()
+      hub.transfer
+        :start(consumer, { family = kind, choice_id = key, prepare = true, revision = revision }, previous)
+        :next(function()
+          result = true
+        end, function(err)
+          result = err.kind
+        end)
+    end)
+    if not result then
+      T.eq("pending save leaves the old selection in place", identity().key, old)
+      ShimPersistLand()
+      at(consumer, function()
+        clock.run(100)
+      end)
+    end
+    return result
+  end
+  T.eq("ordinary add cannot replace a missing device", apply(nil), "target_changed")
+  T.eq("review of a different assignment cannot replace this device", apply("light.other"), "target_changed")
+  local write = C4.PersistSetValue
+  function C4:PersistSetValue(name, ...)
+    if name ~= saved then
+      return write(self, name, ...)
+    end
+  end
+  T.eq("failed storage cannot activate replacement", apply(old), "configuration_unconfirmed")
+  T.eq("old selection retained after failure", identity().key, old)
+  C4.PersistSetValue = write
+  T.eq("repair accepts the reviewed selection", apply(old), true)
+  T.eq("replacement persisted", { identity().key, identity().saved }, { key, true })
+  connection:snapshot(key, "on")
+  at(consumer, function()
+    EC.HA_SUITE_V1({ PAYLOAD = stale })
+  end)
+  T.eq(kind .. " ignores the old missing response", { identity().key, identity().missing == true }, { key, false })
+  at(consumer, restart)
+  T.eq("same driver reopens on the replacement", identity().key, key)
+  T.eq(kind .. " retains button settings and bindings", settings(), baseline)
+end
+
 T.section("A blank replacement can recover a missed selection reply or commissioning offer")
 for _, missed in ipairs({ "select", "selected", "commission_offer" }) do
   local connection, hub = fixture("light")

@@ -1,5 +1,5 @@
+local Lighting = require("extend.lighting")
 -- Adapt confirmed HA state and bounded HA commands to the template Light engine.
-local Light = require("lib.light")
 local Color = require("lib.light.color")
 local Range = require("lib.light.range")
 local bit = require("bit")
@@ -148,8 +148,7 @@ function Adapter.new()
       self.onResult("connected_release_failed")
     end
   end)
-  self.light = Light.new(self, {
-    api = Light.API,
+  self.light = Lighting.proxy(self, {
     proxy = ids.proxy,
     links = ids.lightLinks,
     color = true,
@@ -461,10 +460,8 @@ function Adapter:message(kind, data, reportKind)
   end
   self.confirmedAvailable = true
   local device, format, transition, temperature = deviceFacts(self.entity, data.attributes, self.overrides)
-  local brightness = data.attributes.brightness
-  local level = device.dims and inRange(brightness, 1, STEPS) and brightness / STEPS or nil
-  -- A lit dimmer without evidence of its level must never acquire a guessed level.
-  if device.dims and data.state == "on" and not level then
+  local reported = Lighting.report(data.state == "on", device.dims, data.attributes.brightness, STEPS)
+  if not reported then
     if reportKind ~= "final" then
       self:lost()
       self.feedbackUnavailable = true
@@ -480,12 +477,8 @@ function Adapter:message(kind, data, reportKind)
   self.effects = self.entity:match("^light%.") and Effects.read(data.attributes) or nil
   device.extras = self.effects ~= nil
   self.light:declare(device)
-  self.reported = {
-    kind = "push",
-    on = data.state == "on",
-    level = level,
-    color = reportedColor(device, data.attributes),
-  }
+  reported.color = reportedColor(device, data.attributes)
+  self.reported = reported
   if reportKind == "final" then
     settle(self.light, self.reported)
   else
@@ -497,7 +490,7 @@ end
 
 -- The template owns each transition's deadline. A whole-state read can answer
 -- several aspect windows, and may have to wait for the current service reply.
-function Adapter:refresh(cachedOnly)
+function Adapter:readState(cachedOnly)
   if self.connected.enabled then
     if not self.connected.target then
       self.connected:readLinks()
@@ -518,7 +511,6 @@ function Adapter:refresh(cachedOnly)
     Effects.publish(ids.proxy, self.effects)
   end
 end
-function Adapter:show() end
 
 function Adapter:readLinks()
   self.connectedPicks:reset()
@@ -573,12 +565,16 @@ function Adapter:_button(role, action, identity)
   return false
 end
 
--- Native proxy ACTION values 2, 3 and 4 are completed single, double and triple taps.
 function Adapter.nativeAction(occurrence)
   if not occurrence.role or Buttons[occurrence.role:upper()] == nil then
     return
   end
   if occurrence.kind == "press" and occurrence.press_count >= 1 and occurrence.press_count <= 3 then
+    -- Light V2 runs the paddle release script for ACTION 2. Let the shared
+    -- gesture registry declare and fire a distinct single tap instead.
+    if occurrence.press_count == 1 and (occurrence.role == "top" or occurrence.role == "bottom") then
+      return
+    end
     return occurrence.press_count + 1
   elseif occurrence.kind == "hold_start" then
     return Buttons.PRESS
@@ -670,7 +666,7 @@ function Adapter:_takeFirst(binding, command, params)
     return false
   end
   if command == "SYNCHRONIZE" then
-    self:refresh()
+    self:readState()
     self.light:ask("GET_CONNECTED_STATE", {}, binding)
     return true
   elseif command == "BUTTON_ACTION" then
@@ -768,10 +764,10 @@ function Adapter:send(command)
   local action = command.on and "turn_on" or "turn_off"
   local operation = command.on and "light.on" or "light.off"
   if command.on and command.setsLevel and device.dims then
-    if not inRange(command.level, 0, 1) then
+    parameters.brightness = Lighting.brightness(command.level, STEPS)
+    if not parameters.brightness then
       return
     end
-    parameters.brightness = math.max(1, Range.step(command.level, STEPS))
     operation = "light.level"
   end
   if command.on and command.setsColor then

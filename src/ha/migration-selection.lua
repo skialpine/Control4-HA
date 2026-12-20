@@ -12,6 +12,7 @@ function M.identity(config, behavior, mode)
     gesture = config and config.gesture_entity_id,
     control = config and config.control_id,
     device = config and config.device_id,
+    source = config and config.source_load and config.source_load.entity_id,
     load = load and load.entity_id,
     registry = load and load.registry_id,
     behavior = behavior,
@@ -51,6 +52,10 @@ function M.encode(owner, params)
   end
   local status = Properties["Driver Status"]
   value.stable = not (owner.working or owner.pending or owner.error)
+  if owner.missingSelection and owner:missingSelection(value.key) then
+    value.missing = true
+    value.previous = owner.config.name
+  end
   value.buttons = not not owner:usesButtons()
   if value.mode == MODE.buttons then
     value.ready = value.stable and owner.inputReady == true and status == "Buttons connected"

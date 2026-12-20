@@ -71,6 +71,8 @@ function Gestures:bind(config)
   if not (contract.entity(entity) and entity:match("^event%.") and gestureContract.identity(control)) then
     entity, control, device = nil, nil, nil
   end
+  local programming = config and config.programming_control_id
+  self.programming = gestureContract.identity(programming) and programming or control
   if control ~= self.control or device ~= self.device then
     self.session, self.revision, self.sequence, self.registered = nil, nil, 0, {}
     self.retired = LRU:new(32)
@@ -90,7 +92,7 @@ function Gestures:declare(definitions)
     return true
   end
   table.sort(changed)
-  local namespace = "HA Gesture " .. self.control
+  local namespace = "HA Gesture " .. self.programming
   local stored = events:getEvents()
   local previous = stored[namespace] or {}
   -- Template dynamic event IDs occupy 10–999. Static state events start at
@@ -100,7 +102,7 @@ function Gestures:declare(definitions)
     return false
   end
   local function originalID(event)
-    return saved[self.control .. "/" .. event]
+    return saved[self.programming .. "/" .. event]
   end
   local allocated, required = 0, 0
   for _, group in pairs(stored) do
@@ -111,11 +113,7 @@ function Gestures:declare(definitions)
     end
   end
   for _, event in ipairs(changed) do
-    if
-      not previous[event]
-      and not originalID(event)
-      and not (self.options.nativeAction and self.options.nativeAction(definitions[event]))
-    then
+    if not previous[event] and not originalID(event) then
       required = required + 1
     end
   end
@@ -127,27 +125,23 @@ function Gestures:declare(definitions)
     local description = "When NAME reports " .. name
     local old = previous[event]
     local alreadyNamed = old and old.name == name and old.description == description
-    local native = self.options.nativeAction and self.options.nativeAction(definitions[event])
-    local legacy = not native and originalID(event) or nil
-    if legacy then
-      -- Old Light used the native proxy for standard paddles even though it
-      -- reserved IDs for them. Only its other gestures had custom programs.
-      local added = C4:AddEvent(legacy, name, description)
-      if added == false then
+    -- Keep the suite's existing assignment or reuse the original Light ID.
+    local id = not old and originalID(event)
+    if id then
+      if C4:AddEvent(id, name, description) == false then
         return false
       end
-    end
-    local record
-    if old or not (native or legacy) then
-      record = events:getOrAddEvent(namespace, event, name, description)
+    else
+      local record = events:getOrAddEvent(namespace, event, name, description)
       if not record or not record.eventId then
         return false
       end
+      id = record.eventId
       if not self.registered[event] and alreadyNamed then
-        C4:AddEvent(record.eventId, name, description)
+        C4:AddEvent(id, name, description)
       end
     end
-    self.registered[event] = { name = name, id = record and record.eventId, legacy = legacy }
+    self.registered[event] = { name = name, id = id }
   end
   return true
 end
@@ -325,14 +319,8 @@ function Gestures:message(kind, data, evidenceReady)
     return false
   end
   local publish = metrics:start("gesture.publish")
-  local customID = self.registered[event].id
-  if customID then
-    C4:FireEventByID(customID)
-  end
-  local legacy = self.registered[event] and self.registered[event].legacy
-  if current() and legacy then
-    C4:FireEventByID(legacy)
-  end
+  C4:FireEventByID(self.registered[event].id)
+  -- Light also notifies its proxy for existing native Programming.
   if current() and self.options.publishNative and (occurrence.kind ~= "hold_start" or releases[button]) then
     self.options.publishNative(occurrence)
   end

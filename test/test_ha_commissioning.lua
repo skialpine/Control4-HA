@@ -148,7 +148,14 @@ local function setProjectDevices(devices, withoutLight)
   ShimSetDevices(devices)
 end
 
+local show, shown = ShowInRoom, {}
+function ShowInRoom(proxy, room)
+  shown[#shown + 1] = { proxy, room }
+  show(proxy, room)
+end
+
 local function start(existing, withoutLight)
+  shown = {}
   ShimResetDynamicBindings()
   ShimSetStaticBindings({ { id = 1, name = "Coordinator", provider = true, class = class, type = "CONTROL" } })
   local devices = {
@@ -328,6 +335,7 @@ do
     preview = await(commissioning:preview(request(A))).value
     local add = C4.AddDevice
     local added
+    local refreshes = #nav.writes
     -- Simulate Director's HA_DEVICE autobind immediately before the native AddDevice callback.
     function C4:AddDevice(file, room, name, callback)
       return add(self, file, room, name, function(id, info)
@@ -346,6 +354,8 @@ do
       me
     )
     T.eq("the approving Coordinator configures its fresh Light", #configuration, 1)
+    T.eq("the fresh Light is shown in the selected room", shown, { { added + 1, A.room_id } })
+    T.eq("a fresh Light refreshes Navigator once", #nav.writes - refreshes, 1)
     selected[added] = A.choice_id
     preview = await(commissioning:preview(request(A))).value
     T.eq("a selected Light owned here is kept", preview.items[1].decision, "keep")
@@ -583,6 +593,8 @@ T.eq("the timed-out configure keeps an incomplete receipt", { operation.value.it
   "added",
 })
 selected[receipt.device_id] = stagedChoice.choice_id
+C4:Unbind(receipt.device_id, ids.lightCoordinatorBinding)
+shown = {}
 haFixtures.coldStoredObject("HA.Commissioning")
 commissioning = Commissioning.new(catalog, configure)
 local stagePage = { cursor = 1, revision = revision, entities = { rows[A.choice_id] } }
@@ -605,6 +617,7 @@ T.eq("explicit review resumes the existing driver", { preview.items[1].decision,
 })
 operation = await(commissioning:execute(preview.id))
 clock.run(5000)
+T.eq("reconnecting a selected Light keeps its existing visibility", shown, {})
 T.eq("finishing setup neither adds nor reconfigures a driver", { operation.value.complete, addCount, #configuration }, {
   true,
   1,
@@ -1573,6 +1586,75 @@ do
     step = "confirm",
     rejected = { "Level" },
   })
+end
+
+T.section("Repair rechecks the existing driver and never creates a second one")
+do
+  local identity = require("ha.migration-selection")
+  local read = identity.read
+  local verified, missing, durable = true, false, true
+  function catalog:hasVerifiedSnapshot(expected)
+    return verified and revision == expected
+  end
+  local source
+  function identity.read(id)
+    local saved = identity.identity(source or { key = selected[id] })
+    saved.stable, saved.missing, saved.saved, saved.previous = true, missing, durable, "Desk"
+    return saved
+  end
+  for _, case in ipairs({ { "light", lightFile, "light.a" }, { "switch", switchFile, "switch.b" } }) do
+    local family, file, key = unpack(case)
+    local old = family .. ".missing"
+    local owner = start({ [20] = { deviceName = "Desk", driverFileName = file, roomId = 11 } })
+    selected[20] = old
+    C4:Bind(me, 1, 20, consumerInput(20), class)
+    local function browse()
+      return await(owner:browseChoices({ cursor = 1, revision = revision, entities = {} }, catalog)).value.missing
+    end
+    verified, missing, durable = true, false, true
+    T.eq("unavailable or filtered is not missing", #browse(), 0)
+    verified, missing = false, true
+    T.eq("an incomplete or offline catalog cannot authorize repair", #browse(), 0)
+    verified = true
+    T.eq("an empty confirmed catalog still exposes the missing assignment", browse()[1].device, 20)
+    T.eq("browsing is read only", addCount + #configuration, 0)
+    local p = { device = 20, family = family, old = old, id = key, revision = revision }
+    T.eq("confirmation required", await(owner:repair(p)).error, "project_changed")
+    p.confirmed = true
+    selected[19] = key
+    T.eq("replacement was claimed", await(owner:repair(p)).error, "project_changed")
+    selected[19] = nil
+    selected[20] = family .. ".changed"
+    T.eq("local selection changed", await(owner:repair(p)).error, "project_changed")
+    selected[20] = old
+    T.eq("review failures never configure", #configuration, 0)
+    T.eq("saved replacement verified", await(owner:repair(p)).value, { repaired = true })
+    T.eq("same driver reopens with replacement", require("ha.commissioning-project").device(20).selected, key)
+    T.eq("old confirmation cannot run again", await(owner:repair(p)).error, "project_changed")
+    selected[20], durable = old, false
+    T.eq("uncertain write is not success", await(owner:repair(p)).error, "repair_unconfirmed")
+    T.eq("no additions", addCount, 0)
+  end
+  local owner = start({ [20] = { deviceName = "Remote", driverFileName = switchFile, roomId = 11 } })
+  C4:Bind(me, 1, 20, consumerInput(20), class)
+  local remote = "device:" .. deviceId .. ":none"
+  selected[20] = remote
+  source = {
+    key = remote,
+    gesture_entity_id = gesture,
+    controlled_load = { entity_id = "light.desk" },
+    controlled_load_origin = "explicit_link",
+  }
+  local function capability()
+    local device = require("ha.commissioning-project").device(20)
+    return owner:missing(catalog, revision, { device }, "switch")[1].capability
+  end
+  T.eq("a separate linked light does not make the remote a combined switch", capability(), "buttons")
+  selected[20] = "device:" .. deviceId .. ":" .. string.rep("1", 32)
+  source.key = selected[20]
+  source.source_load = { entity_id = "switch.wall" }
+  T.eq("a physical load on the source still makes it combined", capability(), "combined")
+  identity.read = read
 end
 
 T.finish()

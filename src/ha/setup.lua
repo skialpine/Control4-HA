@@ -28,12 +28,13 @@ local function saveRecord(record)
   persist:set(KEY, codec.encode(record), true)
 end
 
-function Setup:hasSavedSelection()
+function Setup:hasSavedSelection(candidate)
   -- Reads Director's storage, not persist's write-behind cache: a migration
   -- needs the selection durably saved, not only applied.
   local ok, raw = pcall(C4.PersistGetValue, C4, KEY, true)
   local saved = ok and codec.storedObject(raw)
-  return not not (self.config and saved and codec.encode(saved) == codec.encode(self.config))
+  candidate = candidate or self.config
+  return not not (candidate and saved and codec.encode(saved) == codec.encode(candidate))
 end
 local MODE = setupPage.MODE
 local AUTO, NATIVE, LOCAL, BUTTONS = MODE.automatic, MODE.device, MODE.connected, MODE.buttons
@@ -90,6 +91,25 @@ function Setup:legacyDirect()
   return entity
 end
 
+-- Only an explicit snapshot miss on the current subscription supports repair.
+function Setup:missingSelection(key)
+  local config = self.config
+  if not config or config.key ~= key or self.manual ~= "" or self.pending or self.working or self.error then
+    return false
+  end
+  local function missing(entity)
+    if not entity or self.failures[entity] ~= "not_found" then
+      return false
+    end
+    local facts = self.consumer.readiness:view(entity)
+    return facts.binding and facts.transport and not facts.snapshot
+  end
+  if config.controlled_load_origin == "explicit_link" then
+    return missing(config.gesture_entity_id)
+  end
+  return missing(config.controlled_load and config.controlled_load.entity_id) or missing(config.gesture_entity_id)
+end
+
 function Setup.new(family, publish, adapter)
   local self = setmetatable({ family = family, publish = publish, adapter = adapter, generation = 0 }, Setup)
   self.gestureCount = 0
@@ -105,7 +125,6 @@ function Setup.new(family, publish, adapter)
     savedLightEvents = family == "light" and function()
       return type(PersistData) == "table" and PersistData.DimmerGestureEventIDs or nil
     end or nil,
-    nativeAction = adapter and adapter.nativeAction,
     publishNative = adapter and adapter.publishNative and function(occurrence)
       if self.consumer:_current() then
         adapter:publishNative(occurrence)
@@ -130,7 +149,7 @@ function Setup.new(family, publish, adapter)
     self:message(kind, data)
   end, {
     family = family,
-    mayCommission = function(wantedFamily, key)
+    mayCommission = function(wantedFamily, key, previous)
       return wantedFamily == family
         and type(key) == "string"
         and #key > 0
@@ -139,11 +158,29 @@ function Setup.new(family, publish, adapter)
         and (Properties["Manual entity ID"] or "") == ""
         and not self.working
         and not self.error
-        and not self.config
+        and (previous and self:missingSelection(previous) or not previous and not self.config)
         and (not self.pending or self.pending.choice_id == key)
     end,
     stageSettings = adapter and adapter.stageMigrationSettings,
-    applyCommission = function(config, settings)
+    applyCommission = function(config, settings, previous, done)
+      if previous then
+        local prior = self.config
+        if
+          not self:missingSelection(previous)
+          or (prior.gesture_entity_id ~= nil) ~= (config.gesture_entity_id ~= nil)
+        then
+          return false
+        end
+        -- Repair replaces the source. The installer owns the target and Programming.
+        if prior.controlled_load_origin == "explicit_link" then
+          config.controlled_load, config.controlled_load_origin = prior.controlled_load, prior.controlled_load_origin
+        elseif (prior.controlled_load ~= nil) ~= (config.controlled_load ~= nil) then
+          return false
+        end
+        if prior.gesture_entity_id then
+          config.programming_control_id = prior.programming_control_id or prior.control_id
+        end
+      end
       if
         settings ~= nil
         and (
@@ -153,6 +190,10 @@ function Setup.new(family, publish, adapter)
         )
       then
         return false
+      end
+      if previous then
+        self:commit(config, "", done)
+        return true
       end
       self:commit(config, "")
       return true
@@ -504,13 +545,34 @@ function Setup:start()
   self:activate()
 end
 
-function Setup:commit(config, manual)
+function Setup:commit(config, manual, verified)
   if self.originalMode then
     config.prototype_mode = Prototype.mode(self.originalMode)
     config.prototype_mode_override = config.prototype_mode ~= "connected"
   end
   config.manual = manual ~= ""
   saveRecord(config)
+  if verified then
+    -- Director queues persistence. Keep the missing target inactive until
+    -- storage confirms the reviewed selection, as for migration settings.
+    local generation, prior = self.generation, self.config
+    SetTimer("HA.RepairReadback", 100, function()
+      if generation ~= self.generation or prior ~= self.config then
+        return verified(false)
+      end
+      if not self:hasSavedSelection(config) then
+        saveRecord(prior)
+        return verified(false)
+      end
+      self:activateSaved(config, manual)
+      verified(true)
+    end)
+    return
+  end
+  self:activateSaved(config, manual)
+end
+
+function Setup:activateSaved(config, manual)
   self.config, self.manual, self.pending, self.working, self.error = config, manual, nil, nil, nil
   self.manualStatus, self.manualFailed = nil, nil
   UpdateProperty("Manual entity ID", manual)
@@ -1292,6 +1354,7 @@ function Setup:choose(params, done)
 end
 
 function Setup:destroy()
+  CancelTimer("HA.RepairReadback")
   self.generation, self.publish = self.generation + 1, nil
   self.consumer:destroy()
   self.gestures:lost()

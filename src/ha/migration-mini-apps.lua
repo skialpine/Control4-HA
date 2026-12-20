@@ -191,7 +191,7 @@ end
 
 local function addCopy(entry)
   return project
-    .addStaged({ file = entry.file, room = entry.room, name = entry.name })
+    .addStaged({ file = entry.file, room = entry.room, name = entry.name, external = true })
     :next(function(added)
       return topology.proxyOf(added.id) or error({ driverLoad = entry.file }, 0)
     end)

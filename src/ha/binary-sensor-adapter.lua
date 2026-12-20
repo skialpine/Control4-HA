@@ -1,3 +1,4 @@
+local Relay = require("extend.relay")
 -- Contact output and programming for a selected Home Assistant binary sensor.
 local Adapter = require("ha.endpoint-adapter")
 local contract = require("ha.contract")
@@ -48,11 +49,6 @@ function definition.same(current, previous)
   return current.active == previous.active and current.label == previous.label
 end
 
-local function notifyContact(state, transition)
-  local name = state.active and "OPENED" or "CLOSED"
-  C4:SendToProxy(contact, transition and name or ("STATE_" .. name), {}, "NOTIFY")
-end
-
 function definition.install(adapter)
   -- An Alarm Panel follows this variable, so it exists before the first report
   -- and a sensor chosen as an alarm zone then is a zone at once.
@@ -73,7 +69,7 @@ function definition.install(adapter)
   adapter:handle(OBC, contact, function(_, _, isBound)
     local state = isBound and adapter:confirmed()
     if state then
-      notifyContact(state, false)
+      Relay.notify(contact, not state.active, false)
     end
   end)
 end
@@ -84,7 +80,7 @@ function definition.publish(state, previous, kind, adapter)
     local changed = not previous or state.active ~= previous.active
     local transition = kind == "state" and previous ~= nil and changed
     if changed then
-      notifyContact(state, transition)
+      Relay.notify(contact, not state.active, transition)
     end
     if transition then
       C4:FireEventByID(state.active and 1000 or 1001)

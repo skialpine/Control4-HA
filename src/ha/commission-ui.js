@@ -1,18 +1,11 @@
 (function () {
   "use strict";
 
-  var batchLimit = 16; // Matches the Coordinator's commissioning request limit.
   var pageId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   var sequence = 0;
-  var rooms = [];
-  var roomsByName = Object.create(null);
-  var roomIndex = Object.create(null);
   var setups = [];
   var setup;
   var canBrowse = false;
-  var draft = [];
-  var selectedOnly = false;
-  var showExisting = false;
   var catalog;
   var browseRequest;
   var pending;
@@ -21,15 +14,23 @@
   var decisions = { add: "Create in Control4", resume: "Finish setup", keep: "Keep existing Control4 device", review: "Needs attention" };
   var outcomes = { added: "Added to Control4", resumed: "Setup finished", kept: "Already set up", not_started: "Still to add", needs_attention: "Needs attention" };
 
-  function el(id) {
-    return document.getElementById(id);
-  }
+  var picker = createDevicePicker({
+    repair(request) {
+      return new Promise((resolve, reject) => run("HA_REPAIR", request, data => {
+        render();
+        if (data.repaired) resolve();
+        else reject(new Error(data.error || "Refresh to check the saved source."));
+      }, 60000));
+    },
+    familyName, findDevices, readState, batchLimit: 16,
+    get catalog() { return catalog; },
+    get pending() { return pending; },
+    checking: () => pending && pending.command === "HA_ADD_PREVIEW",
+    helper: () => scope(setup) === "lighting" && catalog && catalog.helper === false
+  });
+  var { el, text, nameError, focusChoice, focusReview, render: renderPicker } = picker;
 
-  function text(id, value) {
-    var node = el(id);
-    if (node.textContent !== (value || "")) node.textContent = value || "";
-    if (node.tagName === "P") node.hidden = !value;
-  }
+  el("helper").textContent = "The optional HA Gesture Bridge adds setup for compatible buttons and remotes.";
 
   function requestId() {
     sequence += 1;
@@ -90,7 +91,8 @@
   function requestPage(cursor, reused) {
     var active = { id: requestId(), reused: reused };
     browseRequest = active;
-    var args = { request: active.id, setup: setup };
+    // Reconcile drafts against the entire revision scope, including hidden switches.
+    var args = { request: active.id, setup: catalog.scope };
     if (cursor) args.cursor = cursor;
     if (cursor || reused) args.revision = catalog.revision;
     if (!cursor && !reused && catalog.refresh) args.refresh = true;
@@ -142,9 +144,11 @@
       return;
     }
     catalog.revision = data.revision;
+    const visible = item => setup === catalog.scope || item.family === setup;
+    if (data.cursor === 1 && Array.isArray(data.missing)) catalog.missing = data.missing.filter(visible);
     catalog.helper = data.helper;
     catalog.total = data.total;
-    data.choices.forEach(function (choice) { catalog.choices.push(choice); });
+    for (const choice of data.choices) if (visible(choice)) catalog.choices.push(choice);
     catalog.loading = next != null;
     catalog.ready = !catalog.loading;
     if (!catalog.loading) renderPicker();
@@ -166,240 +170,6 @@
       refresh: refresh, scope: scope(setup) };
     renderPicker();
     requestPage(undefined, !!revision);
-  }
-
-  function picked(id) {
-    return draft.find(function (item) { return item.choice_id === id; });
-  }
-
-  function staleDraft() {
-    return !!(catalog && catalog.revision && draft.some(function (item) {
-      return item.scope === catalog.scope && item.revision !== catalog.revision;
-    }));
-  }
-
-  function clearChangedType() {
-    draft = draft.filter(function (item) {
-      return item.scope !== catalog.scope || item.revision === catalog.revision;
-    });
-    if (!draft.length && selectedOnly) {
-      showAll();
-      return;
-    }
-    renderPicker();
-    focusReview();
-  }
-
-  function nameKey(value) {
-    return typeof value === "string" ? value.trim().toLowerCase() : "";
-  }
-
-  function matchingRoom(area) {
-    var matches = roomsByName[nameKey(area)] || [];
-    return matches.length === 1 ? matches[0].id : null;
-  }
-
-  function roomLabel(room) {
-    return roomsByName[nameKey(room.name)].length > 1 ? room.name + " (room " + room.id + ")" : room.name;
-  }
-
-  function roomOptions() {
-    return '<option value="">Choose a room</option>' + rooms.map(function (room) {
-      return '<option value="' + room.id + '">' + Kit.esc(roomLabel(room)) + '</option>';
-    }).join("");
-  }
-
-  function nameError(name) {
-    return !name || /[\x00-\x1f\x7f]/.test(name) || new TextEncoder().encode(name).length > 128;
-  }
-
-  function defaultName(name) {
-    var encoder = new TextEncoder();
-    var output = "";
-    for (var character of name.trim()) {
-      if (/[\x00-\x1f\x7f]/.test(character)) continue;
-      if (encoder.encode(output + character).length > 128) break;
-      output += character;
-    }
-    return output.trim();
-  }
-
-  function choiceField(id, field) {
-    var checkbox = el("pick-" + id);
-    return checkbox && checkbox.closest("tr").querySelector('[data-field="' + field + '"]');
-  }
-
-  function focusChoice(id, field) {
-    if (!choiceField(id, field)) {
-      selectedOnly = true;
-      renderPicker();
-    }
-    var target = choiceField(id, field);
-    if (target && !target.disabled) target.focus();
-  }
-
-  function keepFocusVisible() {
-    var target = document.activeElement;
-    var screen = target.closest(".quick-picker");
-    if (!screen || target.closest(".quick-footer")) return;
-    var footer = screen.querySelector(".quick-footer").getBoundingClientRect();
-    var field = target.getBoundingClientRect();
-    var bottom = footer.top >= 0 && footer.top < innerHeight ? footer.top : innerHeight;
-    if (field.top < 4) window.scrollBy(0, field.top - 4);
-    else if (field.bottom + 4 > bottom) window.scrollBy(0, field.bottom + 4 - bottom);
-  }
-
-  function renderPicker() {
-    var rows = el("choice-rows");
-    var search = el("search").value.trim().toLowerCase();
-    var data = catalog || { choices: [] };
-    var stale = staleDraft();
-    var active = rows.contains(document.activeElement) ? document.activeElement : null;
-    var focus = active && { id: active.closest("tr").dataset.choice, field: active.dataset.field };
-    var roomHTML = roomOptions();
-    var visible = showExisting ? data.choices : data.choices.filter(function (item) { return !item.existing; });
-    var matching = selectedOnly ? draft.map(function (item) { return item.source; }) : visible.filter(function (item) {
-      var savedRoom = item.resume && roomIndex[item.resume.room_id];
-      return item.id === search || (Array.isArray(item.entity_ids) && item.entity_ids.includes(search))
-        || [item.name, item.area, item.description, item.resume && item.resume.name, savedRoom && savedRoom.name]
-        .join(" ").toLowerCase().includes(search);
-    });
-    rows.innerHTML = matching.map(function (item) {
-      var selection = picked(item.id);
-      var resume = item.resume;
-      var room = roomIndex[selection ? selection.room_id : resume ? resume.room_id : matchingRoom(item.area)];
-      var detail = [item.area, item.description, item.existing && "Already in Control4"].filter(Boolean).join(" · ");
-      var escapeName = Kit.esc(item.name);
-      var checkboxId = "pick-" + Kit.esc(item.id);
-      var nameId = "name-" + Kit.esc(item.id);
-      var resumeId = "resume-" + Kit.esc(item.id);
-      var disabled = !data.ready || stale || (!selection && draft.length >= batchLimit);
-      return '<tr data-choice="' + Kit.esc(item.id) + '"' + (selection ? ' class="is-picked"' : '') + '>' +
-        '<td class="quick-select-cell"><input id="' + checkboxId + '" type="checkbox" data-field="checked" aria-label="Select ' + escapeName + '"' +
-        (resume ? ' aria-describedby="' + resumeId + '"' : '') +
-        (selection ? ' checked' : '') + (disabled ? ' disabled' : '') + '></td>' +
-        '<td><label class="quick-row-name" for="' + checkboxId + '">' + escapeName + '</label>' +
-        (detail ? '<div class="quick-row-detail">' + Kit.esc(detail) + '</div>' : '') +
-        (resume ? '<div class="quick-row-detail" id="' + resumeId + '">Finish setting up ' + Kit.esc(resume.name) + '</div>' : '') +
-        (selection && !resume ? '<div class="quick-name-field"><label for="' + nameId + '">Control4 name</label>' +
-          '<input id="' + nameId + '" type="text" data-field="name" aria-label="Control4 name for ' + escapeName +
-          '" aria-invalid="' + nameError(selection.name.trim()) + '" maxlength="128" required value="' +
-          Kit.esc(selection.name) + '"' + (stale ? ' disabled' : '') + '></div>' : '') +
-        '</td><td>' +
-        (selection && !resume ? '<select data-field="room_id" required aria-label="Control4 room for ' + escapeName +
-          '" aria-invalid="' + !room + '"' +
-          (stale ? ' disabled' : '') + '>' + roomHTML + '</select>' :
-          '<span class="quick-row-detail">' + Kit.esc(room ? roomLabel(room) : "—") + '</span>') +
-        '</td><td>' + (selection && !resume && item.families.length > 1 ?
-          '<select data-field="family" aria-label="Add ' + escapeName + ' as"' + (stale ? ' disabled' : '') + '>' +
-          item.families.map(function (family) {
-            return '<option value="' + family + '">' + familyName(family) + '</option>';
-          }).join("") + '</select>' :
-          familyName(selection ? selection.family : resume ? resume.family : item.family)) + '</td></tr>';
-    }).join("");
-    Array.prototype.forEach.call(rows.querySelectorAll("tr.is-picked"), function (row) {
-      var item = picked(row.dataset.choice);
-      var room = row.querySelector('[data-field="room_id"]');
-      if (room) room.value = item.room_id || "";
-      var family = row.querySelector('[data-field="family"]');
-      if (family) family.value = item.family;
-    });
-    el("filters").hidden = selectedOnly;
-    el("device-scope").hidden = selectedOnly;
-    el("toggle-existing").disabled = !data.ready || !!pending;
-    text("toggle-existing", showExisting ? "Show devices to add" : "Show all devices");
-    text("review-hint", showExisting ? "Showing all supported Home Assistant devices." : "Showing devices to add or finish setting up.");
-    el("selected-view").hidden = !selectedOnly;
-    el("choices").hidden = !matching.length;
-    el("helper").hidden = selectedOnly || scope(setup) !== "lighting" || data.helper !== false;
-    el("browse").setAttribute("aria-disabled", String(data.loading === true || !!pending));
-    text("catalog-status", data.error ||
-      (stale ? "This device list changed. Clear changed devices to choose from the current list." :
-        data.loading ? "Loading devices…" :
-          data.ready && !selectedOnly && !matching.length ? (search ? (showExisting ? "No matching devices." : "No matching devices to add.") :
-            data.choices.length ? "All devices in this category already have a Control4 driver." : "No compatible devices found.") :
-            data.ready && !selectedOnly && search ? matching.length + " of " + visible.length + " devices shown" : ""));
-    updateBatch();
-    if (focus) {
-      var field = choiceField(focus.id, focus.field);
-      if (field && !field.disabled) field.focus({ preventScroll: true });
-    }
-  }
-
-  function reviewIssue() {
-    if (staleDraft()) return {
-      message: "The list for this device type changed. Review its devices again.",
-      label: "Clear changed devices",
-      action: clearChangedType,
-    };
-    if (!rooms.length) return { message: "Add a room to the Control4 project.",
-      label: "Check for rooms", action: readState };
-    if (!draft.length) return null;
-    if (!catalog || !catalog.ready) return catalog && catalog.loading ? { message: "Wait for the device list to finish loading." } :
-      { message: "Refresh the device list to review your selection.", label: "Refresh devices", action: findDevices };
-    var issues = draft.filter(function (item) { return !roomIndex[item.room_id] || nameError(item.name.trim()); });
-    if (!issues.length) return null;
-    var first = issues[0];
-    if (first.source.resume) return {
-      message: "Check the driver’s room in Composer, then refresh rooms.",
-      label: "Refresh rooms", action: readState,
-    };
-    var field = roomIndex[first.room_id] ? "name" : "room_id";
-    return {
-      message: (field === "name" ? "Check the Control4 name for " : "Choose a room for ") + first.source.name +
-        (issues.length > 1 ? " · " + issues.length + " to fix" : ""),
-      label: "Fix selection",
-      action: function () { focusChoice(first.choice_id, field); },
-    };
-  }
-
-  function updateBatch() {
-    var checking = pending && pending.command === "HA_ADD_PREVIEW";
-    var unassigned = draft.filter(function (item) { return !item.source.resume && !roomIndex[item.room_id]; });
-    var showBatch = unassigned.length && rooms.length && !staleDraft();
-    var roomSelected = !!roomIndex[el("bulk-room").value];
-    var includesHidden = unassigned.some(function (item) { return !choiceField(item.choice_id, "room_id"); });
-    var issue = reviewIssue();
-    text("selected-count", draft.length ? draft.length + " selected" +
-      (draft.length === batchLimit ? " (batch limit)" : "") : "No devices selected");
-    el("clear").hidden = !draft.length;
-    el("clear").disabled = !!pending;
-    el("batch").hidden = !showBatch;
-    el("batch").parentNode.classList.toggle("has-batch", !!showBatch);
-    el("bulk-room").disabled = !!pending;
-    el("assign-room").disabled = !roomSelected || !!pending;
-    el("batch-scope").hidden = !showBatch || (!roomSelected && !includesHidden);
-    text("batch-scope", includesHidden ? "Fills empty rooms across your selection, including hidden devices." :
-      "Fills empty rooms for the selected devices.");
-    el("review-issues").hidden = !!pending || !issue;
-    text("review-blocker", issue && issue.message);
-    el("fix-selection").hidden = !issue || !issue.action;
-    text("fix-selection", issue && issue.label);
-    el("review").disabled = !checking && (!draft.length || !!pending || !!issue);
-    el("review").setAttribute("aria-disabled", checking ? "true" : "false");
-    requestAnimationFrame(keepFocusVisible);
-  }
-
-  function selectChoice(id, selected) {
-    if (!catalog || !catalog.ready || staleDraft()) return;
-    if (selected && draft.length < batchLimit && !picked(id)) {
-      var row = catalog.seen[id];
-      if (!row) return;
-      var resume = row.resume || { family: row.family, room_id: matchingRoom(row.area), name: defaultName(row.name) };
-      draft.push({
-        choice_id: id, source: row, family: resume.family, room_id: resume.room_id, name: resume.name,
-        revision: catalog.revision, scope: catalog.scope,
-      });
-    } else if (!selected) {
-      draft = draft.filter(function (item) { return item.choice_id !== id; });
-      if (!draft.length) {
-        if (selectedOnly) {
-          showAll();
-          return;
-        }
-      }
-    }
-    renderPicker();
   }
 
   function render() {
@@ -451,6 +221,8 @@
       pending = null;
       if (interrupted.command === "HA_ADD_APPLY") {
         interrupted.answer({ error: "The connection changed before the controller confirmed setup. Review the devices again to see which are already set up." });
+      } else if (interrupted.command === "HA_REPAIR") {
+        interrupted.answer({});
       } else if (interrupted.command === "HA_ADD_PREVIEW") {
         text("addition-status", "The connection changed. Review the selected devices again when the list is ready.");
       }
@@ -462,17 +234,7 @@
     canBrowse = false;
     text("connection", "Checking connection…");
     run("HA_ADD_GET", {}, function (data) {
-      rooms = Array.isArray(data.rooms) ? data.rooms.filter(function (room) {
-        return room && Number.isInteger(room.id) && room.id > 0 && typeof room.name === "string" && nameKey(room.name);
-      }) : [];
-      roomsByName = Object.create(null);
-      roomIndex = Object.create(null);
-      rooms.forEach(function (room) {
-        var key = nameKey(room.name);
-        (roomsByName[key] || (roomsByName[key] = [])).push(room);
-        roomIndex[room.id] = room;
-      });
-      el("bulk-room").innerHTML = roomOptions();
+      picker.setRooms(data);
       setups = Array.isArray(data.setups) ? data.setups.filter(function (item) {
         return item && typeof item.id === "string" && /^[a-z][a-z0-9_]*$/.test(item.id) &&
           typeof item.name === "string" && item.name.trim();
@@ -496,13 +258,6 @@
     });
   }
 
-  function focusReview() {
-    if (!el("review").disabled) el("review").focus();
-    else if (!el("fix-selection").hidden) el("fix-selection").focus();
-    else if (staleDraft()) el("clear").focus();
-    else (selectedOnly ? el("show-all") : el("search")).focus();
-  }
-
   function refreshWaitingConnection() {
     if (!canBrowse && (!pending || pending.command === "HA_ADD_GET")) readState();
   }
@@ -511,7 +266,7 @@
     var label = familyName(data.changed_family);
     if (!data.error || !label) return false;
     plan = null;
-    selectedOnly = false;
+    picker.showResults();
     setup = scope(data.changed_family);
     el("setup-kind").value = setup;
     findDevices(false, true);
@@ -523,6 +278,7 @@
 
   function requestPreview() {
     if (pending || el("review").disabled) return;
+    var draft = picker.selected;
     var commonRevision = draft[0].revision;
     var choices = draft.map(function (item) {
       var choice = { choice_id: item.choice_id, family: item.family, name: item.name.trim(), room_id: item.room_id };
@@ -559,8 +315,7 @@
       plan = null;
       finished = true;
       if (data.complete) {
-        draft = [];
-        selectedOnly = false;
+        picker.reset();
       }
       text("result-detail", data.error || (data.complete ? "The selected devices are set up in Control4." :
         "Check the items below. Review the devices again to finish setting them up."));
@@ -574,75 +329,13 @@
     }, 1200000);
   }
 
-  function showAll() {
-    selectedOnly = false;
-    renderPicker();
-    el("search").focus();
-  }
-
   el("reload-state").addEventListener("click", readState);
   el("browse").addEventListener("click", function (event) {
     if (event.currentTarget.getAttribute("aria-disabled") !== "true") findDevices(false, true);
   });
-  el("toggle-existing").addEventListener("click", function () {
-    showExisting = !showExisting;
-    renderPicker();
-  });
   el("setup-kind").addEventListener("change", function () {
     setup = el("setup-kind").value;
     findDevices(true);
-  });
-  el("search").addEventListener("input", function () {
-    renderPicker();
-  });
-  el("choice-rows").addEventListener("change", function (event) {
-    var field = event.target.dataset.field;
-    if (!field) return;
-    var id = event.target.closest("tr").dataset.choice;
-    if (field === "checked") {
-      selectChoice(id, event.target.checked);
-    } else {
-      var item = picked(id);
-      if (!item || staleDraft()) return;
-      if (field === "room_id") {
-        item.room_id = roomIndex[event.target.value] ? Number(event.target.value) : null;
-        event.target.setAttribute("aria-invalid", item.room_id ? "false" : "true");
-      } else if (field === "family" && item.source.families.includes(event.target.value)) {
-        item.family = event.target.value;
-      }
-      updateBatch();
-    }
-  });
-  el("choice-rows").addEventListener("input", function (event) {
-    if (event.target.dataset.field !== "name" || staleDraft()) return;
-    var item = picked(event.target.closest("tr").dataset.choice);
-    if (!item) return;
-    item.name = event.target.value;
-    event.target.setAttribute("aria-invalid", String(nameError(item.name.trim())));
-    updateBatch();
-  });
-  el("bulk-room").addEventListener("change", updateBatch);
-  el("assign-room").addEventListener("click", function () {
-    var room = roomIndex[el("bulk-room").value];
-    if (!room || pending || staleDraft()) return;
-    draft.forEach(function (item) {
-      if (!item.source.resume && !roomIndex[item.room_id]) item.room_id = room.id;
-    });
-    el("bulk-room").value = "";
-    renderPicker();
-    focusReview();
-  });
-  el("clear").addEventListener("click", function () {
-    draft = [];
-    text("addition-status", "");
-    showAll();
-  });
-  el("show-all").addEventListener("click", showAll);
-  el("fix-selection").addEventListener("click", function () {
-    var issue = reviewIssue();
-    if (!issue || !issue.action || pending) return;
-    issue.action();
-    if (issue.action === findDevices) focusReview();
   });
   el("review").addEventListener("click", requestPreview);
   el("apply").addEventListener("click", apply);
@@ -661,8 +354,6 @@
     if (canBrowse) focusReview();
     else el("reload-state").focus();
   });
-  el("picker").addEventListener("focusin", function () { requestAnimationFrame(keepFocusVisible); });
-  window.addEventListener("resize", keepFocusVisible);
   window.addEventListener("pagehide", cancelBrowse);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refreshWaitingConnection();
@@ -675,6 +366,7 @@
       HA_ADD_PAGE: recvPage,
       HA_ADD_PREVIEWED: receive,
       HA_ADD_RESULT: receive,
+      HA_REPAIR_RESULT: receive,
     },
     onConnect: function () {
       readState();

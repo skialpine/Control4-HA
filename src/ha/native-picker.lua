@@ -209,7 +209,7 @@ function M.install(current)
   EC.RefreshEntities = function()
     local owner = current()
     if owner and owner.adapter then
-      owner.adapter:refresh(true)
+      owner.adapter:readState(true)
       owner.consumer:refreshSelected()
     end
     self:load(nil, true)

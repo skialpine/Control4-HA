@@ -359,11 +359,17 @@ end
 function Consumer:_receiveCommissionOffer(data)
   local stage = data.stage_settings == true
   local reason = stage and self.options.stageSettings == nil and "settings_unsupported"
-    or not self.options.mayCommission(data.family, data.key) and "target_refused"
+    or not self.options.mayCommission(data.family, data.key, data.previous) and "target_refused"
     or nil
   local accept = reason == nil
   self.commissionOffer = accept
-      and { ticket = data.ticket, choice_id = data.key, family = data.family, stageSettings = stage }
+      and {
+        ticket = data.ticket,
+        choice_id = data.key,
+        family = data.family,
+        stageSettings = stage,
+        previous = data.previous,
+      }
     or nil
   return self:_send("commission_claim", { request_id = data.ticket, arguments = { accept = accept, reason = reason } })
 end
@@ -381,7 +387,7 @@ function Consumer:_receiveCommissionApply(message)
   then
     return false
   end
-  if not self.options.mayCommission(offer.family, offer.choice_id) then
+  if not self.options.mayCommission(offer.family, offer.choice_id, offer.previous) then
     return self:_commissionAck(data.ticket, false)
   end
   if offer.stageSettings then
@@ -400,7 +406,14 @@ function Consumer:_receiveCommissionApply(message)
       end
     end)
   end
-  return self:_commissionAck(data.ticket, self.options.applyCommission(data.config, settings))
+  local function acknowledge(applied)
+    return self:_commissionAck(data.ticket, applied)
+  end
+  local accepted = self.options.applyCommission(data.config, settings, offer.previous, acknowledge)
+  if offer.previous and accepted then
+    return true
+  end
+  return acknowledge(accepted)
 end
 
 function Consumer:_receiveCommission(message)

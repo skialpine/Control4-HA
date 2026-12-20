@@ -178,6 +178,10 @@
     </commands>
     <actions>
       <!-- #embed ../../src/ha/endpoint-actions.xml -->
+      <action>
+        <name>Show Only in This Room</name>
+        <command>Show_Only_in_This_Room</command>
+      </action>
     </actions>
   </config>
   <events>

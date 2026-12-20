@@ -224,7 +224,25 @@ T.eq(
   { releasesBefore + 3, "top" }
 )
 
-T.section("Light native programming survives reload without duplicate events on new projects")
+T.section("The Light and Switch setup paths declare the same button events")
+do
+  local Setup = require("ha.setup")
+  for _, family in ipairs({ "light", "switch" }) do
+    local setup = Setup.new(family, nil, require("ha." .. family .. "-adapter").new())
+    local baseline = frame(1)
+    local id = family .. "-buttons"
+    baseline.attributes.bridge_control_id = id
+    setup.gestures:bind({ gesture_entity_id = entity, control_id = id, device_id = device })
+    setup.gestures:message("snapshot", baseline, true)
+    for key, definition in pairs(formatter.capabilities(baseline.attributes)) do
+      local row = setup.gestures.registered[key]
+      T.eq(family .. " declares " .. key, row and row.id and ShimEvents()[row.id].name, definition.name)
+    end
+    setup:destroy()
+  end
+end
+
+T.section("Light and Switch share explicit events while saved Light actions still run")
 do
   local Light = require("ha.light-adapter")
   local native = {}
@@ -235,13 +253,13 @@ do
     end
   end
   local saved
-  local n = Gestures.new({
-    nativeAction = Light.nativeAction,
+  local lightOptions = {
     publishNative = deliver,
     savedLightEvents = function()
       return saved
     end,
-  })
+  }
+  local n = Gestures.new(lightOptions)
   local function verify(id)
     config.control_id = id
     n:bind(config)
@@ -262,14 +280,73 @@ do
     return delta
   end
   T.eq("current suite custom program ID is also retained", verify(control), 1)
-  T.eq("fresh Light uses native Composer trigger once", verify("new-paddle"), 0)
+  T.eq("fresh Light also fires the same explicit double tap as Switch", verify("new-paddle"), 1)
   saved = {
     version = 1,
     next_event_id = 1202,
     allocations = { ["original/five/press_2"] = 1200, ["original/bottom/press_2"] = 1201 },
   }
-  T.eq("prototype standard tap keeps native proxy event", verify("original"), 0)
+  T.eq("prototype standard tap has one explicit event", verify("original"), 1)
+  T.eq("prototype double tap uses its reserved ID", fired[#fired - 1], 1201)
   T.eq("prototype fifth button fires its saved Composer ID", fired[#fired], 1200)
+  local function single(id, button)
+    local current = Gestures.new(lightOptions)
+    config.control_id = id
+    current:bind(config)
+    local function sample(second, sequence)
+      local data = frame(second, sequence, button, "press_1")
+      local attrs = data.attributes
+      attrs.bridge_control_id = id
+      for _, paddle in ipairs(attrs.bridge_buttons) do
+        if paddle.id == button then
+          table.insert(paddle.gestures, { id = "press_1", kind = "press", press_count = 1, label = "Single tap" })
+        end
+      end
+      if sequence then
+        attrs.event_type, attrs.press_count = "press", 1
+      end
+      return codec.decode(codec.encode(data))
+    end
+    local before, notified = #fired, #native
+    current:message("snapshot", sample(1), true)
+    local tap = sample(2, 1)
+    current:message("state", tap, true)
+    current:message("state", tap, true)
+    T.eq(button .. " single fires once without a native release", { #fired - before, #native - notified }, { 1, 0 })
+    return fired[#fired]
+  end
+  local top = single("new-paddle", "top")
+  T.truthy("paddles have independent tap events", top ~= single("new-paddle", "bottom"))
+  T.eq("single tap keeps its ID on reload", single("new-paddle", "top"), top)
+  local previous = codec.decode(codec.encode(config))
+  previous.key = "old"
+  previous.controlled_load_origin = "explicit_link"
+  previous.controlled_load = { entity_id = "light.original", domain = "light" }
+  config.control_id = "replacement"
+  config.controlled_load_origin = "explicit_link"
+  config.controlled_load = { entity_id = "light.other", domain = "light" }
+  local setup = require("ha.setup").new("light")
+  setup.config, setup.manual, setup.failures = previous, "", { ["light.original"] = "not_found" }
+  function setup.consumer.readiness:view()
+    return { binding = true, transport = true }
+  end
+  T.eq("a missing linked load does not authorize remote replacement", setup:missingSelection(previous.key), false)
+  setup.failures = { [entity] = "not_found" }
+  function setup:activateSaved() end
+  local verified
+  setup.consumer.options.applyCommission(config, nil, previous.key, function(ok)
+    verified = ok
+  end)
+  ShimPersistLand()
+  clock.run(100)
+  T.eq("replacement stored", verified, true)
+  config = codec.decode(C4:PersistGetValue("HA.DeviceSelection", true))
+  T.eq("repair preserves the installer-linked load", config.controlled_load, previous.controlled_load)
+  T.eq("a repaired paddle fires the programmed ID after reload", single("replacement", "top"), top)
+  config.programming_control_id, config.controlled_load, config.controlled_load_origin = nil, nil, nil
+  saved.allocations["original/bottom/press_1"] = 1202
+  saved.next_event_id = 1203
+  T.eq("prototype single tap reuses its reserved ID", single("original", "bottom"), 1202)
   saved.allocations["original/top/press_2"] = 1200
   T.eq("ambiguous saved ID map rejected", formatter.savedLightEvents(saved), nil)
 end

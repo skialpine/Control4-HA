@@ -244,12 +244,24 @@ docs-readme: preprocess $(VENV_STAMP)
 		build/oss/documentation/index.md README.md
 
 
+# Sets doc_name to "<name> Documentation", the title of driver_dir's document and its PDF's file name. The name is the
+# "pdf" one in variants.json, which its variants share, or else the driver's own.
+define SET_DOC_NAME
+if [ -f "$${driver_dir}.variant_pdf" ]; then \
+	doc_name=$$(cat "$${driver_dir}.variant_pdf"); \
+else \
+	doc_name=$$($(VENV_PY) tools/package.py xml-get-name "$${driver_dir}driver.xml"); \
+fi; \
+doc_name="$$doc_name Documentation"
+endef
+
 docs-html: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		for driver_dir in build/$$build/drivers/*/; do \
+			$(SET_DOC_NAME); \
 			$(VENV_PY) tools/docs.py md2html \
 				"$${driver_dir}www/documentation/index.md" \
-				"$${driver_dir}www/documentation"; \
+				"$${driver_dir}www/documentation" "$$doc_name"; \
 		done; \
 	done
 
@@ -257,12 +269,8 @@ docs-pdf: $(VENV_STAMP)
 	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/docs"; \
 		for driver_dir in build/$$build/drivers/*/; do \
-			if [ -f "$${driver_dir}.variant_pdf" ]; then \
-				driver_display_name=$$(cat "$${driver_dir}.variant_pdf"); \
-			else \
-				driver_display_name=$$($(VENV_PY) tools/package.py xml-get-name "$${driver_dir}driver.xml"); \
-			fi; \
-			pdf_output="dist/$$build/docs/$$driver_display_name Documentation.pdf"; \
+			$(SET_DOC_NAME); \
+			pdf_output="dist/$$build/docs/$$doc_name.pdf"; \
 			if [ -f "$$pdf_output" ]; then continue; fi; \
 			$(WEASYPRINT_ENV) $(VENV_PY) tools/docs.py html2pdf \
 				"$$(pwd)/$${driver_dir}www/documentation/index.html" \
@@ -279,6 +287,8 @@ docs-pdf: $(VENV_STAMP)
 # build/<build>/.encrypted for a build it substituted a secret into.
 # A host in embedded_drivers is packaged after the rest, with the .c4z of each driver it names in its c4z/ folder.
 # Each oss package carries LICENSE, which preprocess.py lists in its build copy of driver.c4zproj.
+# Each driver's squished source must load with only the modules it bundles (tools/check-loads.lua), checked before an
+# encrypted build removes it.
 package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 	@for build in $(DISTRIBUTIONS); do \
 		mkdir -p "dist/$$build/c4z" "dist/$$build/source"; \
@@ -366,6 +376,11 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 		cd "$$host" && \
 		"$$pwd_saved/$(VENV_PY)" "$$pwd_saved/$(PACKAGER)" . "$$pwd_saved/dist/$$build/c4z" driver.embed.c4zproj && \
 		cd "$$pwd_saved" || exit 1; \
+		for driver_dir in build/$$build/drivers/*/; do \
+			dir=$$(basename "$$driver_dir"); \
+			(cd "$$driver_dir" && luajit ../../../../tools/check-loads.lua "../../../../dist/$$build/source/$$dir.lua") \
+				|| exit 1; \
+		done; \
 		if [ -e "build/$$build/.encrypted" ]; then \
 			rm -rf "dist/$$build/source"; \
 			echo "$$build: encrypted; removed the plain-text dist/$$build/source"; \

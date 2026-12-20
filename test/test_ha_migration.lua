@@ -3,6 +3,7 @@ local function reviewRemoval(wizard, tested, reviewed, evidence)
   return wizard:reviewRemoval(tested, reviewed, evidence, wizard:state().removalScope)
 end
 
+local fixtures = require("ha_fixtures")
 local Upgrade = require("ha.migration")
 local assess = require("ha.migration-assessment")
 local project = require("ha.commissioning-project")
@@ -16,7 +17,6 @@ local contract = require("ha.contract")
 local codec = require("ha.codec")
 local metrics = require("ha.performance").shared
 
-local fixtures = require("ha_fixtures")
 -- The bindings each driver of the current fixture declares, by device ID.
 local declaredBindings = {}
 fixtures.deviceBindings(function(id)

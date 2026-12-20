@@ -1,3 +1,4 @@
+local Relay = require("extend.relay")
 -- Standard Home Assistant covering features shared by the two native surfaces.
 local contract = require("ha.contract")
 local M = {}
@@ -364,14 +365,7 @@ end
 -- contact is asserted only on its confirmed limit; a driver can pass its own
 -- rule, `asserted(state, role)`, where `state` is nil while there is none,
 -- and pass no relay to handle its relays itself.
-local relayActions =
-  { OPEN = "open_cover", CLOSE = "close_cover", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
-
-local function publishContact(id, asserted, transition)
-  -- With neither contact asserted, only the HA state identifies motion or loss.
-  local command = asserted and "CLOSED" or "OPENED"
-  C4:SendToProxy(id, transition and command or "STATE_" .. command, {}, "NOTIFY")
-end
+local relayActions = { OPEN = "open_cover", CLOSE = "close_cover", TOGGLE = "toggle", TRIGGER = "toggle" }
 
 function M.limit(state, result)
   if state == "closed" or (state == "open" and result.position == 100) then
@@ -386,13 +380,17 @@ end
 function M.installRelay(adapter, relay, contacts, asserted)
   asserted = asserted or atLimit
   if relay then
-    adapter:handle(RFP, relay, function(_, action)
-      return M.command(adapter, relayActions[action])
-    end)
+    adapter:handle(
+      RFP,
+      relay,
+      Relay.handler(relayActions, function(action)
+        return M.command(adapter, action)
+      end)
+    )
   end
   local function initializeContact(id, _, connected)
     if connected then
-      publishContact(id, asserted(adapter:confirmed(), contacts[id]), false)
+      Relay.notify(id, asserted(adapter:confirmed(), contacts[id]), false)
     end
   end
   for id in pairs(contacts) do
@@ -405,7 +403,7 @@ function M.publishContacts(contacts, state, previous, transition, asserted)
   for id, role in pairs(contacts) do
     local now, was = asserted(state, role), asserted(previous, role)
     if not transition or now ~= was then
-      publishContact(id, now, transition)
+      Relay.notify(id, now, transition)
     end
   end
 end

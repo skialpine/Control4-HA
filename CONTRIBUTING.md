@@ -39,13 +39,17 @@ with `copier update`.
 
 - `bindings.lua`: binding management
 - `companions.lua`: gives each of a hub driver's bindings a companion driver,
-  one at a time: the one it had, a spare, or a new one, named and shown only in
-  its room
+  one at a time: the one it had, a spare, or a new one, named, shown in its own
+  room and given this driver's update settings; records the devices set up, so
+  each is set up once (see
+  [Adding Companion Drivers](#adding-companion-drivers))
 - `conditionals.lua`: conditional/programming UI management; gives each one a
   `sort_order`
 - `driver-filenames.lua`: every `.c4z` the repo builds, written in by the build
 - `drivercentral.lua`: the DriverCentral edition's license gate, which this
   repo's OSS-only build leaves out
+- `embedded.lua`: installs the drivers a host embeds in its package, from a list
+  the build writes from the `embedded_drivers` answer
 - `events.lua`: event firing and management
 - `http.lua`: HTTP client wrapper
 - `logging.lua`: structured logging with configurable levels, the Log Level
@@ -96,6 +100,9 @@ with `copier update`.
 - `package.py`: packaging helpers (driver.xml stamping, zip bundling)
 - `deps.py`: build preflight, checks the `.venv` against `requirements.txt`
 - `gen-squishy.lua`: auto-generates squishy files from driver.c4zproj
+- `check-loads.lua`: `make package` fails a driver whose squished Lua requires a
+  module it doesn't bundle, which would fail on the controller at load or at
+  start-up
 - `github-markdown.css`: vendored stylesheet for the rendered docs
 - `github-setup`: checks the GitHub repo against the standard settings and
   prints the drift; `--apply` fixes it
@@ -138,6 +145,10 @@ with `copier update`.
 `README.md` is in neither list: it is **generated**. `make build` rewrites it
 from the driver's `www/documentation/index.md`, so edit the source doc, not the
 README.
+
+Start every `CHANGELOG.md` bullet with its section's word, as in "Added ...",
+"Changed X to do Y", "Fixed ..." and "Removed ...". Write it as one plain
+past-tense sentence about what an installer sets up, uses or sees change.
 
 Driver docs can use GitHub's alerts: a quote whose first line is `[!NOTE]`,
 `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. The README, the HTML doc
@@ -274,25 +285,50 @@ DriverCentral, add `drivercentral` to the copier answer `distributions`
 ### Embedded Drivers
 
 A driver update never adds a proxy item, whatever its `driver.xml` declares, so
-an installed driver can't gain one by updating. A host driver carries such an
+an installed driver can't gain one by updating. A host driver embeds such an
 item as a small driver of its own instead. It puts that driver in the
 controller's driver store when it's missing, then adds it to the project and
 binds it.
 
 The `embedded_drivers` answer in `.copier-answers.yml` names each host and the
-drivers it carries, as `<host>:<driver>[,<driver>...]`. `make package` packages
+drivers it embeds, as `<host>:<driver>[,<driver>...]`. `make package` packages
 the other drivers first, then each host with their `.c4z` files under `c4z/` in
 its package. Each embedded driver also ships as its own `.c4z`, so
 `lib.driver-filenames` lists it and the OSS build's updater keeps an installed
 copy current.
 
-`InstallDrivers(packages)` in `lib.utils` installs drivers. The GitHub updater
-uses it to install downloads, and a host uses it to install the drivers it
-carries. To install a carried driver, pass a package with no body. It is
-installed only when the controller doesn't have it yet, or when the project's
-devices run an older version than the host. A host installs what it carries when
-it starts, so updating the host also updates those drivers. `lib.companions`
-installs each companion's driver file before adding any companions.
+A host installs the drivers it embeds with `lib.embedded`, and makes no install
+of its own: it calls `embedded:install()` at every start, from
+`OnDriverLateInit`.
+
+```lua
+local embedded = require("lib.embedded")
+
+function OnDriverLateInit()
+  embedded:install()
+end
+```
+
+`install` updates each driver the host embeds that the project has items of,
+when those items run an older version than the host, so updating the host also
+updates them. It runs from the item of the host's file with the lowest id, so a
+project with many of them checks once. A driver the project has no item of yet
+is left out: `lib.companions` installs its file just before it adds the first
+companion. On systems without `GetDriverFileName`, the library finds the host by
+its device ID among the drivers that embed others.
+
+For installer-selected additions outside `lib.companions`, await
+`embedded:prepare(files)` before adding devices. It prepares only packages this
+host embeds and rejects with the filename if a selection is unavailable. An
+unused copy can still have a readable version. A current or newer copy stays in
+place. Before the first add, an unused copy with an unknown version can be
+refreshed from a versioned host. Preparation adds and binds nothing.
+
+The build writes the list into `lib.embedded` from the `embedded_drivers`
+answer, under the names each driver is packaged as.
+`test/test_driver_restores.lua` fails a host that doesn't load `lib.embedded`,
+and `test/test_embedded_drivers.lua` any driver code outside `src/lib/` that
+calls `InstallDrivers`, which the GitHub updater uses to install downloads.
 
 ## Writing Tests
 
@@ -415,10 +451,11 @@ Promote either one into the template only once a second driver needs it.
 
 ### Library restores
 
-A library that keeps saved state names, in its `RESTORE` field, the restore a
-driver owes it and the init that restore belongs in. `lib.values` and
-`lib.bindings` want `restoreValues()` and `restoreBindings()` in `OnDriverInit`,
-and `lib.events` wants `restoreEvents()` in `OnDriverLateInit`.
+A library a driver owes a call at start names, in its `RESTORE` field, that call
+and the init it belongs in. `lib.values` and `lib.bindings` want
+`restoreValues()` and `restoreBindings()` in `OnDriverInit`, `lib.events` wants
+`restoreEvents()` in `OnDriverLateInit`, and `lib.companions` and `lib.embedded`
+want `begin(known)` and `install()` there too.
 
 `test/test_driver_restores.lua` holds every driver to them. For each
 `drivers/*/driver.lua`, `test/driver_restores_probe.lua` loads the OSS build in
@@ -426,6 +463,63 @@ a fresh process and runs `OnDriverInit`, then `OnDriverLateInit`. A driver fails
 when its code loads one of these libraries and doesn't call its restore in that
 init. A driver that loads none owes none. A new library that keeps saved state
 declares its own `RESTORE`, and the test covers it with no list to update.
+
+## Adding Companion Drivers
+
+A hub driver gives each device it finds a companion driver with
+`lib.companions`. Each need names the binding, the companion's driver file and
+consumer binding, its class and name, and a `key`: a string naming the device or
+part it is for, the same at every start and different for each need.
+
+- `companions:setupNew(needs)` is what the driver runs by itself, once a device
+  list is complete. It sets up only the needs whose key isn't recorded yet, so a
+  device gets a companion once. A companion the integrator deletes is not added
+  again by itself.
+- `companions:setup(needs)` is the driver's action: every need gets a companion,
+  and a binding that has one is left alone.
+- Each need whose binding a run keeps or binds is recorded, by either. One that
+  failed, whose file is missing, or that `wanted` turned down, is not, so the
+  next `setupNew` tries it again. A companion whose add answered after setup
+  gave up on it is recorded by the next run, which finds it kept.
+- Neither runs while another setup does: the second is rejected.
+
+Every driver that loads `lib.companions` calls `companions:begin(known)` at
+every start, from `OnDriverLateInit`, before any other call to it. The library
+restores test fails a driver that never calls it, and `setupNew` is rejected
+until it has run. Only the first call does anything, and only it starts the
+record: until then nothing is recorded. It records `known`, the keys of the
+devices the item already has, read from what persists, such as its bindings or a
+record the driver kept itself, never from the network. An item updated from a
+version with no record has its devices set up already, by hand or not at all,
+and so an update adds nothing. A new item has no devices yet and records none. A
+reboot, a restored project or a file replaced in Composer finds the record kept,
+so none of them adds anything either.
+
+```lua
+function OnDriverLateInit()
+  companions:begin(knownDeviceKeys())
+end
+```
+
+- `companions:markDone(keys)` records devices with no need, such as one whose
+  companion another driver has.
+- `companions:forget(keys)` lets `setupNew` set devices up again, as when a
+  device's connection goes and comes back. A device forgotten while a setup runs
+  stays forgotten when it ends, as with `forgetAll` and `reset`.
+- `companions:forgetAll()`, for another device in the same item, forgets every
+  device but not the companions, so one left bound to nothing is bound again.
+- `companions.roomNamed(name)` gives the room a device's name names, as "Master
+  Bathroom" for "Master Bathroom Floor", by whole words, for a need's `room`. It
+  answers nil when no room's name is in it, and the need goes in the driver's
+  own room.
+- `companions:markGone(gone, suffix)` renames the companion on each binding
+  whose device is gone, with `suffix` added, so the integrator can find it and
+  delete it, and takes the suffix off one whose device is back.
+- `companions:reset()`, for Reset Driver, which deletes the bindings, forgets
+  both and ends a setup under way, which resolves with `stopped`. A setup can
+  start straight after, and runs again for every device. A companion whose add
+  was under way at the reset stays in the project bound to nothing, for a later
+  setup's spares or the integrator to delete.
 
 ## Writing a Light Driver
 
@@ -545,6 +639,61 @@ degrees Celsius. A device whose own unit is Fahrenheit declares
 Fahrenheit, to two decimals rather than the display's resolution, and converts
 them once.
 
+A room uses a thermostat through two connections of its own, Temperature and
+Temperature Control. A thermostat driver declares its end of both in
+`driver.xml`'s `<connections>`, beside the proxy's, so a room can use it as its
+own thermostat. A driver for a floor sensor leaves it out, since a room would
+show the floor's temperature as its own:
+
+```xml
+<connection>
+  <id>7000</id>
+  <facing>6</facing>
+  <connectionname>Selection</connectionname>
+  <type>7</type>
+  <consumer>False</consumer>
+  <audiosource>False</audiosource>
+  <videosource>False</videosource>
+  <linelevel>False</linelevel>
+  <classes>
+    <class>
+      <autobind>True</autobind>
+      <classname>TEMPERATURE</classname>
+    </class>
+    <class>
+      <autobind>True</autobind>
+      <classname>TEMPERATURE_CONTROL</classname>
+    </class>
+  </classes>
+</connection>
+```
+
+When a thermostat is added, every room that has none is connected to it, and
+every room's Navigators show it. An item added before its driver declared the
+connection doesn't get it by updating: it has to be added again.
+
+`lib.companions` leaves a thermostat it adds like that: setup hides nothing in
+any room and frees no room's connection. A thermostat driver has an action that
+keeps it to the room it is in now. It shows the thermostat there only, connects
+it to no other room, and connects that room to it when the room has no
+thermostat. A thermostat without the room connection, as one that reads a floor,
+is only shown there, and the action says no room uses it:
+
+```xml
+<action>
+  <name>Show Only in This Room</name>
+  <command>Show_Only_in_This_Room</command>
+</action>
+```
+
+```lua
+--- Shows the thermostat only in the room it is in, and connects it to that room alone.
+function EC.Show_Only_in_This_Room()
+  log:trace("EC.Show_Only_in_This_Room()")
+  KeepOnlyInThisRoom()
+end
+```
+
 The library reads `driver.xml`'s capabilities from its proxy the first time it
 needs them, and holds them to its checks: each capability the thermostat needs
 must be there with its value, and a wrong one is logged. The conformance run
@@ -615,7 +764,9 @@ In any Lua file, `-- #driver-filenames` emits one `"<name>.c4z",` line per
 driver the build packages, variants included, `<name>` being the `<Driver name>`
 its `driver.c4zproj` gives in that build, so a list of the repo's drivers never
 goes stale. `lib/driver-filenames.lua` holds the repo's list that way, for the
-GitHub updater and `lib/update-settings.lua`.
+GitHub updater and `lib/update-settings.lua`. `-- #embedded-drivers` emits one
+`["<host>.c4z"] = { "<driver>.c4z", ... },` line per host in the
+`embedded_drivers` answer, under the same names, for `lib/embedded.lua`.
 
 `readme_driver_slug` may name a generated variant, e.g. `<driver>_<suffix>`.
 `make build` takes the README and its images from the build output, where only

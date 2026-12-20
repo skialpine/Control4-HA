@@ -1,3 +1,4 @@
+local Relay = require("extend.relay")
 -- Garage Door relay, contacts, keypad links and Programming, for a Control4
 -- relay garage door controller. It keeps the BP Garage Door's connections, so
 -- an original updates in place, and reads and drives the door the way the
@@ -16,7 +17,6 @@ local contacts = { [2] = "closed", [3] = "open" }
 local links = { [200] = "close_cover", [201] = "open_cover", [202] = "toggle", [203] = "step" }
 local buttons = { [0] = "close_cover", [1] = "open_cover", [2] = "toggle" }
 local events = { open = 1000, closed = 1001, opening = 1002, closing = 1003 }
-local triggers = { ON = true, CLOSE = true, TOGGLE = true, TRIGGER = true, PULSE = true }
 
 -- How the controller reads its contacts: closed alone at the closed limit,
 -- opened alone when the door stops anywhere else, neither while it moves, and
@@ -30,11 +30,6 @@ local function asserted(state, role)
     return state.status == "closed"
   end
   return state.status ~= "closed"
-end
-
--- The relays only trigger the door, so they always read open.
-local function idleRelay(id)
-  C4:SendToProxy(id, "STATE_OPENED", {}, "NOTIFY")
 end
 
 local function install(adapter)
@@ -53,20 +48,9 @@ local function install(adapter)
   cover.installRelay(adapter, nil, contacts, asserted)
   cover.keypad(adapter, links, buttons)
   for id, action in pairs(relays) do
-    adapter:handle(RFP, id, function(_, request)
-      return triggers[request] == true and cover.command(adapter, action)
+    Relay.momentary(adapter, id, action, function(request)
+      return cover.command(adapter, request)
     end)
-    adapter:handle(OBC, id, function(_, _, connected)
-      if connected then
-        idleRelay(id)
-      end
-    end)
-    -- Director connects relays before the driver starts, so a connected one
-    -- is told here too.
-    local bound = C4:GetBoundConsumerDevices(C4:GetDeviceID(), id)
-    if type(bound) == "table" and next(bound) then
-      idleRelay(id)
-    end
   end
   adapter:handle(TC, "IS_OPEN", function()
     local state = adapter:confirmed()
