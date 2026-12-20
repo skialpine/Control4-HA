@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026122001 - 2026-12-20
+
 ### Added
 
 - Added **Show Only in This Room** to HA Thermostat to restrict visibility and
