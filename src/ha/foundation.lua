@@ -1,76 +1,18 @@
 -- Independently authored suite lifecycle foundation; AGPL-3.0.
-require("lib.utils")
-local log = require("lib.logging")
+local shared = require("extend.foundation")
 local identities = require("ha.identities")
 local bindings = require("lib.bindings")
 local values = require("lib.values")
 local codec = require("ha.codec")
 local metrics = require("ha.performance").shared
 
-local M = {}
-local LOG_TIMER = "HA.LogMode"
-local loggingActive = false
-local DIAGNOSTIC_LIMIT = 25
-local diagnosticLines = {}
+local M = {
+  canLogDiagnostic = shared.canLogDiagnostic,
+  logDiagnostic = shared.logDiagnostic,
+  destroy = shared.destroy,
+}
 
-local function applyLogMode(mode)
-  CancelTimer(LOG_TIMER)
-  log:setLogMode(mode)
-  if not log:isEnabled() then
-    diagnosticLines = {}
-  else
-    SetTimer(LOG_TIMER, 3 * ONE_HOUR, function()
-      if loggingActive then
-        UpdateProperty("Log Mode", "Off", true)
-      end
-    end)
-  end
-end
-
-function M.canLogDiagnostic(label)
-  return log:isEnabled()
-    and log:getLogLevel() >= log.LogLevel.DEBUG
-    and (diagnosticLines[label] or 0) < DIAGNOSTIC_LIMIT
-end
-
-function M.logDiagnostic(label, message)
-  if M.canLogDiagnostic(label) then
-    local count = (diagnosticLines[label] or 0) + 1
-    diagnosticLines[label] = count
-    local suffix = count == DIAGNOSTIC_LIMIT
-        and " | Limit reached. Turn Log Mode off and back on, then set Log Level to 4 - Debug."
-      or ""
-    pcall(log.debug, log, "%s | %s%s", label, message, suffix)
-  end
-end
-
-OPC.Log_Mode = function(mode)
-  if loggingActive then
-    applyLogMode(mode)
-    if mode == "Off" and Properties["Log Level"] ~= nil then
-      UpdateProperty("Log Level", "3 - Info", true)
-    end
-  end
-end
-
-OPC.Log_Level = function(level)
-  if loggingActive then
-    log:setLogLevel(level)
-  end
-end
-
-OPC.Latency_Diagnostics = function()
-  metrics:setEnabled(Properties["Latency Diagnostics"] == "On")
-end
-EC.PrintTiming = function()
-  local report = codec.encode(metrics:report())
-  values:update("Latency Report", report, "STRING")
-  print("HA Timing | " .. report)
-end
-EC.ResetTiming = function()
-  metrics:reset()
-  values:update("Latency Report", "", "STRING")
-end
+shared.diagnostics(metrics, "HA", codec.encode)
 
 function M.publishAddress(address)
   -- The suite also has a same-named configuration property containing the
@@ -79,16 +21,7 @@ function M.publishAddress(address)
 end
 
 function M.init(family, address, restoreVariables)
-  C4:AllowExecute(true)
-  loggingActive = false
-  log:setLogMode("Off")
-  diagnosticLines = {}
-  log:setLogName(C4:GetDeviceData(C4:GetDeviceID(), "name"))
-  loggingActive = true
-  log:setLogLevel(Properties["Log Level"])
-  applyLogMode(Properties["Log Mode"])
-  metrics:reset()
-  metrics:setEnabled(Properties["Latency Diagnostics"] == "On")
+  shared.init(true)
   bindings:restoreBindings()
   if family == "light" then
     for _, name in ipairs({
@@ -144,20 +77,13 @@ function M.init(family, address, restoreVariables)
 end
 
 function M.lateInit()
-  if not CheckMinimumVersion("Driver Status") then
+  if not shared.lateInit() then
     return false
   end
   -- Director can retain removed property rows across in-place updates.
   C4:SetPropertyAttribs("Show advanced settings", 1)
-  UpdateProperty("Driver Version", C4:GetDriverConfigInfo("version"))
   UpdateProperty("Driver Status", "Not configured")
   return true
-end
-
-function M.destroy()
-  loggingActive = false
-  pcall(CancelTimer, LOG_TIMER)
-  log:setLogMode("Off")
 end
 
 return M

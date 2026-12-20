@@ -160,11 +160,16 @@ do
     choice("switch.a", first, "switch", "switch.a"),
     choice("light.b", second, "dimmer", "light.b"),
     choice("event.remote", "none", "remote"),
+    row("event.door"),
   })
   local entries = { ["switch.a"] = entry("switch.a", 1), ["light.b"] = entry("light.b", 2) }
+  entries["event.door"] = entry("event.door", 3)
   entries["switch.a"].id = first
   entries["light.b"].id = second
   local result = assert(Choices.apply(rows, entries))
+  local byId = keyed(result)
+  T.eq("repair pairs a standalone Event with its saved endpoint", Choices.repairCapability(byId["event.door"]), "load")
+  T.eq("repair keeps button remotes separate", Choices.repairCapability(byId[rows[3].entity_id]), "buttons")
   T.eq("two load functions plus remote remain usable in Light", #visible(result, "light"), 3)
   T.eq("Switch has binary function and remote", #visible(result, "switch"), 2)
   entries["switch.a"].entity_category = "config"

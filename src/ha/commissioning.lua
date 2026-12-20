@@ -10,6 +10,8 @@ local deferred = require("deferred")
 local metrics = require("ha.performance").shared
 local choices = require("ha.choices")
 local endpointKeys = choices.endpointKeys
+local identity = require("ha.migration-selection")
+local setup = require("extend.setup")
 local Commissioning = {}
 Commissioning.__index = Commissioning
 local KEY, MAX_BATCH, MAX_RECORDS = "HA.Commissioning", 16, 1000
@@ -244,17 +246,108 @@ function Commissioning:existingChoices(page, devices)
   return existing, staged
 end
 
-function Commissioning:browseChoices(page)
+-- The selection owner must also report a missing snapshot. An unavailable
+-- device or a filtered page alone is never evidence of removal.
+function Commissioning:missing(catalog, revision, devices, family)
+  local result = codec.array({})
+  if not catalog:hasVerifiedSnapshot(revision) then
+    return result
+  end
+  local coordinator = tonumber(C4:GetDeviceID())
+  for _, device in ipairs(devices) do
+    local key = device.selected
+    if
+      device.provider == coordinator
+      and (family == nil or family == device.family or family == "lighting" and (device.family == "light" or device.family == "switch"))
+      and not device.legacy
+      and key
+      and key ~= ""
+      and not catalog:choice(key, device.family, revision)
+    then
+      local saved = identity.read(device.id)
+      if saved and saved.stable and saved.key == key and saved.missing == true then
+        result[#result + 1] = {
+          device = device.id,
+          old = key,
+          family = device.family,
+          name = device.name,
+          room = device.room,
+          previous = saved.previous or device.name,
+          capability = saved.gesture and (saved.load and "combined" or "buttons") or "load",
+        }
+      end
+    end
+  end
+  return result
+end
+
+function Commissioning:repair(p)
+  if self.running or self.destroyed or not project.file(p.family) or p.confirmed ~= true then
+    return failure("project_changed")
+  end
+  local catalog = self:_catalog(p.family)
+  self.running = true
+  local function apply(devices)
+    if self.destroyed then
+      return failure("retired")
+    end
+    local item = setup.reviewedRepair(p, p.revision, self:missing(catalog, p.revision, devices, p.family))
+    local row = item and catalog:choice(p.id, item.family, p.revision)
+    if not row or row.available == false or choices.repairCapability(row) ~= item.capability then
+      return failure("project_changed")
+    end
+    local existing, staged = self:existingChoices({ cursor = 1, revision = p.revision, entities = { row } }, devices)
+    if existing[p.id] or staged[p.id] then
+      return failure("project_changed")
+    end
+    return self
+      .configure(item.device, { choice_id = p.id, family = item.family, revision = p.revision, prepare = true }, item.old)
+      :next(function()
+        local current = project.device(item.device)
+        local saved = identity.read(item.device, nil, true)
+        if
+          not current
+          or current.selected ~= p.id
+          or current.provider ~= tonumber(C4:GetDeviceID())
+          or not saved
+          or saved.key ~= p.id
+          or not saved.saved
+        then
+          return failure("repair_unconfirmed")
+        end
+        return { repaired = true }
+      end)
+  end
+  return catalog
+    :refresh(true)
+    :next(function(meta)
+      if meta.revision ~= p.revision then
+        return failure("revision_changed")
+      end
+      return self:_inventory():next(apply)
+    end)
+    :next(function(result)
+      self.running = nil
+      return result
+    end, function(err)
+      self.running = nil
+      return failure(failureKind(err))
+    end)
+end
+
+function Commissioning:browseChoices(page, catalog, family)
   local function match(devices)
     if self.destroyed then
       return failure("retired")
     end
     local existing, staged = self:existingChoices(page, devices)
-    return { existing = existing, staged = staged }
+    local missing = catalog and devices and page.cursor == 1 and self:missing(catalog, page.revision, devices, family)
+      or nil
+    return { existing = existing, staged = staged, missing = missing }
   end
   local index = self.browseIndex
   return deferred.new():resolve():next(function()
-    if #page.entities == 0 or (page.cursor ~= 1 and index and index.revision == page.revision) then
+    if (not catalog and #page.entities == 0) or (page.cursor ~= 1 and index and index.revision == page.revision) then
       return match()
     end
     return self:_inventory(true):next(match)
@@ -466,16 +559,19 @@ function Commissioning:_bind(item, need, deviceId, revision)
   then
     return attention("project_changed")
   end
+  local fresh = item.decision == "add"
   if device.provider == 0 then
     need.consumer = device.input
     local span = metrics:start("commissioning.bind")
     local ok, bound = pcall(companions.bindSelected, companions, need, deviceId, function()
       return contract.provider(deviceId) == coordinator
-    end, true)
+    end, fresh)
     metrics:finish(span, ok and bound and "ok" or "failed")
     if not ok or not bound then
       return attention("bind_unconfirmed")
     end
+  elseif fresh then
+    companions:finishSelected(need, deviceId, fresh)
   end
   if item.keys[device.selected] then
     return { device_id = deviceId }
@@ -698,18 +794,18 @@ function Commissioning:execute(id)
             end
             if item.decision == "add" then
               local install = metrics:start("commissioning.package_install")
-              return project.stagePackage(item.file):next(function(ready)
-                metrics:finish(install, ready and "ok" or "failed")
+              return require("lib.embedded"):prepare({ item.file }):next(function()
+                metrics:finish(install, "ok")
                 if self.destroyed then
                   return attention("retired")
-                end
-                if not ready then
-                  log:warn("Quick Setup: this Home Assistant Connection does not carry %s", item.file)
-                  return attention("driver_not_carried")
                 end
                 return self:_deploy(item, id, revision)
               end, function(err)
                 metrics:finish(install, "failed")
+                if C4:FileSetDir("C4Z", "c4z") ~= false and not C4:FileExists(item.file) then
+                  log:warn("Quick Setup: this Home Assistant Connection does not carry %s", item.file)
+                  return attention("driver_not_carried")
+                end
                 -- Printed whatever the Log Mode: the page sends the installer here for the reason.
                 log:print("Quick Setup could not save %s in the driver store: %s", item.file, tostring(err))
                 return attention("driver_install_failed")

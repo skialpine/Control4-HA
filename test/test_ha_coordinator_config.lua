@@ -42,6 +42,7 @@ end
 -- Director may restore the old variable before the other saved properties.
 C4:AddVariable("HA URL", "saved.example:8123", "STRING")
 ShimUpdateDriver()
+package.loaded["lib.embedded"] = F.builtEmbedded('["HA.Coordinator.c4z"] = { "HA.Light.c4z", "HA.Lock.c4z" },')
 dofile(root .. "drivers/coordinator/driver.lua")
 
 T.section("unconfigured startup and protected web configuration")
@@ -180,7 +181,7 @@ end
 clock.run(3 * ONE_HOUR)
 T.eq("no allocation after destroy", count, 0)
 T.eq("destruction retires the logging timer and runtime output without changing the saved mode", {
-  Timer["HA.LogMode"],
+  Timer["Extend.LogMode"],
   log:isEnabled(),
   Properties["Log Mode"],
 }, { nil, false, "Log" })
@@ -662,6 +663,21 @@ Properties["HA Token"], Properties["Certificate Path"], Properties["Private Key 
 Properties["CA Certificate Path"] = "./other-ca.pem"
 Properties["CA Certificate"] = certificate
 OnPropertyChanged("CA Certificate")
+local writeFile = FileWrite
+function FileWrite(path, ...)
+  if path ~= "ha-trusted-ca.pem" then
+    return writeFile(path, ...)
+  end
+end
+clock.run(3001)
+FileWrite = writeFile
+T.eq("a failed restore never connects with the other CA path", next(WebSocket.Sockets or {}), nil)
+T.contains(
+  "restore failure names the certificate and retry action",
+  Properties["Driver Status"],
+  "Could not restore the CA certificate file. In Actions, choose Connect to Home Assistant to retry."
+)
+EC.WS_CONNECT()
 local trusted = openSocket(3001)
 T.eq("the pasted certificate is used ahead of the CA path", trusted.wssOptions.CACERTFILE, "./ha-trusted-ca.pem")
 T.eq("the certificate field is offered on HTTPS", visibility["CA Certificate"], 0)
@@ -685,9 +701,24 @@ T.check(
   "an encrypted key names the field and the fix",
   Properties["Driver Status"]:find("Client Private Key is encrypted", 1, true)
 )
+local deleteFile = C4.FileDelete
+function C4:FileDelete(file)
+  if file ~= "ha-client-key.pem" then
+    return deleteFile(self, file)
+  end
+end
 Properties["Client Certificate"], Properties["Client Private Key"] = "", ""
 OnPropertyChanged("Client Private Key")
 clock.run(250)
+C4.FileDelete = deleteFile
+T.contains(
+  "cleanup failure identifies the key and retry action",
+  Properties["Driver Status"],
+  "Could not remove the client private key file. In Actions, choose Connect to Home Assistant to retry."
+)
+EC.WS_CONNECT()
+C4:FileSetDir("C4Z")
+T.falsy("reconnecting retries removal of the cleared key", C4:FileExists("ha-client-key.pem"))
 EC.WS_DISCONNECT()
 clock.run(3000)
 Properties["CA Certificate"] = "not a certificate"
@@ -887,13 +918,6 @@ T.section("the Coordinator starts on a controller without GetDriverFileName")
 do
   local getDriverFileName, getDevices, install = C4.GetDriverFileName, C4.GetDevicesByC4iName, InstallDrivers
   local looked, carried = {}, nil
-  -- The build writes the repository's driver list; the source copy is empty.
-  local filenames = require("lib.driver-filenames")
-  table.insert(filenames, "HA.Coordinator.c4z")
-  table.insert(filenames, "HA.Light.c4z")
-  table.insert(filenames, "HA.Lock.c4z")
-  ShimFiles("C4Z/c4z")["HA.Light.c4z"] = "Carried light archive"
-  ShimFiles("C4Z/c4z")["HA.Lock.c4z"] = "Carried lock archive"
   C4.GetDriverFileName = nil
   function C4:GetDevicesByC4iName(name)
     looked[#looked + 1] = name
@@ -911,20 +935,9 @@ do
     OnDriverLateInit()
   end)
   C4.GetDriverFileName, C4.GetDevicesByC4iName, InstallDrivers = getDriverFileName, getDevices, install
-  ShimFiles("C4Z/c4z")["HA.Light.c4z"], ShimFiles("C4Z/c4z")["HA.Lock.c4z"] = nil, nil
-  table.remove(filenames)
-  table.remove(filenames)
-  table.remove(filenames)
   T.check("start does not fail", ok, err)
   T.eq("it finds the project's Coordinators by its package file", looked[1], "HA.Coordinator.c4z")
-  local bodies = {}
-  for _, package in ipairs(carried or {}) do
-    bodies[package.name] = package.body or false
-  end
-  T.eq("a file no device runs goes in as the carried copy, one devices run keeps the version check", bodies, {
-    ["HA.Light.c4z"] = "Carried light archive",
-    ["HA.Lock.c4z"] = false,
-  })
+  T.eq("only the installed child is checked at startup", carried, { { name = "HA.Lock.c4z" } })
 end
 
 T.section("the timing report times the Coordinator's start")

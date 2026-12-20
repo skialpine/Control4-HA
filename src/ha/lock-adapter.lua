@@ -1,3 +1,4 @@
+local Relay = require("extend.relay")
 -- Native lock commands and state projection.
 local contract = require("ha.contract")
 local lockSources = require("ha.lock-sources")
@@ -8,7 +9,7 @@ local values = require("lib.values")
 local LOCK = lockManage.LOCK
 -- The legacy lock's relay output: a closed relay locks and an open one unlocks.
 local RELAY = 10
-local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle", PULSE = "toggle" }
+local relayActions = { CLOSE = "lock", OPEN = "unlock", TOGGLE = "toggle", TRIGGER = "toggle" }
 -- The Lock proxy shows only locked, unlocked, fault and unknown. A lock that is
 -- moving keeps its last settled status there and names the movement in the
 -- last action; toggle says what Toggle does in each state: a moving lock is
@@ -65,7 +66,7 @@ end
 
 -- The relay output reports the confirmed lock state: closed when locked.
 local function notifyRelay(state, transition)
-  C4:SendToProxy(RELAY, transition and state.relay or "STATE_" .. state.relay, {}, "NOTIFY")
+  Relay.notify(RELAY, state.relay == "CLOSED", transition)
 end
 
 local function publish(current, previous, kind)
@@ -218,9 +219,7 @@ local function install(owner)
     end
     return action and control(owner, action) or false
   end
-  owner:handle(RFP, RELAY, function(_, command)
-    return setState(relayActions[command])
-  end)
+  owner:handle(RFP, RELAY, Relay.handler(relayActions, setState))
   owner:handle(OBC, RELAY, function(_, _, bound)
     local state = bound and owner:confirmed()
     if state and state.relay then

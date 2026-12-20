@@ -20,13 +20,38 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Changed the Coordinator to update active drivers at startup and prepare other
+  packages when you add a device.
+- Changed Quick Setup to let you replace a missing source while keeping the
+  Control4 driver and its Programming.
+- Changed Quick Setup to sort by room and name and include the original room in
+  screen reader labels for matching names.
+- Changed HA Light and Switch to list the same named button gestures.
+- Changed HA Light to separate single taps from hold releases, so existing
+  single-tap actions on release should move to **Top - 1 tap** or **Bottom - 1
+  tap**.
+
 ### Fixed
 
-- All HA Fan speeds share one documentation PDF.
-- HA Light keeps the selected color when you dim a color light.
-- HA Light and Switch now list the same named button gestures. HA Light
-  separates single paddle taps from hold releases. If you used release for a
-  single tap, move that action to **Top - 1 tap** or **Bottom - 1 tap**.
+- Fixed dimming when a button is held during a fade or a ramp starts twice.
+- Fixed Toggle switching a synchronized group of lights twice on one press.
+- Fixed missing thermostat status after a driver update.
+- Fixed remote temperature sensor selection and repeated scheduled presets.
+- Fixed Quick Setup skipping the selected room and Navigator refresh when a new
+  Light connected automatically.
+- Fixed Quick Setup resetting room visibility when reconnecting an existing
+  Light.
+- Fixed the Coordinator connecting with a different file after a certificate or
+  key failed to restore and added instructions for retrying restoration or
+  removal.
+- Fixed lost edits to unchanged lights and switches when refreshing a filtered
+  list.
+- Fixed cancellation of a source replacement when the connection drops before
+  confirmation.
+- Fixed duplicate HA Fan documentation so all speeds share one PDF.
+- Fixed HA Light losing the selected color when dimming a color light.
 
 ## v2026121501 - 2026-12-15
 

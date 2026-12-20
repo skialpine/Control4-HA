@@ -2,7 +2,6 @@
 -- HA Media Apps. The suite carries no app driver; every app is Control4's
 -- Universal Minidriver for it, which the installer adds in Composer.
 require("lib.utils")
-local carried = require("ha.carried-drivers")
 
 local M = { switcher = "HA.Media.Apps.c4z" }
 local allowed = { [M.switcher] = true }
@@ -32,7 +31,7 @@ end
 -- Installs the carried copy of each file the driver store lacks or holds an
 -- older version of, as Quick Setup stages a package.
 function M.install(files)
-  return carried.install(files)
+  return require("lib.embedded"):prepare(files)
 end
 
 return M

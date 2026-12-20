@@ -306,6 +306,15 @@ retiredRead:resolve(codec.object({ entity_id = target, state = "off", attributes
 T.eq("late read cannot alter the replacement lifetime", TestCondition("IS_ON"), true)
 T.eq("no swallowed timer or deferred errors", clock.errors, {})
 
+T.section("Shared relay snapshot and transition contract")
+require("extend.contracts").relay(state, function()
+  for i = #rig.notes, 1, -1 do
+    if rig.notes[i].binding == ids.relay then
+      return rig.notes[i].command
+    end
+  end
+end)
+
 T.section("Permanent destruction retires old callbacks and preserves replacement handlers")
 local old = RFP[ids.proxy]
 local replacement = function() end

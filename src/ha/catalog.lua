@@ -1,3 +1,4 @@
+local Pages = require("extend.catalog")
 -- One Coordinator-owned read-only dataset. Template promises carry concurrent
 -- callers; only metadata/pages leave this owner, never another persistent cache.
 local codec = require("ha.codec")
@@ -11,7 +12,7 @@ local metrics = require("ha.performance").shared
 require("lib.utils")
 local Catalog = {}
 Catalog.__index = Catalog
-local MAX_ROWS, MAX_BYTES, MAX_PAGES, PAGE_BYTES = contract.CATALOG_MAX_ROWS, 4194304, 256, 16384
+local MAX_ROWS, MAX_BYTES, PAGE_BYTES = contract.CATALOG_MAX_ROWS, 4194304, Pages.pageBytes
 local NATIVE_BROWSE_MS = 30000
 local function integer(value, maximum)
   return type(value) == "number" and value >= 0 and value == math.floor(value) and value <= maximum
@@ -377,26 +378,17 @@ end
 
 local function validPage(response, index)
   return codec.isObject(response)
-    and response.version == 1
-    and revision(response.revision)
-    and response.page == index
-    and integer(response.total, MAX_ROWS)
-    and integer(response.pages, MAX_PAGES)
-    and type(response.unchanged) == "boolean"
+    and Pages.validPage(response, index)
     and (response.eligibility_version == nil or contract.integer(response.eligibility_version))
     and (response.native_revision == nil or revision(response.native_revision))
 end
 local requestCatalogPage
 -- The companion says its rows still match the snapshot's upstream revision.
-local function confirmUnchanged(run, response, index, known)
+local function confirmUnchanged(run, response, known)
   local self = run.catalog
   if
-    index ~= 1
-    or not known
-    or response.revision ~= known
-    or response.entities ~= nil
-    or response.total ~= #(self.snapshot.upstreamRows or self.snapshot.rows)
-    or response.pages ~= self.snapshot.pages
+    not known
+    or not Pages.confirm(response, known, #(self.snapshot.upstreamRows or self.snapshot.rows), self.snapshot.pages)
   then
     fail(run, "invalid_revision_confirmation")
     return
@@ -492,7 +484,7 @@ local function receivePage(run, index, known, ok, result)
     return
   end
   if response.unchanged then
-    confirmUnchanged(run, response, index, known)
+    confirmUnchanged(run, response, known)
   else
     acceptPage(run, response, index)
   end

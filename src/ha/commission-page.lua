@@ -16,6 +16,7 @@ end
 -- Reasons shared with Device Setup, such as a changed device list, use its
 -- wording.
 local reasons = {
+  repair_unconfirmed = "The replacement could not be verified. Cancel and refresh to check the saved source.",
   preview_required = "Review the devices again before adding them.",
   preview_changed = "The project or its devices changed. Review the devices again.",
   review_required = "Review the matching devices before adding anything.",
@@ -135,13 +136,15 @@ function M.install(current, register)
       if result then
         local response = page.choices(result, true)
         local span = metrics:start("commissioning.catalog_matches")
-        owner.commissioning:browseChoices(result):next(function(matches)
+        owner.commissioning:browseChoices(result, catalog, family):next(function(matches)
           metrics:finish(span, "ok")
           if not catalog:hasVerifiedSnapshot(revision) then
             failed(done, { kind = "revision_changed" })
             return
           end
-          for _, choice in ipairs(response.choices) do
+          for i, choice in ipairs(response.choices) do
+            choice.capability = Choices.repairCapability(result.entities[i])
+            choice.unavailable = result.entities[i].available == false or nil
             choice.existing = matches.existing[choice.id] or nil
             local pending = matches.staged[choice.id]
             for _, choiceFamily in ipairs(choice.families) do
@@ -150,6 +153,7 @@ function M.install(current, register)
               end
             end
           end
+          response.missing = matches.missing
           done(response)
         end, function()
           metrics:finish(span, "failed")
@@ -168,6 +172,18 @@ function M.install(current, register)
         failed(done, err)
       end)
     end
+  end)
+  register("HA_REPAIR", "HA_REPAIR_RESULT", function(owner, params, done)
+    if not owner.online then
+      return failed(done, { kind = "disconnected" })
+    end
+    owner.commissioning:repair(params):next(done, function(err)
+      if err.kind == "project_changed" or err.kind == "revision_changed" then
+        done({ error = "The source or its assignment changed. Cancel and refresh the list." })
+      else
+        done({ error = M.reasonText("repair_unconfirmed") })
+      end
+    end)
   end)
   register("HA_ADD_PREVIEW", "HA_ADD_PREVIEWED", function(owner, params, done)
     owner.commissioning:preview(params):next(function(result)

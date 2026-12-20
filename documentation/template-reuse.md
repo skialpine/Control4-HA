@@ -602,6 +602,22 @@ every copy as delivered; none is pending upstream.
 - [#320](https://github.com/finitelabs/control4-driver-template/pull/320)
   changes `lib.diagnostics`, which the open-source build doesn't render.
 
+### v0.10.18 to the embedded driver update
+
+The
+[Finite Labs PR #355](https://github.com/finitelabs/control4-driver-template/tree/bed92602b7a1400f6073f89398bf2f9d817e8ed7)
+merge includes the package loader fix in PR #354. The diff under
+`example-driver/drivers/example_light` is empty. The thermostat example's room
+connection is unrelated to Light. The package boot tests load JSON for the shim
+and then clear it so an archive must supply its own copy.
+
+The Coordinator calls `lib.embedded` during late initialization, including on
+systems without a driver filename API. The template checks active child versions
+once per host package. Quick Setup and migration prepare selected files through
+the same library. Shared connections still require the exact add receipt. The
+Coordinator startup, commissioning and embedded driver tests cover active
+children, failed writes and a stale store before the first add.
+
 ### v0.10.17 to v0.10.18
 
 The suite takes
@@ -780,3 +796,155 @@ Four changes to the library copies remain, pending upstream: the humidity-only
 proxy the Humidifier driver needs, a device's own humidity modes and humidity
 step, readings and setpoints in the device's own unit and resolution, and a
 display scale that follows the project until the proxy reports one.
+
+## Extend library adoption preview
+
+The separate extension answers select lighting, relay and contact support. Both
+templates have separate answers. The extension uses a working tree pending its
+first release. Do not distribute this preview as a pinned release.
+
+The HA light keeps service calls, effects, presets, color mapping, gesture
+identity and migration. The extension shares linked command selection and
+confirmed brightness conversion. The relay library supplies native binding
+notifications and the momentary output behavior used by the garage driver.
+Switch, cover, lock and sensor adapters retain their own action mappings and
+polarity. Existing events and saved Programming retain their IDs.
+
+The shared lighting adapter owns the Light refresh callback. The HA transport
+retains the evidence check, service reply ordering, linked-device refresh and
+exact recovery read. HA registers its own operation names with the shared timing
+collector. Both consumers run the same switch power, light level and relay
+observation scenarios. The template also carries the setup request correlation
+and timing distribution tests. The Finite Labs base continues to own the proxy,
+timers, web tab transport and settings.
+
+The Extend template shares the marketplace catalog envelope, revision
+confirmation, bounds and digest validation. HA retains eligibility checks,
+native supplements and its existing entity format. No marketplace update is
+required. Destination room choices and tracking a selected addition by its exact
+receipt also live in the Extend template. HA retains its binding and migration
+decisions.
+
+Quick Setup shares its table, search, room matching, selection, bulk room
+assignment, validation, keyboard focus and review layout through the Extend
+picker. The HA Coordinator still owns discovery, family choices, review plans,
+migration and execution. The base template supplies the web page transport,
+controls and theme.
+
+### Reviewed source replacement
+
+The Finite Labs v0.10.18 example light keeps Light V2 dispatch, settings and
+groups in the base library. Its bindings, events, persistence and UI page
+helpers stay unchanged. The shared Extend picker owns review and cancellation.
+HA supplies authoritative missing-entity evidence and uses the existing
+Coordinator transfer and selection path. DriverWorks API and Fundamentals
+distinguish a UI request from a saved configuration. Use the saved selection and
+fresh feedback to verify recovery. The XML, Light V2 and relay references place
+connections and Programming on the local driver.
+
+| Starting state                      | Installer action                                          | Expected observation                                                      |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Quick Setup with a pending addition | Search, assign a room, review a missing source and cancel | The draft retains its name and room. No device is added.                  |
+| Installed light or switch           | Open Device Setup and Properties                          | The saved source, current status and next action agree.                   |
+| Configured dimmer                   | Reopen the native editor after repair                     | Brightness settings and scene membership remain.                          |
+| Existing linked controls            | Operate from Navigator and Actions after feedback returns | The replacement receives the intended command and reports state.          |
+| Saved Programming                   | Trigger a double tap after repair                         | The existing event fires once and keeps its identifier.                   |
+| Lost connection                     | Refresh the list, then reconnect                          | A disconnect alone offers no replacement. Fresh state restores operation. |
+
+The pre-adoption gesture, light, switch, connected light, migration settings,
+lighting migration and commissioning fixtures passed 1,137 assertions. Nine
+Quick Setup tests passed. These are simulated results. Native editing, scene
+membership, physical actions and installer observations remain open.
+
+#### Joint repair results
+
+The earlier repair run combined Finite Labs v0.10.18 with the then-current
+Extend source. Both consumers built from separate base and extension outputs.
+The same adapter suites passed 1,163 assertions after adoption and all nine
+Quick Setup tests passed.
+
+An independent reviewer checked both packaged pages at 355 × 430 and 690 × 430.
+The first review found that a preselected replacement could be accepted without
+choosing it. Both pages now require a choice. The reviewer confirmed the revised
+flow at both sizes.
+
+- Quick Setup demonstrated keyboard review and cancellation. Both pages kept a
+  pending name and a different destination room. Cancel returned focus to the
+  opener without a write. A conflict focused Cancel. After retry, focus moved to
+  the confirmation and the assigned source disappeared from available choices.
+- HA Light and Switch rejected changed or occupied sources. An unconfirmed write
+  left the old selection inactive. Retry and reopen preserved the driver, button
+  settings and bindings. Late feedback from the old selection was ignored.
+  Gesture fixtures checked replay separately.
+- Extend imported devices rejected conflicting assignments and retained the
+  local driver through simulated persistence failure, retry and reload. Neither
+  consumer recreated the device. A package update preserved existing Programming
+  on a controller. Reassignment with live Programming still needs observation.
+- Connection recovery passed simulated checks. A filtered list, incomplete
+  inventory or disconnected source was insufficient evidence of removal.
+- Device Setup and Properties agreement, native dimmer editing and scenes,
+  Navigator and linked actions, and a physical double tap after reassignment
+  still await installer verification.
+
+A disposable copy of the pre-adoption HA revision had only the base answers.
+After applying and reversing the adoption, all 779 original paths matched,
+including the base answers. The extension answers and generated outputs were
+absent again. This verifies source rollback. It does not test a downgrade of a
+running project.
+
+#### Joint adoption build
+
+With the merged embedded driver API, a fresh render matched all 43 Extend
+outputs, including the separate answers file. The full suite passed
+`make check`, `make test`, `make build` and `make verify`. Verification covered
+all 23 packages and the Coordinator's embedded copies. The built Light kept
+presets, click and hold rates and linked keypad colors across simulated reload.
+Reversing this revision of the adoption restored the same 779 original paths and
+file contents. Native controls and live Programming after reassignment remain
+pending as listed above.
+
+## Extend Template v0.0.2
+
+The Coordinator uses `extend.credentials` for PEM input, encrypted storage and
+working file restoration. The HA adapter keeps the existing storage keys and
+filenames. Restoration and cleanup failures stop connection setup. The
+configuration test verifies that failed restoration leaves a different CA path
+unused and that Connect to Home Assistant retries restoration and key removal.
+The certificate test covers saved values and file restoration. The Finite Labs
+pin and light example are unchanged.
+
+## Extend Template v0.0.3
+
+The shared button subscription can report each physical Press and Release. The
+HA gesture adapter continues to consume classified events from the marketplace
+extension. The generated button tests cover both subscription modes and verify
+that repeated edges do not duplicate events. The Finite Labs pin and example
+light are unchanged.
+
+## Finite Labs v0.10.23
+
+The example light did not change from `bed9260` to v0.10.23. The suite uses the
+base startup and packaging checks. Archived driver tests use the same XML
+defaults and capabilities, with explicit OS versions for compatibility checks.
+The selected vendor modules exclude crypto and noiseprotocol. Neither OSS build
+publishes a DriverCentral listing.
+
+The base companion fix recognizes a device Director connected while adding it.
+Quick Setup uses shared Coordinator bindings and the exact add receipt. The
+commissioning test exercises automatic connection to this Coordinator and a
+different one. Both paths show a fresh Light only in the selected room and
+refresh Navigator once. Resuming a previously selected Light preserves its
+visibility. Native Navigator display still needs installer verification.
+
+## Finite Labs v0.10.25
+
+The example light is unchanged from v0.10.23. The base light library handles
+holds during fades, repeated ramps and synchronized group toggles. The upstream
+light behavior and group tests cover these fixes. The updated companion binding
+checks apply to dedicated bindings. Quick Setup keeps its existing shared
+binding and device selection path.
+
+HA Climate uses the base thermostat library for status after updates, remote
+sensor selection and scheduled presets. The upstream thermostat, preset and
+weekly schedule tests cover these changes. Native display and physical button
+behavior still need verification.

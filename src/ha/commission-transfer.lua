@@ -39,11 +39,13 @@ function Transfer:offer(consumer, retry)
     return
   end
   job.owner, job.phase = consumer, "offered"
-  self.hub:_emit(
-    consumer,
-    "commission_offer",
-    { ticket = job.ticket, key = job.query.choice_id, family = job.query.family, stage_settings = job.stageSettings }
-  )
+  self.hub:_emit(consumer, "commission_offer", {
+    ticket = job.ticket,
+    key = job.query.choice_id,
+    family = job.query.family,
+    stage_settings = job.stageSettings,
+    previous = job.previous,
+  })
 end
 
 function Transfer:retryOffer(job, attempt)
@@ -68,7 +70,7 @@ function Transfer:retryOffer(job, attempt)
   end)
 end
 
-function Transfer:_start(device, query, verified, settings, stageSettings, migration)
+function Transfer:_start(device, query, verified, settings, stageSettings, migration, previous)
   local promise = deferred.new()
   query = codec.object(query)
   local blocked
@@ -96,6 +98,7 @@ function Transfer:_start(device, query, verified, settings, stageSettings, migra
     settings = settings,
     stageSettings = stageSettings,
     migration = migration,
+    previous = previous,
   }
   self.job = job
   SetTimer(self.hub.prefix .. "commission", 45000, function()
@@ -106,8 +109,8 @@ function Transfer:_start(device, query, verified, settings, stageSettings, migra
   return promise
 end
 
-function Transfer:start(device, query)
-  return self:_start(device, query)
+function Transfer:start(device, query, previous)
+  return self:_start(device, query, nil, nil, nil, nil, previous)
 end
 
 -- The upgrade operation reads this exact load from HA before releasing the

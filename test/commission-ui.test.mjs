@@ -6,7 +6,8 @@ import vm from "node:vm";
 import elementLookup from "./html-fixture.mjs";
 
 function quickSetup() {
-  const source = fs.readFileSync(path.join(import.meta.dirname, "../src/ha/commission-ui.js"), "utf8");
+  const source = ["extend/picker.js", "ha/commission-ui.js"].map(file =>
+    fs.readFileSync(path.join(import.meta.dirname, "../src", file), "utf8")).join("\n");
   const sent = [];
   const document = {
     hidden: false,
@@ -19,7 +20,7 @@ function quickSetup() {
         setAttribute() {},
         focus() { document.activeElement = this; },
         addEventListener(event, handler) { this[event] = handler; },
-    }), "drivers/coordinator/www/html/index.html"),
+    }), "drivers/coordinator/www/html/index.html", "src/extend/picker.html"),
   };
   let options;
   vm.runInNewContext(source, {
@@ -27,7 +28,8 @@ function quickSetup() {
     window: { addEventListener() {} },
     requestAnimationFrame() {},
     TextEncoder,
-    setTimeout() {},
+    Option: class {},
+    setTimeout(callback, delay) { if (delay === 0) callback(); },
     clearTimeout() {},
     SwitchUpgradePage: { connect() {} },
     Kit: {
@@ -234,6 +236,35 @@ test("selections are kept per device type and reviewed together", () => {
   ]);
 });
 
+test("refreshing Lights preserves an unchanged switch and checks its current revision", () => {
+  const { document, sent, page, reply } = quickSetup();
+  reply(true, undefined, { rooms: KITCHEN_ROOMS, setups: [
+    { id: "lighting", name: "Lights and switches" }, { id: "light", name: "Lights" },
+  ] });
+  const outlet = { id: "outlet", name: "Outlet", area: "Kitchen", family: "switch", families: ["switch"] };
+  const lamp = { id: "lamp", name: "Lamp", area: "Kitchen", family: "light", families: ["light", "switch"] };
+  roomPage(page, [outlet], "first");
+  const rows = document.getElementById("choice-rows");
+  rows.change(rowEvent("outlet", "checked", { checked: true }));
+  rows.input(rowEvent("outlet", "name", { value: "Desk outlet" }));
+  const kind = document.getElementById("setup-kind");
+  kind.value = "light";
+  kind.change();
+  roomPage(page, [outlet], "first");
+  document.getElementById("browse").click({ currentTarget: { getAttribute() { return "false"; } } });
+  assert.equal(sent.at(-1).params.setup, "lighting");
+  page({ cursor: 1, next_cursor: 2, revision: "next", total: 2, choices: [lamp] });
+  assert.equal(document.getElementById("review").disabled, true);
+  assert.equal(sent.at(-1).params.cursor, 2);
+  page({ cursor: 2, revision: "next", total: 2, choices: [outlet] });
+  assert.match(rows.innerHTML, /Lamp/);
+  assert.doesNotMatch(rows.innerHTML, /Outlet/);
+  document.getElementById("review").click();
+  const preview = lastPreview(sent).params;
+  assert.equal(preview.revision, "next");
+  assert.equal(preview.choices[0].name, "Desk outlet");
+});
+
 test("the review and its results show each reason in the Coordinator's words", () => {
   const { document, sent, page, reply, answer } = quickSetup();
   reply(true, undefined, { rooms: KITCHEN_ROOMS });
@@ -258,4 +289,29 @@ test("the review and its results show each reason in the Coordinator's words", (
     items: [{ choice_id: item.choice_id, status: "needs_attention", reason: "target_changed", reason_text: "Review it again." }],
   });
   assert.match(document.getElementById("result-rows").innerHTML, /<p>Needs attention<\/p><p>Review it again\.<\/p>/);
+});
+
+test("disconnect during source repair returns control to Cancel", { timeout: 2000 }, async () => {
+  const { document, page, reply, disconnected, sent } = quickSetup();
+  const el = document.getElementById;
+  el("repair-device").selectedIndex = 0;
+  el("repair-device").replaceChildren = el("repair-source").replaceChildren = () => {};
+  el("repair-source").add = el("repair-dialog").showModal = () => {};
+  reply(true);
+  page({
+    revision: "fixture", cursor: 1, total: 1,
+    missing: [{ device: 12, old: "old", name: "Desk", room: "Study", family: "light" }],
+    choices: [{ id: "lamp", name: "Lamp", family: "light", families: ["light"] }],
+  });
+  el("repair-open").onclick();
+  el("repair-source").value = "lamp";
+  el("repair-source").onchange();
+  const saving = el("repair-confirm").onclick();
+  assert.equal(sent.at(-1).command, "HA_REPAIR");
+  assert.equal(el("repair-cancel").disabled, true);
+  disconnected();
+  await saving;
+  assert.equal(el("repair-cancel").disabled, false);
+  assert.equal(document.activeElement, el("repair-cancel"));
+  assert.match(el("repair-error").textContent, /Refresh/);
 });

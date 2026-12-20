@@ -966,29 +966,25 @@ end
 -- its replacement, or awaits an add's answer, keeps its own recovery. Resolves
 -- the set of files the driver store still lacks.
 function Upgrade:installDrivers(records)
-  local needed, missing, seen = {}, {}, {}
+  local seen, missing, work = {}, {}, resolve()
   for _, record in ipairs(records) do
     local file = adds(record) and replacementFile(record)
     if file and not seen[file] then
-      needed[#needed + 1], seen[file] = file, true
+      if not next(seen) then
+        self:showProgress("Installing the new drivers…")
+      end
+      seen[file] = true
+      work = work:next(function()
+        return require("lib.embedded"):prepare({ file }):next(nil, function(problem)
+          log:warn("Migration could not prepare %s: %s", file, tostring(problem))
+          missing[file] = true
+        end)
+      end)
     end
   end
-  if #needed == 0 then
-    return resolve(missing)
-  end
-  self:showProgress("Installing the new drivers…")
-  return project
-    .stageFiles(needed)
-    :next(nil, function(problem)
-      log:warn("Migration could not install the new drivers: %s", tostring(problem))
-      return needed
-    end)
-    :next(function(absent)
-      for _, file in ipairs(absent) do
-        missing[file] = true
-      end
-      return missing
-    end)
+  return work:next(function()
+    return missing
+  end)
 end
 
 -- Adds the record's new drivers, so a failed add moves nothing: its

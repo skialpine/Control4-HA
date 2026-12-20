@@ -7,26 +7,7 @@
 
 require("c4_shim")
 
--- The system events a driver can register for, by name, as the C4SystemEvents global has them.
-C4SystemEvents = {
-  OnAll = 1,
-  OnAlive = 2,
-  OnProjectChanged = 3,
-  OnProjectNew = 4,
-  OnProjectLoaded = 5,
-  OnPIP = 6,
-  OnItemAdded = 7,
-  OnItemNameChanged = 8,
-  OnItemDataChanged = 9,
-  OnDeviceDataChanged = 10,
-  OnItemRemoved = 11,
-  OnItemMoved = 12,
-  OnDriverAdded = 13,
-  OnDeviceIdentified = 14,
-  OnBindingAdded = 15,
-  OnBindingRemoved = 16,
-  OnVariableAdded = 34,
-}
+-- Record registrations for assertions using the base shim’s event IDs.
 local system_events = {}
 
 function C4:RegisterSystemEvent(eventId, deviceId)

@@ -225,3 +225,15 @@ color. For brightness, enter a percentage from 0 to 100 using a level the device
 offers under **Indicator lights**. Choose **Always Off** under **Set LED
 Behavior** to turn an indicator off. The available choices follow the connected
 device.
+
+## Replace a missing source
+
+In **Quick Setup**, select the device type and choose **Review missing source**.
+Check the Control4 device and its room, then compare the previous source with
+the replacement. **Cancel** keeps your edits. **Replace source** changes the
+selection on the existing driver and keeps its name, room, bindings and
+Programming. Confirm the new selection in **Device Setup**.
+
+If the source is temporarily offline, restore its connection first. If the
+assignment changes during review, cancel and refresh. If the save could not be
+verified, check the saved selection before trying again.

@@ -60,16 +60,24 @@ FORBIDDEN_MODULES = (
 )
 
 
+def boot_shim(xml):
+    """Seed the same defaults and capabilities as the template package check."""
+    data = ET.tostring(xml, encoding="unicode", short_empty_elements=False)
+    return f"""
+package.loaded.JSON = dofile("vendor/JSON.lua")
+require("ha_shim")
+local fixtures = require("c4_fixtures")
+local xml = {json.dumps(data, ensure_ascii=False)}
+fixtures.answerConfig(xml)
+fixtures.seedProperties(xml)
+package.loaded.JSON = nil
+"""
+
+
 def boot_companion(lua, xml):
     """A Media App or HA Media Apps starts with no control traffic."""
-    properties = {
-        p.findtext("name"): p.findtext("default") or ""
-        for p in xml.findall("config/properties/property")
-    }
     setup = (
-        "require('ha_shim')\n"
-        f"Properties = {{{','.join(f'[{json.dumps(k)}]={json.dumps(v)}' for k, v in properties.items())}}}\n"
-        "local sent = {}\n"
+        boot_shim(xml) + "local sent = {}\n"
         "function C4:SendToDevice(_, command) sent[#sent + 1] = command end\n"
         "function C4:SendToProxy(_, command) sent[#sent + 1] = command end\n"
         "assert(loadfile(arg[1]))()\n"
@@ -97,10 +105,6 @@ def boot_companion(lua, xml):
 def boot(lua, xml, version, *, exercise_controls=True, legacy_proxy=None):
     config = {child.tag: child.text or "" for child in xml if not list(child)}
     config["config"] = ET.tostring(xml.find("config"), encoding="unicode")
-    properties = {
-        p.findtext("name"): p.findtext("default") or ""
-        for p in xml.findall("config/properties/property")
-    }
 
     def table(values):
         return (
@@ -113,9 +117,7 @@ def boot(lua, xml, version, *, exercise_controls=True, legacy_proxy=None):
         )
 
     setup = f"""
-require('ha_shim')
-Properties = {table(properties)}
-ShimSetCapabilities({table({child.tag: child.text or "" for child in xml.findall("capabilities/*")})})
+{boot_shim(xml)}
 local legacyProxy = {json.dumps(legacy_proxy) if legacy_proxy else "nil"}
 if legacyProxy then
   C4.GetCapabilityById = nil

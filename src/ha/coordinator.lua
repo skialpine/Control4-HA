@@ -89,8 +89,20 @@ function S.apply()
         S.connection:configure(nil, nil)
         UpdateProperty("Driver Status", message)
       end
+      local function connect()
+        local url, token, ca, client, problem = settings.connectionSettings()
+        if problem then
+          return stop(problem)
+        end
+        S.connection:configure(url, token, ca, client)
+      end
       for _, field in ipairs(settings.tlsFields) do
         local saved, reason = trust.save(Properties[field.property], field.kind)
+        if reason == "cleanup" then
+          return stop(
+            ("Could not remove the %s file. In Actions, choose Connect to Home Assistant to retry."):format(field.label)
+          )
+        end
         if not saved then
           return stop(
             reason == "encrypted" and ("%s is encrypted. Paste the unencrypted %s."):format(field.property, field.label)
@@ -139,7 +151,10 @@ function S.apply()
         local origin, scheme = settings.hostOrigin()
         local port = tostring(Properties["HA Port"] or "")
         if origin and port == "" then
-          local ca, client = settings.tlsSettings(scheme)
+          local ca, client, problem = settings.tlsSettings(scheme)
+          if problem then
+            return stop(problem)
+          end
           local _, clientProblem = Connection.clientTLS(scheme, client)
           local key = settings.tlsKey(origin, ca, client)
           -- A search under way for these settings keeps running; a finished
@@ -163,8 +178,14 @@ function S.apply()
               or not settings.splitSettings()
               or settings.legacySettings()
               or (Properties["HA Port"] or "") ~= ""
-              or settings.tlsKey(origin, settings.tlsSettings(scheme)) ~= key
             then
+              return
+            end
+            local currentCa, currentClient, failure = settings.tlsSettings(scheme)
+            if failure then
+              return stop(failure)
+            end
+            if settings.tlsKey(origin, currentCa, currentClient) ~= key then
               return
             end
             search.finished = true
@@ -193,12 +214,12 @@ function S.apply()
           elseif (Properties["HA Token"] or "") == "" then
             setupStatus("Enter your Home Assistant access token in HA Token.")
           else
-            S.connection:configure(settings.connectionSettings())
+            connect()
           end
         end
       else
         S.cancelPortSearch()
-        S.connection:configure(settings.connectionSettings())
+        connect()
       end
     end)
     if not ok then
@@ -347,8 +368,8 @@ local function lateInit()
     end
     S.hub.commissioning = Commissioning.new(
       S.hub.catalog,
-      function(device, query)
-        return S.hub.transfer:start(device, query)
+      function(device, query, previous)
+        return S.hub.transfer:start(device, query, previous)
       end,
       S.hub.installation,
       function(family)
