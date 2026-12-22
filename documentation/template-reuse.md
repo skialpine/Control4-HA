@@ -980,3 +980,14 @@ an unassigned test thermostat and check both room connections in Composer.
 The extension now tests against Finite Labs v0.10.25. Copier changed only the
 extension version in the answers file. The generated modules, tests and Finite
 Labs base are unchanged. The example light has no changes to import.
+
+## Extend Template v0.0.10
+
+HA Light uses the new `extend.settle` when it controls a connected Control4
+light. After a controller restart Director shows every wireless light as off
+until the light has rejoined. HA Light treated that as the light's state. It now
+shows no state and sends no command until the light reports a change or has
+stayed online for 30 seconds. `extend.settle` was checked on a physical OS 3.3.0
+controller in another project. HA Light's use of it has only simulated tests.
+The button link, keypad light and message splitting modules are installed but
+unused. The Finite Labs pin and example light are unchanged.

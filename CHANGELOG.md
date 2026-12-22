@@ -20,6 +20,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Fixed HA Light showing a connected Control4 light as off for a few minutes
+  after a controller restart. It now waits for the light to report.
+
 ## v2026122001 - 2026-12-20
 
 ### Added

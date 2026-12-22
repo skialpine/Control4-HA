@@ -10,13 +10,13 @@ end
 -- Call once per authenticated link with its locally approved channel keys.
 -- Close before changing permissions, replacing the catalog or retiring a link.
 function Exports:open(approved, controls)
-  local selected, stops, commands = {}, {}, {}
+  local selected, stops, commands, indicators = {}, {}, {}, {}
   for key, allowed in pairs(approved) do
     local channel = self.channels[key]
     if allowed == true and channel and channel.origin == "local" then
       selected[key] = channel
       if controls and controls[key] == true then
-        commands[key] = channel.command
+        commands[key], indicators[key] = channel.command, channel.indicate
       end
     end
   end
@@ -99,6 +99,13 @@ function Exports:open(approved, controls)
     -- Correct an optimistic display only on the requesting subscription.
     source.listeners[session]("denied", current)
     return false
+  end
+
+  -- Set an indicator on the source, such as a button's light. Unlike a command it
+  -- needs no current state, since a keypad has none to read.
+  function session.indicate(key, ...)
+    local indicate = stops[key] and indicators[key]
+    return indicate ~= nil and indicate ~= false and indicate(...) == true
   end
 
   function session.close()

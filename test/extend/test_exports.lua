@@ -60,3 +60,27 @@ second.close()
 stop()
 live("event", "tap")
 assert(stops == 1 and #a == 2 and #b == 4)
+
+-- An indicator needs a grant and a subscription, but no current state.
+local lit
+local pads = Exports.new({
+  pad = {
+    name = "Pad",
+    origin = "local",
+    watch = function()
+      return function() end, function() end
+    end,
+    indicate = function(button, value)
+      lit = button .. value
+      return button == 1
+    end,
+  },
+})
+local viewer, owner = pads:open({ pad = true }), pads:open({ pad = true }, { pad = true })
+viewer.subscribe("pad", function() end)
+assert(not owner.indicate("pad", 1, "on") and not viewer.indicate("pad", 1, "on") and not lit)
+owner.subscribe("pad", function() end)
+assert(owner.indicate("pad", 1, "on") and lit == "1on")
+assert(not owner.indicate("pad", 9, "on") and not owner.indicate("lamp", 1, "on"))
+owner.close()
+assert(not owner.indicate("pad", 1, "off") and lit == "9on")
