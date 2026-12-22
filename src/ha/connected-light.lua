@@ -1,4 +1,5 @@
 local Lighting = require("extend.lighting")
+local Settle = require("extend.settle")
 -- A connected Control4 light owns its own level, presets, scenes and ramps.
 local Color = require("lib.light.color")
 local Settings = require("lib.light.settings")
@@ -125,11 +126,15 @@ local function ownProxySet()
   return result
 end
 
-local function backedBySuite(device)
+local function rootOf(device)
   local found = C4:GetDevices({ DeviceIds = tostring(device) }) or {}
   local item = found[device] or found[tostring(device)]
   local protocol = item and type(item.protocol) == "table" and next(item.protocol)
-  local root = tonumber(protocol) or device
+  return tonumber(protocol) or device
+end
+
+local function backedBySuite(device)
+  local root = rootOf(device)
   local model = deviceData.get(root, "model")
   return model == ids.packages.interimLight.model
     or (
@@ -222,6 +227,7 @@ function Target:_unwatch()
   if not previous then
     return
   end
+  Settle.cancel(previous.device)
   local debugFlags = OWVC.suppressDebug[previous.device]
   for variable in pairs(previous.watch) do
     pcall(UnregisterVariableListener, previous.device, variable)
@@ -266,6 +272,10 @@ function Target:_seed(target)
           return
         end
         local timing = metrics:start("connected.feedback")
+        -- Not the level, which can arrive while the light still shows as off.
+        if variable == POWER and boolean(current) ~= boolean(target.values[POWER]) then
+          Settle.reported(target.device)
+        end
         target.values[variable] = current
         if not target.loading then
           if variable == CAPS then
@@ -366,6 +376,12 @@ function Target:refresh(resolveLinks)
           values = {},
           watch = {},
         }
+        local created = self.target
+        Settle.wait(rootOf(target), target, function()
+          if self.target == created then
+            self:_publish()
+          end
+        end)
       end
     else
       return
@@ -388,7 +404,11 @@ function Target:state()
     target.caps = capabilities(target.capsSource, target.device)
   end
   local caps = target.caps
-  local on, level = boolean(target.values[POWER]), number(target.values[LEVEL], 0, 100)
+  local on, level = nil, number(target.values[LEVEL], 0, 100)
+  -- After a controller restart Director shows a wireless light as off until it reports.
+  if Settle.ready(target.device) then
+    on = boolean(target.values[POWER])
+  end
   local dims = boolean(caps.dimmer)
   if dims == nil then
     dims = level ~= nil

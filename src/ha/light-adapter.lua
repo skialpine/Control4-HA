@@ -10,6 +10,7 @@ local contract = require("ha.contract")
 local ids = require("ha.identities")
 local commandSender = require("ha.load-command")
 local Connected = require("ha.connected-light")
+local Settle = require("extend.settle")
 local ColorLinks = require("ha.light-color-links")
 local Buttons = require("lib.light.buttons")
 local Picks = require("lib.light.picks")
@@ -206,10 +207,11 @@ function Adapter.new()
   return self
 end
 
-function Adapter:start()
+function Adapter:start(reason)
   if self.destroyed then
     return
   end
+  Settle.start(reason)
   -- The original device-level programming commands use the same dispatch as
   -- Navigator, including target selection, scene cancellation and On presets.
   for savedName, command in pairs({ Turn_On = "ON", Turn_Off = "OFF", Toggle = "TOGGLE" }) do

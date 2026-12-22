@@ -703,6 +703,46 @@ setLogMode("Off")
 print = originalPrint
 clock.run(50)
 
+T.section("After a controller restart the linked light's state is unknown until it reports")
+local network = "offline"
+function C4:GetNetworkBindingsByDevice()
+  return { networkbindings = { { status = network } } }
+end
+-- Director starts the driver with every wireless light shown as off.
+local function restart(reason)
+  adapter.connected:setEnabled(false)
+  vars[replacement][1000], vars[replacement][1001], network = "0", "0", "offline"
+  adapter.light:lost()
+  adapter:start(reason)
+  adapter.connected:setEnabled(true)
+  OnWatchedVariableChanged(replacement, 1000, "0")
+end
+local function shown()
+  local state = adapter.connected.current
+  return { state.reachable, state.report and state.report.on, adapter.light.online == true }
+end
+restart("DIT_STARTUP")
+clock.run(120000)
+T.eq("the off that Director assumes is never shown", shown(), { false, nil, false })
+local unsent = #requests
+proxy:send("ON")
+T.eq("nothing is sent to a light that hasn't rejoined", #requests, unsent)
+network = "online"
+clock.run(10000)
+T.eq("coming online is not a report", shown(), { false, nil, false })
+observe(replacement, 1001, "18")
+T.eq("a level that arrives first is not taken as off", shown(), { false, nil, false })
+observe(replacement, 1000, "1")
+T.eq("the light's own report counts at once", shown(), { true, true, true })
+restart("DIT_STARTUP")
+network = "online"
+clock.run(34000)
+T.eq("a light that was off counts once it has stayed online", shown(), { true, false, true })
+restart("DIT_UPDATING")
+T.eq("a driver update leaves the lights as they are", shown(), { true, false, true })
+vars[replacement][1000], vars[replacement][1001] = "true", "18"
+observe(replacement, 1000, "true")
+
 providers[ids.targetLinks.bottom] = originalPeer
 setup:bindingsChanged(ids.targetLinks.bottom)
 T.truthy("a held paddle is active before teardown", adapter:gesture(heldButton))

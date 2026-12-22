@@ -17,7 +17,11 @@ require("lib.events").restoreEvents = function()
   run[#run + 1] = "events"
 end
 foundation.install({
-  start = function()
+  init = function()
+    run[#run + 1] = "init"
+  end,
+  start = function(reason)
+    assert(reason == "DIT_STARTUP")
     run[#run + 1] = "start"
   end,
   destroy = function()
@@ -25,7 +29,11 @@ foundation.install({
   end,
 })
 OnDriverInit()
-assert(allowed == false and log:isEnabled() and table.concat(run) == "values")
-OnDriverLateInit()
+assert(allowed == false and log:isEnabled() and table.concat(run, ",") == "values,init")
+OnDriverLateInit("DIT_STARTUP")
 OnDriverDestroyed()
-assert(not log:isEnabled() and table.concat(run, ",") == "values,events,start,destroy")
+assert(not log:isEnabled() and table.concat(run, ",") == "values,init,events,start,destroy")
+
+-- The init phase is optional.
+foundation.install({ start = function() end, destroy = function() end })
+OnDriverInit()

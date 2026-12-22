@@ -573,7 +573,7 @@ local function installLifecycle(driver)
     -- storage at most once a minute instead of on every report.
     values:setWriteBehind(VALUES_WRITE_BEHIND_MS)
   end
-  function OnDriverLateInit()
+  function OnDriverLateInit(reason)
     retireOwner(driver)
     if foundation.lateInit() then
       if Properties["Debug Mode"] ~= nil then
@@ -583,7 +583,7 @@ local function installLifecycle(driver)
       driver.setup = Setup.new(driver.family, onPublish, driver.adapter)
       if driver.adapter then
         driver.adapter.propertiesChanged = driver.endpoint and onPropertiesChanged or nil
-        driver.adapter:start()
+        driver.adapter:start(reason)
       end
       driver.setup:start()
       notifications.install()
