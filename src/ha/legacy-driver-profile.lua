@@ -75,7 +75,7 @@ local profiles = {
     proxies = { "light_v2.c4i" },
     gateway = legacyGateway,
     bindings = lightRoles,
-    events = { [1] = ids.lightUnavailableEvent },
+    events = {},
     nativePower = { ON = "TurnOn", OFF = "TurnOff" },
     scenes = true,
   },

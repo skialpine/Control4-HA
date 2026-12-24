@@ -86,7 +86,7 @@ function Gestures:declare(definitions, releases)
     local existing = self.registered[event]
     if
       gestureContract.programmable(definition)
-      and not (self.options.publishNative and gestureContract.nativeEvent(definition, releases))
+      and not (self.options.publishNative and gestureContract.lightReplacement(definition, releases))
       and (not existing or existing.name ~= definition.name)
     then
       changed[#changed + 1] = event
@@ -288,7 +288,7 @@ function Gestures:message(kind, data, evidenceReady)
     for _, button in ipairs(attrs.bridge_buttons) do
       local names = {}
       for _, gesture in ipairs(button.gestures) do
-        if gestureContract.programmable(gesture) then
+        if gestureContract.programmable(gesture) and not (self.options.publishNative and gesture.kind == "custom") then
           names[#names + 1] = gesture.label
         end
       end
@@ -330,7 +330,7 @@ function Gestures:message(kind, data, evidenceReady)
   local publish = metrics:start("gesture.publish")
   if self.options.publishNative and gestureContract.nativeEvent(occurrence, releases) then
     self.options.publishNative(occurrence)
-  else
+  elseif self.registered[event] then
     C4:FireEventByID(self.registered[event].id)
   end
   metrics:finish(publish, "ok")

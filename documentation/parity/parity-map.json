@@ -61,7 +61,10 @@
         "connection:81 BUTTON_LINK": "connection:201 BUTTON_LINK",
         "connection:86 BUTTON_LINK": "connection:200 BUTTON_LINK",
         "connection:91 BUTTON_LINK": "connection:202 BUTTON_LINK",
-        "event:State Unavailable": "event:Light became unavailable",
+        "event:State Unavailable": {
+          "not carried": "HA Light has only the light's own events. Device Setup shows when the light is unavailable.",
+          "accepted": "2026-12-24"
+        },
         "property:Brightness": "The Light proxy shows the level",
         "property:Color Mode": "The Light proxy shows the color",
         "property:White Temperature (K)": "The Light proxy shows the color temperature",

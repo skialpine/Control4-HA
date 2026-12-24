@@ -50,9 +50,9 @@ local light = inspect()
 T.truthy("matching bindings and proxy are recognized", light.interfaces)
 T.eq("automatic selection keeps the switch-as-Light target", { light.family, light.entity }, { "light", "switch.lamp" })
 T.eq(
-  "the owned unavailable event maps by exact source identity",
+  "the original's unavailable event has no equivalent",
   assessment.programReference({ device = 80, event = 1 }, light).target,
-  { event = require("ha.identities").lightUnavailableEvent }
+  nil
 )
 T.eq(
   "an event on the Light's proxy maps to the same event on the replacement's proxy",
@@ -63,6 +63,14 @@ T.eq(
   "the same event ID on an unrelated device has no mapping",
   assessment.programReference({ device = 99, event = 1 }, light).target,
   nil
+)
+T.contains(
+  "a script on an event without an equivalent keeps the original and says what to do",
+  require("ha.migration-programming").programmingBlock(
+    { readable = true, attached = { { device = 80, event = 1 } }, incoming = {} },
+    light
+  ),
+  "The original stays in place. Remove its actions in Composer, then refresh the list."
 )
 local moved = {}
 for _, id in ipairs({ 81, 86, 91, 82, 87, 92, 83, 88, 93 }) do

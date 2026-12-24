@@ -66,7 +66,9 @@ no longer run. A Light keeps each one that has actions until you move them:
 1. In **Programming**, select the Light and open **Device Specific Event**. Each
    event to move names its replacement, such as **Top - 1 tap (move to Top
    Single Tap)**.
-1. Copy its actions to that button event, then delete them from the old one.
+1. Copy its actions to that button event, then delete them from the old one. For
+   one that says **move to an HA Event device**, such as a scene ID, add HA
+   Event for it in Quick Setup and use the event there.
 1. With Home Assistant connected, open **Device Setup**. When **Programming to
    move** is no longer listed, the Light is done.
 

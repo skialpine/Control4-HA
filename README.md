@@ -457,6 +457,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Renamed Home Assistant Connection to **HA Extend Connector**. A copy already
   in a project keeps its name until you rename it in Composer.
 
+### Removed
+
+- **This breaks compatibility:** Removed **Light became unavailable** from HA
+  Light, which now has only the light's own events. Before updating, write down
+  any actions on it. An event that is no button press, such as **Scene ID**, is
+  removed too. If it has actions, Device Setup lists it under **Programming to
+  move**: add an HA Event device for it and move them there.
+
 ## v2026122401 - 2026-12-24
 
 ### Added

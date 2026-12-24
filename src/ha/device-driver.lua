@@ -154,7 +154,7 @@ local function addStatusRows(driver, result)
       name = "Programming to move",
       readonly = true,
       value = table.concat(old, ", "),
-      description = "These events no longer run. In Composer Programming, move each one’s actions to the light’s own button event.",
+      description = "These events no longer run. In Composer Programming, move each one’s actions to the replacement shown.",
     }
   end
   if setup and setup.config then

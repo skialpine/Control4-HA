@@ -35,15 +35,14 @@ Light SHALL use automatic capability detection by default. In Advanced settings 
 - **WHEN** the installer clears a saved override
 - **THEN** subsequent commands use the detected capability, color format, or temperature limits for that setting
 
-### Requirement: Light unavailable programming event
+### Requirement: Light has no programming events of its own
 
-Light SHALL expose a dedicated Control4 programming event when a previously available selected load becomes unavailable. It MUST NOT report a transient request failure or an unverified startup state as a confirmed loss of availability.
+Light SHALL offer the events of its Control4 light proxy. It MUST NOT declare its own event for a loss of availability or for a Home Assistant event that is no button press. It MAY name an event only for a button that the proxy doesn't have.
 
-#### Scenario: A working light goes offline
+#### Scenario: A light with standard paddles
 
-- **WHEN** feedback confirms that a previously available selected load became unavailable
-- **THEN** Control4 emits the unavailable event once for that loss
-- **AND** duplicate unavailable updates do not emit another event before availability recovers
+- **WHEN** an installer opens the light in Programming
+- **THEN** Composer shows the proxy's events and no device specific event
 
 ### Requirement: Capability-derived native lighting
 Light SHALL expose On/Off, brightness, full color, white temperature and transition limits according to confirmed target capabilities. Binary HA switches selected as lights MUST receive power commands without brightness fields. Missing capability/state evidence MUST NOT be converted into guessed brightness or color.
@@ -103,7 +102,7 @@ The displayed load state SHALL derive from target evidence. The driver MUST NOT 
 - **THEN** unchanged display properties are not rewritten, while changed native state and requested synchronization remain observable
 
 ### Requirement: Preserved Light behavior
-Light SHALL preserve legacy device selection, all original operating modes, button and app links, standard and custom gesture programming, effects, indicators, target feedback and scene membership including connected targets and flashing.
+Light SHALL preserve legacy device selection, all original operating modes, button and app links, gesture programming, effects, indicators, target feedback and scene membership including connected targets and flashing.
 
 #### Scenario: An existing configured Light is updated
 - **WHEN** a saved program, scene or physical paddle controls the original target
