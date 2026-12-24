@@ -50,9 +50,9 @@ local light = inspect()
 T.truthy("matching bindings and proxy are recognized", light.interfaces)
 T.eq("automatic selection keeps the switch-as-Light target", { light.family, light.entity }, { "light", "switch.lamp" })
 T.eq(
-  "the owned unavailable event maps by exact source identity",
+  "the original's unavailable event has no equivalent",
   assessment.programReference({ device = 80, event = 1 }, light).target,
-  { event = require("ha.identities").lightUnavailableEvent }
+  nil
 )
 T.eq(
   "an event on the Light's proxy maps to the same event on the replacement's proxy",

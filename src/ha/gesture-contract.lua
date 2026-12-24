@@ -172,6 +172,12 @@ function M.nativeEvent(gesture, releases)
   return gesture.paddle and name and gesture.paddle:gsub("^%l", string.upper) .. " " .. name or nil
 end
 
+-- What replaces the event that HA Light once named for a gesture, or nil when it keeps its own. An
+-- event that isn't a button press, such as a scene ID, belongs to HA Event.
+function M.lightReplacement(gesture, releases)
+  return gesture.kind == "custom" and "an HA Event device" or M.nativeEvent(gesture, releases)
+end
+
 function M.retiredTap(gestureKey)
   local count = type(gestureKey) == "string" and tonumber(gestureKey:match("/press_(%d+)$"))
   return count and count > maxProgrammingTaps

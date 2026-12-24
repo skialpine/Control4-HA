@@ -63,34 +63,6 @@ local function fixture(entity, proxyOptions)
   }
 end
 
-T.section("Light reports each confirmed loss of availability once")
-do
-  local f = fixture("light.lamp")
-  local fire, events = C4.FireEventByID, {}
-  function C4:FireEventByID(id)
-    events[#events + 1] = id
-  end
-  f.state("unavailable")
-  T.eq("startup unavailable has no prior available state", #events, 0)
-  f.state("off")
-  f.adapter:message("failure", { entity_id = "light.lamp" })
-  f.state("unknown")
-  f.state("unavailable", {}, "light.unselected")
-  T.eq("request failures and unrelated states do not emit the event", #events, 0)
-  f.state("unavailable")
-  f.state("unavailable")
-  T.eq("duplicate feedback emits once", events, { require("ha.identities").lightUnavailableEvent })
-  f.state("off")
-  f.state("unavailable")
-  T.eq("recovery rearms the event", #events, 2)
-  f.state("off")
-  f.adapter:bind(f.consumer, "light.replacement")
-  f.state("unavailable", {}, "light.replacement")
-  T.eq("a new target starts without availability history", #events, 2)
-  C4.FireEventByID = fire
-  f.done()
-end
-
 T.section("Light sets the State and Available variables Programming reads")
 do
   local f = fixture("light.lamp")

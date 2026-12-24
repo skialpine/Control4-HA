@@ -367,7 +367,6 @@ end
 
 function Adapter:bind(consumer, entity, onResult, connectedMode, feedbackChanged)
   if entity ~= self.entity or connectedMode then
-    self.confirmedAvailable = nil
   end
   self.feedbackUnavailable = nil
   self.feedbackChanged = feedbackChanged
@@ -449,20 +448,12 @@ function Adapter:message(kind, data, reportKind)
   if kind ~= "snapshot" and kind ~= "state" then
     return
   end
-  local becameUnavailable = data.state == "unavailable" and self.confirmedAvailable == true
-  if becameUnavailable then
-    self.confirmedAvailable = false
-  end
   if data.state ~= "on" and data.state ~= "off" then
     if reportKind ~= "final" then
       self:lost()
     end
-    if becameUnavailable then
-      C4:FireEventByID(ids.lightUnavailableEvent)
-    end
     return
   end
-  self.confirmedAvailable = true
   local device, format, transition, temperature = deviceFacts(self.entity, data.attributes, self.overrides)
   local reported = Lighting.report(data.state == "on", device.dims, data.attributes.brightness, STEPS)
   if not reported then

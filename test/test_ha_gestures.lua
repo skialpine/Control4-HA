@@ -295,6 +295,29 @@ do
   send("state", 3, 2, "five", "press_2")
   T.eq("another button fires its named event", { #native, #fired - before }, { 1, 1 })
 
+  -- A scene ID and the like is no button press. HA Event reports it.
+  local sceneNamespace = "HA Gesture scene"
+  local sceneEvent = events:getOrAddEvent(sceneNamespace, "scene_id/scene", "Scene ID - Scene", "Old").eventId
+  local scene = frame(1)
+  scene.attributes.bridge_control_id = "scene"
+  table.insert(scene.attributes.bridge_buttons, {
+    id = "scene_id",
+    label = "Scene ID",
+    gestures = { { id = "scene", kind = "custom", label = "Scene" } },
+  })
+  script(sceneEvent)
+  start("scene")
+  n:message("snapshot", codec.decode(codec.encode(scene)), true)
+  T.eq(
+    "an event that is no button press says where to move its script",
+    { n.registered["scene_id/scene"], ShimEvents()[sceneEvent].name },
+    { nil, "Scene ID - Scene (move to an HA Event device)" }
+  )
+  T.eq("and is not listed as a button", n.capabilitySummary:find("Scene ID", 1, true), nil)
+  programs.event_mgr = {}
+  replaced:remaining()
+  T.eq("without a script it leaves Composer", ShimEvents()[sceneEvent], nil)
+
   -- A device can name its paddles only by label.
   local labelled = frame(4)
   labelled.attributes.bridge_control_id = "labelled"

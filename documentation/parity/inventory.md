@@ -14,7 +14,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | Family | Items | Same | Equivalent | Not carried | Open gap |
 | --- | --- | --- | --- | --- | --- |
 | [Coordinator](#coordinator) | 53 | 15 | 32 | 6 | 0 |
-| [Light](#light) | 41 | 13 | 22 | 6 | 0 |
+| [Light](#light) | 41 | 13 | 21 | 7 | 0 |
 | [Switch](#switch) | 32 | 5 | 22 | 5 | 0 |
 | [Binary Sensor](#binary-sensor) | 30 | 5 | 20 | 5 | 0 |
 | [Sensor](#sensor) | 29 | 10 | 13 | 6 | 0 |
@@ -107,7 +107,7 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | connection | 92 Light CCT - Toggle (BUTTON_LINK) | Legacy | Same | 92 White Temperature Toggle Link (BUTTON_LINK) |
 | connection | 93 Light Hue - Toggle (BUTTON_LINK) | Legacy | Same | 93 Hue Toggle Link (BUTTON_LINK) |
 | connection | 999 Device Link (HA_DEVICE) | BP | Same | 999 Home Assistant Connection (HA_DEVICE, SKIALPINE_HA_SUITE_V1) |
-| event | State Unavailable | Legacy | Equivalent | Light became unavailable |
+| event | State Unavailable | Legacy | Not carried | HA Light has only the light's own events. Device Setup shows when the light is unavailable. |
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Brightness | Legacy | Equivalent | The Light proxy shows the level |
 | property | Cloud Status | Legacy | Not carried | Reports the predecessor vendor's licence; the suite needs no licence or cloud account. |
