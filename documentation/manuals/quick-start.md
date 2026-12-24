@@ -36,12 +36,12 @@ troubleshooting, read the Installation Manual from the same release.
 1. Save a project backup in Composer.
 1. Choose **Driver → Add or Update Driver or Agent** and open
    `HA.Coordinator.c4z`.
-1. Add **Home Assistant Connection** to the project. Add no other suite driver
-   yet: Quick Setup adds them for you.
+1. Add **HA Extend Connector** to the project. Add no other suite driver yet:
+   Quick Setup adds them for you.
 
 ## 3. Connect to Home Assistant
 
-1. Open **Properties** on Home Assistant Connection.
+1. Open **Properties** on HA Extend Connector.
 1. Enter the host name or IPv4 address of Home Assistant in **HA Host**, and
    choose **HA Protocol**.
 1. Leave **HA Port** blank to have the driver try `8123`, and `80` over HTTP or
@@ -54,7 +54,7 @@ troubleshooting, read the Installation Manual from the same release.
 
 ## 4. Add your first device
 
-1. Open **Quick Setup** on Home Assistant Connection.
+1. Open **Quick Setup** on HA Extend Connector.
 1. Find a light, or another device that is safe to switch, by name or room.
    Select it and check its room.
 1. Choose **Review devices**, check the Control4 name and room, and confirm. The
@@ -71,7 +71,7 @@ troubleshooting, read the Installation Manual from the same release.
 - Updating from BP Home Assistant drivers or the older Home Assistant driver
   suite: read **Moving from older drivers** in the Installation Manual before
   changing the project.
-- Home Assistant Connection keeps the drivers current with **Automatic
-  Updates**. The Installation Manual explains the update settings.
+- HA Extend Connector keeps the drivers current with **Automatic Updates**. The
+  Installation Manual explains the update settings.
 - If something does not work, start with **Troubleshooting** in the Installation
   Manual.

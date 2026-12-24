@@ -15,8 +15,8 @@ instead leave **Lock Code** empty and set a **Default code** on the lock entity
 in Home Assistant, when that option is available. If Home Assistant rejects the
 code, **Last Command Result** says which setting to check.
 
-Use **Quick Setup** on the Home Assistant Connection to add the driver in a
-room. To reconnect an existing driver, choose the lock in **Device Setup**.
+Use **Quick Setup** on the HA Extend Connector to add the driver in a room. To
+reconnect an existing driver, choose the lock in **Device Setup**.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
 **Lock State** in Composer Connections is a relay output for Control4 relay

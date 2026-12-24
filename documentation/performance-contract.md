@@ -816,13 +816,12 @@ finished `ok`.
 | `binding.validation`, per view  |      20 |       34 |          35 |       37 |       38 |
 | `binding.output_read`, per view |      20 |        3 |           4 |        5 |        6 |
 
-Most of each view is the Media Player confirming its own connection to Home
-Assistant Connection before it reports a confirmed state (`binding.validation`,
-with `binding.output_read` for the Coordinator's output). The read of the
-project's devices and mini-apps and the offer (`media_apps.read`) took a median
-of 8 ms. These samples cover one project size; the read and the offer grow with
-the project's media players and apps, and a larger project has not been
-measured.
+Most of each view is the Media Player confirming its own connection to HA Extend
+Connector before it reports a confirmed state (`binding.validation`, with
+`binding.output_read` for the Coordinator's output). The read of the project's
+devices and mini-apps and the offer (`media_apps.read`) took a median of 8 ms.
+These samples cover one project size; the read and the offer grow with the
+project's media players and apps, and a larger project has not been measured.
 
 ## Filtered selected state recovery
 

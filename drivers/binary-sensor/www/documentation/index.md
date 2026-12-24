@@ -20,7 +20,7 @@ To be told about the sensor without Programming, set **Notify when active**,
 
 A notification names the sensor and its new signal, such as Wet or Open. Losing
 the connection to Home Assistant does not count as the sensor becoming
-unavailable; the Home Assistant Connection can notify about that.
+unavailable; the HA Extend Connector can notify about that.
 
 A guided migration from an older Home Assistant Binary Sensor driver carries its
 notification choices and email address to these settings. If its automatic

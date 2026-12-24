@@ -648,10 +648,9 @@ upstream. The example-driver changes are documentation only.
 - [#338](https://github.com/finitelabs/control4-driver-template/pull/338): the
   vendored WebSocket reports an error in a driver's message, established,
   offline and closed callbacks to `ON_HANDLER_ERROR`, which logs it at Error as
-  the other dispatchers do. Home Assistant Connection's message handler gets
-  this as is; `test_ha_connection.lua` checks a failing handler is logged and
-  the connection stays up, and the case fails on v0.10.14. The same pull
-  request:
+  the other dispatchers do. HA Extend Connector's message handler gets this as
+  is; `test_ha_connection.lua` checks a failing handler is logged and the
+  connection stays up, and the case fails on v0.10.14. The same pull request:
   - Adds `thermostat:bound()`, which forgets the last device's readings and
     setpoints at a bind. The suite doesn't call it: choosing another entity
     already ends the thermostat's windows through `lost()`, and the new entity's
@@ -680,8 +679,8 @@ upstream. The example-driver changes are documentation only.
   connects to.
 - [#332](https://github.com/finitelabs/control4-driver-template/pull/332)
   changes only the example documentation. The suite's Log Mode entry already
-  says logging turns off after three hours, and only Home Assistant Connection
-  has Automatic Updates.
+  says logging turns off after three hours, and only HA Extend Connector has
+  Automatic Updates.
 
 ### v0.10.14
 

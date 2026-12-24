@@ -52,7 +52,7 @@ end
 local explanations = {
   saved_selection_unreadable = "This driver could not read its saved device selection. Choose the device again in Device Setup.",
   saved_device_unverified = "Choose the device again in Device Setup. Home Assistant could not confirm the saved selection.",
-  permission_denied = "Home Assistant denied access. Check the account used by the Home Assistant Connection.",
+  permission_denied = "Home Assistant denied access. Check the account used by the HA Extend Connector.",
   revision_changed = "The device list changed. Open the list again and choose your device.",
   catalog_unverified = "Open the device list again to get the current choices.",
   unsupported_endpoint = "This device is no longer available for this driver. Choose another device.",
@@ -65,7 +65,7 @@ local explanations = {
   no_buttons = "This device has no buttons. Choose a device with buttons, or change Button behavior in Device Setup.",
   timeout = "Home Assistant took too long to respond. Check its connection and try again.",
   disconnected = "Check the Home Assistant connection, then try again.",
-  unbound = "Connect this driver to the Home Assistant Connection.",
+  unbound = "Connect this driver to the HA Extend Connector.",
   busy = "The Coordinator is handling other requests. Try again in a moment.",
   retired = "Setup changed. Reopen the list to choose a device.",
   indicator_unavailable = "This indicator or setting is no longer available. Check the device and try again.",
@@ -90,7 +90,7 @@ local manualExplanations = {
   not_found = "Home Assistant could not find that entity. Enter the entity ID again to retry.",
   unavailable = "This entity is unavailable. Check it in Home Assistant, then enter the entity ID again.",
   timeout = "Home Assistant took too long to respond. Check its connection, then enter the entity ID again.",
-  unbound = "Connect this driver to the Home Assistant Connection, then enter the entity ID again.",
+  unbound = "Connect this driver to the HA Extend Connector, then enter the entity ID again.",
 }
 function M.explainManual(kind)
   return manualExplanations[kind] or M.explain(kind)

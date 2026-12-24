@@ -139,8 +139,8 @@ as from its own remote, those rooms that are off start watching it. With **Delay
 For Auto Off** set, once the player has been off for that long, those rooms
 still watching the player or one of its apps turn off.
 
-Use **Quick Setup** on the Home Assistant Connection to add the driver in a
-room. Check the room's media controls after assigning the audio connections.
+Use **Quick Setup** on the HA Extend Connector to add the driver in a room.
+Check the room's media controls after assigning the audio connections.
 [Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
 ## Known limits

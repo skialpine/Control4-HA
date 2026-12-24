@@ -1,4 +1,4 @@
--- Home Assistant Connection's commands: suite messages and requests from the
+-- HA Extend Connector's commands: suite messages and requests from the
 -- other drivers, Programming's Call Service, and the Actions tab.
 local codec = require("ha.codec")
 local log = require("lib.logging")
@@ -25,7 +25,7 @@ function M.install(S)
       if decoded then
         S.hub:receive(message)
       else
-        log:warn("Home Assistant Connection ignored a suite message it could not read")
+        log:warn("HA Extend Connector ignored a suite message it could not read")
       end
     end
   end

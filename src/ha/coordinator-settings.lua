@@ -1,4 +1,4 @@
--- Home Assistant Connection's settings: which saved connection applies, the
+-- HA Extend Connector's settings: which saved connection applies, the
 -- address and TLS material it names, carrying an earlier driver's connection
 -- into the current form, and which properties Composer shows.
 local Connection = require("ha.connection")

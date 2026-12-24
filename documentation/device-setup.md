@@ -1,13 +1,13 @@
 ## Choose a device
 
-Add the Home Assistant Connection and connect it to your Home Assistant
-installation. A new Light or Switch connects automatically when there is only
-one compatible Coordinator. If there are multiple Coordinators, choose the one
-you want in Composer **Connections**. Use the **Home Assistant Connection**
-input on a Light or the **HA Suite Coordinator** input on a Switch. Each driver
-has a **Device Setup** tab. In native **Properties**, **Selected Device** names
-the Home Assistant selection. **Controls** appears when a wall control operates
-another named light or switch.
+Add the HA Extend Connector and connect it to your Home Assistant installation.
+A new Light or Switch connects automatically when there is only one compatible
+Coordinator. If there are multiple Coordinators, choose the one you want in
+Composer **Connections**. Use the **HA Extend Connector** input on a Light or
+the **HA Suite Coordinator** input on a Switch. Each driver has a **Device
+Setup** tab. In native **Properties**, **Selected Device** names the Home
+Assistant selection. **Controls** appears when a wall control operates another
+named light or switch.
 
 1. Open **Device Setup** and choose **Choose device**.
 1. Search by name, room or exact Home Assistant entity ID. The Light list
@@ -79,15 +79,15 @@ exception. If a single tap of Top, Bottom or Toggle ran actions on its
 
 ### Replace a legacy Home Assistant driver
 
-In **System Design**, select the Home Assistant Connection, open **Quick Setup**
-and review the drivers listed under **Migrate older drivers**. The review
-identifies each driver by its project name and room and shows the Home Assistant
-device it will control. A Light used for an on/off load keeps its Light role.
+In **System Design**, select the HA Extend Connector, open **Quick Setup** and
+review the drivers listed under **Migrate older drivers**. The review identifies
+each driver by its project name and room and shows the Home Assistant device it
+will control. A Light used for an on/off load keeps its Light role.
 
 1. Save a backup of the Control4 project. Select **Start migration** after you
    confirm the backup, then acknowledge the prompt to return to Quick Setup.
-   Composer may select the replacement automatically. Return to the Home
-   Assistant Connection to see the migration status.
+   Composer may select the replacement automatically. Return to the HA Extend
+   Connector to see the migration status.
 1. Follow the steps for any listed scene, load group or programming action. In
    **Agents → Advanced Lighting**, open each named scene and preserve its saved
    member settings when moving it to the replacement. In **Programming**, open
@@ -135,7 +135,7 @@ to restore the original references.
 
 | What you see                                | What to do                                                                                                                                                                                                                                    |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Not configured                              | Choose a device. If the button is unavailable, connect this driver to the Home Assistant Connection.                                                                                                                                          |
+| Not configured                              | Choose a device. If the button is unavailable, connect this driver to the HA Extend Connector.                                                                                                                                                |
 | Driver did not respond                      | Check **Driver Status** and **Next step** in Properties, then select **Retry loading setup**.                                                                                                                                                 |
 | Waiting for device                          | Allow Home Assistant to report the device's current state. Check the device in Home Assistant if the message persists.                                                                                                                        |
 | Device unavailable                          | Select **Refresh device state** when it appears. If the device stays unavailable, check the device and its linked target in Home Assistant.                                                                                                   |

@@ -1050,7 +1050,7 @@ local refusing = {
 }
 replies = addApps(refusing, { "um_netflix.c4z" })
 T.eq("an install the Coordinator could not finish is reported", replies[#replies], {
-  error = "The Home Assistant Connection could not install the app drivers. Update the suite and try again.",
+  error = "The HA Extend Connector could not install the app drivers. Update the suite and try again.",
 })
 T.eq("nothing was added", ShimPendingAdds(), 0)
 refusing.consumer.request = function()

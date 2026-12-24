@@ -13,7 +13,7 @@ return function(runtime, model, scenario)
       return { [coordinator] = "HA Coordinator" }
     end
     if filename == "Control4.HA.Coordinator.c4z" and scenario == "ambiguous" then
-      return { [second] = "Home Assistant Connection" }
+      return { [second] = "HA Extend Connector" }
     end
   end
   local deviceData = C4.GetDeviceData

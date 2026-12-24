@@ -1,4 +1,4 @@
--- Home Assistant Connection's driver updates: the template's GitHub updater for
+-- HA Extend Connector's driver updates: the template's GitHub updater for
 -- the release's drivers, the shared update settings, the drivers this
 -- Coordinator carries, and the automatic check every 30 minutes.
 local log = require("lib.logging")

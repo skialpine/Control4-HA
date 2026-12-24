@@ -10,7 +10,7 @@ local light, switch, relay = ids.packages.light, ids.packages.switch, ids.packag
 -- Coordinator comes first. A variant is its family's package under an original
 -- BP file name.
 M.coordinator = {
-  label = "Home Assistant Connection",
+  label = "HA Extend Connector",
   file = ids.packages.coordinator.file,
   model = ids.packages.coordinator.model,
   proxies = {},

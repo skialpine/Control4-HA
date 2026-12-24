@@ -163,7 +163,7 @@ SetTimer = setTimer
 T.eq(
   "timer failure gets a safe status",
   Properties["Driver Status"],
-  "Connection setup could not start. Reload Home Assistant Connection."
+  "Connection setup could not start. Reload HA Extend Connector."
 )
 
 T.section("destruction cancels pending configuration; unsupported OS never connects")
