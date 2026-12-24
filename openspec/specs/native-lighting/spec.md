@@ -102,7 +102,7 @@ The displayed load state SHALL derive from target evidence. The driver MUST NOT 
 - **THEN** unchanged display properties are not rewritten, while changed native state and requested synchronization remain observable
 
 ### Requirement: Preserved Light behavior
-Light SHALL preserve legacy device selection, all original operating modes, button and app links, standard and custom gesture programming, effects, indicators, target feedback and scene membership including connected targets and flashing.
+Light SHALL preserve legacy device selection, all original operating modes, button and app links, gesture programming, effects, indicators, target feedback and scene membership including connected targets and flashing.
 
 #### Scenario: An existing configured Light is updated
 - **WHEN** a saved program, scene or physical paddle controls the original target

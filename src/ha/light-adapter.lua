@@ -366,8 +366,6 @@ function Adapter:lost(entity)
 end
 
 function Adapter:bind(consumer, entity, onResult, connectedMode, feedbackChanged)
-  if entity ~= self.entity or connectedMode then
-  end
   self.feedbackUnavailable = nil
   self.feedbackChanged = feedbackChanged
   if self.connected.enabled or connectedMode then

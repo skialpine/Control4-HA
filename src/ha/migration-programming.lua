@@ -40,6 +40,7 @@ function M.programmingBlock(programs, source)
         .. " → "
         .. (item.event or "Event " .. item.eventId)
         .. ". The original stays in place."
+        .. (key and "" or " Remove its actions in Composer, then refresh the list.")
     end
     targets[key] = true
   end

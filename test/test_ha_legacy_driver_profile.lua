@@ -64,6 +64,14 @@ T.eq(
   assessment.programReference({ device = 99, event = 1 }, light).target,
   nil
 )
+T.contains(
+  "a script on an event without an equivalent keeps the original and says what to do",
+  require("ha.migration-programming").programmingBlock(
+    { readable = true, attached = { { device = 80, event = 1 } }, incoming = {} },
+    light
+  ),
+  "The original stays in place. Remove its actions in Composer, then refresh the list."
+)
 local moved = {}
 for _, id in ipairs({ 81, 86, 91, 82, 87, 92, 83, 88, 93 }) do
   moved[#moved + 1] = assessment.destination(id, light).new
