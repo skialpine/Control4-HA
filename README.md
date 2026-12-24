@@ -452,6 +452,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Fixed
+
+- Fixed a blank **Button Capabilities** on an HA Light whose device reports no
+  button presses. It says "No button presses available" again.
+
 ## v2026122402 - 2026-12-24
 
 ### Changed
