@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/finitelabs/control4-driver-template.git",
-  "revision": "4b834d19956e19b301fe9a4c4f3bd35ba253ba53",
-  "tag_at_generation": "v0.10.25",
+  "revision": "32dc30e361657b08c4da09d36cd68bbfb91210bd",
+  "tag_at_generation": "v0.10.30",
   "copier_version": "9.19.1",
   "vendor_modules": [
     "light",

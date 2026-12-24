@@ -2,7 +2,7 @@
 
 This project builds on the Home Assistant drivers by BP / bphillips09 and uses
 the Finite Labs Control4 Driver Template under AGPL-3.0. The
-[Finite Labs v0.10.25 release](https://github.com/finitelabs/control4-driver-template/tree/v0.10.25)
+[Finite Labs v0.10.30 release](https://github.com/finitelabs/control4-driver-template/tree/v0.10.30)
 supplies the embedded driver API and startup checks.
 
 The vendored libraries retain their original notices. Control4's

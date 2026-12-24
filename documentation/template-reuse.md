@@ -991,3 +991,20 @@ stayed online for 30 seconds. `extend.settle` was checked on a physical OS 3.3.0
 controller in another project. HA Light's use of it has only simulated tests.
 The button link, keypad light and message splitting modules are installed but
 unused. The Finite Labs pin and example light are unchanged.
+
+## Finite Labs v0.10.30
+
+The example light is unchanged from v0.10.25, so there is nothing to import. The
+update needs no change in suite code.
+
+| Upstream PRs | Adoption and checks                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 375          | HA Light's keypad button links send their LED state as a command, which Control4 keypads accept. The light conformance run covers it.                   |
+| 372          | Commands from an Advanced Lighting Scene step carry the step's key. HA Light doesn't use it. `test_light_api_contract.lua` takes the new contract hash. |
+| 373          | HA Thermostat tells its preset again after an update and limits small remote sensor changes. The upstream thermostat and sensor tests cover both.       |
+| 374          | `Embedded:install` returns its result. The Coordinator doesn't use it; the library still logs a failure. `MakeURL` keeps `=` in a query value.          |
+| 367, 369     | Extra documents and SVG icons are available and unused. `icon_source` stays `sketch`.                                                                   |
+| 368, 370     | No crypto, noiseprotocol or protobuf module is selected. The guide now says a thermostat gets the room connection at the next reboot after an update.   |
+
+A physical keypad LED and a preset after an update still need checking on a
+controller.
