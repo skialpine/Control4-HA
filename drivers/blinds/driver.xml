@@ -89,13 +89,13 @@
     </actions>
   </config>
   <capabilities>
-    <can_stop>false</can_stop>
+    <can_stop>true</can_stop>
     <driver_handles_toggle>true</driver_handles_toggle>
     <has_level>false</has_level>
     <level_discrete_control>false</level_discrete_control>
     <level_closed>0</level_closed>
     <level_open>100</level_open>
-    <level_unknown>-1</level_unknown>
+    <level_unknown>101</level_unknown>
   </capabilities>
   <proxies qty="1">
     <proxy proxybindingid="5001" primary="True" name="Home Assistant Blinds">blind</proxy>

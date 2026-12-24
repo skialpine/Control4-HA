@@ -104,6 +104,7 @@ T.truthy("Toggle keypad link opens a confirmed closed shade", ReceivedFromProxy(
 T.eq("Toggle selects open from the confirmed state", lastRequest().service, "open_cover")
 T.truthy("The native stop controls the shade", ReceivedFromProxy(5001, "STOP", {}))
 T.eq("Native stop uses the supported service", lastRequest().service, "stop_cover")
+sendBlind("state", "open", { supported_features = 255, current_position = 5, current_tilt_position = 10 })
 local blindRequests = #rig.requests
 T.falsy(
   "A keypad press without a click does not move the shade",
@@ -118,6 +119,8 @@ local nativeNotices = #rig.notes
 sendBlind("state", "opening", { supported_features = 255, current_position = 16, current_tilt_position = 10 })
 T.eq("An identical report does not repeat native notifications", #rig.notes, nativeNotices)
 sendBlind("state", "open", { supported_features = 255, current_position = 35, current_tilt_position = 10 })
+ShimFireTimers("Blind5001Quiet")
+ShimFireTimers("BlindRead")
 T.eq("A settled shade reports the confirmed intermediate position", lastNote("STOPPED").LEVEL, 35)
 sendBlind("state", "unavailable")
 T.eq("Signal loss clears the reported positions", { Variables.Position, Variables["Tilt Position"] }, { "-1", "-1" })
@@ -223,12 +226,11 @@ local function selectCoverProperty(name, value)
 end
 T.truthy("A positional shade offers the position override", blind.definition.offersProperty(blind, "Position control"))
 T.truthy("A shade with slats offers the native method", blind.definition.offersProperty(blind, "Control method"))
-local priorStopNotice = lastNote("STOPPED")
 local beforeMode = #rig.notes
 selectCoverProperty("Position control", "Open and close")
 T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL", beforeMode).LEVEL_DISCRETE_CONTROL)
-T.truthy("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode).CAN_STOP)
-T.eq("Position-mode edits do not repeat a native stop notification", lastNote("STOPPED"), priorStopNotice)
+T.eq("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode), nil)
+T.eq("A partly open cover then shows between its ends, 0 and 2", lastNote("STOPPED", beforeMode), { LEVEL = 1 })
 T.falsy("Intermediate target is refused", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
 T.eq(
   "The refusal names the installer's Open and close setting",

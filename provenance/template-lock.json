@@ -6,7 +6,8 @@
   "vendor_modules": [
     "light",
     "ui",
-    "thermostat"
+    "thermostat",
+    "blind"
   ],
   "cloud_diagnostics": false,
   "distribution": "oss"

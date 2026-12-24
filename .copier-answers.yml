@@ -16,4 +16,4 @@ project_name: Control4-HA
 readme_driver_slug: root
 repo_visibility: public
 stale_issues: false
-vendor_modules: light ui thermostat
+vendor_modules: light ui thermostat blind

@@ -31,10 +31,9 @@ messages for those surfaces.
 Blinds uses the native blind proxy for lift. Tilt currently uses Control4
 Programming and the typed tilt variable. A separate native louver panel and
 shade association still need qualification. Test a binary shade, a
-position-capable shade, and a slatted cover with both settings. The proxy is
-told which direction a blind is moving. Until the shade settles, the movement
-notification uses the open or closed endpoint as its target, including for
-intermediate moves. The native effect of the proxy's stopped notification on
+position-capable shade, and a slatted cover with both settings. A move
+from Control4 tells the proxy its real target. A move from elsewhere tells it
+the end the shade heads for, until the shade settles. The native effect of the proxy's stopped notification on
 initial feedback and loss still needs a Controller Programming check.
 
 Garage Door provides a native Cover proxy and the relay and contact outputs for

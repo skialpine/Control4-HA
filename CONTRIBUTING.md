@@ -73,6 +73,7 @@ with `copier update`.
   [Custom Composer Tabs](#custom-composer-tabs))
 - `light.lua` and `light/`: the Light V2 library, which a light driver is an
   adapter over (see [Writing a Light Driver](#writing-a-light-driver))
+- `blind.lua`: the blind proxy library, which a shade driver is an adapter over
 - `thermostat.lua` and `thermostat/`: the thermostatV2 library, which a
   thermostat driver is an adapter over (see
   [Writing a Thermostat Driver](#writing-a-thermostat-driver))
@@ -123,6 +124,8 @@ with `copier update`.
   `test/light_drivers.lua`, `test/light_conformance.lua`,
   `test/test_light_conformance.lua`, `test/light_contract_cases.lua` and
   `test/light_setup/`, the Light V2 conformance kit
+- `test/blind_rig.lua`, `test/blind_fake_proxy.lua` and
+  `test/test_blind_proxy.lua`, the blind library's tests
 - `test/thermostat_proxy_fake.lua`, `test/thermostat_rig.lua`,
   `test/thermostat_drivers.lua`, `test/thermostat_conformance.lua` and
   `test/test_thermostat_conformance.lua`, the thermostatV2 conformance kit

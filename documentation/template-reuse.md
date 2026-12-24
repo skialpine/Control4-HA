@@ -660,7 +660,7 @@ upstream. The example-driver changes are documentation only.
   - Stops a thermostat answering a sensor output's read while offline. HA
     Thermostat has a remote sensor input and no sensor output, so nothing
     changes here.
-  - Reworks the blind library, which the suite doesn't use.
+  - Reworks the blind library, which the suite didn't use then.
   - Lists every template-managed file in CONTRIBUTING.
 - [#336](https://github.com/finitelabs/control4-driver-template/pull/336):
   `TableMerge` returns a shallow merge of two tables. Commissioning's failure
@@ -1008,3 +1008,26 @@ update needs no change in suite code.
 
 A physical keypad LED and a preset after an update still need checking on a
 controller.
+
+## Blind library
+
+The Copier answers add `blind`, so HA Blinds uses the template's `lib.blind` for
+its proxy. `ha.blind-native` is the adapter. It gives the library what Home
+Assistant reports, sends the commands the library asks for and keeps the suite's
+checks and refusals in front of it. The suite's own movement and capability
+notifications are gone. HA Garage Door has no proxy, so it doesn't load the
+library.
+
+Three choices are specific to Home Assistant:
+
+- Home Assistant sends every new state, so the state the driver holds answers
+  the library's reads.
+- A cover that has said it is opening or closing is taken to say so whenever it
+  moves. For one that never has, a report outside our own travel shows the blind
+  at rest there.
+- The library tells the proxy only of a blind with no stop, so `driver.xml`
+  declares the stop, and the adapter tells it once for each selected cover. An
+  earlier revision left the proxy without a stop when the driver was updated.
+
+`test_ha_blind_native.lua` runs the adapter against the template's model of the
+blind proxy.
