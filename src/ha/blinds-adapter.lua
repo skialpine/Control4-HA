@@ -1,6 +1,7 @@
 -- Maps one Home Assistant cover to Control4's blind and Programming controls.
 local endpoint = require("ha.endpoint-adapter")
 local cover = require("ha.cover-controls")
+local native = require("ha.blind-native")
 local values = require("lib.values")
 local unknown = -1
 local relay = 4
@@ -27,7 +28,7 @@ local function install(adapter)
   for name, action in pairs(programming) do
     adapter:handle(EC, name, program(action))
   end
-  cover.installNative(adapter, true)
+  native.install(adapter)
   cover.keypad(
     adapter,
     { [200] = "open_cover", [201] = "close_cover", [202] = "toggle" },
@@ -38,7 +39,8 @@ local function install(adapter)
 end
 
 local function publish(state, previous, kind, adapter)
-  values:update("Position", cover.publishNative(adapter, state, previous, true), "NUMBER")
+  native.publish(adapter, state, kind)
+  values:update("Position", cover.level(state, cover.lift) or unknown, "NUMBER")
   values:update("Tilt Position", state and state.tilt or unknown, "NUMBER")
   cover.publishContacts(contacts, state, previous, kind == "state" and previous ~= nil)
   if kind == "lost" then
@@ -60,6 +62,7 @@ local definition = {
     return result
   end,
   install = install,
+  move = native.move,
   -- Legacy Blind Control Method and Blind Type carry over during migration.
   migrationSettings = {
     domain = "cover",

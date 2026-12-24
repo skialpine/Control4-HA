@@ -10,6 +10,13 @@ the features reported by the selected cover. In Composer **Programming**, use
 last reported tilt percentage. A value of −1 means the position is unknown. Use
 **Position** for the lift percentage.
 
+When Control4 moves the cover, it shows the position the cover is going to. When
+something else moves it, Control4 shows it opening or closing if Home Assistant
+reports that. Either way it shows each position Home Assistant reports. The
+driver learns how long the cover takes from the moves Control4 makes. If the
+cover becomes unavailable, Control4 keeps the last position while **Available**
+turns off and **Position** changes to −1.
+
 Under **Properties**, or **Troubleshooting** in Device Setup, use **Position
 control** to choose automatic detection, reported percentages, or open and close
 controls. **Control method** selects which movement the native blind control

@@ -28,9 +28,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   light on and off.
 - Fixed HA Thermostat's preset showing blank after a driver update until the
   preset changed.
+- Fixed HA Blinds ignoring Control4's Open and Close commands. Up and Down
+  already worked.
 
 ### Changed
 
+- Changed HA Blinds to show each position a blind reports while it moves and,
+  when Control4 moves it, the position it is going to. It showed only fully open
+  or fully closed until the blind stopped. An unavailable blind now keeps its
+  last position in Control4, and a blind controlled by tilt shows as a louver.
 - Changed HA Thermostat to report small changes from a remote temperature sensor
   at most every 5 minutes. A change of 0.25 °C or more still shows at once.
 

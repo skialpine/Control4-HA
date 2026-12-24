@@ -13,6 +13,13 @@ Blinds SHALL expose supported movement, stop, position and tilt through the appl
 - **WHEN** the user changes tilt on a shade that supports position and tilt
 - **THEN** Control4 sends only the tilt command and updates the tilt reading from confirmed feedback
 
+### Requirement: Blind travel feedback
+Blinds SHALL tell the native control the position a commanded travel is going to and each position Home Assistant reports on the way, for a command from the native control, Programming, a keypad or a relay. It SHALL show a refused or unavailable cover stopped where it was last reported.
+
+#### Scenario: A shade is sent partway
+- **WHEN** the user sends a closed shade that takes positions to 50%
+- **THEN** the native control shows it moving to 50%, at each position reported, and stopped where it comes to rest
+
 ### Requirement: Verified garage door state and control
 Garage Door SHALL map supported open and close actions and confirmed endpoint state to the relays and contacts that a Control4 relay garage door controller connects to, as the Finite Labs ESPHome cover does. It SHALL preserve qualified relay and contact connections. Ambiguous movement or missing feedback MUST NOT be presented as confirmed open or closed.
 

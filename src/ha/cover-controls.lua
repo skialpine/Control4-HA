@@ -15,16 +15,25 @@ local features = {
 }
 
 local states = { open = "Open", closed = "Closed", opening = "Opening", closing = "Closing" }
-local proxy, unknown = 5001, -1
-local lift =
-  { open = "open_cover", close = "close_cover", stop = "stop_cover", set = "set_cover_position", level = "position" }
+-- An axis of a cover: its actions, the state field with its level, and the
+-- parameter that sets one.
+local lift = {
+  open = "open_cover",
+  close = "close_cover",
+  stop = "stop_cover",
+  set = "set_cover_position",
+  level = "position",
+  parameter = "position",
+}
 local slats = {
   open = "open_cover_tilt",
   close = "close_cover_tilt",
   stop = "stop_cover_tilt",
   set = "set_cover_tilt_position",
   level = "tilt",
+  parameter = "tilt_position",
 }
+M.lift, M.slats = lift, slats
 
 function M.supports(entity)
   return contract.entityDomain(entity) == "cover"
@@ -63,7 +72,8 @@ local function hasLift(state)
   return M.has(state, lift.open) or M.has(state, lift.close) or M.has(state, lift.set)
 end
 
-local function nativeAxis(state, allowTilt)
+-- The axis the native control and the step button move.
+function M.axis(state, allowTilt)
   local mode = Properties["Control method"]
   if
     allowTilt
@@ -79,14 +89,15 @@ local function nativeAxis(state, allowTilt)
   return lift
 end
 
-local function positional(state, axis)
+-- Whether the native control shows a level, and whether it can set one.
+function M.positional(state, axis)
   local mode = Properties["Position control"]
   return state ~= nil
     and mode ~= "Open and close"
     and (M.has(state, axis.set) or mode == "Positional" and state[axis.level] ~= nil)
 end
 
-local function canSetPosition(state, axis)
+function M.canSetPosition(state, axis)
   return Properties["Position control"] ~= "Open and close" and M.has(state, axis.set)
 end
 
@@ -159,6 +170,28 @@ local function positionRefusal(adapter, state, axis, percent, native)
   )
 end
 
+-- The Home Assistant action and parameters for `action`, or nil when the cover
+-- can't take it. A cover that offers only a position opens and closes by moving
+-- to 100 or 0. `level` is a position's percent.
+function M.request(state, action, level)
+  for _, axis in ipairs({ lift, slats }) do
+    if level == nil and (action == axis.open or action == axis.close) and not M.has(state, action) then
+      action, level = axis.set, action == axis.open and 100 or 0
+    end
+    if action == axis.set and M.has(state, action) then
+      return action, { [axis.parameter] = level }
+    end
+  end
+  if level == nil and M.has(state, action) then
+    return action, {}
+  end
+end
+
+-- A family that follows its own commands sends them through definition.move.
+local function send(adapter, action, parameters)
+  return (adapter.definition.move or adapter.command)(adapter, action, parameters)
+end
+
 -- A command the cover can't take sends nothing and says why. An unknown
 -- request, such as a proxy command this module does not handle, does nothing.
 function M.command(adapter, action, value)
@@ -189,29 +222,20 @@ function M.command(adapter, action, value)
       )
     end
   end
-  if positionAxis then
-    if not canSetPosition(state, positionAxis) then
-      return positionRefusal(adapter, state, positionAxis, percent)
-    end
-    local key = positionAxis == slats and "tilt_position" or "position"
-    return adapter:command(action, { [key] = percent })
+  if positionAxis and not M.canSetPosition(state, positionAxis) then
+    return positionRefusal(adapter, state, positionAxis, percent)
   end
-  if M.has(state, action) then
-    return adapter:command(action, {})
-  end
-  -- A cover that offers only a position opens and closes by moving to 100 or 0.
-  for _, axis in ipairs({ lift, slats }) do
-    if (action == axis.open or action == axis.close) and M.has(state, axis.set) then
-      local key = axis == slats and "tilt_position" or "position"
-      return adapter:command(axis.set, { [key] = action == axis.open and 100 or 0 })
-    end
+  local request, parameters = M.request(state, action, percent)
+  if request then
+    return send(adapter, request, parameters)
   end
   return adapter:refuse(
     (unsupported[action] or "This %s can't do that. Check what it supports in Home Assistant."):format(noun(adapter))
   )
 end
 
-local function movement(state, axis)
+-- "opening" or "closing" while Home Assistant says the axis moves.
+function M.movement(state, axis)
   if state and (axis == lift or not hasLift(state)) and (state.status == "opening" or state.status == "closing") then
     return state.status
   end
@@ -223,8 +247,8 @@ local function step(adapter, axis)
     return adapter:unready()
   elseif adapter.definition.toggleReverses then
     -- A door stops if it can, and otherwise acts like Toggle.
-    return M.command(adapter, movement(state, axis) and M.has(state, axis.stop) and axis.stop or "toggle")
-  elseif movement(state, axis) then
+    return M.command(adapter, M.movement(state, axis) and M.has(state, axis.stop) and axis.stop or "toggle")
+  elseif M.movement(state, axis) then
     return M.command(adapter, axis.stop)
   end
   local position = state[axis.level]
@@ -241,105 +265,44 @@ local function step(adapter, axis)
   )
 end
 
-local function publishCapabilities(state, axis)
-  C4:SendToProxy(proxy, "SET_CAN_STOP", { CAN_STOP = M.has(state, axis.stop) }, "NOTIFY")
-  C4:SendToProxy(proxy, "SET_HAS_LEVEL", {
-    HAS_LEVEL = positional(state, axis),
-    LEVEL_OPEN = 100,
-    LEVEL_CLOSED = 0,
-    LEVEL_UNKNOWN = unknown,
-    LEVEL_DISCRETE_CONTROL = canSetPosition(state, axis),
-  }, "NOTIFY")
-end
-
-function M.installNative(adapter, allowTilt)
-  adapter:handle(RFP, proxy, function(_, command, parameters)
-    local state = adapter:confirmed()
-    local axis = nativeAxis(state, allowTilt)
-    if command == "SET_LEVEL_TARGET" then
-      local target = M.percent(parameters.LEVEL_TARGET)
-      if target and canSetPosition(state, axis) then
-        return M.command(adapter, axis.set, target)
-      elseif target == 0 or target == 100 then
-        return M.command(adapter, target == 0 and axis.close or axis.open)
-      elseif not target then
-        return outOfRange(adapter)
-      elseif not state then
-        return adapter:unready()
-      end
-      return positionRefusal(adapter, state, axis, target, true)
-    elseif command == "LEVEL_TOGGLE" or command == "TOGGLE" then
-      if axis == lift then
-        return M.command(adapter, "toggle")
-      end
-      return step(adapter, axis)
-    end
-    return M.command(adapter, ({ UP = axis.open, DOWN = axis.close, STOP = axis.stop })[command])
-  end)
-  adapter:handle(OPC, "Position_control", function()
-    local state = adapter:confirmed()
-    publishCapabilities(state, nativeAxis(state, allowTilt))
-  end)
-  if allowTilt then
-    adapter:handle(OPC, "Control_method", function()
-      local state = adapter:confirmed()
-      if state and nativeAxis(state, allowTilt) ~= adapter.coverAxis then
-        M.publishNative(adapter, state, nil, allowTilt)
-      end
-    end)
+-- A level the native control asks for. One that shows no level names its ends 0
+-- and 2.
+function M.setLevel(adapter, axis, value)
+  local state, target = adapter:confirmed(), M.percent(value)
+  if state and target == 2 and not M.positional(state, axis) then
+    target = 100
   end
-  M.keypad(adapter, { [203] = "step" }, {}, allowTilt)
+  if target and M.canSetPosition(state, axis) then
+    return M.command(adapter, axis.set, target)
+  elseif target == 0 or target == 100 then
+    return M.command(adapter, target == 0 and axis.close or axis.open)
+  elseif not target then
+    return outOfRange(adapter)
+  elseif not state then
+    return adapter:unready()
+  end
+  return positionRefusal(adapter, state, axis, target, true)
 end
 
-local function levelFor(state, axis, allowBlindEndpoints)
+function M.toggle(adapter, axis)
+  if axis == lift then
+    return M.command(adapter, "toggle")
+  end
+  return step(adapter, axis)
+end
+
+-- Where a blind's axis is, or nil while that isn't known. A cover without
+-- positions that says it is open is taken as fully open.
+function M.level(state, axis)
   if not state then
-    return unknown
-  end
-  local level = state[axis.level]
-  if level ~= nil then
-    return level
+    return nil
+  elseif state[axis.level] ~= nil then
+    return state[axis.level]
   elseif axis == lift and state.status == "closed" then
     return 0
-  elseif axis == lift and allowBlindEndpoints and state.status == "open" and not positional(state, axis) then
+  elseif axis == lift and state.status == "open" and not M.positional(state, axis) then
     return 100
   end
-  return unknown
-end
-
-function M.publishNative(adapter, state, previous, allowTilt)
-  local axis = nativeAxis(state, allowTilt)
-  local oldAxis = nativeAxis(previous, allowTilt)
-  local direction, oldDirection = movement(state, axis), movement(previous, oldAxis)
-  if not state or adapter.coverAxis ~= axis then
-    adapter.coverDirection = nil
-  end
-  if direction then
-    adapter.coverDirection = direction
-  end
-  adapter.coverAxis = axis
-  local hasPosition = positional(state, axis)
-  if
-    not previous
-    or not state
-    or previous.flags ~= state.flags
-    or axis ~= oldAxis
-    or hasPosition ~= positional(previous, oldAxis)
-  then
-    publishCapabilities(state, axis)
-  end
-  local level, oldLevel = levelFor(state, axis, allowTilt), levelFor(previous, oldAxis, allowTilt)
-  if direction then
-    if direction ~= oldDirection or axis ~= oldAxis then
-      C4:SendToProxy(proxy, "MOVING", {
-        LEVEL_TARGET = direction == "opening" and 100 or 0,
-        LEVEL = level ~= unknown and level or nil,
-        RAMP_RATE = 0,
-      }, "NOTIFY")
-    end
-  elseif not previous or not state or oldLevel ~= level or oldDirection or axis ~= oldAxis then
-    C4:SendToProxy(proxy, "STOPPED", { LEVEL = level }, "NOTIFY")
-  end
-  return levelFor(state, lift, allowTilt)
 end
 
 function M.keypad(adapter, bindings, buttonActions, allowTilt)
@@ -351,7 +314,7 @@ function M.keypad(adapter, bindings, buttonActions, allowTilt)
       action = buttonActions[tonumber(parameters.BUTTON_ID)] or bindings[binding]
     end
     if action == "step" then
-      return step(adapter, nativeAxis(adapter:confirmed(), allowTilt))
+      return step(adapter, M.axis(adapter:confirmed(), allowTilt))
     end
     return action ~= nil and M.command(adapter, action)
   end
