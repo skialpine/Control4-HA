@@ -1,0 +1,24 @@
+    <conditional>
+      <id>1000</id>
+      <name>IS_ON</name>
+      <type>SIMPLE</type>
+      <condition_statement>Switch is on</condition_statement>
+      <description>Switch is on</description>
+      <sort_order>0</sort_order>
+    </conditional>
+    <conditional>
+      <id>1001</id>
+      <name>IS_OFF</name>
+      <type>SIMPLE</type>
+      <condition_statement>Switch is off</condition_statement>
+      <description>Switch is off</description>
+      <sort_order>1</sort_order>
+    </conditional>
+    <conditional>
+      <id>1002</id>
+      <name>IS_AVAILABLE</name>
+      <type>SIMPLE</type>
+      <condition_statement>Switch is available</condition_statement>
+      <description>Switch is available</description>
+      <sort_order>2</sort_order>
+    </conditional>

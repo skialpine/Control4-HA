@@ -80,15 +80,19 @@ function Gestures:bind(config)
   self.entity, self.control, self.device = entity, control, device
 end
 
-function Gestures:declare(definitions)
+function Gestures:declare(definitions, releases)
   local changed = {}
   for event, definition in pairs(definitions) do
     local existing = self.registered[event]
-    if gestureContract.programmable(definition) and (not existing or existing.name ~= definition.name) then
+    if
+      gestureContract.programmable(definition)
+      and not (self.options.publishNative and gestureContract.nativeEvent(definition, releases))
+      and (not existing or existing.name ~= definition.name)
+    then
       changed[#changed + 1] = event
     end
   end
-  if #changed == 0 then
+  if #changed == 0 and self.baseline then
     return true
   end
   table.sort(changed)
@@ -100,6 +104,11 @@ function Gestures:declare(definitions)
   local saved = gestureContract.savedLightEvents(self.options.savedLightEvents and self.options.savedLightEvents())
   if not saved then
     return false
+  end
+  if self.options.replaceNamed and not self.baseline then
+    self.options.replaceNamed(self.programming, definitions, releases, saved)
+    stored = events:getEvents()
+    previous = stored[namespace] or {}
   end
   local function originalID(event)
     return saved[self.programming .. "/" .. event]
@@ -266,7 +275,7 @@ function Gestures:message(kind, data, evidenceReady)
     metrics:finish(span, "retired")
     return false
   end
-  local declared = self:declare(definitions)
+  local declared = self:declare(definitions, releases)
   if generation ~= self.generation then
     metrics:finish(span, "retired")
     return false
@@ -319,10 +328,10 @@ function Gestures:message(kind, data, evidenceReady)
     return false
   end
   local publish = metrics:start("gesture.publish")
-  C4:FireEventByID(self.registered[event].id)
-  -- Light also notifies its proxy for existing native Programming.
-  if current() and self.options.publishNative and (occurrence.kind ~= "hold_start" or releases[button]) then
+  if self.options.publishNative and gestureContract.nativeEvent(occurrence, releases) then
     self.options.publishNative(occurrence)
+  else
+    C4:FireEventByID(self.registered[event].id)
   end
   metrics:finish(publish, "ok")
   if not current() then

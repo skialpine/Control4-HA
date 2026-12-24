@@ -80,3 +80,8 @@ globals = {
   "OnVariableChanged", "OnWatchedVariableChanged", "PersistData", "RFN", "RFP", "ReceivedAsync",
   "ReceivedFromNetwork", "ReceivedFromProxy", "TestCondition", "UIR", "UIRequest", "UpdateDrivers",
 }
+
+-- Extend template files, delivered by Copier. A build leaves out one of foundation's two
+-- assignments, and it sets the flag src/lib reads.
+files["src/extend/foundation.lua"] = { globals = { "gInitialized" }, ignore = { "311" } }
+files["src/extend/batch.lua"] = { ignore = { "311" } }

@@ -180,7 +180,7 @@ else
       assert(calls == 1, 'Thermostat room action did not reach the template')
     end
     if {json.dumps(exercise_controls)} then
-      dofile('test/packaged_picker.lua')(config.model == 'HA Light' and 'light' or 'switch')
+      dofile('test/packaged_picker.lua')(({{ ['HA Light'] = 'light', ['Control4.HA.Relay'] = 'relay' }})[config.model] or 'switch')
     end
   end
 end

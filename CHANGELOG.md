@@ -20,6 +20,33 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added HA Relay, for a Home Assistant switch that another Control4 driver
+  operates as a relay, such as a heater timer or gate. It adds no button to the
+  Control4 app. In Quick Setup, choose **Relay** instead of **Switch** for the
+  device.
+
+### Changed
+
+- **This breaks compatibility:** HA Light now reports paddle presses only
+  through the light's own button events, where Composer now offers **Single
+  Tap**, **Double Tap** and **Triple Tap**. Events such as **Top - 1 tap** no
+  longer run on a Light. Move their actions to the matching button event. Any
+  that still have actions stay in Composer and name the event to use. This
+  includes actions you moved to **Top - 1 tap** or **Bottom - 1 tap** for
+  v2026122001. **Hold Repeat** has no matching event: **Pressed** runs once for
+  each hold. HA Switch and extra buttons do not change. To choose when to
+  update, first set **Automatic Updates** to **Off** on Home Assistant
+  Connection. After updating, follow **Move button Programming after an update**
+  in the HA Light guide.
+- Changed HA Blinds to show each position a blind reports while it moves and,
+  when Control4 moves it, the position it is going to. It showed only fully open
+  or fully closed until the blind stopped. An unavailable blind now keeps its
+  last position in Control4, and a blind controlled by tilt shows as a louver.
+- Changed HA Thermostat to report small changes from a remote temperature sensor
+  at most every 5 minutes. A change of 0.25 °C or more still shows at once.
+
 ### Fixed
 
 - Fixed HA Light showing a connected Control4 light as off for a few minutes
@@ -30,15 +57,6 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   preset changed.
 - Fixed HA Blinds ignoring Control4's Open and Close commands. Up and Down
   already worked.
-
-### Changed
-
-- Changed HA Blinds to show each position a blind reports while it moves and,
-  when Control4 moves it, the position it is going to. It showed only fully open
-  or fully closed until the blind stopped. An unavailable blind now keeps its
-  last position in Control4, and a blind controlled by tilt shows as a louver.
-- Changed HA Thermostat to report small changes from a remote temperature sensor
-  at most every 5 minutes. A change of 0.25 °C or more still shows at once.
 
 ## v2026122001 - 2026-12-20
 

@@ -236,88 +236,131 @@ do
     setup.gestures:message("snapshot", baseline, true)
     for key, definition in pairs(formatter.capabilities(baseline.attributes)) do
       local row = setup.gestures.registered[key]
-      T.eq(family .. " declares " .. key, row and row.id and ShimEvents()[row.id].name, definition.name)
+      -- A Light's own proxy has the events of its standard buttons.
+      local named = (family ~= "light" or not definition.role) and definition.name or nil
+      T.eq(family .. " declares " .. key, row and row.id and ShimEvents()[row.id].name, named)
     end
     setup:destroy()
   end
 end
 
-T.section("Light and Switch share explicit events while saved Light actions still run")
+T.section("A Light uses its own button events, and names an event only for a button it doesn't have")
 do
-  local Light = require("ha.light-adapter")
-  local native = {}
-  local function deliver(gesture)
-    local action = Light.nativeAction(gesture)
-    if action then
-      native[#native + 1] = action
-    end
-  end
-  local saved
+  local events = require("lib.events")
+  local native, saved, programs = {}, nil, { event_mgr = {} }
   local lightOptions = {
-    publishNative = deliver,
+    publishNative = function(gesture)
+      native[#native + 1] = gesture.paddle .. "/" .. gesture.gesture_id
+    end,
     savedLightEvents = function()
       return saved
     end,
   }
-  local n = Gestures.new(lightOptions)
-  local function verify(id)
+  function C4:GetAllCodeItems()
+    return programs
+  end
+  local function script(id)
+    programs.event_mgr[#programs.event_mgr + 1] = {
+      deviceid = C4:GetDeviceID(),
+      eventid = id,
+      codeitem = { type = 0, subitems = { [1] = { type = 1, device = 5, cmdcond = { xml = "<on/>" } } } },
+    }
+  end
+  local n, replaced
+  function lightOptions.replaceNamed(...)
+    replaced:check(...)
+  end
+  local function start(id)
+    replaced = require("ha.replaced-events").new()
+    n = Gestures.new(lightOptions)
     config.control_id = id
     n:bind(config)
-    local function send(kind, second, sequence, button)
-      local data = frame(second, sequence, button, sequence and "press_2")
-      data.attributes.bridge_control_id = id
-      return n:message(kind, data, true)
-    end
-    local before, notified = #fired, #native
-    send("snapshot", 1)
-    send("state", 2, 1, "bottom")
-    send("state", 2, 1, "bottom")
-    T.eq("one native double-tap per live sequence", #native, notified + 1)
-    T.eq("native bottom double action", native[#native], 3)
-    local delta = #fired - before
-    send("state", 3, 2, "five")
-    T.eq("additional button still fires its custom program", #fired - before, delta + 1)
-    return delta
   end
-  T.eq("current suite custom program ID is also retained", verify(control), 1)
-  T.eq("fresh Light also fires the same explicit double tap as Switch", verify("new-paddle"), 1)
+  local function send(kind, second, sequence, button, action)
+    local data = frame(second, sequence, button, action)
+    data.attributes.bridge_control_id = config.control_id
+    return n:message(kind, data, true)
+  end
+  start("new-paddle")
+  local before = #fired
+  send("snapshot", 1)
+  send("state", 2, 1, "bottom", "press_2")
+  send("state", 2, 1, "bottom", "press_2")
+  T.eq(
+    "one double tap for each live sequence, and no named event",
+    { native, #fired },
+    { { "bottom/press_2" }, before }
+  )
+  T.eq("the light's own buttons have no named events", n.registered["bottom/press_2"], nil)
+  send("state", 3, 2, "five", "press_2")
+  T.eq("another button fires its named event", { #native, #fired - before }, { 1, 1 })
+
+  -- A device can name its paddles only by label.
+  local labelled = frame(4)
+  labelled.attributes.bridge_control_id = "labelled"
+  for index, button in ipairs(labelled.attributes.bridge_buttons) do
+    button.id, button.label = "button_" .. index, index == 1 and "Top Button" or button.label
+    table.insert(button.gestures, { id = "hold_repeat", kind = "hold_repeat", label = "Hold Repeat" })
+    labelled.attributes.bridge_sources[index].button_id = button.id
+  end
+  start("labelled")
+  n:message("snapshot", codec.decode(codec.encode(labelled)), true)
+  T.eq("a labelled paddle has no named events, Hold Repeat included", {
+    n.registered["button_1/press_2"],
+    n.registered["button_1/hold_repeat"],
+  }, {})
+  T.truthy("a button the light doesn't have keeps them", n.registered["button_5/hold_repeat"])
+
+  -- A hold whose release is never reported would leave the light's button pressed.
+  local data = frame(4)
+  for _, button in ipairs(data.attributes.bridge_buttons) do
+    table.remove(button.gestures)
+  end
+  data.attributes.bridge_control_id = "no-release"
+  start("no-release")
+  n:message("snapshot", codec.decode(codec.encode(data)), true)
+  T.truthy("a hold without a release keeps its named event", n.registered["top/hold_start"])
+
+  -- Events that an earlier version named.
+  local namespace = "HA Gesture upgraded"
+  local used = events:getOrAddEvent(namespace, "top/press_2", "top - 2 taps", "Old").eventId
+  events:getOrAddEvent(namespace, "bottom/press_2", "bottom - 2 taps", "Old")
+  local extra = events:getOrAddEvent(namespace, "five/press_2", "five - 2 taps", "Old").eventId
+  script(used)
+  start("upgraded")
+  send("snapshot", 1)
+  T.eq("an unused event leaves Composer", events:getEvents()[namespace]["bottom/press_2"], nil)
+  T.eq("one with a script says where to move it", ShimEvents()[used].name, "top - 2 taps (move to Top Double Tap)")
+  T.eq("another button's event is unchanged", n.registered["five/press_2"].id, extra)
+  before = #fired
+  send("state", 2, 1, "top", "press_2")
+  T.eq("the replaced event no longer fires", { native[#native], #fired }, { "top/press_2", before })
+  local readable = C4.GetAllCodeItems
+  function C4:GetAllCodeItems()
+    error("not available")
+  end
+  programs.event_mgr = {}
+  T.eq("Programming that can't be read removes nothing", #replaced:remaining(), 1)
+  C4.GetAllCodeItems = readable
+  T.eq("a moved script needs nothing more", replaced:remaining(), {})
+  T.eq("and its old event leaves Composer", { ShimEvents()[used], events:getEvents()[namespace]["top/press_2"] }, {})
+
+  -- The first Light kept its own table of event IDs.
   saved = {
     version = 1,
     next_event_id = 1202,
     allocations = { ["original/five/press_2"] = 1200, ["original/bottom/press_2"] = 1201 },
   }
-  T.eq("prototype standard tap has one explicit event", verify("original"), 1)
-  T.eq("prototype double tap uses its reserved ID", fired[#fired - 1], 1201)
-  T.eq("prototype fifth button fires its saved Composer ID", fired[#fired], 1200)
-  local function single(id, button)
-    local current = Gestures.new(lightOptions)
-    config.control_id = id
-    current:bind(config)
-    local function sample(second, sequence)
-      local data = frame(second, sequence, button, "press_1")
-      local attrs = data.attributes
-      attrs.bridge_control_id = id
-      for _, paddle in ipairs(attrs.bridge_buttons) do
-        if paddle.id == button then
-          table.insert(paddle.gestures, { id = "press_1", kind = "press", press_count = 1, label = "Single tap" })
-        end
-      end
-      if sequence then
-        attrs.event_type, attrs.press_count = "press", 1
-      end
-      return codec.decode(codec.encode(data))
-    end
-    local before, notified = #fired, #native
-    current:message("snapshot", sample(1), true)
-    local tap = sample(2, 1)
-    current:message("state", tap, true)
-    current:message("state", tap, true)
-    T.eq(button .. " single fires once without a native release", { #fired - before, #native - notified }, { 1, 0 })
-    return fired[#fired]
-  end
-  local top = single("new-paddle", "top")
-  T.truthy("paddles have independent tap events", top ~= single("new-paddle", "bottom"))
-  T.eq("single tap keeps its ID on reload", single("new-paddle", "top"), top)
+  script(1201)
+  start("original")
+  send("snapshot", 1)
+  T.eq("its script says where to move", ShimEvents()[1201].name, "bottom - 2 taps (move to Bottom Double Tap)")
+  T.eq("its other buttons keep their IDs", n.registered["five/press_2"].id, 1200)
+  saved.allocations["original/top/press_2"] = 1200
+  T.eq("ambiguous saved ID map rejected", formatter.savedLightEvents(saved), nil)
+  saved = nil
+
+  config.control_id = "new-paddle"
   local previous = codec.decode(codec.encode(config))
   previous.key = "old"
   previous.controlled_load_origin = "explicit_link"
@@ -342,13 +385,8 @@ do
   T.eq("replacement stored", verified, true)
   config = codec.decode(C4:PersistGetValue("HA.DeviceSelection", true))
   T.eq("repair preserves the installer-linked load", config.controlled_load, previous.controlled_load)
-  T.eq("a repaired paddle fires the programmed ID after reload", single("replacement", "top"), top)
+  T.eq("a repaired paddle keeps the programmed control", config.programming_control_id, "new-paddle")
   config.programming_control_id, config.controlled_load, config.controlled_load_origin = nil, nil, nil
-  saved.allocations["original/bottom/press_1"] = 1202
-  saved.next_event_id = 1203
-  T.eq("prototype single tap reuses its reserved ID", single("original", "bottom"), 1202)
-  saved.allocations["original/top/press_2"] = 1200
-  T.eq("ambiguous saved ID map rejected", formatter.savedLightEvents(saved), nil)
 end
 
 T.section("Programming lists three tap counts and preserves previously allocated IDs")

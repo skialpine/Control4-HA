@@ -1,0 +1,20 @@
+      <command>
+        <name>Turn On</name>
+        <description>Turn NAME On</description>
+      </command>
+      <command>
+        <name>Turn Off</name>
+        <description>Turn NAME Off</description>
+      </command>
+      <command>
+        <name>Toggle</name>
+        <description>Toggle NAME</description>
+      </command>
+      <command>
+        <name>PrintTiming</name>
+        <description>Print timing summary to Lua</description>
+      </command>
+      <command>
+        <name>ResetTiming</name>
+        <description>Reset Timing Samples</description>
+      </command>

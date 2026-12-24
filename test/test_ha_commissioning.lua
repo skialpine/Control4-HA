@@ -539,6 +539,32 @@ do
   T.eq("each catalog read is needed once", catalogReads, 4)
 end
 
+T.section("A switch can be added as a relay, and then can't be added again as a switch")
+do
+  local relayFile = ids.packages.relay.file
+  model[relayFile] = ids.packages.relay.model
+  commissioning = start()
+  ShimSetDriverFiles({ lightFile, switchFile, relayFile })
+  ShimFiles("C4Z_ROOT")[relayFile] = "Installed relay archive"
+  rows["switch.b"].family = "relay"
+  local relay = { choice_id = "switch.b", family = "relay", room_id = 11 }
+  preview = await(commissioning:preview(request(relay))).value
+  operation = await(commissioning:execute(preview.id))
+  ShimAnswerAdds()
+  clock.run(5000)
+  T.eq("the relay is added", operation.value and operation.value.items[1].status, "added")
+  local added = configuration[1].id
+  T.eq("it runs the Relay package", C4:GetDevices({ DeviceIds = tostring(added) })[added].driverFileName, relayFile)
+  T.eq("it is bound to this Coordinator", C4:GetBoundProviderDevice(added, ids.coordinatorBinding), me)
+  T.eq("adding it again keeps it", await(commissioning:preview(request(relay))).value.items[1].decision, "keep")
+  rows["switch.b"].family = "switch"
+  T.eq(
+    "adding the same device as a switch needs a review",
+    await(commissioning:preview(request(B))).value.items[1].decision,
+    "review"
+  )
+end
+
 T.section("A deleted driver from an interrupted add can be recreated without duplicating a hidden driver")
 for _, choice in ipairs({ A, B }) do
   local family = choice.family

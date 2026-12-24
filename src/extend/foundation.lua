@@ -13,8 +13,10 @@ local function applyLogMode(mode)
   if not log:isEnabled() then
     diagnosticLines = {}
   else
+    log:warn("Log mode '%s' will expire in 3 hours", mode)
     SetTimer(LOG_TIMER, 3 * ONE_HOUR, function()
       if loggingActive then
+        log:warn("Setting log mode to 'Off' (timer expired)")
         UpdateProperty("Log Mode", "Off", true)
       end
     end)
@@ -101,31 +103,103 @@ function M.destroy()
   log:setLogMode("Off")
 end
 
--- For drivers that have no extra teardown phases. An adapter's optional init runs
--- in OnDriverInit, before Director resolves saved connections.
+-- The whole lifecycle, in the order of the base's example drivers. The adapter has:
+--   init()             optional, in OnDriverInit, before Director resolves saved connections
+--   start(reason)      sets Driver Status; Director's reason is DIT_STARTUP when it started itself
+--   destroy()
+--   licensed(allowed)  optional, a DriverCentral build's license: stop on false, start again on true
+--   updates            optional, extend.updates in an OSS build
 function M.install(adapter)
   local values = require("lib.values")
   local events = require("lib.events")
+  local updateSettings = require("lib.update-settings")
+  local drivercentral, supportCode
+  --#ifdef DRIVERCENTRAL
+  drivercentral = require("lib.drivercentral")
+  supportCode = require("lib.support-code")
+  --#endif
+  -- Tests run the source as it is, where the second line wins.
+  local licensedBuild = true
+  --#ifndef DRIVERCENTRAL
+  licensedBuild = false
+  --#endif
 
   function OnDriverInit()
-    M.init(false)
+    if licensedBuild then
+      drivercentral:startClient()
+    end
+    gInitialized = false
+    -- A DriverCentral build keeps the Lua window closed until the Support Code opens it.
+    M.init(not licensedBuild)
     values:restoreValues()
     if adapter.init then
       adapter.init()
     end
   end
 
-  -- Director says why it loaded the driver, such as DIT_STARTUP when it started itself.
   function OnDriverLateInit(reason)
-    if M.lateInit() then
-      events:restoreEvents()
-      adapter.start(reason)
+    if not M.lateInit() then
+      return
+    end
+    events:restoreEvents()
+    for name in pairs(Properties) do
+      OnPropertyChanged(name)
+    end
+    gInitialized = true
+    adapter.start(reason)
+    if adapter.updates then
+      adapter.updates.start()
+    end
+    if licensedBuild then
+      local status
+      drivercentral:startGate(function(allowed)
+        if not allowed then
+          status = Properties["Driver Status"]
+        end
+        if adapter.licensed then
+          adapter.licensed(allowed)
+        elseif allowed and Properties["Driver Status"] == drivercentral.UNLICENSED_STATUS then
+          UpdateProperty("Driver Status", status)
+        end
+        if not allowed then
+          UpdateProperty("Driver Status", drivercentral.UNLICENSED_STATUS)
+        end
+      end)
     end
   end
 
   function OnDriverDestroyed()
     M.destroy()
     adapter.destroy()
+  end
+
+  function OPC.Driver_Status()
+    if not gInitialized then
+      UpdateProperty("Driver Status", "Initializing", false)
+    end
+  end
+
+  -- Every item of the repo's drivers keeps the same update settings.
+  function OPC.Automatic_Updates(value)
+    if gInitialized then
+      updateSettings:share("Automatic Updates", value)
+    end
+  end
+
+  function OPC.Update_Channel(value)
+    if gInitialized then
+      updateSettings:share("Update Channel", value)
+    end
+  end
+
+  function EC.SET_UPDATE_SETTING(params)
+    updateSettings:take(params)
+  end
+
+  if licensedBuild then
+    function OPC.Support_Code(value)
+      supportCode:enter(value)
+    end
   end
 end
 

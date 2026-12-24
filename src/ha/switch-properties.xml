@@ -1,0 +1,31 @@
+      <property>
+        <name>Selected Device</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default>Not selected</default>
+      </property>
+      <property>
+        <name>Controls</name>
+        <type>STRING</type>
+        <readonly>true</readonly>
+        <default />
+        <attributes>1</attributes>
+      </property>
+      <property>
+        <name>Driver Status</name>
+        <type>STRING</type>
+        <default>Not configured</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Next step</name>
+        <type>STRING</type>
+        <default>Open Device Setup and choose a device.</default>
+        <readonly>true</readonly>
+      </property>
+      <property>
+        <name>Manual entity ID</name>
+        <type>STRING</type>
+        <default />
+        <description>Use the entity ID shown in Home Assistant. Saving an empty ID clears a manual selection.</description>
+      </property>

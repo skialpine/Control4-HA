@@ -258,7 +258,9 @@ function Commissioning:missing(catalog, revision, devices, family)
     local key = device.selected
     if
       device.provider == coordinator
-      and (family == nil or family == device.family or family == "lighting" and (device.family == "light" or device.family == "switch"))
+      and (family == nil or family == device.family or family == "lighting" and not contract.endpointFamily(
+        device.family
+      ))
       and not device.legacy
       and key
       and key ~= ""

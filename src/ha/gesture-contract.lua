@@ -156,6 +156,22 @@ function M.programmable(gesture)
   return gesture.kind ~= "press" or gesture.press_count <= maxProgrammingTaps
 end
 
+-- The light proxy's own Button Event for a gesture, or nil when it has none. A hold needs its
+-- release, or the button would stay pressed. A held button reports Pressed once, so a repeat
+-- isn't reported.
+local nativeTaps = { "Single Tap", "Double Tap", "Triple Tap" }
+function M.nativeEvent(gesture, releases)
+  local name
+  if gesture.kind == "press" then
+    name = nativeTaps[gesture.press_count]
+  elseif gesture.kind == "release" then
+    name = "Released"
+  elseif (gesture.kind == "hold_start" or gesture.kind == "hold_repeat") and releases[gesture.button_id] then
+    name = "Pressed"
+  end
+  return gesture.paddle and name and gesture.paddle:gsub("^%l", string.upper) .. " " .. name or nil
+end
+
 function M.retiredTap(gestureKey)
   local count = type(gestureKey) == "string" and tonumber(gestureKey:match("/press_(%d+)$"))
   return count and count > maxProgrammingTaps
@@ -195,11 +211,26 @@ function M.capabilities(attrs)
   then
     return nil
   end
-  local definitions, buttonIDs, releases, occupied = {}, {}, {}, {}
+  local definitions, buttonIDs, releases, occupied, paddles = {}, {}, {}, {}, {}
   for _, button in ipairs(buttons) do
     if codec.isObject(button) and label(button.label) then
       occupied[button.label] = true
+      if ROLES[button.id] then
+        paddles[button.id] = button.id
+      end
     end
+  end
+  -- Some devices name a paddle only by its label.
+  for _, button in ipairs(buttons) do
+    local role = codec.isObject(button) and key(button.id) and standardButtonLabels[button.label or ""]
+    role = role and role:lower()
+    if role and not ROLES[button.id] and not paddles[role] then
+      paddles[role] = button.id
+    end
+  end
+  local paddleOf = {}
+  for role, id in pairs(paddles) do
+    paddleOf[id] = role
   end
   for _, button in ipairs(buttons) do
     if
@@ -234,6 +265,7 @@ function M.capabilities(attrs)
         button_id = button.id,
         gesture_id = gesture.id,
         role = ROLES[button.id] and button.id or nil,
+        paddle = paddleOf[button.id],
         kind = gesture.kind,
         press_count = gesture.press_count,
       }

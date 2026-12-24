@@ -17,7 +17,8 @@ function M.rooms()
   return rooms
 end
 
-local ADD_TIMEOUT_MS = 30000
+local ADD_TIMEOUT_MS, ADD_SPACING_MS = 30000, 5000
+local NAME_BYTES, NEW = 128, " (new driver)"
 local serial = 0
 
 --- @param need CompanionNeed
@@ -76,6 +77,48 @@ function M:addSelected(need, late)
     d:reject("add request could not be confirmed")
   end
   return d
+end
+
+--- Wait before asking Director for another device, so Composer and the other drivers keep up.
+--- @return Deferred<nil, string>
+function M:afterAdd()
+  return delay(ADD_SPACING_MS)
+end
+
+local function oldSuffix(id)
+  return " (old driver " .. id .. ")"
+end
+
+--- The name of a replacement until it takes over from the device it replaces.
+--- @param name string The replaced device's name.
+--- @param suffix string|nil Another ending, such as when this name is already used.
+function M.newName(name, suffix)
+  suffix = suffix or NEW
+  return require("lib.ui.page").cut(name, NAME_BYTES - #suffix) .. suffix
+end
+
+--- The name of a device after its replacement took its name.
+--- @param name string|nil
+--- @param id integer The replaced device.
+--- @param noun string What it is, for a name too long for the ending.
+function M.oldName(name, id, noun)
+  local suffix = oldSuffix(id)
+  if type(name) == "string" and #name + #suffix <= NAME_BYTES then
+    return name .. suffix
+  end
+  return "Old " .. noun .. " driver " .. id
+end
+
+--- Whether `name` is already the one oldName gives this device.
+function M.isOldName(name, id, noun)
+  local suffix = oldSuffix(id)
+  return type(name) == "string" and (name:sub(-#suffix) == suffix or name == M.oldName(nil, id, noun))
+end
+
+--- The name a device had before oldName, or `name` when it has no such ending.
+function M.originalName(name, id)
+  local suffix = oldSuffix(id)
+  return #name > #suffix and name:sub(-#suffix) == suffix and name:sub(1, -#suffix - 1) or name
 end
 
 M.roomOf = roomOf

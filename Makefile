@@ -376,6 +376,9 @@ package: $(VENV_STAMP) $(PACKAGER) ## Create .c4z driver packages
 		[ -d "build/$$build/drivers/media-player" ] || { echo "embedded_drivers names media-player, which $$build has no driver folder for"; exit 1; }; \
 		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/media-player/driver.c4zproj") || exit 1; \
 		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
+		[ -d "build/$$build/drivers/relay" ] || { echo "embedded_drivers names relay, which $$build has no driver folder for"; exit 1; }; \
+		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/relay/driver.c4zproj") || exit 1; \
+		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \
 		[ -d "build/$$build/drivers/select" ] || { echo "embedded_drivers names select, which $$build has no driver folder for"; exit 1; }; \
 		archive=$$($(VENV_PY) tools/package.py c4z-filename "build/$$build/drivers/select/driver.c4zproj") || exit 1; \
 		cp "dist/$$build/c4z/$$archive" "$$host/c4z/" || exit 1; \

@@ -140,36 +140,30 @@ do
   f.done()
 end
 
-T.section("native Light programming receives distinct paddle actions")
+T.section("The light's own button events report each gesture")
 do
   local f = fixture("light.paddle")
   f.state("off")
-  for _, role in ipairs({ "top", "bottom", "toggle" }) do
-    for _, event in ipairs({
-      { "press", 2, 3 },
-      { "press", 3, 4 },
-      { "hold_start", false, 1 },
-      { "release", false, 0 },
-    }) do
-      f.adapter:publishNative({ role = role, kind = event[1], press_count = event[2] })
-      T.eq(role .. " " .. event[1] .. " native action " .. event[3], f.proxy:last("BUTTON_ACTION"), {
-        BUTTON_ID = ({ top = 0, bottom = 1, toggle = 2 })[role],
-        ACTION = event[3],
-      })
+  local function sent()
+    return { f.proxy:count("BUTTON_ACTION"), f.proxy:count("CLICK_COUNT") }
+  end
+  for role, id in pairs({ top = 0, bottom = 1, toggle = 2 }) do
+    for count = 1, 3 do
+      f.adapter:publishNative({ paddle = role, kind = "press", press_count = count })
+      T.eq(role .. " tap " .. count, f.proxy:last("CLICK_COUNT"), { BUTTON_ID = id, COUNT = count })
     end
+    f.proxy:mark()
+    f.adapter:publishNative({ paddle = role, kind = "hold_start" })
+    T.eq(role .. " hold", f.proxy:last("BUTTON_ACTION"), { BUTTON_ID = id, ACTION = 1 })
+    f.adapter:publishNative({ paddle = role, kind = "release" })
+    T.eq(role .. " release", f.proxy:last("BUTTON_ACTION"), { BUTTON_ID = id, ACTION = 0 })
+    T.eq("a hold is not a tap", sent(), { 2, 0 })
+    f.proxy:mark()
   end
-  f.proxy:mark()
-  for _, role in ipairs({ "top", "bottom" }) do
-    f.adapter:publishNative({ role = role, kind = "press", press_count = 1 })
-  end
-  T.eq("single taps cannot trigger the native release action", f.proxy:count("BUTTON_ACTION"), 0)
-  f.adapter:publishNative({ role = "toggle", kind = "press", press_count = 1 })
-  T.eq("toggle keeps its native click", f.proxy:last("BUTTON_ACTION"), { BUTTON_ID = 2, ACTION = 2 })
-  f.proxy:mark()
-  f.adapter:publishNative({ role = "bottom", kind = "press", press_count = 4 })
+  f.adapter:publishNative({ paddle = "bottom", kind = "press", press_count = 4 })
   f.adapter:publishNative({ button_id = "additional", kind = "press", press_count = 1 })
-  T.eq("higher counts and auxiliary buttons stay custom", f.proxy:count("BUTTON_ACTION"), 0)
-  T.eq("publishing native gestures does not send a load command", #f.calls, 0)
+  T.eq("the proxy has no event for more taps or another button", sent(), { 0, 0 })
+  T.eq("reporting a gesture does not send a load command", #f.calls, 0)
   f.done()
 end
 

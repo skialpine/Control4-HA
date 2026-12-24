@@ -429,7 +429,7 @@
     <cold_start>False</cold_start>
     <hide_proxy_properties>False</hide_proxy_properties>
     <hide_proxy_events>False</hide_proxy_events>
-    <multi_click>False</multi_click>
+    <multi_click>True</multi_click>
     <supports_broadcast_scenes>False</supports_broadcast_scenes>
     <supports_multichannel_scenes>False</supports_multichannel_scenes>
     <load_group_support>True</load_group_support>

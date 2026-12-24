@@ -90,6 +90,21 @@ do
   T.eq("identical names/device IDs did not merge endpoints", #visible(result, "light"), 6)
   T.eq("input metadata not mutated", rows[1].families, nil)
 end
+T.section("an installer can add a plain switch as a relay, and Switch stays the default")
+do
+  local function offered(id, ...)
+    local item = row(id, { families = codec.array({ ... }) })
+    Choices.offerRelay(item)
+    Choices.offerRelay(item)
+    return item
+  end
+  local switch = offered("switch.a", "light", "switch")
+  T.eq("a switch offers Relay once", switch.families, { "light", "switch", "relay" })
+  T.eq("Switch is suggested", Choices.suggestedFamily(switch), "switch")
+  T.eq("a helper switch offers Relay", offered("input_boolean.a", "light", "switch").families[3], "relay")
+  T.eq("a light never does", offered("light.a", "light", "switch").families, { "light", "switch" })
+  T.eq("nor a switch that a light replaced", offered("switch.b").families, {})
+end
 T.section("only proven non-inverted endpoint aliases collapse, independently of groups")
 do
   local rows = codec.array({

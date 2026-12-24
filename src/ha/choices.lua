@@ -32,6 +32,21 @@ function M.suggestedFamily(row)
   return row.families and row.families[1]
 end
 
+-- Home Assistant can't tell a relay from any other switch, so the installer chooses. Call this once
+-- the row's other families are settled.
+function M.offerRelay(row)
+  if row.domain ~= "switch" and row.domain ~= "input_boolean" then
+    return
+  end
+  local switch, relay = false, false
+  for _, family in ipairs(row.families) do
+    switch, relay = switch or family == "switch", relay or family == "relay"
+  end
+  if switch and not relay then
+    row.families[#row.families + 1] = "relay"
+  end
+end
+
 function M.repairCapability(row)
   local choice = row.attributes.device_choice
   if choice then

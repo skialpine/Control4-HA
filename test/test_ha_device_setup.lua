@@ -121,8 +121,8 @@ local function fixture(driverFamily, beforeInit, currentSelection)
   xml:close()
   ShimSetCapabilities(require("c4_fixtures").capabilities(body))
   config = assert(body:match("<config>(.-)</config>"))
-  config = config:gsub("<!%-%- #embed %.%./%.%./src/ha/endpoint%-properties%.xml %-%->", function()
-    local properties = assert(io.open(root .. "src/ha/endpoint-properties.xml"))
+  config = config:gsub("<!%-%- #embed %.%./%.%./(src/ha/[%w%-]+%.xml) %-%->", function(file)
+    local properties = assert(io.open(root .. file))
     local shared = properties:read("*a")
     properties:close()
     return shared
@@ -796,7 +796,7 @@ do
 end
 
 T.section("The existing diagnostics action prints a recorded release failure once")
-for _, family in ipairs({ "light", "switch" }) do
+for _, family in ipairs({ "light", "switch", "relay" }) do
   fixture(family)
   local function printDiagnostics()
     return T.capture(function()
@@ -1335,6 +1335,25 @@ do
     "Automatic",
     "The app controls Linked patio light through Home Assistant. Use button presses from Patio buttons in Control4 Programming.",
   })
+
+  -- The same wall switch, added as a Relay.
+  local record = codec.decode(persist:get(saved, nil, true))
+  record.family = "relay"
+  record = codec.encode(record)
+  EC.Set_LED_Behavior = nil
+  c = fixture("relay", function()
+    persist:set(saved, record, true)
+  end)
+  T.eq("a Relay controls the load and leaves the buttons alone", selected[#selected], { dimmer })
+  local state = view()
+  T.eq("its page has no button or indicator help", {
+    state.native_endpoint,
+    state.button_behavior_summary,
+    state.indicator_hint,
+    advanced()["Button behavior"],
+    advanced()["LED Behavior"],
+  }, { true })
+  T.eq("it has no indicator commands", EC.Set_LED_Behavior, nil)
 end
 
 T.section("A later explicit edit invalidates a second tab's outstanding preparation")
@@ -1663,6 +1682,23 @@ for _, familyName in ipairs({ "light", "switch" }) do
   end
   local subscription = c:snapshot(gesture, "unknown", attrs)
   T.eq(familyName .. " startup/selection never sends LED commands", #c.sent, 0)
+  if familyName == "light" then
+    local Replaced = require("ha.replaced-events")
+    local remaining = Replaced.remaining
+    T.eq("no Programming to move, no row", advanced()["Programming to move"], nil)
+    function Replaced.remaining()
+      return {
+        { name = "Top - 1 tap", native = "Top Single Tap" },
+        { name = "Top - 2 taps", native = "Top Double Tap" },
+      }
+    end
+    T.eq(
+      "Device Setup lists the Programming to move",
+      advanced()["Programming to move"].value,
+      "Top - 1 tap → Top Single Tap, Top - 2 taps → Top Double Tap"
+    )
+    Replaced.remaining = remaining
+  end
   local page = view()
   if familyName == "light" then
     -- test/setup-indicator-ui.test.mjs renders this file as the driver's state,

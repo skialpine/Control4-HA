@@ -1925,7 +1925,11 @@ do
       { filtered.total, filtered.choices[1].family },
       { 1, family }
     )
-    T.eq("eligible presentation options survive filtering", filtered.choices[1].families, { "light", "switch" })
+    T.eq(
+      "eligible presentation options survive filtering",
+      filtered.choices[1].families,
+      family == "light" and { "light", "switch" } or { "light", "switch", "relay" }
+    )
   end
   T.eq(
     "unsupported device type is rejected",

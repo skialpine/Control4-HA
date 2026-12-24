@@ -1,0 +1,76 @@
+<devicedata>
+  <name>HA Relay</name>
+  <version />
+  <manufacturer>SkiAlpine Labs</manufacturer>
+  <model>Control4.HA.Relay</model>
+  <creator>skialpine</creator>
+  <control>lua_gen</control>
+  <driver>DriverWorks</driver>
+  <combo>true</combo>
+  <copyright>Copyright 2026 skialpine; template components copyright Finite Labs and their respective authors. Licensed under the GNU AGPL-3.0.</copyright>
+  <created>12/24/2026 12:00:00 PM</created>
+  <modified />
+  <small>devices_sm/relay2.gif</small>
+  <large>devices_lg/relay2.gif</large>
+  <minimum_os_version>3.3.0</minimum_os_version>
+  <composer_categories>
+    <category>Other</category>
+  </composer_categories>
+  <conditionals>
+    <!-- #embed ../../src/ha/switch-conditionals.xml -->
+  </conditionals>
+  <events>
+    <!-- #embed ../../src/ha/switch-events.xml -->
+  </events>
+  <config>
+    <script file="driver.lua" jit="1" />
+    <documentation file="www/documentation/index.html" />
+    <properties>
+      <!-- #embed ../../src/ha/switch-properties.xml -->
+      <!-- #embed ../../src/ha/switch-log-properties.xml -->
+    </properties>
+    <tabs>
+      <tab name="Device Setup" file="html/index.html" />
+    </tabs>
+    <commands>
+      <!-- #embed ../../src/ha/switch-commands.xml -->
+    </commands>
+    <actions>
+      <!-- #embed ../../src/ha/switch-actions.xml -->
+    </actions>
+  </config>
+  <capabilities />
+  <proxy name="HA Relay">other</proxy>
+  <connections>
+    <connection>
+      <id>1</id>
+      <facing>5</facing>
+      <connectionname>HA Suite Coordinator</connectionname>
+      <type>1</type>
+      <consumer>True</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>SKIALPINE_HA_SUITE_V1</classname>
+        </class>
+      </classes>
+    </connection>
+    <connection>
+      <id>2</id>
+      <facing>6</facing>
+      <connectionname>Relay</connectionname>
+      <type>1</type>
+      <consumer>False</consumer>
+      <audiosource>False</audiosource>
+      <videosource>False</videosource>
+      <linelevel>True</linelevel>
+      <classes>
+        <class>
+          <classname>RELAY</classname>
+        </class>
+      </classes>
+    </connection>
+  </connections>
+</devicedata>

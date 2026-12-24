@@ -1,5 +1,6 @@
 local Experience = require("extend.experience")
--- Binary load notifications and native command routing for the Switch family.
+local Relay = require("extend.relay")
+-- Binary load notifications and native command routing for the Switch and Relay families.
 require("lib.utils")
 require("drivers-common-public.global.timer")
 local ids = require("ha.identities")
@@ -14,8 +15,14 @@ Adapter.__index = Adapter
 local serviceActions = { on = "turn_on", off = "turn_off", toggle = "toggle" }
 local CONFIRM_TIMER, CONFIRM_MS = "HA.Switch.Confirm", 3000
 
-function Adapter.new()
-  return setmetatable({ generation = 0, inFlight = 0 }, Adapter)
+-- `surfaces` names the bindings that control and show the load. A Switch has all of them.
+function Adapter.new(surfaces)
+  return setmetatable({ generation = 0, inFlight = 0, surfaces = surfaces or ids }, Adapter)
+end
+
+-- A Relay has no app button or Button Links.
+function Adapter.relay()
+  return Adapter.new({ relay = ids.relay })
 end
 
 function Adapter:confirmed()
@@ -137,7 +144,7 @@ end
 function Adapter:publish(state, event)
   local icon = state or (self.buttonsReady and "buttons" or "unavailable")
   local span = metrics:start("switch.feedback")
-  Experience.publish(ids, icon, event)
+  Experience.publish(self.surfaces, icon, event)
   metrics:finish(span, "ok")
 end
 
@@ -160,7 +167,13 @@ function Adapter:start()
   local function install(handlers, key, fn)
     endpointAdapter.installHandler(self, handlers, key, fn)
   end
-  Experience.bind(self, ids, install)
+  Experience.bind(self, self.surfaces, install)
+  install(OBC, ids.relay, function(_, _, bound)
+    local state = bound and self:confirmed()
+    if state then
+      Relay.notify(ids.relay, state == "on", false)
+    end
+  end)
   self:publish(nil)
 end
 

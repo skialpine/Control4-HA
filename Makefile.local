@@ -58,6 +58,13 @@ verify-packages:
 verify-manuals: $(VENV_STAMP)
 	$(VENV_PY) tools/manuals.py check-pdfs dist/oss/docs
 
+# Composer shows each guide's HTML. Its Markdown source would ship in all of the packages the
+# Coordinator carries, which must stay under the installed updater's 4 MiB limit.
+.PHONY: drop-guide-sources
+package: drop-guide-sources
+drop-guide-sources:
+	rm -f build/oss/drivers/*/www/documentation/index.md
+
 .PHONY: retire-interim-packages
 package: retire-interim-packages
 retire-interim-packages:

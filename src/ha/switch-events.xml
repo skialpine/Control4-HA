@@ -1,0 +1,15 @@
+    <event>
+      <id>1000</id>
+      <name>Switch turned on</name>
+      <description>When NAME turns on</description>
+    </event>
+    <event>
+      <id>1001</id>
+      <name>Switch turned off</name>
+      <description>When NAME turns off</description>
+    </event>
+    <event>
+      <id>1002</id>
+      <name>Switch became unavailable</name>
+      <description>When NAME becomes unavailable</description>
+    </event>

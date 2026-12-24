@@ -60,7 +60,12 @@ function M.reportsAvailable(entity, state)
 end
 
 function M.family(value)
-  return value == "light" or value == "switch" or M.endpointFamily(value)
+  return value == "light" or value == "switch" or value == "relay" or M.endpointFamily(value)
+end
+
+-- The families that can also use a device's buttons and indicator lights.
+function M.usesButtons(value)
+  return value == "light" or value == "switch"
 end
 
 function M.endpointFamily(value)

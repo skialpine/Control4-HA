@@ -111,6 +111,7 @@ If these drivers help you, you can support the project:
 | -------------------------------------- | ------------------------ | ---------------------- | ---------------------------------------------------------------- |
 | Light                                  | `light`                  | Home Assistant Light   | A light with on/off, level and, where reported, color and white  |
 | Switch, outlet or on/off equipment     | `switch`, on/off `light` | Home Assistant Switch  | An on/off button and relay, with Turn On, Turn Off and Toggle    |
+| Switch that works as a relay           | `switch`                 | HA Relay               | A relay for another driver, with no button in the app            |
 | Door, window, motion or other sensor   | `binary_sensor`          | HA Binary Sensor       | A contact or motion sensor, with optional notifications          |
 | Temperature, humidity or other reading | `sensor`                 | HA Generic Sensor      | A reading with its unit, and variables for Programming           |
 | Thermostat                             | `climate`                | HA Thermostat          | A thermostat with modes, setpoints, presets, schedules and holds |
@@ -404,6 +405,7 @@ Each driver's documentation is also in Composer, on its **Documentation** tab:
 [Home Assistant Connection](drivers/coordinator/www/documentation/index.md),
 [Light](drivers/light/www/documentation/index.md),
 [Switch](drivers/switch/www/documentation/index.md),
+[Relay](drivers/relay/www/documentation/index.md),
 [Binary Sensor](drivers/binary-sensor/www/documentation/index.md),
 [Sensor](drivers/sensor/www/documentation/index.md),
 [Thermostat](drivers/climate/www/documentation/index.md),
