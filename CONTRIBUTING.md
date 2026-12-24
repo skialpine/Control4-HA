@@ -252,6 +252,18 @@ per-driver Lua). `<repo>.zip` sits alongside them and contains `c4z/` and
 `docs/` only: `source/` is the driver's unencrypted Lua, which an encrypted
 driver must not ship.
 
+A document beside the drivers' own, such as a homeowner guide, goes in
+`documentation/<name>.md` and is listed in `Makefile.local`, with its title:
+
+```make
+EXTRA_DOCS := homeowner-guide
+EXTRA_DOC_TITLE_homeowner-guide := Example Homeowner Guide
+```
+
+`make docs` builds it after the preprocessor, so `#ifdef DRIVERCENTRAL` works in
+it, into `docs/Example Homeowner Guide.pdf` in each distribution. The zip and
+the release carry it with the drivers' PDFs. It ships in no `.c4z`.
+
 Step 1 rewrites tracked files in place. Formatting covers `tools/*.py`, all Lua
 under `drivers/`, `src/`, `test/`, `tools/` and `vendor/`, and every Markdown
 file at the repo root, under `documentation/`, and under
@@ -670,7 +682,8 @@ show the floor's temperature as its own:
 
 When a thermostat is added, every room that has none is connected to it, and
 every room's Navigators show it. An item added before its driver declared the
-connection doesn't get it by updating: it has to be added again.
+connection gets it at the controller's next reboot after the update, not at the
+update. No room is connected to it then, so connect one by hand.
 
 `lib.companions` leaves a thermostat it adds like that: setup hides nothing in
 any room and frees no room's connection. A thermostat driver has an action that

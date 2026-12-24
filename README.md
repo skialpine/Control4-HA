@@ -454,6 +454,15 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Fixed HA Light showing a connected Control4 light as off for a few minutes
   after a controller restart. It now waits for the light to report.
+- Fixed the LED of a keypad button connected to an HA Light. It now follows the
+  light on and off.
+- Fixed HA Thermostat's preset showing blank after a driver update until the
+  preset changed.
+
+### Changed
+
+- Changed HA Thermostat to report small changes from a remote temperature sensor
+  at most every 5 minutes. A change of 0.25 °C or more still shows at once.
 
 ## v2026122001 - 2026-12-20
 
