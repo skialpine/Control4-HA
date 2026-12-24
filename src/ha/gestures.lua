@@ -304,7 +304,7 @@ function Gestures:message(kind, data, evidenceReady)
         summaries[#summaries + 1] = line
       end
     end
-    self.capabilitySummary = table.concat(summaries, ". ")
+    self.capabilitySummary = #summaries > 0 and table.concat(summaries, ". ") or nil
     self.baseline = declared
   end
   local occurrence = event and definitions[event]

@@ -317,6 +317,11 @@ do
   programs.event_mgr = {}
   replaced:remaining()
   T.eq("without a script it leaves Composer", ShimEvents()[sceneEvent], nil)
+  scene.attributes.bridge_buttons = { scene.attributes.bridge_buttons[#scene.attributes.bridge_buttons] }
+  scene.attributes.bridge_sources = { { id = "source-scene", ready = true, availability = "available" } }
+  start("scene")
+  n:message("snapshot", codec.decode(codec.encode(scene)), true)
+  T.eq("a device with nothing else has no button presses", { n.baseline, n.capabilitySummary }, { true, nil })
 
   -- A device can name its paddles only by label.
   local labelled = frame(4)
