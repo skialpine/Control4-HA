@@ -1,12 +1,12 @@
-# Home Assistant Connection
+# HA Extend Connector
 
 This driver connects Control4 to Home Assistant. Start in **Properties**. Use
 **Quick Setup** to add Home Assistant devices to rooms.
 
-1. In Composer, open **Properties** on Home Assistant Connection. Enter the host
-   name or IPv4 address in **HA Host** and select **HA Protocol**. Leave **HA
-   Port** blank to check common ports. If Home Assistant answers on exactly one
-   of them, the driver fills in the port. Enter the port yourself if you already
+1. In Composer, open **Properties** on HA Extend Connector. Enter the host name
+   or IPv4 address in **HA Host** and select **HA Protocol**. Leave **HA Port**
+   blank to check common ports. If Home Assistant answers on exactly one of
+   them, the driver fills in the port. Enter the port yourself if you already
    know it or the field stays blank.
 1. In Home Assistant, open your profile and select **Security**. Under
    **Long-lived access tokens**, create a token named **Control4**, copy it, and
@@ -54,19 +54,18 @@ Return to Quick Setup and refresh the list.
 
 ## Migrate older drivers
 
-Open **Quick Setup** on Home Assistant Connection. When the project has a BP
-Switch or drivers from the older Home Assistant driver suite, the section at the
-top lists them automatically. They do not update in place, and they keep working
-as they are until you migrate them. Save a project backup and review the listed
-changes before starting. Migration keeps your devices, names and rooms. Test
-that each new driver controls its device and run any programming you changed.
-Return to Quick Setup and choose **Confirm testing**. Confirm those tests, then
-choose **Show old drivers to remove**. Choose **Remove old drivers** and confirm
-to remove the originals marked ready. Quick Setup checks each one again just
-before it removes it, and keeps any that no longer pass. Composer can't undo a
-removal: only a project backup brings the drivers back. If Quick Setup can't
-remove a driver, delete it in the Composer project tree, then choose **Check
-removal**.
+Open **Quick Setup** on HA Extend Connector. When the project has a BP Switch or
+drivers from the older Home Assistant driver suite, the section at the top lists
+them automatically. They do not update in place, and they keep working as they
+are until you migrate them. Save a project backup and review the listed changes
+before starting. Migration keeps your devices, names and rooms. Test that each
+new driver controls its device and run any programming you changed. Return to
+Quick Setup and choose **Confirm testing**. Confirm those tests, then choose
+**Show old drivers to remove**. Choose **Remove old drivers** and confirm to
+remove the originals marked ready. Quick Setup checks each one again just before
+it removes it, and keeps any that no longer pass. Composer can't undo a removal:
+only a project backup brings the drivers back. If Quick Setup can't remove a
+driver, delete it in the Composer project tree, then choose **Check removal**.
 
 When a driver needs programming changes, Quick Setup prepares a replacement and
 shows the driver name and its Control4 room. The original still controls the
@@ -137,8 +136,8 @@ The first connection after the driver starts is not announced.
 
 ## Run a Home Assistant action from Programming
 
-Choose **Call Service** on Home Assistant Connection. For example, to turn on a
-light at half brightness, enter `light.turn_on` in **Service**, the light's Home
+Choose **Call Service** on HA Extend Connector. For example, to turn on a light
+at half brightness, enter `light.turn_on` in **Service**, the light's Home
 Assistant ID in **Entity ID**, and `{"brightness_pct":50}` in **Data**. Leave
 Entity ID or Data blank when the action does not need it.
 

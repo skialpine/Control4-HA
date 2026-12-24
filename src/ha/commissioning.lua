@@ -535,7 +535,7 @@ local function same(approved, actual)
 end
 
 -- Director connects a new driver to a Coordinator on its own, which may be
--- another Home Assistant Connection. A driver this Quick Setup added, now or
+-- another HA Extend Connector. A driver this Quick Setup added, now or
 -- by a receipt it saved, is this connection's, so it moves here before
 -- anything is set up.
 local function claim(deviceId)
@@ -805,7 +805,7 @@ function Commissioning:execute(id)
               end, function(err)
                 metrics:finish(install, "failed")
                 if C4:FileSetDir("C4Z", "c4z") ~= false and not C4:FileExists(item.file) then
-                  log:warn("Quick Setup: this Home Assistant Connection does not carry %s", item.file)
+                  log:warn("Quick Setup: this HA Extend Connector does not carry %s", item.file)
                   return attention("driver_not_carried")
                 end
                 -- Printed whatever the Log Mode: the page sends the installer here for the reason.

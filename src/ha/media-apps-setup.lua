@@ -514,7 +514,7 @@ function M.add(adapter, keys, done)
     if type(err) == "table" and err.kind == "busy" then
       return finishAdd(run, "A driver update is being installed. Try adding apps again once it finishes.")
     end
-    finishAdd(run, "The Home Assistant Connection could not install the app drivers. Update the suite and try again.")
+    finishAdd(run, "The HA Extend Connector could not install the app drivers. Update the suite and try again.")
   end)
 end
 

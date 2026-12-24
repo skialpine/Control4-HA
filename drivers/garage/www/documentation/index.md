@@ -1,8 +1,8 @@
 # Home Assistant Garage Door
 
-On Home Assistant Connection, open **Quick Setup** and choose **Garage doors**.
-Select the door, check its room, and confirm. To select a different door later,
-open **Device Setup**.
+On HA Extend Connector, open **Quick Setup** and choose **Garage doors**. Select
+the door, check its room, and confirm. To select a different door later, open
+**Device Setup**.
 
 ## Use a Relay Garage Door Controller
 

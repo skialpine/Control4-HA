@@ -53,11 +53,7 @@ rows[climate.file] = nil
 
 T.section("One roster names each package the way installers see it")
 local _, summary = installed.read()
-T.contains(
-  "the installed status names the Coordinator by its driver name",
-  summary,
-  "Home Assistant Connection 2026010101"
-)
+T.contains("the installed status names the Coordinator by its driver name", summary, "HA Extend Connector 2026010101")
 local files, variants = {}, {}
 for _, package in ipairs(installed.packages) do
   T.eq("each package is listed once: " .. package.file, files[package.file], nil)

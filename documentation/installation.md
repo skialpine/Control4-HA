@@ -1,6 +1,6 @@
 # Install Home Assistant for Control4
 
-The Home Assistant Connection links Control4 to your Home Assistant server. Its
+The HA Extend Connector links Control4 to your Home Assistant server. Its
 **Quick Setup** adds a Control4 driver for each Home Assistant device you
 choose, such as a light, switch, sensor, thermostat, fan, blind, lock, alarm
 panel or media player, and places it in a room. You add the drivers and choose
@@ -50,8 +50,8 @@ for the matching companion release. After restarting Home Assistant, look for
    `Control4-HA.zip` from the same release, then import the individual `.c4z`
    files you need.
    [Control4 manual driver installation](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
-1. Add only **Home Assistant Connection** to the project. In **Properties**,
-   enter **HA Host**, choose **HA Protocol**, and enter **HA Token**. Leave **HA
+1. Add only **HA Extend Connector** to the project. In **Properties**, enter
+   **HA Host**, choose **HA Protocol**, and enter **HA Token**. Leave **HA
    Port** blank to check common ports or enter the port you already use.
    Continue when **Driver Status** says **Connected to Home Assistant**.
 1. Open **Quick Setup** to create drivers. Choose devices from Home Assistant
@@ -78,27 +78,26 @@ for the matching companion release. After restarting Home Assistant, look for
 ## Existing Control4 drivers
 
 Save a project backup and keep the original driver files first. Most BP Home
-Assistant drivers update in place: import Home Assistant Connection from the
-release first, and it updates each of them when it loads. Each keeps its room,
+Assistant drivers update in place: import HA Extend Connector from the release
+first, and it updates each of them when it loads. Each keeps its room,
 connections, Programming and selected device. A BP Switch and the drivers of the
 older Home Assistant driver suite move with a guided migration instead. They
 keep working as they are until you migrate them, and only a migration gives them
-the suite's features and fixes. Open **Quick Setup** on Home Assistant
-Connection, where **Migrate older drivers** lists them, and follow its steps.
-Keep the backup until every moved driver passes its control and Programming
-checks.
+the suite's features and fixes. Open **Quick Setup** on HA Extend Connector,
+where **Migrate older drivers** lists them, and follow its steps. Keep the
+backup until every moved driver passes its control and Programming checks.
 [Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers)
 
-**Automatic Updates** on Home Assistant Connection installs each new release
-from the selected **Update Channel**, and its **Update Drivers** action updates
-at once. [Update the drivers](updates.md)
+**Automatic Updates** on HA Extend Connector installs each new release from the
+selected **Update Channel**, and its **Update Drivers** action updates at once.
+[Update the drivers](updates.md)
 
 ## Find where setup stopped
 
 | What you see                                                 | What to check                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The device fails in Home Assistant                           | Test the selected entity and any separate linked load in Home Assistant. For a paddle, verify its input under HA Gesture Bridge before retrying Device Setup.                                                                                                                                                                |
-| The Coordinator is disconnected                              | In **Home Assistant Connection → Properties**, read **Driver Status** and check **HA Host**, **HA Port**, **HA Protocol** and **HA Token**. For HTTPS with your own certificate authority, check **CA Certificate**. [Connection details](../drivers/coordinator/www/documentation/index.md#connection-details)              |
+| The Coordinator is disconnected                              | In **HA Extend Connector → Properties**, read **Driver Status** and check **HA Host**, **HA Port**, **HA Protocol** and **HA Token**. For HTTPS with your own certificate authority, check **CA Certificate**. [Connection details](../drivers/coordinator/www/documentation/index.md#connection-details)                    |
 | The Coordinator connects but the picker or preparation fails | Check **Driver Status** and **Next step** on the selected Light or Switch. Correct the named error and retry the failed step. The current choice stays in place while a replacement is checked. [Device Setup](device-setup.md#when-setup-needs-attention)                                                                   |
 | A physical paddle or the app operates the wrong light        | Read **Selected Device** and **Controls** on the Light. Compare the app target with the separate paddle links in Composer **Connections**. [Connected lighting](connected-control4-lighting.md)                                                                                                                              |
 | A migration stops or a replacement fails its test            | Read the affected row under **Migrate older drivers** in the Coordinator's **Quick Setup**. Keep the original and use the saved project backup if the prior settings, links or Programming cannot be restored and verified. [Migrate older drivers](../drivers/coordinator/www/documentation/index.md#migrate-older-drivers) |

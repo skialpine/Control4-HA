@@ -18,14 +18,14 @@ ______________________________________________________________________
 >   channel only if you want to help test them.
 
 Bring the devices you already run in
-[Home Assistant](https://www.home-assistant.io) into Control4. One driver,
-**Home Assistant Connection**, connects to your Home Assistant server on the
-local network. Its **Quick Setup** finds your Home Assistant devices and adds a
-Control4 driver for each one you choose, in the room you pick: lights, switches,
-sensors, thermostats, humidifiers, fans, blinds, garage doors, locks, alarm
-panels, media players with their streaming apps, events and selects. Each driver
-shows its device's state in Control4 apps and touchscreens, and sends Control4's
-commands to Home Assistant.
+[Home Assistant](https://www.home-assistant.io) into Control4. One driver, **HA
+Extend Connector**, connects to your Home Assistant server on the local network.
+Its **Quick Setup** finds your Home Assistant devices and adds a Control4 driver
+for each one you choose, in the room you pick: lights, switches, sensors,
+thermostats, humidifiers, fans, blinds, garage doors, locks, alarm panels, media
+players with their streaming apps, events and selects. Each driver shows its
+device's state in Control4 apps and touchscreens, and sends Control4's commands
+to Home Assistant.
 
 Projects that already use the BP Home Assistant drivers update in place. The BP
 Switch and the older Home Assistant driver suite move through a guided migration
@@ -83,8 +83,8 @@ If these drivers help you, you can support the project:
 # <span style="color:#109EFF">Features</span>
 
 - Local connection to Home Assistant, with no cloud service in between
-- One package to install: Home Assistant Connection carries every other driver
-  and adds each one as you need it
+- One package to install: HA Extend Connector carries every other driver and
+  adds each one as you need it
 - Quick Setup finds your Home Assistant devices and suggests the Control4 room
   whose name matches each device's Home Assistant area
 - Native Control4 devices: lights, thermostats, blinds, locks, security panels,
@@ -144,7 +144,7 @@ so a project updated in place looks the same.
 
 | Older driver                                                                                                                                    | How it moves                                                                                                                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import Home Assistant Connection from a release                                                                                                                                  |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel, Media Player | Update in place: import HA Extend Connector from a release                                                                                                                                        |
 | BP Switch                                                                                                                                       | Guided migration in Quick Setup                                                                                                                                                                   |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event, Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door                                                                                                                    |
 | Older suite Apple TV and Android TV media players                                                                                               | Guided migration in Quick Setup. A Media Player and HA Media Apps take the player's place, as the room's player or beside another player, and Control4's Universal Minidrivers replace their apps |
@@ -182,8 +182,8 @@ before you remove the original in Composer.
 
 1. In Composer Pro, save a project backup, then
    [install](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
-   `HA.Coordinator.c4z` and add **Home Assistant Connection** to the project.
-   Add no other suite driver: Quick Setup adds them for you.
+   `HA.Coordinator.c4z` and add **HA Extend Connector** to the project. Add no
+   other suite driver: Quick Setup adds them for you.
 
 1. Enter the [Connection Settings](#connection-settings): **HA Host**, **HA
    Protocol**, and the token in **HA Token**.
@@ -200,8 +200,8 @@ steps in more detail.
 
 ## Driver Setup
 
-This section covers **Home Assistant Connection**. Each driver that Quick Setup
-adds has its own documentation, in Composer and in the
+This section covers **HA Extend Connector**. Each driver that Quick Setup adds
+has its own documentation, in Composer and in the
 [Installation Manual](#documentation).
 
 ### Driver Properties
@@ -385,12 +385,12 @@ The output every suite driver connects to. Quick Setup and each driver's
 ## Updating the Drivers
 
 **Automatic Updates** installs each new release, or run **Update Drivers**. An
-update downloads every driver it needs before replacing any, and updates Home
-Assistant Connection last. Releases up to 2026120701 cannot update themselves:
-update them by hand once by importing Home Assistant Connection from the new
-release. It carries every driver of the release and updates each one in place
-when it loads. Update by hand also when a certificate file is kept in the
-driver's folder.
+update downloads every driver it needs before replacing any, and updates HA
+Extend Connector last. Releases up to 2026120701 cannot update themselves:
+update them by hand once by importing HA Extend Connector from the new release.
+It carries every driver of the release and updates each one in place when it
+loads. Update by hand also when a certificate file is kept in the driver's
+folder.
 
 # <span style="color:#109EFF">Documentation</span>
 
@@ -402,7 +402,7 @@ manuals as PDFs:
   troubleshooting.
 
 Each driver's documentation is also in Composer, on its **Documentation** tab:
-[Home Assistant Connection](drivers/coordinator/www/documentation/index.md),
+[HA Extend Connector](drivers/coordinator/www/documentation/index.md),
 [Light](drivers/light/www/documentation/index.md),
 [Switch](drivers/switch/www/documentation/index.md),
 [Relay](drivers/relay/www/documentation/index.md),
@@ -451,6 +451,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Changed
+
+- Renamed Home Assistant Connection to **HA Extend Connector**. A copy already
+  in a project keeps its name until you rename it in Composer.
 
 ## v2026122401 - 2026-12-24
 

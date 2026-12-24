@@ -17,9 +17,9 @@ device. Add it with **HA Binary Sensor**.
 
 ## Choose a device
 
-Add the Home Assistant Connection first. A new Relay connects to it on its own
-when there is only one. If there are several, connect **HA Suite Coordinator**
-to the one you want in Composer **Connections**.
+Add the HA Extend Connector first. A new Relay connects to it on its own when
+there is only one. If there are several, connect **HA Suite Coordinator** to the
+one you want in Composer **Connections**.
 
 1. Open **Device Setup** and choose **Choose device**.
 1. Search by name, room or exact Home Assistant entity ID. Choose **Reload
@@ -41,9 +41,9 @@ lights in Control4, choose **Home Assistant Switch**.
 
 | What you see                | What to do                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------ |
-| Not configured              | Choose a device. If you can't, connect this driver to the Home Assistant Connection. |
+| Not configured              | Choose a device. If you can't, connect this driver to the HA Extend Connector.       |
 | Device unavailable          | Check the device in Home Assistant. Select **Refresh device state** when it appears. |
-| Home Assistant disconnected | Check the address and account on the Home Assistant Connection.                      |
+| Home Assistant disconnected | Check the address and account on the HA Extend Connector.                            |
 
 Set **Log Mode** to **Print** to see troubleshooting messages in the Composer
 Lua tab, or to **Log** to write them to the controller log. Logging turns off

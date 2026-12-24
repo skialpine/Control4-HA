@@ -1,4 +1,4 @@
--- Home Assistant Connection: applies the connection settings, starts the
+-- HA Extend Connector: applies the connection settings, starts the
 -- connection, Hub and older-driver gateway, and stops them again.
 local foundation = require("ha.foundation")
 local Connection = require("ha.connection")
@@ -227,7 +227,7 @@ function S.apply()
       -- failure. The token exists only in Composer's protected property and the
       -- active connection; it is not copied into values or diagnostics.
       S.connection:destroy()
-      UpdateProperty("Driver Status", "Connection setup failed. Reload Home Assistant Connection.")
+      UpdateProperty("Driver Status", "Connection setup failed. Reload HA Extend Connector.")
     end
   end
 end
@@ -265,7 +265,7 @@ for _, name in ipairs({
     -- Generic handler errors include the original value. Keep that boundary
     -- protected even when timer creation fails on Director.
     if not pcall(configureSoon, name) then
-      UpdateProperty("Driver Status", "Connection setup could not start. Reload Home Assistant Connection.")
+      UpdateProperty("Driver Status", "Connection setup could not start. Reload HA Extend Connector.")
     end
   end
 end

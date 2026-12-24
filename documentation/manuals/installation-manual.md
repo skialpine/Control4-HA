@@ -12,8 +12,8 @@ Start from the same release.
 
 ## About the suite
 
-One package, `HA.Coordinator.c4z`, installs the suite. Add **Home Assistant
-Connection** to the project. It connects to Home Assistant, and its **Quick
+One package, `HA.Coordinator.c4z`, installs the suite. Add **HA Extend
+Connector** to the project. It connects to Home Assistant, and its **Quick
 Setup** adds a driver for each Home Assistant device you choose. Each driver
 shows its device's state in Control4 and sends Control4's commands to Home
 Assistant.
@@ -90,7 +90,7 @@ a guided migration in **Quick Setup**:
 
 | Older driver                                                                                                                                       | How it moves                                                                                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel and Media Player | Update in place: import Home Assistant Connection from this release                                                                                                                               |
+| BP Coordinator, Light, Binary Sensor, Generic Sensor, Thermostat, Fan (every speed count), Blinds, Garage Door, Lock, Alarm Panel and Media Player | Update in place: import HA Extend Connector from this release                                                                                                                                     |
 | BP Switch                                                                                                                                          | Guided migration in Quick Setup, since it gains an app control the original lacked                                                                                                                |
 | Older suite Light, Switch, Sensor, Binary Sensor, Blind, 2 to 6 speed Fans, Humidifier, Lock, Climate, Event and Select                            | Guided migration in Quick Setup. A Blind on a garage door moves to Garage Door                                                                                                                    |
 | Older suite Apple TV and Android TV media players                                                                                                  | Guided migration in Quick Setup. A Media Player and HA Media Apps take the player's place, as the room's player or beside another player, and Control4's Universal Minidrivers replace their apps |
@@ -104,21 +104,21 @@ gives them the suite's features and fixes.
 
 **Updating in place.** The existing driver keeps its room, connections,
 Programming and selected device. Chapters whose driver keeps more than that,
-such as saved codes or speeds, have an **Updating a BP** section. Import Home
-Assistant Connection first: it carries every driver of the release and updates
-each one in place when it loads. Then check each driver's **Device Setup** tab.
+such as saved codes or speeds, have an **Updating a BP** section. Import HA
+Extend Connector first: it carries every driver of the release and updates each
+one in place when it loads. Then check each driver's **Device Setup** tab.
 
-**Guided migration.** Open **Quick Setup** on Home Assistant Connection.
-**Migrate older drivers** lists every driver to move. It creates the new driver
-in the same room and moves its device and connections. You move the listed
-Programming to the new driver in Composer, such as copying each listed event's
-script, and Quick Setup checks your changes (**Check Composer changes**) before
-moving control. A legacy Apple TV or Android TV player's mini-apps are replaced
-by Control4's Universal Minidrivers for their apps; add any the project lacks in
+**Guided migration.** Open **Quick Setup** on HA Extend Connector. **Migrate
+older drivers** lists every driver to move. It creates the new driver in the
+same room and moves its device and connections. You move the listed Programming
+to the new driver in Composer, such as copying each listed event's script, and
+Quick Setup checks your changes (**Check Composer changes**) before moving
+control. A legacy Apple TV or Android TV player's mini-apps are replaced by
+Control4's Universal Minidrivers for their apps; add any the project lacks in
 Composer. Test the result, then choose **Remove old drivers** to remove the
-originals Quick Setup checks as ready. See **Migrate older drivers** in the Home
-Assistant Connection chapter and **Replace a legacy Home Assistant driver** in
-the Device Setup chapter.
+originals Quick Setup checks as ready. See **Migrate older drivers** in the HA
+Extend Connector chapter and **Replace a legacy Home Assistant driver** in the
+Device Setup chapter.
 
 After moving a driver, send a safe command from a Control4 app, check that its
 state is shown, and run one program that uses it. Keep the backup until every
@@ -134,8 +134,8 @@ setup needs attention** in the Device Setup chapter. Then:
 - **One driver**: open its **Device Setup** tab. Its status says what is wrong
   and what to do. **Last Command Result** in Programming says why its last
   command did not work.
-- **Every driver**: check **Driver Status** on Home Assistant Connection. A
-  stopped connection stops every driver.
+- **Every driver**: check **Driver Status** on HA Extend Connector. A stopped
+  connection stops every driver.
 - **More detail**: set **Log Level** to **4 - Debug**, or **5 - Trace** for the
   connection, and **Log Mode** to **Print** to read the **Lua** tab. Logging
   turns itself off after three hours. Below **6 - Ultra**, logs never include

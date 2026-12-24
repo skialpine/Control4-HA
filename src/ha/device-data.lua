@@ -1,6 +1,6 @@
 -- A device's model, manufacturer and version, read from Director once within a
 -- pass. C4:GetDeviceData has Director gather the device's whole driver data,
--- and Home Assistant Connection's start read the same values many times over
+-- and HA Extend Connector's start read the same values many times over
 -- (measured in documentation/performance-contract.md, "Coordinator start and
 -- device identity reads"). A pass is one call into the driver, such as its
 -- start or one message from Home Assistant: none of these values changes

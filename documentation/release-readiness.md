@@ -46,21 +46,20 @@ since the run, naming the build each run used.
 
 Checked on 2026-12-09 against Home Assistant 2026.12.0 and HA Gesture Bridge
 0.1.4. Every run below used the same published prerelease build. Afterwards only
-documentation and Home Assistant Connection's code changed; the other 22
-packages' code is byte for byte the same, and Home Assistant Connection was
-checked again in the 2026-12-10 qualification.
+documentation and HA Extend Connector's code changed; the other 22 packages'
+code is byte for byte the same, and HA Extend Connector was checked again in the
+2026-12-10 qualification.
 
 - **Archives:** all 48 release assets match their published SHA-256 digests. All
-  23 packages carry one version, Home Assistant Connection carries the other 22
-  byte for byte, and the release ZIP holds the same 23 packages and the 24
-  manuals.
+  23 packages carry one version, HA Extend Connector carries the other 22 byte
+  for byte, and the release ZIP holds the same 23 packages and the 24 manuals.
 - **Quick Start and clean installation:** on a Control4 controller, every suite
-  device and every suite file in the driver store was removed. Home Assistant
-  Connection was installed from the release download and connected; the first
+  device and every suite file in the driver store was removed. HA Extend
+  Connector was installed from the release download and connected; the first
   light was added by Quick Setup and switched from Control4, with its State and
   Available variables following. Quick Setup then added one device of every
-  family, and Home Assistant Connection installed each driver file itself. The
-  manual had no missing step.
+  family, and HA Extend Connector installed each driver file itself. The manual
+  had no missing step.
 - **Control:** Light, Switch, Fan, Blinds, Thermostat, Lock, Alarm Panel, Media
   Player and Humidifier followed in Home Assistant. Sensor, Binary Sensor and
   Event matched Home Assistant's state. Select's command was accepted by Home
@@ -72,14 +71,14 @@ checked again in the 2026-12-10 qualification.
 - **Update and recovery without Composer:** on Production, with no stable
   release, **Update Drivers** changed nothing. After a change to Prerelease, it
   returned the 15 drivers to the checked build in 21 seconds, with no downgrade.
-- **Rollback:** importing the previous Home Assistant Connection by hand kept it
+- **Rollback:** importing the previous HA Extend Connector by hand kept it
   connected and left the drivers it carries alone; **Update Drivers** brought it
   back. The update guide now says to turn off **Automatic Updates** before going
   back, since the next check would reinstall the newer release.
 - **Scene persistence:** an Advanced Lighting scene set the light to 35% before
   and after the restarts.
-- **Reconnect:** after a Home Assistant restart, Home Assistant Connection and
-  all 14 devices were connected within 26 seconds, and control worked.
+- **Reconnect:** after a Home Assistant restart, HA Extend Connector and all 14
+  devices were connected within 26 seconds, and control worked.
 - **HA Gesture Bridge absent:** with the integration disabled, Quick Setup
   listed devices, added a light, and control worked.
 - **Unsupported HA Gesture Bridge:** a reply with another contract version is
@@ -122,14 +121,14 @@ Checked on 2026-12-10 against Home Assistant 2026.12.0 and HA Gesture Bridge
 0.1.4, on the published prerelease that carries the thin Coordinator.
 
 - **Archives:** all 48 release assets match their published SHA-256 digests, all
-  23 packages carry one version, Home Assistant Connection carries the other 22
-  byte for byte, and only Home Assistant Connection's code differs from the
-  2026-12-09 build.
+  23 packages carry one version, HA Extend Connector carries the other 22 byte
+  for byte, and only HA Extend Connector's code differs from the 2026-12-09
+  build.
 - **Update without Composer:** a Control4 controller on the Prerelease channel
   installed the release by itself at its scheduled check, and all 20 devices
   reconnected.
-- **Home Assistant Connection:** Quick Setup listed devices; a light switched
-  off and on from Control4, with its **State**, **Available** and **ENTITY_ID**
+- **HA Extend Connector:** Quick Setup listed devices; a light switched off and
+  on from Control4, with its **State**, **Available** and **ENTITY_ID**
   variables correct; diagnostics, **Retry linked device connections**,
   **Disconnect** and **Connect** worked; a property edit reconnected; and
   **Update Drivers** reinstalled the release, with every device connected again
@@ -142,8 +141,8 @@ package set. Their driver code is byte for byte the code the 2026-12-10
 qualification checked; only the version number and documentation changed.
 
 - **Archives:** all 48 assets of each stable release match their published
-  SHA-256 digests, all 23 packages carry one version, and Home Assistant
-  Connection carries the other 22 byte for byte.
+  SHA-256 digests, all 23 packages carry one version, and HA Extend Connector
+  carries the other 22 byte for byte.
 - **Production channel:** a Control4 controller running the qualified prerelease
   was set to **Production**. At a scheduled check it installed the newest stable
   release by itself, with no downgrade. Every suite device then ran the stable

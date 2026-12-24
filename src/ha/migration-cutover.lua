@@ -536,15 +536,14 @@ function M.checkReplacement(self, record, _, evidence, verifyAllScenes, verified
       function()
         return installed.upgradeRevision(self.coordinator, device, source.family)
       end,
-      "Update the new driver to the same release as Home Assistant Connection" .. recheck,
+      "Update the new driver to the same release as HA Extend Connector" .. recheck,
     },
     {
       "replacement Coordinator binding",
       function()
         return contract.provider(device) == self.coordinator
       end,
-      "In Composer Connections, connect the new driver’s Home Assistant connection to Home Assistant Connection"
-        .. recheck,
+      "In Composer Connections, connect the new driver’s Home Assistant connection to HA Extend Connector" .. recheck,
     },
     {
       "replacement target and feedback",
@@ -647,7 +646,7 @@ function M.finishNames(self, record, _, evidence, verifiedProxy)
   elseif not migrationCheck(sameSource(source, original), "original identity before naming") then
     return false, "Check the old driver’s room and Home Assistant device in Composer." .. retry
   elseif not migrationCheck(legacyProfile.gateway(original) == 0, "original gateway released before naming") then
-    return false, "In Composer Connections, disconnect the old driver from Home Assistant Connection." .. retry
+    return false, "In Composer Connections, disconnect the old driver from HA Extend Connector." .. retry
   elseif not migrationCheck(not hasProgrammingWork(original.programs), "original programming before naming") then
     return false, "In Programming, move the old driver’s remaining actions to the new driver." .. retry
   elseif not migrationCheck(#additionalEdges(original) == 0, "original connections moved before naming") then
@@ -700,7 +699,7 @@ function M.finishNames(self, record, _, evidence, verifiedProxy)
   if
     not migrationCheck(contract.provider(record.destination) == self.coordinator, "replacement binding after naming")
   then
-    return false, "In Composer Connections, connect the new driver to Home Assistant Connection." .. retry
+    return false, "In Composer Connections, connect the new driver to HA Extend Connector." .. retry
   elseif not migrationCheck(additionalStatus(record), "replacement feedback after naming") then
     return false, "The new driver didn’t report the device’s state from Home Assistant." .. retry
   end

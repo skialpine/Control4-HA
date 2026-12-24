@@ -20,6 +20,11 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Renamed Home Assistant Connection to **HA Extend Connector**. A copy already
+  in a project keeps its name until you rename it in Composer.
+
 ## v2026122401 - 2026-12-24
 
 ### Added

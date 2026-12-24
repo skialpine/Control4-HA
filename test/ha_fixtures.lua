@@ -305,14 +305,14 @@ function M.notInstalled(file)
   return "Quick Setup could not install "
     .. file
     .. ", so nothing changed and the old driver remains in place."
-    .. " Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
+    .. " Choose Update Drivers on HA Extend Connector, then choose Retry driver setup."
 end
 
 function M.notLoaded(file)
   return "Control4 could not load "
     .. file
     .. ", so nothing changed and the old driver remains in place."
-    .. " Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
+    .. " Choose Update Drivers on HA Extend Connector, then choose Retry driver setup."
 end
 
 return M

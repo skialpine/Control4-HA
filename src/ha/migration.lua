@@ -1044,7 +1044,7 @@ end
 
 -- The next step when the controller lacks or can't load a carried driver:
 -- Update Drivers puts every carried driver back in the driver store.
-local REINSTALL = "Choose Update Drivers on Home Assistant Connection, then choose Retry driver setup."
+local REINSTALL = "Choose Update Drivers on HA Extend Connector, then choose Retry driver setup."
 
 -- The phase and message of a record whose new drivers were not all added, so
 -- nothing moved: a review step the installer takes in Composer, or what to
@@ -1088,7 +1088,7 @@ end
 
 -- What failed during a cutover, by the step it stopped at, for the installer.
 local CUTOVER_CAUSES = {
-  { "bind replacement", "The new driver didn’t connect to Home Assistant Connection." },
+  { "bind replacement", "The new driver didn’t connect to HA Extend Connector." },
   { "send replacement selection", "The new driver didn’t take the Home Assistant device." },
   { "read replacement feedback", "The new driver didn’t report the device’s state from Home Assistant." },
   { "replacement feedback", "The new driver didn’t report the device’s state from Home Assistant." },
@@ -1099,7 +1099,7 @@ local CUTOVER_CAUSES = {
   { "replacement proxy after cutover", "The new driver’s proxy changed during the switch-over." },
   { "original identity after cutover", "The old driver’s name, room or device changed during the switch-over." },
   { "original gateway after cutover", "The old driver kept its Home Assistant connection." },
-  { "replacement provider after cutover", "The new driver didn’t stay connected to Home Assistant Connection." },
+  { "replacement provider after cutover", "The new driver didn’t stay connected to HA Extend Connector." },
   { "driver release after cutover", "A Home Assistant driver was updated during the switch-over." },
   { "replacement state after cutover", "The new driver didn’t report the device’s state from Home Assistant." },
   { "Home Assistant endpoint after cutover", "Home Assistant reported a different device after the switch-over." },
@@ -1365,7 +1365,7 @@ function Upgrade:resume(token)
   if not revision then
     return {
       error = "Quick Setup can’t confirm that the Home Assistant drivers are all on the same version."
-        .. " Wait for any update to finish, or choose Update Drivers on Home Assistant Connection, then continue.",
+        .. " Wait for any update to finish, or choose Update Drivers on HA Extend Connector, then continue.",
     }
   end
   local checkingMovedScenes = revision == self.batch.revision and hasMovedSceneRecovery(self.batch)
