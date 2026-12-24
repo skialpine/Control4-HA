@@ -81,7 +81,17 @@ function Lighting:connect(target)
   return session
 end
 
+-- A driver that controls other lights with its paddles sets `links`, from extend.paddle_links.
+function Lighting:buttonAction(event)
+  if self.links then
+    self.links:event(event)
+  end
+end
+
 function Lighting:disconnect()
+  if self.links then
+    self.links:release()
+  end
   self.endpoint:disconnect()
   self.light:lost()
 end

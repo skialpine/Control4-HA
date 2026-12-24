@@ -14,9 +14,9 @@ pinned sources and [NOTICE](../NOTICE) for credits.
 ## Extend template
 
 The extension answers select the
-[Control4-Extend-Template v0.0.17](https://github.com/skialpine/Control4-Extend-Template/tree/v0.0.17).
+[Control4-Extend-Template v0.0.18](https://github.com/skialpine/Control4-Extend-Template/tree/v0.0.18).
 Its SHA-256 is
-`8c43f42666469cd702e440959caa310e891abcccde0f103f8e6c84853f13b29b`.
+`e6610682def8da0b1eb51e0d904ac3f329039e51318ed274cf93a9cc298eecbe`.
 
 To reproduce the hash, sort the relative paths of `copier.yml` and every file
 under `template/` by path component, as Python sorts `PurePosixPath` objects.

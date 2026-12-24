@@ -1043,3 +1043,10 @@ The release also has the list runner, page requests, naming and update helpers
 that started in this project (`extend.batch`, `ask.js`, `extend.project`,
 `extend.updates` and `extend.paddles`). This project still runs its own versions
 and moves to the shared ones in a later change.
+
+## Extend Template v0.0.18
+
+The release adds `extend.paddle_links`, which lets a dimmer or switch with no
+load of its own control other lights. HA Light keeps its own Top, Toggle and
+Bottom Control Links, which also follow the linked light's color and drive the
+app's controls, so this project doesn't use the module.

@@ -131,3 +131,20 @@ assert(dimmed:feedback(session, 0, 0))
 local fired = #events
 assert(dimmed.publisher:publish(session, 1, "Top/press_1"))
 assert(native[#native] == "5001CLICK_COUNT" and #events == fired, native[#native])
+
+-- A driver that controls other lights with its paddles passes them each event, and ends any
+-- hold when the source is lost.
+local passed = {}
+local plain = Lighting.new({ lost = function() end }, true)
+plain:buttonAction("Top/down")
+plain.links = {
+  event = function(_, key)
+    passed[#passed + 1] = key
+  end,
+  release = function()
+    passed[#passed + 1] = "release"
+  end,
+}
+plain:buttonAction("Top/down")
+plain:disconnect()
+assert(table.concat(passed, ",") == "Top/down,release")
