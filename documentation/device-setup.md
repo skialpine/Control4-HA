@@ -74,8 +74,8 @@ no longer run. A Light keeps each one that has actions until you move them:
 hold. Start the action on **Pressed** and stop it on **Released**.
 
 Actions already on the Light's own button events stay where they are, with one
-exception. If a single tap of Toggle ran actions on its **Released** event, move
-them to **Single Tap**.
+exception. If a single tap of Top, Bottom or Toggle ran actions on its
+**Released** event, move them to that button's **Single Tap**.
 
 ### Replace a legacy Home Assistant driver
 
