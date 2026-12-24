@@ -326,4 +326,30 @@ old(ids.proxy, "SELECT")
 T.eq("stale handler cannot send", #rig.requests, beforeDestroy)
 T.eq("replacement survives old cleanup", RFP[ids.proxy], replacement)
 T.eq("owned relay and conditionals removed", { RFP[ids.relay], TC.IS_ON }, {})
+
+T.section("A Relay controls and reports through its relay alone")
+RFP[ids.proxy], RFP[ids.links.top] = nil, nil
+local relay = require("ha.switch-adapter").relay()
+local relayNotes = #rig.notes
+relay:start()
+relay:bind(consumer, target, function() end)
+T.eq("no app button or Button Link", { RFP[ids.proxy], RFP[ids.links.top] }, {})
+T.eq("nothing is reported before feedback", #rig.notes, relayNotes)
+relay:message("snapshot", codec.object({ entity_id = target, state = "off", attributes = codec.object({}) }))
+T.eq("the first state is a relay state and nothing else", { rig.notes[relayNotes + 1], rig.notes[relayNotes + 2] }, {
+  { binding = ids.relay, command = "STATE_OPENED", params = {}, direction = "NOTIFY" },
+})
+ReceivedFromProxy(ids.relay, "CLOSE")
+T.eq("closing it turns the switch on", rig.requests[#rig.requests].rpc.service, "turn_on")
+relay:message("state", codec.object({ entity_id = target, state = "on", attributes = codec.object({}) }))
+T.eq("Home Assistant's state closes it", rig.notes[#rig.notes].command, "CLOSED")
+relayNotes = #rig.notes
+OnBindingChanged(ids.relay, "RELAY", false)
+T.eq("disconnecting reports nothing", #rig.notes, relayNotes)
+OnBindingChanged(ids.relay, "RELAY", true)
+T.eq("a device connected later gets the current state", { #rig.notes, rig.notes[#rig.notes].command }, {
+  relayNotes + 1,
+  "STATE_CLOSED",
+})
+relay:destroy()
 T.finish()

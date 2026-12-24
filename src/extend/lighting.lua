@@ -57,12 +57,13 @@ function Lighting.report(on, dims, brightness, steps)
   return { kind = "push", on = on, level = level }
 end
 
--- Construct after restoring the base event library in late initialization.
-function Lighting.new(light, dims)
+-- Construct after restoring the base event library in late initialization. Name the light proxy
+-- whose own events report the buttons; a driver without one leaves it out.
+function Lighting.new(light, dims, proxy)
   local endpoint = Endpoint.new()
   return setmetatable({
     endpoint = endpoint,
-    publisher = Paddles.new(endpoint),
+    publisher = Paddles.new(endpoint, proxy),
     light = light,
     dims = dims,
   }, Lighting)

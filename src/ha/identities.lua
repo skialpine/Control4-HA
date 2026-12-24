@@ -6,6 +6,7 @@ local identities = {
     light = { file = "HA.Light.c4z", model = "HA Light", proxy = "light_v2" },
     interimLight = { file = "Control4.HA.Light.c4z", model = "Control4.HA.Light" },
     switch = { file = "Control4.HA.Switch.c4z", model = "Control4.HA.Switch", proxy = "uibutton" },
+    relay = { file = "Control4.HA.Relay.c4z", model = "Control4.HA.Relay" },
   },
   legacyPrototypes = {
     ["HA.Light.c4z"] = { model = "HA Light", family = "light", version = "1" },

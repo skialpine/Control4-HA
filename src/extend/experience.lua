@@ -1,4 +1,6 @@
 -- Shared Experience Button commands and confirmed state notifications.
+-- `ids` names the driver's bindings. Leave out `proxy` for a relay without an app button, and `links`
+-- for a driver without Button Links.
 require("lib.utils")
 local values = require("lib.values")
 local Relay = require("extend.relay")
@@ -32,7 +34,9 @@ function M.publish(ids, icon, event)
   local definition = presentation[icon]
   values:update("State", definition.label, "STRING")
   values:update("Available", definition.relay ~= nil, "BOOL")
-  C4:SendToProxy(ids.proxy, "ICON_CHANGED", { icon = icon, icon_description = definition.label })
+  if ids.proxy then
+    C4:SendToProxy(ids.proxy, "ICON_CHANGED", { icon = icon, icon_description = definition.label })
+  end
   if definition.relay then
     Relay.notify(ids.relay, definition.relay == "CLOSED", event)
   end
@@ -48,9 +52,11 @@ function M.bind(self, ids, install)
       return self:command(action)
     end)
   end
-  install(RFP, ids.proxy, function(_, command)
-    return command == "SELECT" and self:command("toggle")
-  end)
+  if ids.proxy then
+    install(RFP, ids.proxy, function(_, command)
+      return command == "SELECT" and self:command("toggle")
+    end)
+  end
   install(RFP, ids.relay, function(_, command, params)
     return self:command(command == "BUTTON_ACTION" and clickAction(params) or relayActions[command])
   end)
@@ -62,9 +68,11 @@ function M.bind(self, ids, install)
       return command == "DO_CLICK" and self:command(action)
     end)
   end
-  link(ids.links.top, "on")
-  link(ids.links.bottom, "off")
-  link(ids.links.toggle, "toggle")
+  if ids.links then
+    link(ids.links.top, "on")
+    link(ids.links.bottom, "off")
+    link(ids.links.toggle, "toggle")
+  end
   install(TC, "IS_ON", function()
     return self:confirmed() == "on"
   end)

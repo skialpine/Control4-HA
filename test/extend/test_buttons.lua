@@ -63,3 +63,19 @@ pair(6780)
 native:advance(8460)
 native:classified(2)
 assert(events[9] == "press1" and events[10] == "press2" and #events == 10)
+
+-- A wireless keypad can lose a release or deliver an edge twice.
+local seen = {}
+local lossy = Button.new("native", 290, function(kind)
+  seen[#seen + 1] = kind
+end, true)
+lossy:edge(0, true)
+lossy:edge(4, true)
+lossy:edge(100, false)
+lossy:edge(104, false)
+assert(table.concat(seen, " ") == "down up", "a repeated edge counts once")
+seen = {}
+lossy:edge(1000, true)
+assert(lossy:edge(3000, true) == 3290, "the new press times its own hold")
+lossy:edge(3100, false)
+assert(table.concat(seen, " ") == "down hold_start up release down up", "a press after a lost release counts")

@@ -44,6 +44,34 @@ assert(not Binary.stream(function()
   return nil
 end, error))
 
+-- A state that changes without an event is sent once, as a snapshot.
+local frames, state = {}, nil
+local event, refresh
+local stop = Binary.stream(function(emit, changed)
+  event, refresh = emit, changed
+  changed()
+  return function() end, function()
+    return state
+  end
+end, function(kind, sequence, closed)
+  frames[#frames + 1] = kind .. " " .. sequence .. " " .. tostring(closed)
+end)
+local function changed(value, expected)
+  local count = #frames
+  state = value
+  refresh()
+  refresh()
+  assert(#frames == count + (expected and 1 or 0) and (not expected or frames[#frames] == expected))
+end
+assert(stop and #frames == 1 and frames[1] == "snapshot 0 nil")
+changed(nil)
+changed(true, "snapshot 0 true")
+event(false)
+assert(frames[#frames] == "transition 1 false")
+changed(false)
+changed(nil, "snapshot 1 nil")
+changed(true, "snapshot 1 true")
+
 local output = Binary.new(11)
 local live = output.endpoint:select("output")
 local seq = 0

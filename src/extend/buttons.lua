@@ -36,6 +36,11 @@ end
 
 function Button:edge(now, pressed)
   self:advance(now)
+  -- A wireless keypad can lose a release. Finish that hold so this press counts.
+  -- Sooner than a hold, it is more likely the same press delivered twice.
+  if pressed and self.held then
+    self:edge(now, false)
+  end
   if pressed and not self.down then
     self.down = true
     self.due = now + self.hold

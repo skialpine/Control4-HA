@@ -40,7 +40,7 @@ local indicatorBehaviorLabels = {
 --   previous, previousCapabilities  the setup state and capability text last sent to the page
 
 local function applicableChoices(driver, name)
-  if driver.endpoint then
+  if not contract.usesButtons(driver.family) then
     return nil
   end
   local family, setup, programs = driver.family, driver.setup, driver.programs
@@ -144,6 +144,18 @@ local function addStatusRows(driver, result)
           or "Waiting for connection",
       }
     end
+  end
+  local old = {}
+  for _, row in ipairs(adapter and adapter.replacedEvents and adapter.replacedEvents:remaining() or {}) do
+    old[#old + 1] = row.name .. " → " .. row.native
+  end
+  if #old > 0 then
+    result[#result + 1] = {
+      name = "Programming to move",
+      readonly = true,
+      value = table.concat(old, ", "),
+      description = "These events no longer run. In Composer Programming, move each one’s actions to the light’s own button event.",
+    }
   end
   if setup and setup.config then
     result[#result + 1] = { name = "Selected device ID", readonly = true, value = setup.config.key }
@@ -344,7 +356,7 @@ local function publish(driver, state)
   if family == "light" then
     publishLight(driver, state, mode)
   end
-  if not driver.endpoint then
+  if contract.usesButtons(family) then
     UpdateProperty("LED Status", driver.programs.summary(setup))
   end
   if family == "switch" then
@@ -604,7 +616,7 @@ function M.install(family, makeAdapter)
   end
   driver.picker = family == "light" and require("ha.native-picker").install(driver.currentSetup)
   driver.programs = require("ha.indicator-programs")
-  if not driver.endpoint then
+  if contract.usesButtons(family) then
     driver.programs.install(family, driver.currentSetup)
   end
   local list, set = properties.list, properties.set

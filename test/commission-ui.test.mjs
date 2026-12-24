@@ -315,3 +315,28 @@ test("disconnect during source repair returns control to Cancel", { timeout: 200
   assert.equal(document.activeElement, el("repair-cancel"));
   assert.match(el("repair-error").textContent, /Refresh/);
 });
+
+test("a relay belongs to the switches, in the missing sources and when its list changes", () => {
+  const { document, sent, page, reply, answer } = quickSetup();
+  reply(true, undefined, { rooms: KITCHEN_ROOMS, setups: [
+    { id: "lighting", name: "Lights and switches" }, { id: "switch", name: "Switches" },
+  ] });
+  const kind = document.getElementById("setup-kind");
+  const gate = { id: "gate", name: "Gate", area: "Kitchen", family: "switch", families: ["light", "switch", "relay"] };
+  kind.value = "switch";
+  kind.change();
+  page({
+    revision: "first", cursor: 1, total: 1, choices: [gate],
+    missing: [{ device: 12, old: "old", name: "Pump", room: "Study", family: "relay" }],
+  });
+  assert.equal(document.getElementById("repair-open").hidden, false);
+  const rows = document.getElementById("choice-rows");
+  rows.change(rowEvent("gate", "checked", { checked: true }));
+  rows.change(rowEvent("gate", "family", { value: "relay" }));
+  document.getElementById("review").click();
+  assert.equal(lastPreview(sent).params.choices[0].family, "relay");
+  answer("HA_ADD_PREVIEWED", { error: "The device list changed.", changed_family: "relay" });
+  assert.equal(kind.value, "lighting");
+  assert.equal(sent.at(-1).params.setup, "lighting");
+  assert.match(document.getElementById("addition-status").textContent, /^The switch list changed/);
+});

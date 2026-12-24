@@ -15,9 +15,15 @@ local deviceData = require("ha.device-data")
 local embedded = require("lib.embedded")
 
 local M = {}
-local light, interimLight, switch = ids.packages.light, ids.packages.interimLight, ids.packages.switch
-local packages = { [light.file] = "light", [interimLight.file] = "interimLight", [switch.file] = "switch" }
-local files = { light.file, interimLight.file, switch.file, "HA.Switch.c4z" }
+local light, interimLight = ids.packages.light, ids.packages.interimLight
+local switch, relay = ids.packages.switch, ids.packages.relay
+local packages = {
+  [light.file] = "light",
+  [interimLight.file] = "interimLight",
+  [switch.file] = "switch",
+  [relay.file] = "relay",
+}
+local files = { light.file, interimLight.file, switch.file, relay.file, "HA.Switch.c4z" }
 for _, family in ipairs(families.order) do
   for _, file in ipairs(families.files(family)) do
     packages[file], files[#files + 1] = family, file

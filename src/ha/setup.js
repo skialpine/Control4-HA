@@ -563,6 +563,7 @@
     exclude: ["Driver Status", "Manual entity ID"],
     sections: [
       { el: el("button-settings"), names: ["Button behavior"] },
+      { el: el("programming-to-move"), names: ["Programming to move"] },
       { el: el("app-link-settings"), names: ["App Control Link"] },
       { el: el("indicator-settings"), names: ["LED Behavior"] },
       { el: el("indicator-source"), names: ["LED Feedback Source"] },

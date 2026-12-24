@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "9836b5ca9cb94bd483e386f4833c1c9e820e79a9f101174f7c6f10941b448a0a",
+          "sha256": "bb0c80d76dbdb31dea84d2198ecf3f3758a443aa8914fbba0fa809da06d559d3",
           "changes": "Unmodified copy"
         },
         {
@@ -227,7 +227,7 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "b89cd63d38200d3d659d8489ffa2aae4ff0f58f2e8794dd3523ee8635129d44b",
+          "sha256": "f885f1565ab759056b2420646886cf079d830a3f343b8aaf1cc48c83af3efae1",
           "changes": "Unmodified copy"
         },
         {
@@ -827,8 +827,8 @@
         {
           "path": "src/lib/light/types.lua",
           "source_path": "template/src/lib/light/types.lua",
-          "sha256": "d4fd6306cd771c494351148f98b7d36e632240fc63440a4f76dc846c3c7fb7ce",
-          "changes": "Unmodified copy"
+          "sha256": "f0f96712c23780a4ce12bad2eb4e2cfb269cc2fb30da477dba650456abb21c07",
+          "changes": "The driver may offer native taps (multi_click), approved as pending upstream: https://github.com/finitelabs/control4-driver-template/pull/376"
         },
         {
           "path": "src/lib/light/range.lua",
@@ -839,8 +839,8 @@
         {
           "path": "src/lib/light/caps.lua",
           "source_path": "template/src/lib/light/caps.lua",
-          "sha256": "aa037ff9eabb1c50ec9a0a4187b8c36ed3f9d630e5ff7cafa8759f9d9340b7f0",
-          "changes": "Unmodified copy"
+          "sha256": "7e7af0d90cab8f61fb415567cba0bc5a029c6810498ccb63e6d6f35f48e8c778",
+          "changes": "The driver may offer native taps (multi_click), approved as pending upstream: https://github.com/finitelabs/control4-driver-template/pull/376"
         },
         {
           "path": "src/lib/light/oncolor.lua",

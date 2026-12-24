@@ -39,7 +39,7 @@
 
   function familyName(family) {
     var labels = {
-      light: "Light", switch: "Switch", binary_sensor: "Binary sensor", sensor: "Sensor", fan: "Fan",
+      light: "Light", switch: "Switch", relay: "Relay", binary_sensor: "Binary sensor", sensor: "Sensor", fan: "Fan",
       blinds: "Blinds", garage: "Garage door", climate: "Thermostat", lock: "Lock",
       alarm_control_panel: "Alarm panel", media_player: "Media player", event: "Event", select: "Select", humidifier: "Humidifier or dehumidifier",
     };
@@ -52,7 +52,7 @@
   }
 
   function scope(type) {
-    return ["lighting", "light", "switch"].includes(type) ? "lighting" : type;
+    return ["lighting", "light", "switch", "relay"].includes(type) ? "lighting" : type;
   }
 
   function run(command, args, answer, timeout) {
@@ -144,7 +144,8 @@
       return;
     }
     catalog.revision = data.revision;
-    const visible = item => setup === catalog.scope || item.family === setup;
+    // A relay is a switch that the installer added as one.
+    const visible = item => setup === catalog.scope || (item.family === "relay" ? "switch" : item.family) === setup;
     if (data.cursor === 1 && Array.isArray(data.missing)) catalog.missing = data.missing.filter(visible);
     catalog.helper = data.helper;
     catalog.total = data.total;
@@ -263,7 +264,7 @@
   }
 
   function showChangedType(data) {
-    var label = familyName(data.changed_family);
+    var label = familyName(data.changed_family === "relay" ? "switch" : data.changed_family);
     if (!data.error || !label) return false;
     plan = null;
     picker.showResults();

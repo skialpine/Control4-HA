@@ -4,7 +4,7 @@ local families = require("ha.endpoint-families")
 local deviceData = require("ha.device-data")
 
 local M = {}
-local light, switch = ids.packages.light, ids.packages.switch
+local light, switch, relay = ids.packages.light, ids.packages.switch, ids.packages.relay
 -- The suite's packages, each once: its file, model, proxies, installer label
 -- and kind ("suite", "endpoint", a Fan "variant" or a "companion"). The
 -- Coordinator comes first. A variant is its family's package under an original
@@ -20,6 +20,7 @@ M.packages = {
   M.coordinator,
   { label = "Light", file = light.file, model = light.model, proxies = { ["5001"] = light.proxy }, kind = "suite" },
   { label = "Switch", file = switch.file, model = switch.model, proxies = { ["5001"] = switch.proxy }, kind = "suite" },
+  { label = "Relay", file = relay.file, model = relay.model, proxies = {}, kind = "suite" },
 }
 -- A Fan package also carries the speed count it declares.
 local function add(label, file, package, kind, speeds)

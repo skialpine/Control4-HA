@@ -195,7 +195,8 @@ end
 -- Sorts values and indexes them by family. Fails the refresh and returns nil
 -- when the rows exceed the size or row limits.
 local function indexValues(run, values)
-  local indices = { all = {}, light = {}, switch = {}, quick_lighting = {}, quick_light = {}, quick_switch = {} }
+  local indices =
+    { all = {}, light = {}, switch = {}, relay = {}, quick_lighting = {}, quick_light = {}, quick_switch = {} }
   for _, family in ipairs(families.order) do
     indices[family], indices["quick_" .. family] = {}, {}
   end
@@ -205,6 +206,7 @@ local function indexValues(run, values)
   local bytes, revisionRows, gestureChoices, buttonChoices, byId = 0, {}, {}, {}, {}
   for index, item in ipairs(values) do
     byId[item.entity_id] = index
+    Choices.offerRelay(item)
     local encoded = codec.encode(item)
     local size = #encoded
     bytes = bytes + size

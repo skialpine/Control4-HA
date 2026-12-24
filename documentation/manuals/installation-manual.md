@@ -22,6 +22,7 @@ Assistant.
 | -------------------------------------- | ---------------------------- | ---------------------- |
 | Light                                  | Home Assistant Light         | Home Assistant Light   |
 | Switch, outlet or on/off equipment     | Home Assistant Switch        | Home Assistant Switch  |
+| Switch that works as a relay           | Home Assistant Relay         | HA Relay               |
 | Door, window, motion or other sensor   | Home Assistant Binary Sensor | HA Binary Sensor       |
 | Temperature, humidity or other reading | Home Assistant Sensor        | HA Generic Sensor      |
 | Thermostat                             | Home Assistant Thermostat    | HA Thermostat          |
@@ -52,6 +53,8 @@ updated in place looks the same.
 <!-- #chapter drivers/light/www/documentation/index.md -->
 
 <!-- #chapter drivers/switch/www/documentation/index.md -->
+
+<!-- #chapter drivers/relay/www/documentation/index.md -->
 
 <!-- #chapter drivers/binary-sensor/www/documentation/index.md -->
 

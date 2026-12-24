@@ -17,6 +17,7 @@ local Picks = require("lib.light.picks")
 local Effects = require("ha.light-effects")
 local OnColor = require("lib.light.oncolor")
 local Settings = require("lib.light.settings")
+local Replaced = require("ha.replaced-events")
 local persist = require("lib.persist")
 local values = require("lib.values")
 local log = require("lib.logging")
@@ -32,6 +33,7 @@ local LEGACY_SCENES_REPLAYED = "HA.Light.LegacyScenesReplayed"
 -- BP Light keeps each scene under ALS:<scene id>, with no index. Director
 -- numbers Advanced Lighting scenes from 0, so the replay reads this many IDs.
 local BP_SCENE_IDS = 1024
+local native = require("extend.paddles").native(ids.proxy)
 local buttonRoles = { [Buttons.TOP] = "top", [Buttons.BOTTOM] = "bottom", [Buttons.TOGGLE] = "toggle" }
 local appLinkRoles = { Top = "top", Bottom = "bottom", Toggle = "toggle" }
 local linkActions = { DO_PUSH = "press", DO_CLICK = "click", DO_RELEASE = "release" }
@@ -127,7 +129,7 @@ local function reportedColor(device, attrs)
 end
 
 function Adapter.new()
-  local self = setmetatable({ generation = 0, connectedPicks = Picks.new() }, Adapter)
+  local self = setmetatable({ generation = 0, connectedPicks = Picks.new(), replacedEvents = Replaced.new() }, Adapter)
   self.connected = Connected.new(function(state)
     local changedTarget = self.targetId ~= state.id
     self.targetId = state.id
@@ -567,34 +569,13 @@ function Adapter:_button(role, action, identity)
   return false
 end
 
-function Adapter.nativeAction(occurrence)
-  if not occurrence.role or Buttons[occurrence.role:upper()] == nil then
-    return
-  end
-  if occurrence.kind == "press" and occurrence.press_count >= 1 and occurrence.press_count <= 3 then
-    -- Light V2 runs the paddle release script for ACTION 2. Let the shared
-    -- gesture registry declare and fire a distinct single tap instead.
-    if occurrence.press_count == 1 and (occurrence.role == "top" or occurrence.role == "bottom") then
-      return
-    end
-    return occurrence.press_count + 1
-  elseif occurrence.kind == "hold_start" then
-    return Buttons.PRESS
-  elseif occurrence.kind == "release" then
-    return Buttons.RELEASE_HOLD
-  end
-end
-
+-- The proxy fires its own Button Events, and operates nothing for them.
 function Adapter:publishNative(occurrence)
-  local action = Adapter.nativeAction(occurrence)
-  if self.destroyed or self.publishingButton or not action then
+  if self.destroyed or self.publishingButton then
     return
   end
   self.publishingButton = true
-  local ok, err = pcall(C4.SendToProxy, C4, ids.proxy, "BUTTON_ACTION", {
-    BUTTON_ID = Buttons[occurrence.role:upper()],
-    ACTION = action,
-  }, "NOTIFY")
+  local ok, err = pcall(native.publish, native, occurrence.paddle, occurrence.kind, occurrence.press_count)
   self.publishingButton = false
   if not ok then
     error(err)

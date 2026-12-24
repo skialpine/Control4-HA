@@ -12,7 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# kind: "suite" (Coordinator, Light, Switch), "endpoint", "variant" (a Fan
+# kind: "suite" (Coordinator, Light, Switch, Relay), "endpoint", "variant" (a Fan
 # speed-count package) or "companion" (HA Media Apps).
 LUA = r"""
 local suite = require("ha.installed-suite")

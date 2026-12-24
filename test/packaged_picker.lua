@@ -5,6 +5,7 @@ return function(family)
   local contract = require("ha.contract")
   local ids = require("ha.identities")
   local Peer = require("coordinator_peer")
+  local domain = family == "light" and "light" or "switch"
   local device, coordinator = C4:GetDeviceID(), 42
   local input = family == "light" and ids.lightCoordinatorBinding or ids.coordinatorBinding
   local sent, failure, source = {}, nil, nil
@@ -42,8 +43,8 @@ return function(family)
           data.catalog = {
             entities = codec.array({
               {
-                entity_id = family .. "." .. name:lower(),
-                domain = family,
+                entity_id = domain .. "." .. name:lower(),
+                domain = domain,
                 name = name,
                 attributes = codec.object({}),
               },

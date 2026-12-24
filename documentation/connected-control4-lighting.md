@@ -31,10 +31,10 @@ Bottom or Toggle Control Link is connected, Automatic directs app commands to
 that Control4 light or group. In **Buttons only**, the app does not control a
 load. Use this mode for a keypad whose taps are programmed independently.
 
-For a five-button wall control, use **Top - 2 taps** to run a scene and **Extra
-4 - 1 tap** for a separate action. For example, connect Bottom Control Link to
-the Stair Lights group for local control and use Extra 4 for a separate scene.
-Each press follows one route.
+For a five-button wall control, use **Top Double Tap** to run a scene and
+**Extra 4 - 1 tap** for a separate action. For example, connect Bottom Control
+Link to the Stair Lights group for local control and use Extra 4 for a separate
+scene. Each press follows one route.
 
 When the wall device reports **Indicator lights** in Device Setup, choose its
 indicator and supported color or brightness. If a second channel is available,

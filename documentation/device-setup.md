@@ -44,16 +44,38 @@ and no load defaults to **Buttons only**.
 
 ### Program button presses
 
-In Composer **Programming**, select the Light or Switch. Choose the button and
-tap count, such as **Top - 1 tap** or **Bottom - 3 taps**. Custom button names
-replace Top and Bottom. Hold and release have separate events. The choices
-follow what HA Gesture Bridge reports. Refresh Composer after choosing a new
-device if its events do not appear.
+In Composer **Programming**, select the Light or Switch.
 
-On a Light, native double taps, triple taps, holds, releases and Toggle button
-actions still run. Assign each action in one place to avoid running it twice. If
-you used release for a single paddle tap, move that action to the matching **1
-tap** event.
+- On a Light, use its own button events: **Pressed**, **Released**, **Single
+  Tap**, **Double Tap** and **Triple Tap** for Top, Bottom and Toggle. A hold
+  runs **Pressed** once, then **Released** when you let go. Other buttons, such
+  as **Extra 1 - 2 taps**, are under **Device Specific Event**.
+- On a Switch, choose the button and tap count, such as **Top - 1 tap** or
+  **Bottom - 3 taps**. Custom button names replace Top and Bottom. Hold and
+  release have separate events.
+
+The choices follow what HA Gesture Bridge reports. Refresh Composer after
+choosing a new device if its events do not appear.
+
+### Move button Programming after an update
+
+Earlier versions gave a Light's Top, Bottom and Toggle buttons a second set of
+events, such as **Top - 1 tap**. Those with a matching event of the Light's own
+no longer run. A Light keeps each one that has actions until you move them:
+
+1. In **Programming**, select the Light and open **Device Specific Event**. Each
+   event to move names its replacement, such as **Top - 1 tap (move to Top
+   Single Tap)**.
+1. Copy its actions to that button event, then delete them from the old one.
+1. With Home Assistant connected, open **Device Setup**. When **Programming to
+   move** is no longer listed, the Light is done.
+
+**Hold Repeat** has no matching event, because **Pressed** runs once for each
+hold. Start the action on **Pressed** and stop it on **Released**.
+
+Actions already on the Light's own button events stay where they are, with one
+exception. If a single tap of Top, Bottom or Toggle ran actions on its
+**Released** event, move them to that button's **Single Tap**.
 
 ### Replace a legacy Home Assistant driver
 

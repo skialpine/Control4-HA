@@ -46,6 +46,11 @@ local function retainedEndpoint(family)
   return package and package.retainsLegacyInput
 end
 
+-- A family without button settings only controls its load.
+local function savedMode(family)
+  return contract.usesButtons(family) and Properties["Button behavior"] or family == "relay" and LOAD_ONLY or AUTO
+end
+
 local function clearSavedSelection(family)
   if
     retainedEndpoint(family)
@@ -130,6 +135,9 @@ function Setup.new(family, publish, adapter)
         adapter:publishNative(occurrence)
       end
     end,
+    replaceNamed = adapter and adapter.replacedEvents and function(...)
+      adapter.replacedEvents:check(...)
+    end,
     onOccurrence = function(occurrence)
       if adapter and adapter.gesture and self.consumer:_current() then
         return adapter:gesture(occurrence)
@@ -199,7 +207,7 @@ function Setup.new(family, publish, adapter)
       return true
     end,
     isCurrent = function()
-      return self.override == (Properties["Button behavior"] or AUTO)
+      return self.override == savedMode(self.family)
     end,
     cleanup = {
       function(reason, entity)
@@ -444,13 +452,13 @@ function Setup:start()
     local label = persist:get("HA.LightOperationMode")
     self.originalMode = Prototype.mode(label) and label or nil
   end
-  if not contract.endpointFamily(self.family) then
+  if contract.usesButtons(self.family) then
     UpdateProperty("Last Gesture", "")
     UpdateProperty("Gesture Count", "0")
     UpdateProperty("Last Sequence", "0")
   end
   local legacyManual = Properties["Manual entity ID"] or ""
-  self.manual, self.override = "", Properties["Button behavior"] or AUTO
+  self.manual, self.override = "", savedMode(self.family)
   self:readLinks()
   local raw = persist:get(KEY, nil, true)
   if
@@ -615,12 +623,12 @@ end
 function Setup:currentEdit(generation)
   return self.generation == generation
     and self.manual == (Properties["Manual entity ID"] or "")
-    and self.override == (Properties["Button behavior"] or AUTO)
+    and self.override == savedMode(self.family)
 end
 
 function Setup:propertyChanged(original)
   local manual = original and Properties["Entity ID"] or Properties["Manual entity ID"] or ""
-  local override = Properties["Button behavior"] or AUTO
+  local override = savedMode(self.family)
   if original then
     -- Composer can replay the old displayed field. An unchanged picker identity
     -- must keep its button source and operating mode.
@@ -811,7 +819,7 @@ function Setup:message(kind, data)
         end
       end
       self.loadFeatures = nil
-      if self.family == "switch" and (data.state == "on" or data.state == "off") then
+      if (self.family == "switch" or self.family == "relay") and (data.state == "on" or data.state == "off") then
         self.loadFeatures = { "On and off" }
       end
     elseif data.entity_id == config.gesture_entity_id then
@@ -923,7 +931,7 @@ function Setup:deviceView()
   local state = {
     can_browse = self.consumer.provider ~= nil,
     helper = self.helper,
-    native_endpoint = contract.endpointFamily(self.family) or nil,
+    native_endpoint = not contract.usesButtons(self.family) or nil,
   }
   local mode = self:mode()
   if not config then
@@ -955,14 +963,15 @@ function Setup:deviceView()
   if self:usesButtons() then
     state.capabilities[#state.capabilities + 1] = "Button presses"
   end
-  local lease = self:indicatorLease()
+  local buttons = contract.usesButtons(self.family)
+  local lease = buttons and self:indicatorLease()
   if lease and self.indicatorRows and #self.indicatorRows > 0 then
     state.capabilities[#state.capabilities + 1] = "Indicator lights"
     state.indicator_lease = lease
     state.indicator_policy = indicatorPrograms.pagePolicy(self)
     state.indicator_following = state.indicator_policy == "single" and indicatorPrograms.following(self) or nil
     state.indicators, state.indicator_signature = indicatorPrograms.pageRows(self)
-  elseif config.device_id or config.gesture_entity_id then
+  elseif buttons and (config.device_id or config.gesture_entity_id) then
     -- A device without a button entity reports through the load it controls.
     local loadEntityId = config.controlled_load and config.controlled_load.entity_id
     local facts = self.consumer.readiness:view(config.gesture_entity_id or loadEntityId)
@@ -1053,7 +1062,7 @@ end
 
 function Setup:view()
   local state = self:deviceView()
-  state.button_behavior_summary = self:buttonBehaviorSummary()
+  state.button_behavior_summary = contract.usesButtons(self.family) and self:buttonBehaviorSummary() or nil
   local adapter = self.adapter
   local target = self:mode() == LOCAL and adapter and adapter.targetState and adapter:targetState()
   if target and target.device and target.device.dims then

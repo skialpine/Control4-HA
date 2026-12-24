@@ -1032,3 +1032,14 @@ Three choices are specific to Home Assistant:
 
 `test_ha_blind_native.lua` runs the adapter against the template's model of the
 blind proxy.
+
+## Extend Template v0.0.17
+
+HA Relay uses `extend.experience` without an app button or Button Links. The
+rules for agents that this project shares with the template and
+Control4-Extend-C4 now come from the template, as `resources/extend/agents.md`.
+
+The release also has the list runner, page requests, naming and update helpers
+that started in this project (`extend.batch`, `ask.js`, `extend.project`,
+`extend.updates` and `extend.paddles`). This project still runs its own versions
+and moves to the shared ones in a later change.
