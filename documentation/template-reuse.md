@@ -1026,7 +1026,8 @@ Three choices are specific to Home Assistant:
   moves. For one that never has, a report outside our own travel shows the blind
   at rest there.
 - The library tells the proxy only of a blind with no stop, so `driver.xml`
-  declares the stop, and the adapter tells it once for each selected cover. An
+  declares the stop. The adapter also tells it at the first state after the
+  driver loads, and when the selected cover or the axis shown changes. An
   earlier revision left the proxy without a stop when the driver was updated.
 
 `test_ha_blind_native.lua` runs the adapter against the template's model of the

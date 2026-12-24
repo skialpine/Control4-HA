@@ -229,7 +229,7 @@ T.truthy("A shade with slats offers the native method", blind.definition.offersP
 local beforeMode = #rig.notes
 selectCoverProperty("Position control", "Open and close")
 T.falsy("Open and close removes intermediate movement", lastNote("SET_HAS_LEVEL", beforeMode).LEVEL_DISCRETE_CONTROL)
-T.eq("Stop remains available in the open and close mode", lastNote("SET_CAN_STOP", beforeMode), nil)
+T.eq("Open and close leaves the stop as it was", lastNote("SET_CAN_STOP", beforeMode), nil)
 T.eq("A partly open cover then shows between its ends, 0 and 2", lastNote("STOPPED", beforeMode), { LEVEL = 1 })
 T.falsy("Intermediate target is refused", ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = 50 }))
 T.eq(

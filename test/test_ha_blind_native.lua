@@ -24,10 +24,10 @@ end
 
 local clock = require("c4_fixtures").virtualClock()
 
-local function start(options)
+local function start()
   Properties["Position control"], Properties["Control method"] = "Automatic", "Automatic"
   require("lib.persist"):reset({ "Blind Travel", "Blind No Stop", "Blind Type" })
-  proxy = FakeProxy.new(options and options.shows or 101)
+  proxy = FakeProxy.new(101)
   rig = fixtures.adapter("ha.blinds-adapter", "cover.study_shade")
   rig.read = 0
 end
@@ -53,8 +53,9 @@ end
 local function target(level)
   return ReceivedFromProxy(5001, "SET_LEVEL_TARGET", { LEVEL_TARGET = level })
 end
-local function answer(failure)
-  local promise = rig.requests[#rig.requests].promise
+-- Answers the newest command, or the one sent `back` commands before it.
+local function answer(failure, back)
+  local promise = rig.requests[#rig.requests - (back or 0)].promise
   if failure then
     promise:reject({ kind = failure })
   else
@@ -97,6 +98,17 @@ for command, service in pairs({ OPEN = "open_cover", UP = "open_cover", CLOSE = 
   T.eq(command .. " runs " .. service, rig.lastRequest().service, service)
 end
 
+T.section("A keypad and a relay move the blind Control4 shows")
+start()
+report("closed", 0)
+told()
+T.truthy("The keypad's Open is taken", ReceivedFromProxy(200, "DO_CLICK", {}))
+T.eq("and shows the travel", told(), { "moving 0>100" })
+report("open", 100)
+told()
+T.truthy("The relay's Close is taken", ReceivedFromProxy(4, "CLOSE"))
+T.eq("and shows the travel", told(), { "moving 100>0" })
+
 T.section("The travel time is learned from the cover")
 start()
 report("closed", 0)
@@ -126,6 +138,17 @@ answer("timeout")
 T.eq("One with no answer may still be moving", told(), { "moving 60>20" })
 clock.run(60000)
 T.eq("and is shown where Home Assistant has it once it stays quiet", told(), { "stopped 60" })
+
+T.section("A command refused after another has followed it")
+start()
+report("open", 60)
+target(20)
+target(40)
+told()
+answer("rejected", 1)
+T.eq("The first one's refusal leaves the second's travel", told(), {})
+answer("rejected")
+T.eq("Both refused, the cover is shown where it was", told(), { "stopped 60" })
 
 T.section("A cover moved from a switch or remote")
 start()
