@@ -3,8 +3,8 @@
 Add the HA Extend Connector and connect it to your Home Assistant installation.
 A new Light or Switch connects automatically when there is only one compatible
 Coordinator. If there are multiple Coordinators, choose the one you want in
-Composer **Connections**. Use the **HA Extend Connector** input on a Light or
-the **HA Suite Coordinator** input on a Switch. Each driver has a **Device
+Composer **Connections**. Use the **Home Assistant Connection** input on a Light
+or the **HA Suite Coordinator** input on a Switch. Each driver has a **Device
 Setup** tab. In native **Properties**, **Selected Device** names the Home
 Assistant selection. **Controls** appears when a wall control operates another
 named light or switch.
