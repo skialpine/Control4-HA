@@ -452,6 +452,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026122401 - 2026-12-24
+
 ### Added
 
 - Added HA Relay, for a Home Assistant switch that another Control4 driver
