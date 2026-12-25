@@ -317,6 +317,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 - Changed the documentation to be shorter, with setup steps first. The **HA
   Extend Quick Start** PDF now fits on two pages.
+- Changed updates to need one file, HA Extend Connector's. It then updates the
+  other drivers from the copies it carries. A later release will list only HA
+  Extend Connector. A project that skips this release must load that one by hand
+  once.
 
 ### Removed
 

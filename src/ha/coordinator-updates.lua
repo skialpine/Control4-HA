@@ -1,8 +1,8 @@
--- HA Extend Connector's driver updates: the template's GitHub updater for
--- the release's drivers, the shared update settings, the drivers this
--- Coordinator carries, and the automatic check every 30 minutes.
+-- HA Extend Connector's driver updates: the template's GitHub updater for the
+-- Coordinator's own file, the shared update settings, the drivers this
+-- Coordinator carries, and the automatic check every 30 minutes. A new
+-- Coordinator updates the other drivers from its copies when it loads.
 local log = require("lib.logging")
-local driverFilenames = require("lib.driver-filenames")
 local githubUpdater = require("ha.rename-updater")
 local updateSettings = require("lib.update-settings")
 local embedded = require("lib.embedded")
@@ -16,7 +16,7 @@ local coordinator = require("ha.identities").packages.coordinator.file
 function UpdateDrivers(forceUpdate)
   log:trace("UpdateDrivers(%s)", forceUpdate)
   githubUpdater
-    :updateAll(DRIVER_GITHUB_REPO, driverFilenames, Properties["Update Channel"] == "Prerelease", forceUpdate)
+    :updateAll(DRIVER_GITHUB_REPO, { coordinator }, Properties["Update Channel"] == "Prerelease", forceUpdate)
     :next(function(updatedDrivers)
       if not IsEmpty(updatedDrivers) then
         log:info("Updated driver(s): %s", table.concat(updatedDrivers, ","))

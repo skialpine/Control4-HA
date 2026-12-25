@@ -893,12 +893,12 @@ T.excludes("saved service data is private", text, "private-json-service-value")
 T.excludes("no secret in diagnostic output", text, "private-coordinator-token")
 T.excludes("no old token in diagnostic output", text, "private-bp-saved-token")
 T.excludes("no private URL in diagnostic output", text, "private-url-token")
-T.section("Update Drivers calls the template updater for the repository's drivers")
+T.section("Update Drivers asks the template updater for the Coordinator's own file only")
 do
   local githubUpdater = require("lib.github-updater")
   local updateAll, calls = githubUpdater.updateAll, {}
   githubUpdater.updateAll = function(_, repo, filenames, includePrereleases, forceUpdate)
-    calls[#calls + 1] = { repo, filenames == require("lib.driver-filenames"), includePrereleases, forceUpdate }
+    calls[#calls + 1] = { repo, filenames, includePrereleases, forceUpdate }
     return require("deferred").new():resolve({})
   end
   local channel = Properties["Update Channel"]
@@ -909,8 +909,8 @@ do
   Properties["Update Channel"] = channel
   githubUpdater.updateAll = updateAll
   T.eq("each run forces the update, with prereleases only on Prerelease", calls, {
-    { "skialpine/Control4-Extend-HA", true, false, true },
-    { "skialpine/Control4-Extend-HA", true, true, true },
+    { "skialpine/Control4-Extend-HA", { "HA.Coordinator.c4z" }, false, true },
+    { "skialpine/Control4-Extend-HA", { "HA.Coordinator.c4z" }, true, true },
   })
 end
 

@@ -1037,6 +1037,13 @@ Three choices are specific to Home Assistant:
 `test_ha_blind_native.lua` runs the adapter against the template's model of the
 blind proxy.
 
+## One file per update
+
+The Coordinator asks `lib.github-updater` for its own file only. `lib.embedded`
+updates the other drivers when the new Coordinator loads, so a release need not
+list them. Releases before this change ask for the file of every installed
+driver and refuse an update that lacks one.
+
 ## Extend Template v0.0.17
 
 HA Relay uses `extend.experience` without an app button or Button Links. The
