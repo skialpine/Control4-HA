@@ -1083,7 +1083,7 @@ commit, which the template may not keep.
 from `ha.contract`, which every driver loads, so the other drivers don't carry
 the library and the Coordinator stays under its size limit.
 
-Four choices are specific to this suite:
+Five choices are specific to this suite:
 
 - A change in Home Assistant that nothing names fires **Locked Manually** or
   **Unlocked Manually**. The library waits up to 1 s for a code use first, which
@@ -1094,6 +1094,10 @@ Four choices are specific to this suite:
   definition's `stopping` hook, so an update is not told to the Lock as a loss.
 - The users read carries a note with what **User Codes** says: who manages the
   users, which locks share them and who waits for the lock.
+- Programming from before the library keeps working: `Lock jammed`,
+  `Lock is jammed` and `Battery Level` stay beside the library's own, and its
+  `Code used` is saved under ID 1003, which `driver.xml` declares, before
+  `lock:start()` makes it.
 
 `test_ha_lock.lua` checks the adapter, and the template's conformance kit runs
 the driver over `test/lock_rigs.lua`.

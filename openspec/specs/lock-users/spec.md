@@ -130,7 +130,7 @@ The app shows only that a user change failed. Every refused user change SHALL ap
 - **THEN** the lock's History shows "Adding Sam failed:" with Home Assistant's reason, from "Control4 app", without reopening Manage Lock
 
 ### Requirement: Who used a code
-When Lock Code Manager reports that a user's code locked or unlocked the lock, the Lock SHALL name that user as the source in History and, when the report comes before Home Assistant reports the change, in Control4's own lock history, and fire a **Code used** Programming event with the user's name and whether they locked or unlocked in variables.
+When Lock Code Manager reports that a user's code locked or unlocked the lock, the Lock SHALL name that user as the source in History and in Control4's own lock history, and fire a **Code used** Programming event with the user's name and whether they locked or unlocked in variables. Control4's own lock history SHALL name the user of a report that comes up to a second after the change only when nothing else names who changed it.
 
 #### Scenario: Code unlocks the lock
 - **WHEN** Alice unlocks the lock with her PIN and Lock Code Manager reports it
@@ -148,28 +148,32 @@ When Lock Code Manager reports that a user's code locked or unlocked the lock, t
 - **WHEN** the lock changes without a Lock Code Manager report
 - **THEN** the source comes from Home Assistant's changed-by value as before and Code used does not fire
 
-#### Scenario: Report after the change
-- **WHEN** Home Assistant reports Alice's unlock a second before Lock Code Manager reports her code use
-- **THEN** Control4's own lock history keeps the changed-by source, History names Alice, and her code use names no later change
+#### Scenario: Report just after the change
+- **WHEN** Home Assistant reports Alice's unlock, naming no one, less than a second before Lock Code Manager reports her code use
+- **THEN** Control4's own lock history and History name Alice, and her code use names no later change
+
+#### Scenario: Report after a change Home Assistant named
+- **WHEN** Home Assistant reports Alice's unlock with a changed-by value before Lock Code Manager reports her code use
+- **THEN** Control4's own lock history keeps the changed-by source, and History names Alice
 
 ### Requirement: User code status in Properties
-The Lock SHALL show in **User codes** whether Lock Code Manager manages the lock, the other locks that share its users, and whether every user is on the lock. When a change has not reached the lock, it SHALL name each user still waiting for it, with their user number.
+The Lock SHALL show in **User Codes** whether Lock Code Manager manages the lock, the other locks that share its users, and whether every user is on the lock. When a change has not reached the lock, it SHALL name each user still waiting for it, with their user number.
 
 #### Scenario: All users on the lock
 - **WHEN** Lock Code Manager reports every slot in step with the lock
-- **THEN** User codes says users are managed by Lock Code Manager and all users are on the lock
+- **THEN** User Codes says users are managed by Lock Code Manager and all users are on the lock
 
 #### Scenario: A user not yet on the lock
 - **WHEN** a slot's PIN has not reached the lock
-- **THEN** User codes says that user, by name and user number, is not yet on the lock
+- **THEN** User Codes says that user, by name and user number, is not yet on the lock
 
 #### Scenario: Shared users
 - **WHEN** the lock's Lock Code Manager entry also lists the back door lock
-- **THEN** User codes says changes here also apply to the back door lock
+- **THEN** User Codes says changes here also apply to the back door lock
 
-### Requirement: Conditional users shown as not active
-A user whose Lock Code Manager condition (such as a schedule) is off SHALL show as not active in Users. Control4 SHALL NOT create or change conditions.
+### Requirement: Conditional users shown as turned on
+A user who is turned on SHALL show as active in Users, even while a Lock Code Manager condition (such as a schedule) keeps their code off, so turning one on is confirmed. Control4 SHALL NOT create or change conditions.
 
 #### Scenario: Schedule off
 - **WHEN** a user's schedule condition is off
-- **THEN** Users shows the user as not active, and turning the user on from Control4 enables the user without changing the condition
+- **THEN** Users shows the user as active while they are turned on, and turning a user on from Control4 changes no condition

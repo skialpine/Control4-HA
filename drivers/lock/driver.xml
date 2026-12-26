@@ -11,8 +11,20 @@
   <modified />
   <minimum_os_version>3.3.0</minimum_os_version>
   <composer_categories><category>Locks</category></composer_categories>
+  <conditionals>
+    <conditional>
+      <id>1000</id>
+      <name>IS_JAMMED</name>
+      <type>SIMPLE</type>
+      <condition_statement>Lock is jammed</condition_statement>
+      <description>Lock is jammed</description>
+      <sort_order>0</sort_order>
+    </conditional>
+  </conditionals>
   <events>
+    <event><id>1000</id><name>Lock jammed</name><description>When NAME reports a jam</description></event>
     <event><id>1002</id><name>Device became unavailable</name><description>When NAME becomes unavailable in Home Assistant</description></event>
+    <event><id>1003</id><name>Code used</name><description>When someone uses their code at NAME. LAST_CODE_USER and LAST_CODE_ACTION say who, and what it did</description></event>
   </events>
   <config>
     <script file="driver.lua" jit="1" />

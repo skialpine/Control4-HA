@@ -31,20 +31,18 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
   links and automatic updates keep working, and the drivers keep their names.
   The ZIP on a release is now `Control4-Extend-HA.zip`.
-- **This breaks compatibility:** Changed HA Lock's Programming. Before updating,
-  write down any actions that use these, then move them:
-  - **Lock jammed** to the Lock's own **Fault** event.
-  - **Code used** to the new event of the same name.
-  - The condition **Lock is jammed** to **is jammed**.
-  - The variable **Battery Level** to **BATTERY_PERCENT**.
 - Changed the names of three HA Lock properties to **Lock State**, **Battery**
   and **User Codes**.
 - Changed HA Lock to confirm a lock or unlock from Control4 once the lock gets
-  there. **Command Outcome** shows the result.
+  there. **Command Outcome** shows the result, or why Home Assistant refused it.
 - Changed HA Lock's Toggle to act on the state Control4 shows, so a second tap
   while the lock moves repeats the first.
-- Changed HA Lock's History to name the user of a code that Home Assistant
-  reports just after the lock changes.
+- Changed Control4's own lock history to name the user of a code that Home
+  Assistant reports just after the lock changes.
+- Changed **Users** to show a user as active when they are turned on, even while
+  a schedule keeps their code off.
+- Changed where the result of a user change shows: the **Last Command Result**
+  property, no longer the variable of the same name.
 - Changed HA Lock to refuse editing or deleting a user that changed or went away
   in Home Assistant after you opened **Users**. Open **Users** again first.
 

@@ -129,41 +129,68 @@ T.eq("the new lock's status", status().LOCK_STATUS, "unlocked")
 T.eq("not the last lock's battery", var("BATTERY_PERCENT"), -1)
 owner:destroy()
 
-T.section("The battery variable and property rows from before the library go")
-values:update("Battery Level", 50, "NUMBER")
+T.section("Programming from before the library keeps working")
+require("lib.persist"):set("Values", nil)
+owner = lock()
+local function jams()
+  local count = 0
+  for _, id in ipairs(rig.events) do
+    count = count + (id == 1000 and 1 or 0)
+  end
+  return count
+end
+rig.send("snapshot", "locked")
+T.eq("no Battery Level until a battery is reported", var("Battery Level"), nil)
+T.eq("Lock is jammed, on a lock that is not", TC.IS_JAMMED(), false)
+rig.send("state", "locked", { lock_battery = 64 })
+T.eq("Battery Level", var("Battery Level"), 64)
+rig.send("state", "jammed", { lock_battery = 64 })
+T.eq("Lock jammed fires", jams(), 1)
+T.eq("Lock is jammed", TC.IS_JAMMED(), true)
+rig.send("state", "jammed", { lock_battery = 63 })
+T.eq("once a jam", jams(), 1)
+rig.send("state", "locked")
+T.eq("a battery no longer reported", var("Battery Level"), -1)
+owner:destroy()
+owner = lock()
+rig.send("snapshot", "jammed")
+T.eq("a jam already there when the driver connects fires nothing", jams(), 0)
+owner:destroy()
+
+T.section("Property rows from before the library are hidden")
 Properties["Battery level"] = "50%"
 owner = lock()
-T.eq("Battery Level is deleted at start", values:getValue("Battery Level").deleted, true)
 T.eq("a row Director kept from the update is hidden", attribs["Battery level"], 1)
 T.eq("one it did not keep is left alone", attribs["User codes"], nil)
 Properties["Battery level"] = nil
 owner:destroy()
 
-T.section("The Code used event from before the library makes way for the library's")
--- As Director does after an in-place update: it still holds the old event, and refuses another with its name.
-local eventNames = { [1003] = "Code used" }
+T.section("The library's Code used is the event driver.xml declares, so its Programming stays")
+-- As Director does: it refuses another event of a declared one's name, and deleting an event deletes its Programming.
+local added, deleted = {}, {}
 local addEvent, deleteEvent = C4.AddEvent, C4.DeleteEvent
-function C4:AddEvent(id, name)
-  for held, taken in pairs(eventNames) do
-    if taken == name and held ~= id then
-      return false
-    end
+function C4:AddEvent(id, name, description)
+  assert(description ~= "", "event description should not be empty")
+  if name == "Code used" then
+    return false
   end
-  eventNames[id] = name
+  added[name] = id
   return true
 end
 function C4:DeleteEvent(id)
-  eventNames[id] = nil
+  deleted[id] = true
 end
-owner = lock()
-local codeUsed = {}
-for id, name in pairs(eventNames) do
-  if name == "Code used" then
-    codeUsed[#codeUsed + 1] = id ~= 1003
-  end
+require("lib.persist"):set("Events", nil)
+for _, start in ipairs({ "the first start", "a later one" }) do
+  added = {}
+  owner = lock()
+  rig.send("snapshot", "locked")
+  owner.lock:used("Alice", "Unlocked")
+  T.eq(start .. ": the declared event fires", rig.events[#rig.events], 1003)
+  T.eq("and is not deleted", deleted[1003], nil)
+  T.eq("with the library's own events", added["Command failed"] ~= nil, true)
+  owner:destroy()
 end
-T.eq("Director holds one, the library's", codeUsed, { true })
-owner:destroy()
 C4.AddEvent, C4.DeleteEvent = addEvent, deleteEvent
 
 T.section("The suite's Last Command Result variable leaves Manage Lock's property alone")
@@ -213,12 +240,15 @@ T.eq("a timeout leaves it to the lock: still pending", var("COMMAND_OUTCOME"), "
 rig.send("state", "locked")
 T.eq("and the lock locking confirms it", var("COMMAND_OUTCOME"), "confirmed")
 ReceivedFromProxy(5001, "UNLOCK")
-pending().promise:reject({ kind = "not_supported" })
+pending().promise:reject({ kind = "rejected" })
 T.eq(
-  "another failure is Home Assistant's refusal",
+  "Home Assistant's refusal ends it, in words",
   var("COMMAND_OUTCOME"),
-  "failed: Home Assistant refused it (not_supported)"
+  "failed: Home Assistant rejected the command. Check the device in Home Assistant."
 )
+rig.send("state", "unlocked")
+held()
+T.eq("so an unlock after it is someone else's", status().MANUAL, "true")
 owner:destroy()
 
 T.section("Losing the lock fires the suite's unavailable event, and commands wait for it")

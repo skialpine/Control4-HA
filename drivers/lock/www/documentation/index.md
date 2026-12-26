@@ -25,26 +25,46 @@ reconnect an existing driver, choose the lock in **Device Setup**.
 **Lock State** in Composer Connections is a relay output for Control4 relay
 drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
 switches the lock. The relay shows closed while Home Assistant reports the lock
-locked and open while it reports it unlocked. In Programming, the Lock's own
-**Lock**, **Unlock** and **Toggle** actions control it. A lock or unlock that no
-Control4 request asked for, such as a key, keypad, thumb turn, the Home
-Assistant app or an automation, also fires the Lock's **Locked manually** or
-**Unlocked manually** event, and its last action names who changed it when Home
-Assistant reports that. Starting the driver fires no lock event.
+locked and open while it reports it unlocked.
 
-The driver's own Programming has the events **Online**, **Offline**, **Low
-battery** (at most once a day), **Command confirmed**, **Command failed**,
-**Code used** and **Device became unavailable**, which fires once when Home
-Assistant stops reporting the lock. Reconnecting fires **Online**, and losing
-the lock fires **Offline**. Its conditions test whether the lock is online,
-locked, unlocked, jammed or low on battery. Its variables are **LOCK_STATE**,
-**ONLINE**, **JAMMED**, **BATTERY_PERCENT** (-1 until Home Assistant reports a
-battery), **LOW_BATTERY**, **COMMAND_OUTCOME** (`none` until the first command,
-then `pending`, `confirmed`, `failed: <reason>` or `expired`; **Command failed**
-fires for both of the last two), **LAST_CODE_USER** and **LAST_CODE_ACTION**.
+## Programming
+
+The Lock's own **Lock**, **Unlock** and **Toggle** actions control it. A lock or
+unlock that no Control4 request asked for, such as a key, keypad, thumb turn,
+the Home Assistant app or an automation, also fires the Lock's **Locked
+Manually** or **Unlocked Manually** event, and its last action names who changed
+it when Home Assistant reports that. Starting the driver fires no lock event.
+
+The driver adds these, with its events under **Device Specific Event**.
+
+Events:
+
+- **Online** and **Offline**: Home Assistant starts or stops reporting the lock.
+- **Low battery**: 25% or less, at most once a day.
+- **Command confirmed** and **Command failed**: whether the lock got where
+  Control4 asked.
+- **Code used**: someone used their code (see Users and History).
+- **Lock jammed**: the same as the Lock's own **Fault**.
+- **Device became unavailable**: Home Assistant reports the lock unavailable.
+
+Conditions: **is online**, **is locked**, **is unlocked**, **is jammed** (or
+**Lock is jammed**) and **has low battery**.
+
+Variables:
+
+- **LOCK_STATE**: `locked`, `unlocked`, `jammed` or `unknown`.
+- **ONLINE**, **JAMMED** and **LOW_BATTERY**: true or false.
+- **BATTERY_PERCENT**: -1 until Home Assistant reports a battery, then the last
+  level it reported. **Battery Level** is the same, but goes back to -1 when
+  Home Assistant stops reporting it.
+- **COMMAND_OUTCOME**: `none` until the first command, then `pending`,
+  `confirmed`, `failed: <reason>` or `expired`.
+- **LAST_CODE_USER** and **LAST_CODE_ACTION**: who used a code last, and what it
+  did.
+
 **Command Outcome** in Properties shows where the last lock or unlock from
-Control4 got to; a command counts as confirmed once the lock reports the state
-it asked for within 30 seconds.
+Control4 got to. `expired` means the lock did not get there within 30 seconds:
+check it in Home Assistant.
 
 ## Showing the lock in the Control4 app
 
@@ -91,16 +111,16 @@ the lock.
 When Lock Code Manager reports that a user's code was used, the Lock fires
 **Code used** in Programming, with the user in **LAST_CODE_USER** and
 **Locked**, **Unlocked** or **Used** (when the lock does not say) in
-**LAST_CODE_ACTION**. The lock change that follows is named after that user;
-when Home Assistant reports the change first, only **History** names them.
+**LAST_CODE_ACTION**. The lock change is named after that user, even when Home
+Assistant reports it up to a second before the code.
 
 **History** lists each time the lock locked, unlocked, opened or jammed in the
 last 7 days, up to 50, newest first, with who made each change: the user whose
 code was used, as Lock Code Manager recorded it in Home Assistant, or who Home
 Assistant reports. If History cannot be read from Home Assistant, it says so in
-its first row. A tap on the lock opens Control4's own history, which names who
-changed it as the lock changed, so a change Home Assistant reported before the
-code use is not named there.
+its first row. A tap on the lock opens Control4's own history, which names the
+user only when the code is reported within a second of the change and Home
+Assistant names no one else.
 
 ## Known limits
 
@@ -115,23 +135,19 @@ code use is not named there.
   empty; Programming cannot give a code for one request.
 - Control4 cannot unlatch a lock; open it from Home Assistant. The lock controls
   show a lock Home Assistant reports open as unlocked.
-- Control4's lock battery badge keeps its last level once Home Assistant stops
-  reporting the battery.
+- When Home Assistant stops reporting the battery, Control4's lock battery
+  badge, **Battery** and **Low Battery** keep their last values.
 
 ## Updating a BP Lock
 
 This driver keeps the BP Lock file name, model, connections and setting names.
 Installing HA Extend Connector updates an existing BP Lock 102 in place. The
-room, connections, Programming on its unavailable event (now **Device became
-unavailable**) and the saved entity are kept. The saved **Lock Code** stays in
-place. After the update, open **Device Setup** to confirm the selected device
-and its current state.
+room, connections, Programming and the saved entity are kept. The saved **Lock
+Code** stays in place. After the update, open **Device Setup** to confirm the
+selected device and its current state.
 
 ## Updating from an earlier HA Lock
 
-Programming that used the HA Lock's **Lock jammed** or **Code used** event, its
-**Lock is jammed** condition or its **Battery Level** variable must be redone
-with the Lock's **Fault** event, **Code used**, the **is jammed** condition and
-**BATTERY_PERCENT**. The old ones are removed. **Lock state** in Properties is
-now **Lock State**, **Battery level** is **Battery**, and **User codes** is
-**User Codes**.
+Programming is kept. In Properties, **Lock state** is now **Lock State**,
+**Battery level** is **Battery**, and **User codes** is **User Codes**.
+**Command Outcome** says why a lock or unlock was refused.

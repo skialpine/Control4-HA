@@ -28,13 +28,9 @@ function M.source(value)
   return Sources.clean(endpointState.safeText(value))
 end
 
--- Why a PIN (a non-empty string) cannot be sent, or nil when it can.
-function M.pinProblem(pin)
-  if not pin:match("^%d+$") then
-    return "A PIN can only contain digits."
-  elseif #pin > M.PIN_MAX then
-    return "A PIN is up to " .. M.PIN_MAX .. " digits."
-  end
+-- Whether a PIN can be sent.
+function M.pin(value)
+  return type(value) == "string" and #value <= M.PIN_MAX and value:match("^%d+$") ~= nil
 end
 
 -- A user's name without surrounding spaces, or nil when it is not one.

@@ -371,7 +371,7 @@ function M.validChange(p)
   if not ACTIONS[p.action] then
     return false
   end
-  if p.pin ~= nil and (type(p.pin) ~= "string" or p.pin == "" or lockRules.pinProblem(p.pin)) then
+  if p.pin ~= nil and not lockRules.pin(p.pin) then
     return false
   end
   if p.name ~= nil and lockRules.name(p.name) ~= p.name then

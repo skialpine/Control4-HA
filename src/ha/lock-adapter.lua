@@ -6,14 +6,24 @@ local codec = require("ha.codec")
 local constants = require("constants")
 local contract = require("ha.contract")
 local Endpoint = require("ha.endpoint-adapter")
+local events = require("lib.events")
 local loadCommand = require("ha.load-command")
 local lockRules = require("ha.lock-rules")
 local Lock = require("lib.lock")
+local programming = require("lib.lock.programming")
 local setupPage = require("ha.setup-page")
 local values = require("lib.values")
 
 -- The suite's event for a device Home Assistant reports unavailable, in every family.
 local UNAVAILABLE_EVENT = 1002
+
+-- What Programming could use before the lock library, whose own items do the same: each stays, under the ID or name
+-- it had, so an update costs an installer no Programming. The library's Fault, is jammed and BATTERY_PERCENT are the
+-- others' equals; its Code used is the declared event itself.
+local JAMMED_EVENT, CODE_USED_EVENT = 1000, 1003
+local CODE_USED_KEY = "code_used"
+local JAMMED_CONDITION = "IS_JAMMED"
+local BATTERY_VARIABLE = "Battery Level"
 
 -- Each lock state Home Assistant reports, with its label, which the suite's State variable and History show,
 -- and for a lock on its way, the way it moves: opening moves toward open, which is unlocked. Where a settled
@@ -51,9 +61,16 @@ local function same(current, previous)
   return current.state == previous.state and current.battery == previous.battery
 end
 
-local function publish(current, _, kind, owner)
+local function publish(current, previous, kind, owner)
   if kind == "lost" then
     C4:FireEventByID(UNAVAILABLE_EVENT)
+  elseif current and previous and kind == "state" and current.state == "jammed" and previous.state ~= "jammed" then
+    C4:FireEventByID(JAMMED_EVENT)
+  end
+  -- Made once a battery is reported; -1 marks a reading that is gone.
+  local battery = current and current.battery
+  if battery or values:getValue(BATTERY_VARIABLE) then
+    values:update(BATTERY_VARIABLE, battery or -1, "NUMBER")
   end
   if not current then
     return owner.lock:lost()
@@ -82,8 +99,8 @@ local function send(owner, cmd)
         cmd.code and "Home Assistant rejected the Lock Code. Check Lock Code in Properties."
           or "Enter the Lock Code in Properties, or set a default code for this lock in Home Assistant."
       )
-    elseif not loadCommand.uncertain(result) then
-      owner.lock:answered(cmd.id, "refused", "Home Assistant refused it (" .. tostring(result) .. ")")
+    elseif result == "rejected" or not loadCommand.uncertain(result) then
+      owner.lock:answered(cmd.id, "refused", setupPage.explainCommand(result))
     end
   end)
   if sent == false then
@@ -248,22 +265,35 @@ end
 -- property's row across an in-place update, so a row still there is hidden.
 local RETIRED_PROPERTIES = { "Lock state", "Battery level", "User codes" }
 
--- The Code used event driver.xml declared before the lock library. After an in-place update Director still holds its
--- name, though Composer no longer lists it, and refuses the library's event of the same name (seen on OS 3.4.3).
-local RETIRED_CODE_USED = 1003
+-- The library's Code used is the event driver.xml declares, and always has: saved here under its ID, which lib.events
+-- then fires. One the library made would need the declared one deleted, as Director refuses two of a name, and
+-- deleting it deletes the Programming under it (both seen on OS 3.4.3).
+local function keepCodeUsed()
+  local saved = events:getEvents()
+  if Select(saved, programming.NAMESPACE, CODE_USED_KEY) ~= nil then
+    return
+  end
+  for _, event in ipairs(programming.EVENTS) do
+    if event.key == CODE_USED_KEY then
+      saved[programming.NAMESPACE] = saved[programming.NAMESPACE] or {}
+      saved[programming.NAMESPACE][event.key] =
+        { eventId = CODE_USED_EVENT, name = event.name, description = event.description }
+      events:_saveEvents(saved)
+    end
+  end
+end
 
 local function install(owner)
-  -- The battery's variable before the lock library, whose BATTERY_PERCENT replaces it.
-  local battery = values:getValue("Battery Level")
-  if battery and not battery.deleted then
-    values:delete("Battery Level")
-  end
   for _, name in ipairs(RETIRED_PROPERTIES) do
     if Properties[name] ~= nil then
       C4:SetPropertyAttribs(name, constants.HIDE_PROPERTY)
     end
   end
-  C4:DeleteEvent(RETIRED_CODE_USED)
+  owner:handle(TC, JAMMED_CONDITION, function()
+    local state = owner:confirmed()
+    return state ~= nil and state.state == "jammed"
+  end)
+  keepCodeUsed()
   owner.lock:start()
 end
 

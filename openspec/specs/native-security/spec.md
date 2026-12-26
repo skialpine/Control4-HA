@@ -7,7 +7,7 @@ Give Control4 users full control of a Home Assistant lock: every action the lock
 ## Requirements
 
 ### Requirement: Lock control in every state
-Lock SHALL keep showing the last settled locked or unlocked state while Home Assistant reports the lock locking, unlocking or opening, and SHALL name the movement in **Lock State** in Properties. A lock Home Assistant reports as unknown takes no commands, like every device in the suite, and Last Command Result says why.
+Lock SHALL keep showing the last settled locked or unlocked state while Home Assistant reports the lock locking, unlocking or opening, and SHALL name the movement in **Lock State** in Properties. A lock Home Assistant reports as unknown takes no commands, like every device in the suite, and **Command Outcome** says why.
 
 #### Scenario: A lock is mid-movement
 - **WHEN** Home Assistant reports the lock as locking after it was unlocked
@@ -23,6 +23,17 @@ Toggle SHALL act on the state Control4 shows: it unlocks a lock shown locked, an
 #### Scenario: Toggle on a jammed lock
 - **WHEN** a user toggles a lock that Home Assistant reports jammed
 - **THEN** Lock sends a lock request to Home Assistant
+
+### Requirement: An update keeps the Lock's Programming
+An in-place update from an earlier HA Lock SHALL keep the Programming that uses its **Lock jammed**, **Code used** and **Device became unavailable** events, its **Lock is jammed** condition and its **Battery Level** variable, under the IDs they had, and that Programming SHALL keep running. A new Lock SHALL offer the same items.
+
+#### Scenario: Programming on an earlier event
+- **WHEN** a project has actions on **Code used** and the Lock is updated
+- **THEN** the actions run the next time someone uses their code
+
+#### Scenario: Programming that tests the battery
+- **WHEN** a project tests **Battery Level** and the Lock is updated
+- **THEN** the test and the actions under it remain and use the current reading
 
 ### Requirement: Who changed the lock
 Lock SHALL tell Control4 whether each locked or unlocked change came from a Control4 request or from anywhere else, such as a key, keypad, thumb turn, the Home Assistant app or an automation, so Control4's manually locked and manually unlocked events fire for changes Control4 did not ask for. The first state after the driver starts or reconnects SHALL NOT fire a lock movement event.
