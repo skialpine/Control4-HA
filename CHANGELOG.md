@@ -20,6 +20,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026122501 - 2026-12-25
+
 ### Changed
 
 - Changed the documentation to be shorter, with setup steps first. The **HA
