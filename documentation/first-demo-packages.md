@@ -861,7 +861,7 @@ manifest and driver files through its Pre-release check. On 2026-11-19, the
 installed Coordinator reported that the preview was older than the installed
 suite and that Production had no release. Both checks kept the Coordinator
 connected to Home Assistant. The original release channel was restored.
-[Published preview](https://github.com/skialpine/Control4-HA/releases/tag/v2026111823-beta.1)
+[Published preview](https://github.com/skialpine/Control4-Extend-HA/releases/tag/v2026111823-beta.1)
 
 The Light also received the four existing indicator programming commands on
 Director. Five requests each verified current color, brightness, behavior and

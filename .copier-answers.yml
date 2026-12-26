@@ -12,7 +12,7 @@ icon_style: shaped
 numbered_releases: true
 primary_color: '#109EFF'
 project_description: Home Assistant Coordinator, Light and Switch for Control4
-project_name: Control4-HA
+project_name: Control4-Extend-HA
 readme_driver_slug: root
 repo_visibility: public
 stale_issues: false

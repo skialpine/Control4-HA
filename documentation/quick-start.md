@@ -36,8 +36,8 @@ Drivers** in the HA Extend Connector documentation before you install.
 <!-- #else -->
 
 1. Download `HA.Coordinator.c4z` from the latest
-   [release](https://github.com/skialpine/Control4-HA/releases/latest). Ignore
-   any other driver file there.
+   [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
+   Ignore any other driver file there.
 
 <!-- #endif -->
 
@@ -64,11 +64,11 @@ Drivers** in the HA Extend Connector documentation before you install.
 
 ## If something stops you
 
-| What you see                       | What to do                                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Driver Status is not **Connected** | Check the host, protocol and token. Open the same address in a browser on the same network.                        |
-| A device is missing                | Refresh the list. Only [supported devices](https://github.com/skialpine/Control4-HA#supported-devices) are listed. |
-| The new device does not respond    | Open its **Device Setup** tab. The status says what to do.                                                         |
+| What you see                       | What to do                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Driver Status is not **Connected** | Check the host, protocol and token. Open the same address in a browser on the same network.                               |
+| A device is missing                | Refresh the list. Only [supported devices](https://github.com/skialpine/Control4-Extend-HA#supported-devices) are listed. |
+| The new device does not respond    | Open its **Device Setup** tab. The status says what to do.                                                                |
 
 ## Next steps
 
