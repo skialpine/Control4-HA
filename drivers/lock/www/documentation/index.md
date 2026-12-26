@@ -45,7 +45,8 @@ Events:
   Control4 asked.
 - **Code used**: someone used their code (see Users and History).
 - **Lock jammed**: the same as the Lock's own **Fault**.
-- **Device became unavailable**: Home Assistant reports the lock unavailable.
+- **Device became unavailable**: Home Assistant stops reporting the lock, or the
+  connection to it drops.
 
 Conditions: **is online**, **is locked**, **is unlocked**, **is jammed** (or
 **Lock is jammed**) and **has low battery**.
@@ -55,8 +56,8 @@ Variables:
 - **LOCK_STATE**: `locked`, `unlocked`, `jammed` or `unknown`.
 - **ONLINE**, **JAMMED** and **LOW_BATTERY**: true or false.
 - **BATTERY_PERCENT**: -1 until Home Assistant reports a battery, then the last
-  level it reported. **Battery Level** is the same, but goes back to -1 when
-  Home Assistant stops reporting it.
+  level it reported. **Battery Level** appears once a battery is reported, and
+  goes back to -1 when Home Assistant stops reporting it.
 - **COMMAND_OUTCOME**: `none` until the first command, then `pending`,
   `confirmed`, `failed: <reason>` or `expired`.
 - **LAST_CODE_USER** and **LAST_CODE_ACTION**: who used a code last, and what it
@@ -111,16 +112,15 @@ the lock.
 When Lock Code Manager reports that a user's code was used, the Lock fires
 **Code used** in Programming, with the user in **LAST_CODE_USER** and
 **Locked**, **Unlocked** or **Used** (when the lock does not say) in
-**LAST_CODE_ACTION**. The lock change is named after that user, even when Home
-Assistant reports it up to a second before the code.
+**LAST_CODE_ACTION**. The lock change is named after that user.
 
 **History** lists each time the lock locked, unlocked, opened or jammed in the
 last 7 days, up to 50, newest first, with who made each change: the user whose
 code was used, as Lock Code Manager recorded it in Home Assistant, or who Home
 Assistant reports. If History cannot be read from Home Assistant, it says so in
 its first row. A tap on the lock opens Control4's own history, which names the
-user only when the code is reported within a second of the change and Home
-Assistant names no one else.
+user too. If Home Assistant reports the change before the code, it does so only
+when the code follows within a second and Home Assistant names no one else.
 
 ## Known limits
 
@@ -148,6 +148,7 @@ selected device and its current state.
 
 ## Updating from an earlier HA Lock
 
-Programming is kept. In Properties, **Lock state** is now **Lock State**,
-**Battery level** is **Battery**, and **User codes** is **User Codes**.
-**Command Outcome** says why a lock or unlock was refused.
+Programming is kept. The **Last Command Result** variable no longer shows user
+changes; the property of that name does. In Properties, **Lock state** is now
+**Lock State**, **Battery level** is **Battery**, and **User codes** is **User
+Codes**. **Command Outcome** says why a lock or unlock was refused.

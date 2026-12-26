@@ -1097,7 +1097,8 @@ Five choices are specific to this suite:
 - Programming from before the library keeps working: `Lock jammed`,
   `Lock is jammed` and `Battery Level` stay beside the library's own, and its
   `Code used` is saved under ID 1003, which `driver.xml` declares, before
-  `lock:start()` makes it.
+  `lock:start()` makes it. `lib.events` has no public way to take a declared
+  event's ID, so the adapter calls its private `_saveEvents`.
 
 `test_ha_lock.lua` checks the adapter, and the template's conformance kit runs
 the driver over `test/lock_rigs.lua`.
