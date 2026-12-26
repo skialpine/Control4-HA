@@ -1062,3 +1062,43 @@ The Coordinator uses `extend.updates` instead of its own copy. The release also
 adds `resources/extend/connector-only.mk`, which this project will include once
 a stable release updates from one file. This project doesn't use
 `extend.keypad_lights`, which can now show a state on an older dimmer's buttons.
+
+## Lock library
+
+The Copier answers add `lock`, so HA Lock uses the template's `lib.lock` for its
+proxy, relay, commands, battery, Programming and Manage Lock. `ha.lock-adapter`
+is the adapter. It decodes the Home Assistant entity and gives the library its
+users, user changes and History from Lock Code Manager. `ha.lock-manage` and
+`ha.lock-sources` are gone.
+
+**No template release has the library yet.** It comes from
+[pull request 345](https://github.com/finitelabs/control4-driver-template/pull/345)
+at `59374f3`, which is v0.10.30 plus the library, so `_commit` in
+`.copier-answers.yml` names that commit. Every copy is as delivered. Take the
+library from the first release that has it, and check what changed since
+`59374f3`. Use `copier recopy` for that step: `copier update` also needs the old
+commit, which the template may not keep.
+
+`ha.lock-rules` holds what the Lock and the Coordinator agree on. It is apart
+from `ha.contract`, which every driver loads, so the other drivers don't carry
+the library and the Coordinator stays under its size limit.
+
+Five choices are specific to this suite:
+
+- A change in Home Assistant that nothing names fires **Locked Manually** or
+  **Unlocked Manually**. The library waits up to 1 s for a code use first, which
+  Home Assistant reports just after the change.
+- `lock:rebound()` runs when a different entity is bound, through the endpoint
+  definition's `bound` hook, so nothing of the last lock shows on the new one.
+- `lock:stop()` runs first when the driver goes away, through the endpoint
+  definition's `stopping` hook, so an update is not told to the Lock as a loss.
+- The users read carries a note with what **User Codes** says: who manages the
+  users, which locks share them and who waits for the lock.
+- Programming from before the library keeps working: `Lock jammed`,
+  `Lock is jammed` and `Battery Level` stay beside the library's own, and its
+  `Code used` is saved under ID 1003, which `driver.xml` declares, before
+  `lock:start()` makes it. `lib.events` has no public way to take a declared
+  event's ID, so the adapter calls its private `_saveEvents`.
+
+`test_ha_lock.lua` checks the adapter, and the template's conformance kit runs
+the driver over `test/lock_rigs.lua`.

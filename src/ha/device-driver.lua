@@ -566,6 +566,11 @@ local function installLifecycle(driver)
     showManaged(driver)
   end
   function OnDriverDestroyed()
+    -- A family that tells a proxy stops first, so tearing the transport down below is not reported as a loss.
+    local definition = driver.adapter and driver.adapter.definition
+    if definition and definition.stopping then
+      definition.stopping(driver.adapter)
+    end
     -- Variable values still waiting under write-behind reach storage first.
     persist:flush()
     foundation.destroy()

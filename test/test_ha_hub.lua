@@ -1209,6 +1209,11 @@ do
   local slow = operation(f, a, "install_apps", "media_player.lab", { files = files })
   clock.run(45000)
   T.eq("an install with no answer times out", slow.failure, { kind = "timeout" })
+  local missing = operation(f, a, "install_apps", "media_player.lab", { files = files })
+  answer:resolve({})
+  T.eq("an install that leaves the file out of the driver store is reported as failed", missing.failure, {
+    kind = "request_failed",
+  })
   InstallDrivers = savedInstall
   f.close()
 end
@@ -2812,7 +2817,7 @@ do
     "1Alice2Bob"
   )
   T.eq("a user whose condition is off is not active", got.users and got.users[2].active, false)
-  T.eq("and only what Users shows reaches the child", got.users and got.users[2].enabled, nil)
+  T.eq("but turned on, which Users shows", got.users and got.users[2].enabled, true)
   T.eq("and in step with the lock", got.users and got.users[1].in_sync, true)
   T.eq(
     "each user's PIN as Lock Code Manager holds it, and none that is not digits",
@@ -2860,7 +2865,7 @@ do
   T.eq(
     "and a change there says Lock Code Manager does not manage the lock",
     absentChange.value and absentChange.value.refused,
-    require("ha.contract").LOCK_NOT_MANAGED
+    require("ha.lock-rules").NOT_MANAGED
   )
 
   -- A lock in two entries: each entry's users, each changed in its own entry.
@@ -3021,7 +3026,7 @@ do
   T.eq(
     "a lock no entry lists is not managed",
     noEntry.value and noEntry.value.refused,
-    require("ha.contract").LOCK_NOT_MANAGED
+    require("ha.lock-rules").NOT_MANAGED
   )
 
   local fresh = read({ read = "lock_users" })

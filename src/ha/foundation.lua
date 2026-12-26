@@ -72,7 +72,7 @@ function M.init(family, address, restoreVariables)
     M.publishAddress(address)
   end
   for _, variable in ipairs(identities.variables) do
-    values:update(variable.name, variable.initial, variable.kind)
+    values:update(variable.name, variable.initial, variable.kind, nil, nil, variable.options)
   end
 end
 

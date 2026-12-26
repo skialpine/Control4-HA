@@ -12,10 +12,10 @@
 -- slot Lock Code Manager does not manage on that lock is refused before
 -- anything is sent.
 local codec = require("ha.codec")
-local contract = require("ha.contract")
 local deferred = require("deferred")
 local endpointState = require("ha.endpoint-state")
-local lockSources = require("ha.lock-sources")
+local lockRules = require("ha.lock-rules")
+local Sources = require("lib.lock.sources")
 
 local M = {}
 
@@ -56,6 +56,9 @@ function M.lockSlots(event)
         entry = slot.config_entry_id,
         pin = type(slot.configured_code) == "string" and slot.configured_code:match("^%d+$") or nil,
         active = slot.active == true,
+        -- Turned on, whether or not its conditions (such as a schedule) let
+        -- it work now; a Lock Code Manager without the field gives active.
+        enabled = slot.enabled == true or (slot.enabled == nil and slot.active == true),
         in_sync = slot.in_sync ~= false,
       }
     end
@@ -183,6 +186,7 @@ function M.users(entity, p, context)
           name = user.name,
           pin = reveal and user.pin or nil,
           active = user.active,
+          enabled = user.enabled,
           in_sync = user.in_sync,
         })
       end
@@ -274,7 +278,7 @@ end
 
 -- The most changes a lock's history returns, newest first: enough for the
 -- Lock's settled changes with the moves between them.
-local HISTORY_MAX = 4 * contract.LOCK_HISTORY_ITEMS
+local HISTORY_MAX = 4 * lockRules.HISTORY_ITEMS
 
 -- The lock's changes since `p.since`, newest first, each named by who made it:
 -- the user whose code Lock Code Manager recorded just before, else the lock's
@@ -306,7 +310,7 @@ function M.history(entity, p, context)
         for _, row in ipairs(codec.isArray(rows) and rows or {}) do
           local at = codec.isObject(row) and (tonumber(row.lc) or tonumber(row.lu))
           if at and type(row.s) == "string" and row.s ~= "" then
-            local by = lockSources.changedBy(codec.isObject(row.a) and row.a.changed_by)
+            local by = lockRules.source(codec.isObject(row.a) and row.a.changed_by)
             local last = found[#found]
             if last and last.state == row.s and last.at == at then
               last.by = last.by or by
@@ -320,10 +324,19 @@ function M.history(entity, p, context)
         for index = #found, math.max(1, #found - HISTORY_MAX + 1), -1 do
           newest[#newest + 1] = found[index]
         end
-        lockSources.name(newest, codeUses(reply, events, entity))
+        -- A code use names the change it made before the lock's own changed-by does.
+        local entries, uses = {}, {}
+        for index, change in ipairs(newest) do
+          entries[index] = { at = change.at, status = lockRules.SETTLED[change.state] }
+        end
+        for index, use in ipairs(codeUses(reply, events, entity)) do
+          uses[index] = { user = use.user, operation = use.operation, at = use.at * 1000 }
+        end
+        Sources.name(entries, uses)
         local changes = {}
         for index, change in ipairs(newest) do
-          changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = change.by })
+          local by = entries[index].source or change.by
+          changes[index] = codec.object({ state = change.state, at = math.floor(change.at), by = by })
         end
         return codec.object({ changes = codec.array(changes) })
       end)
@@ -358,10 +371,10 @@ function M.validChange(p)
   if not ACTIONS[p.action] then
     return false
   end
-  if p.pin ~= nil and (type(p.pin) ~= "string" or p.pin == "" or contract.lockPinProblem(p.pin)) then
+  if p.pin ~= nil and not lockRules.pin(p.pin) then
     return false
   end
-  if p.name ~= nil and contract.lockName(p.name) ~= p.name then
+  if p.name ~= nil and lockRules.name(p.name) ~= p.name then
     return false
   end
   if p.enabled ~= nil and type(p.enabled) ~= "boolean" then
@@ -424,7 +437,7 @@ function M.change(entity, p, context)
   local function failed(failure)
     local kind = type(failure) == "table" and failure.kind
     if notManaged(failure) then
-      return refused(contract.LOCK_NOT_MANAGED)
+      return refused(lockRules.NOT_MANAGED)
     elseif kind == "timeout" or kind == "disconnected" or kind == "retired" then
       -- Not a refusal: the change may still have been made.
       error(failure, 0)
@@ -436,7 +449,7 @@ function M.change(entity, p, context)
       -- A new user goes to the lock's first entry.
       return entriesFor(entity, found, context):next(function(entries)
         if #entries == 0 then
-          return refused(contract.LOCK_NOT_MANAGED)
+          return refused(lockRules.NOT_MANAGED)
         end
         local user = { name = p.name, enabled = p.enabled ~= false, pin = p.pin }
         return context

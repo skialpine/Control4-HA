@@ -20,11 +20,38 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Added
+
+- Added the HA Lock events **Online**, **Offline**, **Low battery**, **Command
+  confirmed** and **Command failed**, alongside the Lock's own **Locked** and
+  **Unlocked** events.
+
 ### Changed
 
 - Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
   links and automatic updates keep working, and the drivers keep their names.
   The ZIP on a release is now `Control4-Extend-HA.zip`.
+- Changed the names of three HA Lock properties to **Lock State**, **Battery**
+  and **User Codes**.
+- Changed HA Lock to confirm a lock or unlock from Control4 once the lock gets
+  there. **Command Outcome** shows the result, or why Home Assistant refused it.
+- Changed HA Lock's Toggle to act on the state Control4 shows, so a second tap
+  while the lock moves repeats the first.
+- Changed Control4's own lock history to name the user of a code that Home
+  Assistant reports just after the lock changes.
+- Changed **Users** to show a user as active when they are turned on, even while
+  a schedule keeps their code off.
+- Changed where the result of a user change shows: the **Last Command Result**
+  property, no longer the variable of the same name.
+- Changed HA Lock to refuse editing or deleting a user that changed or went away
+  in Home Assistant after you opened **Users**. Open **Users** again first.
+
+### Fixed
+
+- Fixed HA Lock showing the last lock's state, battery, users or History after
+  you choose a different Home Assistant lock.
+- Fixed HA Lock putting back an old PIN when you saved a user whose PIN had
+  changed in Home Assistant while **Users** was open.
 
 ## v2026122502 - 2026-12-25
 
