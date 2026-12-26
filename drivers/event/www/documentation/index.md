@@ -1,8 +1,10 @@
-# Home Assistant Event
+# <span style="color:#109EFF">Home Assistant Event</span>
 
-Use Quick Setup on the Home Assistant Coordinator to add an event entity, such
-as a doorbell or a remote's button, to a Control4 room. To choose a different
-entity later, open **Device Setup** on the driver.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+Use Quick Setup on HA Extend Connector to add an event entity, such as a
+doorbell or a remote's button, to a Control4 room. To choose a different entity
+later, open **Device Setup** on the driver.
 
 The driver adds one Programming event for each event type the entity reports,
 such as **pressed** or **double_press**, and runs it once each time Home

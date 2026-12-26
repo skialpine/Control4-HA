@@ -1,4 +1,6 @@
-# Home Assistant Alarm Panel
+# <span style="color:#109EFF">Home Assistant Alarm Panel</span>
+
+<!-- #embed ../../../../documentation/from-connector.md -->
 
 Choose an alarm in Device Setup and assign its security partition to the desired
 room in Composer. Use the room's security controls to arm or disarm the alarm.
@@ -8,10 +10,8 @@ reports its supported arm modes in Control4 Programming.
 Control4 displays the state reported by Home Assistant, including arming, armed,
 disarmed, entry delay, and triggered.
 
-Use **Quick Setup** on the HA Extend Connector to add the driver in a room.
-Check the room's security controls and the code prompt before relying on the
-alarm.
-[Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
+Use **Quick Setup** on HA Extend Connector to add the driver in a room. Check
+the room's security controls and the code prompt before relying on the alarm.
 
 Under **Properties**, **Alarm zones** selects Home Assistant Binary Sensor
 drivers to show as zones on the security panel; each zone follows its sensor.
@@ -20,10 +20,11 @@ while the alarm arms and before it sounds, since Home Assistant does not report
 them. The **Offer arm** settings turn off arm modes you do not want used; they
 cannot add a mode Home Assistant does not support. Control4's keypad always
 lists every arm mode; choosing one that is off or unsupported fails, and the
-keypad says arming failed. **Last Command Result** says why a request failed,
-such as a mode that is off, a missing or rejected code, or a lost connection.
-**Require code to arm** can follow Home Assistant or always or never ask for a
-code, and an optional **Alarm Code** is sent when the keypad sends none.
+keypad says arming failed. The **Last Command Result** variable says why a
+request failed, such as a mode that is off, a missing or rejected code, or a
+lost connection. **Require code to arm** can follow Home Assistant or always or
+never ask for a code, and an optional **Alarm Code** is sent when the keypad
+sends none.
 
 In Programming, **Exit delay started**, **Exit delay ended**, **Entry delay
 started** and **Entry delay ended** follow the alarm's delays, and **Device
@@ -39,10 +40,10 @@ unavailable** in Properties. Armed notifies once the exit delay ends.
 ## Updating a BP Alarm Panel
 
 This driver keeps the BP Alarm Panel file name, model, connections and setting
-names. Importing it updates an existing BP Alarm Panel 101 or 102 in place. The
-room, connections and Programming are kept, and the saved entity remains
-selected. The partition room selection is kept. After the update, open **Device
-Setup** to confirm the selected device and its current state.
+names. Installing HA Extend Connector updates an existing BP Alarm Panel 101 or
+102 in place. The room, connections and Programming are kept, and the saved
+entity remains selected. The partition room selection is kept. After the update,
+open **Device Setup** to confirm the selected device and its current state.
 
 ## Moving from the older suite Alarm
 

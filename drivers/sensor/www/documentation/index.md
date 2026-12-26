@@ -1,10 +1,12 @@
-# Home Assistant Sensor
+# <span style="color:#109EFF">Home Assistant Sensor</span>
 
-Use Quick Setup on the Home Assistant Coordinator to add the sensor to a
-Control4 room. Open **Device Setup** on this driver to choose a different
-measurement later. **Reading** in Composer shows the confirmed value and the
-unit reported by Home Assistant. Choose **Refresh Sensor** in Actions to request
-the latest reading for the selected sensor.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+Use Quick Setup on HA Extend Connector to add the sensor to a Control4 room.
+Open **Device Setup** on this driver to choose a different measurement later.
+**Reading** in Composer shows the confirmed value and the unit reported by Home
+Assistant. Choose **Refresh Sensor** in Actions to request the latest reading
+for the selected sensor.
 
 In Composer **Connections**, use **Temperature Value** for a compatible
 temperature input or **Humidity** for a compatible humidity input. The **Sensor

@@ -1,7 +1,9 @@
-# Home Assistant Fan
+# <span style="color:#109EFF">Home Assistant Fan</span>
 
-Use Quick Setup on the Home Assistant Coordinator to add the fan to a Control4
-room. Open **Device Setup** on the fan to choose a different device.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+Use Quick Setup on HA Extend Connector to add the fan to a Control4 room. Open
+**Device Setup** on the fan to choose a different device.
 
 In the Control4 app, the fan appears in its room's **Lights** menu, as
 Control4's own fans do, not under **Comfort**. To show or hide it, open the
@@ -47,10 +49,10 @@ presets.
 ## Updating a BP Fan
 
 This driver keeps the BP Fan's file name, model, connections and setting names.
-Importing it updates an existing BP Fan in place, including the 3-, 4-, 5-, 6-
-and 9-speed packages, each under its own file name. The room, connections and
-Programming are kept, and the saved fan entity remains selected. Each updated
-fan keeps its package's speed count, so saved speed Programming sets the same
-percentage, and **Toggle and button speed** is set to full speed as before.
-After the update, open **Device Setup** to confirm the selected fan and its
-current state.
+Installing HA Extend Connector updates an existing BP Fan in place, including
+the 3-, 4-, 5-, 6- and 9-speed packages, each under its own file name. The room,
+connections and Programming are kept, and the saved fan entity remains selected.
+Each updated fan keeps its package's speed count, so saved speed Programming
+sets the same percentage, and **Toggle and button speed** is set to full speed
+as before. After the update, open **Device Setup** to confirm the selected fan
+and its current state.

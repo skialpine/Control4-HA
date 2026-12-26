@@ -20,6 +20,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Changed the documentation to be shorter, with setup steps first. The **HA
+  Extend Quick Start** PDF now fits on two pages.
+
+### Removed
+
+- Removed the Installation Manual PDF. It repeated the drivers' own guides,
+  which each release attaches as PDFs.
+
 ### Fixed
 
 - Fixed a blank **Button Capabilities** on an HA Light whose device reports no
@@ -230,14 +240,14 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - Guided migration of an earlier HA Switch finishes again. It had stopped before
   moving control with "The old driver remains in place", because it counted the
   old switch's own Home Assistant connection as a connection left behind.
-- An older Chowmain fan for a fan that oscillates can be migrated. Its unused
+- An older legacy fan for a fan that oscillates can be migrated. Its unused
   Oscillation connection used to stop the migration with "a connection Quick
   Setup does not recognize".
-- Migrating an older Chowmain Climate moves its thermostat's room temperature
-  connections to the new thermostat, and an older Chowmain Humidifier moves its
-  room temperature control. The migration used to stop and ask for a review of
-  them in Composer. The new Humidifier reports no temperature, so the room's
-  temperature link stays with the old driver and goes when you remove it.
+- Migrating a legacy Climate moves its thermostat's room temperature connections
+  to the new thermostat, and a legacy Humidifier moves its room temperature
+  control. The migration used to stop and ask for a review of them in Composer.
+  The new Humidifier reports no temperature, so the room's temperature link
+  stays with the old driver and goes when you remove it.
 - Quick Setup no longer offers to migrate an older driver with a connection it
   cannot move. It says to remove that connection in Composer first. Such a
   migration used to start and then stop with no way to finish.
@@ -424,9 +434,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 - **Check for driver updates** no longer stops partway when Director reloads a
   driver without confirming it; it checks that the new version is running and
   goes on.
-- When an old Chowmain mini-app is connected to an App input of HA Media Apps,
-  the migration's result now says so instead of reporting the input as
-  unconnected.
+- When a legacy mini-app is connected to an App input of HA Media Apps, the
+  migration's result now says so instead of reporting the input as unconnected.
 - Migrating an older suite Apple TV player finds Control4's Apple TV Universal
   Minidriver for its Apple TV+ mini-app, which Home Assistant lists as TV.
 - A migration waiting for Universal Minidrivers to be added in Composer now

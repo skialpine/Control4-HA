@@ -1,4 +1,8 @@
-# Home Assistant Media Apps
+# <span style="color:#109EFF">Home Assistant Media Apps</span>
+
+> [!NOTE]
+> HA Extend Connector contains this driver. It is added from the Media Player's
+> **Device Setup**. Don't load this driver's own file.
 
 Connects Media Apps to one Home Assistant Media Player. Each Media App puts one
 service, such as Netflix or HBO Max, in the room. Selecting it opens that app on
@@ -23,7 +27,7 @@ A room uses one of two setups. Choose by what plays video in the room.
 Use this when the suite's Media Player is the only driver for the Apple TV or
 Android TV. For a new room:
 
-1. In the Coordinator's **Quick Setup**, add the Media Player to the room.
+1. In **Quick Setup** on HA Extend Connector, add the Media Player to the room.
 1. In Composer **Connections**, connect the Media Player's **Video output** to
    the TV's or receiver's video input, and its **Audio output** to the
    receiver's audio input. Connect its **Room Audio** to the room's **Audio

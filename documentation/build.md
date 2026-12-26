@@ -19,13 +19,11 @@ keys or support secrets.
 
 `Makefile.local` adds the suite's steps to the template's targets:
 
-- `docs` also builds the Quick Start and Installation Manual PDFs from
-  `documentation/manuals/`, so `dist/oss/docs` and the release ZIP carry them
-  beside each driver's PDF.
+- `EXTRA_DOCS` names the Quick Start, `documentation/quick-start.md`, which the
+  template's `docs` target builds beside each driver's PDF.
 - `package` first copies `NOTICE` and the xml2lua license into every package.
 - `verify` also boots every package (`tools/check_packages.py`), checks the
-  identities, notices and the copies the Coordinator carries, and checks both
-  manual PDFs.
+  identities, notices and the copies the Coordinator carries.
 
 The build writes every `.c4z` to `dist/oss/c4z`, the PDFs to `dist/oss/docs`,
 and `dist/oss/Control4-HA.zip` with both. The Coordinator package carries the
@@ -57,4 +55,4 @@ rewrites it with the project's own content.
 ## Check for a driver release
 
 Installers update the suite from the Coordinator. See
-[Update the drivers](updates.md).
+[Updating the Drivers](../drivers/coordinator/www/documentation/index.md).

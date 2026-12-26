@@ -1,8 +1,10 @@
-# Home Assistant Thermostat
+# <span style="color:#109EFF">Home Assistant Thermostat</span>
 
-In the Home Assistant Coordinator, open **Quick Setup** and choose
-**Thermostat**. Select the climate device, review its destination room, and
-confirm the new driver. To change the thermostat later, open **Device Setup**.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+In HA Extend Connector, open **Quick Setup** and choose **Thermostat**. Select
+the climate device, review its destination room, and confirm the new driver. To
+change the thermostat later, open **Device Setup**.
 
 To limit this thermostat to its own room, use **Actions → Show Only in This
 Room**. This hides it from other rooms and disconnects those rooms from this
@@ -86,10 +88,10 @@ unavailable** fires once when Home Assistant stops reporting the thermostat.
 ## Updating a BP Thermostat
 
 This driver keeps the BP Thermostat's file name, model, connections and setting
-names. Importing it updates an existing BP Thermostat 108 in place. The room,
-connections, Programming, schedule and settings are kept, and the saved climate
-entity remains selected. After the update, open **Device Setup** to confirm the
-selected thermostat and its current state.
+names. Installing HA Extend Connector updates an existing BP Thermostat 108 in
+place. The room, connections, Programming, schedule and settings are kept, and
+the saved climate entity remains selected. After the update, open **Device
+Setup** to confirm the selected thermostat and its current state.
 
 ## Programming after an update
 

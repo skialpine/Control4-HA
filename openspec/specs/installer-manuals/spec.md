@@ -2,94 +2,97 @@
 
 ## Purpose
 
-Every release gives installers two good manuals, a Quick Start and an
-Installation Manual, that cover the whole suite outside Composer and stay in
-step with the drivers they describe.
+Installers set up the suite without help. A short Quick Start gets the first
+device working, and each driver's guide covers that driver. No document is
+longer than an installer will use, and all are built by the driver template.
 
 ## Requirements
 
-### Requirement: Every release carries both manuals as PDFs
+### Requirement: Every release carries a Quick Start and each driver's guide
 
-Each release SHALL attach a Quick Start PDF and an Installation Manual PDF,
-built from that release's tagged sources, beside the driver packages.
+Each release SHALL attach the Quick Start PDF and one guide PDF for each driver,
+built by the driver template's documentation targets from that release's tagged
+sources.
 
 #### Scenario: Publishing a release
 
 - **WHEN** the release workflow publishes a release
-- **THEN** the release has both PDFs as assets, verified by digest like the
-  other assets
+- **THEN** it attaches the Quick Start and every driver's guide beside the
+  driver packages
 
-#### Scenario: A manual is missing from the build
+#### Scenario: The Quick Start is missing
 
-- **WHEN** the suite build does not produce either PDF
-- **THEN** the suite verification and the release workflow fail, naming the
-  missing manual
+- **WHEN** the Quick Start's source is missing
+- **THEN** the build fails, naming it
 
-### Requirement: The Installation Manual covers every packaged driver
+### Requirement: The Quick Start stays quick
 
-The Installation Manual SHALL have a section for every driver package the
-suite builds. Packages that share one source, such as the Fan variants and
-the Media Apps, MAY share one section.
+The Quick Start SHALL cover what the installer needs, installing the suite,
+connecting it to Home Assistant, adding a first device, the most likely
+problems, and where to read next. It SHALL fit on two printed pages.
 
-#### Scenario: A new driver is added
+#### Scenario: Preparing a release that changes setup
 
-- **WHEN** a driver package is added to the suite and the Installation Manual
-  has no section for it
-- **THEN** `make check` and CI fail, naming the driver
+- **WHEN** a release changes how the suite is installed, connected or set up
+- **THEN** the Quick Start has been followed on a Control4 controller from a
+  project with no Home Assistant drivers to a working device
 
-### Requirement: The manuals meet a content bar
+### Requirement: Each guide answers an installer's questions
 
-The Quick Start SHALL cover requirements, installing the suite, connecting it
-to Home Assistant, adding a first device, and where to read next. The
-Installation Manual SHALL cover, for each driver family, what it does, setup,
-properties, actions, Programming, migration from BP and Chowmain drivers where
-one exists, and known limits; and, for the suite, updates and
-troubleshooting. Both SHALL have a contents page, working links and images,
-and a readable printed layout.
+HA Extend Connector's guide SHALL cover requirements, supported devices,
+installation, connection, adding devices, replacing older drivers,
+troubleshooting, updates and support. Each other driver's guide SHALL cover what
+the driver does, setup, Programming and known limits where there are any, and
+what to do when something is wrong.
 
-#### Scenario: Reviewing the manuals before a release
+#### Scenario: Setup stops
 
-- **WHEN** a release is prepared
-- **THEN** both manuals have been reviewed against the content bar, and the
-  Quick Start has been followed on a lab controller from a fresh install to a
-  working device
+- **WHEN** a driver shows a problem in its status
+- **THEN** its guide or HA Extend Connector's guide says what to do about it
 
-#### Scenario: A broken link or image
+### Requirement: Installers load one driver
 
-- **WHEN** a manual links to a missing section or file, or references a
-  missing image
-- **THEN** `make check` fails, naming the manual and the target
+The Quick Start and HA Extend Connector's guide SHALL say, before the
+installation steps, that HA Extend Connector is the only driver to load and that
+it contains the others. Every other driver's guide SHALL say that the driver
+comes with HA Extend Connector and where it is added: with Quick Setup, or for
+Media Apps from the Media Player's **Device Setup**.
 
-### Requirement: The manuals stay in step with the drivers
+#### Scenario: Opening a device driver's guide first
 
-Text the drivers already ship in their Composer documentation SHALL be reused
-in the manuals from the same source, not copied, so a change to that text
-reaches both.
+- **WHEN** an installer opens a device driver's guide before anything else
+- **THEN** its first lines say where the driver is added and that its own file
+  is not loaded
 
-#### Scenario: Shared driver documentation changes
+### Requirement: Each text has one source
+
+Text that several guides share SHALL be embedded from one file. The README SHALL
+be HA Extend Connector's guide followed by the changelog.
+
+#### Scenario: Shared text changes
 
 - **WHEN** a shared documentation source changes
-- **THEN** the next build of the manuals includes the change without a
-  separate edit
+- **THEN** the next build changes every guide that uses it, without a separate
+  edit
 
-### Requirement: The manuals stay public-safe
+### Requirement: Documentation fits each edition
 
-The manuals SHALL contain no lab, controller or private installation details,
-and SHALL be built only from the open-source build of shared documentation.
+Text that differs between the open-source and DriverCentral editions SHALL use
+the driver template's build conditions, so each edition's documents show only
+its own steps.
 
-#### Scenario: Building the manuals
+#### Scenario: Building the open-source edition
 
-- **WHEN** the manuals are built
-- **THEN** they use the open-source build's documentation, never the
-  DriverCentral build or lab notes
+- **WHEN** the open-source documents are built
+- **THEN** they describe GitHub releases and no DriverCentral step
 
-### Requirement: Installers can find the manuals
+### Requirement: The documentation stays public-safe
 
-The README SHALL link to both manuals, and each release's notes SHALL link to
-that release's PDFs.
+The documentation SHALL contain no lab, controller or private installation
+details.
 
-#### Scenario: Reading the manuals for an installed release
+#### Scenario: Reviewing a documentation change
 
-- **WHEN** an installer opens a release on GitHub
-- **THEN** its notes link to that release's Quick Start and Installation
-  Manual
+- **WHEN** a documentation change is audited
+- **THEN** the audit confirms that it names no controller, address or lab
+  tooling

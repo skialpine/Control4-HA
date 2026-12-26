@@ -1,4 +1,6 @@
-# Home Assistant Garage Door
+# <span style="color:#109EFF">Home Assistant Garage Door</span>
+
+<!-- #embed ../../../../documentation/from-connector.md -->
 
 On HA Extend Connector, open **Quick Setup** and choose **Garage doors**. Select
 the door, check its room, and confirm. To select a different door later, open
@@ -49,14 +51,14 @@ example as a Lock named **Lock remotes**.
 
 ## Updating a BP Garage Door
 
-This driver keeps the BP Garage Door file name, model and connections. Importing
-it updates an existing BP Garage Door in place: its room, relay, contacts,
-keypad links, Programming and selected door are kept. After the update, open
-**Device Setup** to confirm the selected door. The update also adds the Open
-Door, Close Door and Stop Door relays; connect them as above to use a Relay
-Garage Door Controller with separate inputs. The BP Garage Door opened the door
-when its relay opened and closed it when the relay closed, so a pulse left the
-door open; this driver's **Relay** acts like **Toggle** instead.
+This driver keeps the BP Garage Door file name, model and connections.
+Installing HA Extend Connector updates an existing BP Garage Door in place: its
+room, relay, contacts, keypad links, Programming and selected door are kept.
+After the update, open **Device Setup** to confirm the selected door. The update
+also adds the Open Door, Close Door and Stop Door relays; connect them as above
+to use a Relay Garage Door Controller with separate inputs. The BP Garage Door
+opened the door when its relay opened and closed it when the relay closed, so a
+pulse left the door open; this driver's **Relay** acts like **Toggle** instead.
 
 ## Moving from a legacy Blind
 
