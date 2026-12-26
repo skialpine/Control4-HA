@@ -7,18 +7,18 @@ Grow the suite in stages, and install every family from the Coordinator alone, s
 ## Requirements
 
 ### Requirement: Staged expansion of the suite
-A release beyond the initial milestone SHALL list its qualified families, exact package identities and compatible versions. Each qualified family SHALL be separately installable with the Coordinator. The updater SHALL stage and verify the applicable installed packages before reload and update the Coordinator after those packages.
+A release beyond the initial milestone SHALL list its qualified families, exact package identities and compatible versions. A project SHALL install only the qualified families it uses. The updater SHALL update the Coordinator, which SHALL then update the installed families from the packages it carries.
 
 #### Scenario: Only some families are installed
 - **WHEN** an installer updates a project containing Light and Fan from a release that also includes sensors
-- **THEN** the update verifies the relevant installed drivers, updates the Coordinator last and leaves the project's set of installed families intact
+- **THEN** the update installs the Coordinator, which updates the installed drivers and leaves the project's set of installed families intact
 
-#### Scenario: A staged wave is incomplete
-- **WHEN** a required installed package fails release integrity or compatibility checks
-- **THEN** installation does not start and the project retains its currently installed drivers
+#### Scenario: The Coordinator cannot be downloaded
+- **WHEN** the updater cannot download the release's Coordinator package
+- **THEN** nothing is installed and the project retains its currently installed drivers
 
 ### Requirement: Coordinator-only Quick Setup installation
-The Coordinator package SHALL carry the same archives distributed for each supported Quick Setup family. An explicitly confirmed Create action SHALL install a missing or older driver file before adding that device, which updates every device already using that file in place. It SHALL keep a current driver file as it is.
+The Coordinator package SHALL carry the package of every supported Quick Setup family. An explicitly confirmed Create action SHALL install a missing or older driver file before adding that device, which updates every device already using that file in place. It SHALL keep a current driver file as it is.
 
 #### Scenario: Only the Coordinator has been imported
 - **WHEN** an installer confirms creating a Home Assistant device whose driver file is missing
@@ -30,13 +30,13 @@ The Coordinator package SHALL carry the same archives distributed for each suppo
 
 #### Scenario: The driver file cannot be installed
 - **WHEN** the confirmed Create action cannot install the required file
-- **THEN** Quick Setup offers the installer a manual import path and preserves the selection for another review
+- **THEN** Quick Setup says where the reason is shown and preserves the selection for another review
 
 ### Requirement: Initial feedback distribution
 The initial milestone SHALL distribute Coordinator, Light and Switch packages and stop for user feedback before adding further families. Other upstream families MUST remain explicitly identified as roadmap items. The suite MUST NOT require an installable Base driver or the legacy Base submodule.
 
 #### Scenario: Install one device family
-- **WHEN** an installer installs the Coordinator and a selected family package
+- **WHEN** an installer installs the Coordinator and adds a device of one family
 - **THEN** that family operates without installing or initializing a legacy Base package
 
 ### Requirement: Installed family identities
@@ -47,7 +47,7 @@ Coordinator and Light SHALL update the original and prototype instances in place
 - **THEN** the same instance controls its saved selection and its previous programming and connections work after reload
 
 ### Requirement: Coherent release artifacts
-A release SHALL include separately installable packages for all families it declares implemented and an inventory recording versions and hashes. Rebuilding identical release inputs MUST yield identical runtime package contents and MUST exclude lab credentials, development fixtures and unused optional modules.
+A release SHALL list the Coordinator as its only driver package, carrying the packages of all families it declares implemented, and SHALL include an inventory recording versions and hashes. Rebuilding identical release inputs MUST yield identical runtime package contents and MUST exclude lab credentials, development fixtures and unused optional modules.
 
 #### Scenario: Rebuild a release
 - **WHEN** two builds use the same pinned sources, configuration and release version

@@ -25,6 +25,7 @@ EXTRA_DOCS := quick-start
 EXTRA_DOC_TITLE_quick-start := HA Extend Quick Start
 
 include resources/extend/notices.mk
+include resources/extend/connector-only.mk
 
 # The built packages boot, carry the expected identities and notices, and the
 # Coordinator carries exact copies of the rest.

@@ -97,7 +97,6 @@ If the project already has Home Assistant drivers, read
 1. In Composer Pro, save a backup of the project.
 1. Download `HA.Coordinator.c4z` from the latest
    [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
-   Ignore any other driver file there.
 1. [Install](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
    the file and add **HA Extend Connector** to the project.
 
@@ -210,14 +209,15 @@ or **No driver updates available**. **Driver Version** shows the installed
 release. If an update stops partway, choose **Update Drivers** again.
 
 Update by hand, by installing the new `HA.Coordinator.c4z`, if the installed
-release is 2026120701 or earlier, or if you keep a certificate file in the
+release is older than 2026122501, or if you keep a certificate file in the
 driver's folder.
 
 To go back to an earlier release, turn **Automatic Updates** off, then install
 that release's `HA.Coordinator.c4z` and, for this case only, the file of each
-driver the project uses. Check each driver's **Device Setup** tab. If a driver
-doesn't work, restore the project backup and install the drivers from the
-release it used.
+driver the project uses. If the release doesn't list those files, take them from
+the `c4z` folder inside `HA.Coordinator.c4z`, which opens as a ZIP file. Check
+each driver's **Device Setup** tab. If a driver doesn't work, restore the
+project backup and install the drivers from the release it used.
 
 # <span style="color:#109EFF">Properties and Actions</span>
 
@@ -313,11 +313,20 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Removed
+
+- Removed the other drivers' files from the release page and the ZIP. HA Extend
+  Connector contains them and is the only driver to load. If the installed
+  release is older than v2026122501, load the new HA Extend Connector by hand
+  once.
+
 ### Changed
 
 - Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
   links and automatic updates keep working, and the drivers keep their names.
   The ZIP on a release is now `Control4-Extend-HA.zip`.
+- Changed the Quick Setup messages for a driver that is out of date or could not
+  be added. They no longer point to separate driver files.
 
 ## v2026122502 - 2026-12-25
 

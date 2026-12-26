@@ -20,11 +20,20 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Removed
+
+- Removed the other drivers' files from the release page and the ZIP. HA Extend
+  Connector contains them and is the only driver to load. If the installed
+  release is older than v2026122501, load the new HA Extend Connector by hand
+  once.
+
 ### Changed
 
 - Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
   links and automatic updates keep working, and the drivers keep their names.
   The ZIP on a release is now `Control4-Extend-HA.zip`.
+- Changed the Quick Setup messages for a driver that is out of date or could not
+  be added. They no longer point to separate driver files.
 
 ## v2026122502 - 2026-12-25
 

@@ -17,8 +17,8 @@ sources.
 #### Scenario: Publishing a release
 
 - **WHEN** the release workflow publishes a release
-- **THEN** it attaches the Quick Start and every driver's guide beside the
-  driver packages
+- **THEN** it attaches the Quick Start and every driver's guide beside HA
+  Extend Connector's package
 
 #### Scenario: The Quick Start is missing
 

@@ -105,7 +105,6 @@ If the project already has Home Assistant drivers, read
 
 1. Download `HA.Coordinator.c4z` from the latest
    [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
-   Ignore any other driver file there.
 
 <!-- #endif -->
 
@@ -227,14 +226,15 @@ or **No driver updates available**. **Driver Version** shows the installed
 release. If an update stops partway, choose **Update Drivers** again.
 
 Update by hand, by installing the new `HA.Coordinator.c4z`, if the installed
-release is 2026120701 or earlier, or if you keep a certificate file in the
+release is older than 2026122501, or if you keep a certificate file in the
 driver's folder.
 
 To go back to an earlier release, turn **Automatic Updates** off, then install
 that release's `HA.Coordinator.c4z` and, for this case only, the file of each
-driver the project uses. Check each driver's **Device Setup** tab. If a driver
-doesn't work, restore the project backup and install the drivers from the
-release it used.
+driver the project uses. If the release doesn't list those files, take them from
+the `c4z` folder inside `HA.Coordinator.c4z`, which opens as a ZIP file. Check
+each driver's **Device Setup** tab. If a driver doesn't work, restore the
+project backup and install the drivers from the release it used.
 
 <!-- #endif -->
 

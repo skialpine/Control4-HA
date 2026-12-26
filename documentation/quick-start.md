@@ -37,7 +37,6 @@ Drivers** in the HA Extend Connector documentation before you install.
 
 1. Download `HA.Coordinator.c4z` from the latest
    [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
-   Ignore any other driver file there.
 
 <!-- #endif -->
 

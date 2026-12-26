@@ -1059,6 +1059,6 @@ app's controls, so this project doesn't use the module.
 ## Extend Template v0.0.20
 
 The Coordinator uses `extend.updates` instead of its own copy. The release also
-adds `resources/extend/connector-only.mk`, which this project will include once
-a stable release updates from one file. This project doesn't use
-`extend.keypad_lights`, which can now show a state on an older dimmer's buttons.
+adds `resources/extend/connector-only.mk`, which lists only the Coordinator's
+file on a release. This project doesn't use `extend.keypad_lights`, which can
+now show a state on an older dimmer's buttons.

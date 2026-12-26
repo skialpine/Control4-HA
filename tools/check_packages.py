@@ -251,14 +251,22 @@ def check_generated():
 
 def check(directory=ROOT / "dist/oss/c4z"):
     expected = set(PACKAGE_MODELS)
-    actual = {p.name for p in directory.glob("*.c4z")}
+    # Zipping moves the drivers the Coordinator carries out of the release folder.
+    files = {
+        p.name: p
+        for folder in (directory.parent / "carried", directory)
+        for p in folder.glob("*.c4z")
+    }
+    actual = set(files)
     if expected != actual:
         raise ValueError(
             f"Built packages differ from the suite inventory. "
             f"Missing: {sorted(expected - actual) or 'none'}. Unexpected: {sorted(actual - expected) or 'none'}."
         )
+    with zipfile.ZipFile(files["HA.Coordinator.c4z"]) as package:
+        suite_version = ET.fromstring(package.read("driver.xml")).findtext("version")
     for name in sorted(expected):
-        with zipfile.ZipFile(directory / name) as package:
+        with zipfile.ZipFile(files[name]) as package:
             names = package.namelist()
             carried = {
                 member
@@ -268,11 +276,11 @@ def check(directory=ROOT / "dist/oss/c4z"):
             if name in FAN_SPEEDS:
                 check_fan_speeds(name, package)
             if name in FAN_VARIANTS:
-                check_fan_variant(name, package, directory / "HA.Fan.c4z")
+                check_fan_variant(name, package, files["HA.Fan.c4z"])
             if name == "HA.Coordinator.c4z":
                 standalone = expected - {name}
                 if carried != {f"c4z/{child}" for child in standalone} or any(
-                    package.read(f"c4z/{child}") != (directory / child).read_bytes()
+                    package.read(f"c4z/{child}") != files[child].read_bytes()
                     for child in standalone
                 ):
                     raise ValueError(
@@ -292,6 +300,8 @@ def check(directory=ROOT / "dist/oss/c4z"):
                 raise ValueError(f"{name}: a driver.xml section is declared twice")
             if xml.findtext("model") != PACKAGE_MODELS[name]:
                 raise ValueError(f"{name}: package/model identity mismatch")
+            if xml.findtext("version") != suite_version:
+                raise ValueError(f"{name}: version differs from the Coordinator's")
             update_controls = {
                 "Automatic Updates",
                 "Update Channel",

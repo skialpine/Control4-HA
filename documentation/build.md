@@ -25,9 +25,10 @@ keys or support secrets.
 - `verify` also boots every package (`tools/check_packages.py`), checks the
   identities, notices and the copies the Coordinator carries.
 
-The build writes every `.c4z` to `dist/oss/c4z`, the PDFs to `dist/oss/docs`,
-and `dist/oss/Control4-Extend-HA.zip` with both. The Coordinator package carries
-the other packages under `c4z/`.
+The build writes `HA.Coordinator.c4z` to `dist/oss/c4z`, the PDFs to
+`dist/oss/docs`, and `dist/oss/Control4-Extend-HA.zip` with both. The
+Coordinator package carries the other packages under `c4z/`, and
+`dist/oss/carried` keeps a copy of them for the checks.
 
 ## Versions and releases
 
@@ -43,8 +44,8 @@ runs `make docs-readme` so the README's embedded changelog matches.
 `make next-tag` prints the next release tag, past every tag on GitHub;
 `make next-tag PRE=1` prints the next pre-release. Once the pull request merges,
 tag that commit, such as `v2026120801-rc1`. The template's release workflow
-publishes every `.c4z`, the PDFs and the ZIP, with GitHub's list of the pull
-requests merged since the previous tag, which leaves out the release pull
+publishes `HA.Coordinator.c4z`, the PDFs and the ZIP, with GitHub's list of the
+pull requests merged since the previous tag, which leaves out the release pull
 request and template updates (`skip-release-notes`).
 
 `provenance/sources.json` records each copied template file by hash. A file the
