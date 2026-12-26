@@ -25,7 +25,8 @@ function Lights.new(changed)
 end
 
 -- Settings are follow, on and off. With follow, the linked device's colors replace
--- on and off. Either way the light follows the device on and off.
+-- on and off. Either way the light follows the device on and off. Leave all three out
+-- for a button that shows its own colors.
 function Lights:add(id, settings)
   local link = self.links[id]
   if link then
@@ -105,7 +106,7 @@ end
 
 function Lights:tell(id)
   local link, light = self.links[id], self:value(id)
-  local told = light and table.concat({ light.on, light.off, tostring(light.lit) }, " ")
+  local told = light and table.concat({ tostring(light.on), tostring(light.off), tostring(light.lit) }, " ")
   if told ~= link.told then
     link.told = told
     self.changed(id, light)

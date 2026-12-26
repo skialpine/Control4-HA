@@ -145,10 +145,10 @@ latest eligible release at both names. The newer version wins, with ties going
 to Control4-Extend-HA. The template handles downloads and installation once.
 Keep the old repository name reserved.
 
-After one or two transition releases, switch the import in
-`src/ha/coordinator-updates.lua` back to `lib.github-updater`. Delete
-`src/ha/rename-updater.lua` and `test/test_ha_rename_updater.lua`. The
-Coordinator already names Control4-Extend-HA as its permanent destination.
+After one or two transition releases, delete the `updater` option in
+`src/ha/coordinator.lua`, `src/ha/rename-updater.lua` and
+`test/test_ha_rename_updater.lua`. The Coordinator already names
+Control4-Extend-HA as its permanent destination.
 
 Use the template test shim, virtual clocks, Light conformance kit and existing
 library tests. Translate prototype behavioral tests into adapter/contract tests
@@ -1037,6 +1037,13 @@ Three choices are specific to Home Assistant:
 `test_ha_blind_native.lua` runs the adapter against the template's model of the
 blind proxy.
 
+## One file per update
+
+The Coordinator updates through `extend.updates`, which asks for its own file
+only. `lib.embedded` updates the other drivers when the new Coordinator loads,
+so a release need not list them. Releases before this change ask for the file of
+every installed driver and refuse an update that lacks one.
+
 ## Extend Template v0.0.17
 
 HA Relay uses `extend.experience` without an app button or Button Links. The
@@ -1046,7 +1053,7 @@ Control4-Extend-C4 now come from the template, as `resources/extend/agents.md`.
 The release also has the list runner, page requests, naming and update helpers
 that started in this project (`extend.batch`, `ask.js`, `extend.project`,
 `extend.updates` and `extend.paddles`). This project still runs its own versions
-and moves to the shared ones in a later change.
+of all but `extend.updates` and moves to the shared ones in a later change.
 
 ## Extend Template v0.0.18
 
@@ -1054,3 +1061,11 @@ The release adds `extend.paddle_links`, which lets a dimmer or switch with no
 load of its own control other lights. HA Light keeps its own Top, Toggle and
 Bottom Control Links, which also follow the linked light's color and drive the
 app's controls, so this project doesn't use the module.
+
+## Extend Template v0.0.20
+
+The Coordinator uses `extend.updates` instead of its own copy. It passes
+`ha.rename-updater` as the updater while both repository names are checked. The
+release also adds `resources/extend/connector-only.mk`, which this project will
+include once a stable release updates from one file. This project doesn't use
+`extend.keypad_lights`, which can now show a state on an older dimmer's buttons.

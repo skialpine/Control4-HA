@@ -29,8 +29,8 @@ KNOWN = set(
     " SensorValueParams SetPropertyVisible SetTimer ShowInRoom TableDeepCopy TableMerge"
     " TemperatureScaleLetter ToCelsius tofinite tointeger UnlockC4ZRoot"
     " UnregisterVariableListener UpdateProperty XMLTag"
-    # The template updater's names, and the repository the Coordinator's entry file sets
-    " DRIVER_GITHUB_REPO IsEmpty ONE_MINUTE toboolean UpdateDrivers".split()
+    # The repository the Coordinator's entry file sets
+    " DRIVER_GITHUB_REPO".split()
 )
 
 

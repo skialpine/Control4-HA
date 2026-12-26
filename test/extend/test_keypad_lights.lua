@@ -79,6 +79,8 @@ Lights.release(70, 30000)
 Lights.show(70, 0, { on = "ff0000", off = "001100", lit = true })
 ShimFireTimers("Extend.KeypadLights.70")
 expect("70/2 LED_ON=b00000, 70/2 LED_OFF=0000b0, 70/2 FOLLOW_BOUND_COLOR=True")
+ShimFireTimers("Extend.KeypadLights.70/2")
+assert(not persist:get("KeypadLights")["70/2"])
 
 -- A disconnection has its own wait. The one from startup must not cut it short.
 Lights.release(nil, 120000)
@@ -101,4 +103,60 @@ sent = {}
 Lights.release(nil, 120000)
 ShimFireTimers("Extend.KeypadLights.nil")
 table.sort(sent)
+assert(#sent == 6)
+ShimFireTimers()
 assert(#sent == 6 and not next(persist:get("KeypadLights")))
+
+-- A dimmer or switch reports its colors as variables and shows them by the state given.
+local colors = {
+  { name = "TOP_BUTTON_ON_COLOR", value = "0080ff" },
+  { name = "TOP_BUTTON_OFF_COLOR", value = "000000" },
+  { name = "BOTTOM_BUTTON_ON_COLOR", value = "000000" },
+  { name = "BOTTOM_BUTTON_OFF_COLOR", value = "0080ff" },
+}
+function C4:GetDeviceVariables(id)
+  return id == 80 and colors or nil
+end
+function C4:SendToDevice(id, command, p)
+  assert(p.BUTTON_ID == nil)
+  sent[#sent + 1] = id .. " " .. command .. "=" .. p.RGB
+end
+sent = {}
+assert(Lights.show(80, "TOP", { lit = false }))
+expect("80 SET_TOP_LED_ON=000000, 80 SET_TOP_LED_OFF=000000")
+assert(Lights.show(80, "BOTTOM", { lit = false }) and Lights.show(80, "BOTTOM", { lit = false }))
+expect("80 SET_BOTTOM_LED_ON=0080ff, 80 SET_BOTTOM_LED_OFF=0080ff")
+assert(Lights.show(80, "TOP", { lit = true }))
+expect("80 SET_TOP_LED_ON=0080ff, 80 SET_TOP_LED_OFF=0080ff")
+assert(Lights.show(80, "TOP", { on = "00ff00", lit = true }))
+expect("80 SET_TOP_LED_ON=00ff00, 80 SET_TOP_LED_OFF=00ff00")
+Lights.restore(80, "TOP")
+expect("80 SET_TOP_LED_ON=0080ff, 80 SET_TOP_LED_OFF=000000")
+Lights.release(80, 30000)
+ShimFireTimers("Extend.KeypadLights.80")
+expect("80 SET_BOTTOM_LED_ON=000000, 80 SET_BOTTOM_LED_OFF=0080ff")
+ShimFireTimers()
+assert(not next(persist:get("KeypadLights")))
+
+-- Shown again before the device reports its own colors, which it does late, the button
+-- still gets its own back. An earlier return must not drop them either.
+assert(Lights.show(80, "TOP", { lit = true }))
+colors[2].value = "0080ff"
+Lights.restore(80, "TOP")
+sent = {}
+assert(Lights.show(80, "TOP", { lit = false }))
+expect("80 SET_TOP_LED_ON=000000, 80 SET_TOP_LED_OFF=000000")
+ShimFireTimers()
+assert(persist:get("KeypadLights")["80/TOP"].off == "000000")
+Lights.restore(80, "TOP")
+Lights.restore(80, "TOP")
+expect("80 SET_TOP_LED_ON=0080ff, 80 SET_TOP_LED_OFF=000000")
+colors[2].value = "000000"
+ShimFireTimers()
+assert(not next(persist:get("KeypadLights")))
+
+-- One that reports no colors is left alone.
+assert(not Lights.show(81, "TOP", { lit = true }))
+colors[2].value = ""
+assert(not Lights.show(80, "TOP", { lit = true }))
+expect("")

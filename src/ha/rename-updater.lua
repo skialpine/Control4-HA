@@ -1,5 +1,5 @@
--- Temporary for the repository rename. Restore require("lib.github-updater")
--- in coordinator-updates.lua and delete this module and its test after rollout.
+-- Temporary for the repository rename. After rollout, delete this module, its
+-- test and the updater option in coordinator.lua.
 local github = require("lib.github-updater")
 local deferred = require("deferred")
 local updater = setmetatable({}, { __index = github })
