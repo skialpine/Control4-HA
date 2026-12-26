@@ -1,10 +1,7 @@
--- Use the real driver chunks and their Coordinator connection; fake only Director's binding lookup
--- and the Coordinator's replies to selections and HA service traffic.
+-- The HA Thermostat and Humidifier for the thermostat conformance run, through test/endpoint_rig.lua.
 local D = require("thermostat_drivers")
 local codec = require("ha.codec")
-local ids = require("ha.identities")
-local Peer = require("coordinator_peer")
-local persist = require("lib.persist")
+local endpointRig = require("endpoint_rig")
 
 local modeName = { off = "Off", heat = "Heat", cool = "Cool", heat_cool = "Heat/Cool" }
 local modeKey = { Off = "off", Heat = "heat", Cool = "cool", ["Heat/Cool"] = "heat_cool" }
@@ -15,7 +12,6 @@ local function rig(family, humidityRole, dual)
     name = humidityRole and ("HA " .. humidityRole) or dual and "HA Thermostat dual setpoints" or "HA Thermostat",
     settleMs = 100,
     load = function(h, initial)
-      local previousProperty = C4.UpdateProperty
       local state = initial
         or {
           temperature = 20,
@@ -28,27 +24,7 @@ local function rig(family, humidityRole, dual)
           humidityMode = "Auto",
           [humidityRole or "humidify"] = 50,
         }
-      local transport, peer = true, nil
-      function C4:UpdateProperty(name, value)
-        Properties[name] = value
-      end
-
-      local function emit(kind, data)
-        peer.emit(kind, data)
-      end
-      local function readiness(snapshotted)
-        emit("readiness", {
-          entity_id = entity,
-          transport = transport,
-          subscription = transport,
-          snapshot = transport and snapshotted,
-          available = transport and snapshotted,
-        })
-      end
-      local function report()
-        if not peer.lease or not transport then
-          return
-        end
+      local function observe()
         local attributes, current
         if humidityRole then
           current = state.humidityMode == "Off" and "off" or "on"
@@ -82,8 +58,7 @@ local function rig(family, humidityRole, dual)
             target_temp_step = 0.5,
           }
         end
-        emit("state", { entity_id = entity, state = current, attributes = codec.object(attributes) })
-        readiness(true)
+        return current, attributes
       end
       local function apply(args)
         local p, action = args.parameters, args.action
@@ -110,59 +85,22 @@ local function rig(family, humidityRole, dual)
         end
       end
 
-      local function receive(data)
-        if data.op == "select" then
-          emit("selected", codec.object({}))
-          if data.entities[1] == entity then
-            readiness(false)
-            report()
+      local device = endpointRig.load(h, {
+        family = family,
+        folder = family,
+        entity = entity,
+        drivers = D,
+        observe = observe,
+        apply = apply,
+        fresh = not initial,
+        forget = { "HA.Thermostat.Hold" },
+        prepare = function()
+          if family == "climate" then
+            Properties["Setpoint Precision"] = "0.5"
           end
-        elseif data.op == "request" and transport then
-          assert(data.entity_id == entity)
-          assert(data.operation == "service" or data.operation == "verify_target")
-          if data.operation == "service" then
-            h.clock.at(10, function()
-              apply(data.arguments)
-              report()
-            end)
-          end
-          emit("result", {
-            entity_id = entity,
-            request_id = data.request_id,
-            operation = data.operation,
-            status = data.operation == "service" and "accepted" or "verified",
-          })
-        end
-      end
-      peer = Peer.new({ input = ids.coordinatorInput(family), receive = receive })
-      local restoreClock = h.clock.restore
-      local destroy
-      h.clock.restore = function()
-        if destroy then
-          destroy()
-        end
-        peer.restore()
-        C4.UpdateProperty = previousProperty
-        restoreClock()
-      end
-      if not initial then
-        persist:delete("HA.DeviceSelection")
-        persist:delete("HA.Thermostat.Hold")
-        ShimPersistLand()
-      end
-      local sharedProperties = assert(io.open(D.root() .. "/src/ha/endpoint-properties.xml"))
-      D.seedProperties(sharedProperties:read("*a"))
-      sharedProperties:close()
-      h.thermostat = assert(D.load(D.root(), family))
-      destroy = OnDriverDestroyed
-      if family == "climate" then
-        Properties["Setpoint Precision"] = "0.5"
-      end
-      OnDriverInit()
-      OnDriverLateInit()
-      if not initial then
-        UpdateProperty("Manual entity ID", entity, true)
-      end
+        end,
+      })
+      h.thermostat = device.driver
       return {
         state = function()
           return state
@@ -171,17 +109,10 @@ local function rig(family, humidityRole, dual)
           for key, value in pairs(changes) do
             state[key] = value
           end
-          report()
+          device.report()
         end,
-        drop = function()
-          transport, peer.epoch = false, peer.epoch + 1
-          readiness(false)
-        end,
-        back = function()
-          transport, peer.epoch = true, peer.epoch + 1
-          readiness(false)
-          report()
-        end,
+        drop = device.drop,
+        back = device.back,
       }
     end,
   }

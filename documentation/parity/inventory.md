@@ -406,8 +406,8 @@ Regenerate with `make parity-inventory` before qualifying a family.
 | property | Automatic Updates | Legacy | Equivalent | The Coordinator's Automatic Updates and Update channel, which update every suite driver |
 | property | Cloud Status | Legacy | Not carried | Reports the predecessor vendor's licence; the suite needs no licence or cloud account. |
 | property | Control4 MAC Address | Legacy | Not carried | Identifies the controller for the predecessor vendor's licence. |
-| property | Current Battery Level | Legacy | Equivalent | Battery level |
-| property | Current Lock State | Legacy | Equivalent | Lock state |
+| property | Current Battery Level | Legacy | Equivalent | Battery |
+| property | Current Lock State | Legacy | Equivalent | Lock State |
 | property | Debug Level | Legacy | Equivalent | Log Level |
 | property | Debug Mode | Both | Equivalent | Log Mode |
 | property | Device Address Selection | Legacy | Equivalent | Selected Device, or Manual entity ID for an entity typed in |

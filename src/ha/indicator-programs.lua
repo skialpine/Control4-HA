@@ -3,9 +3,9 @@
 local indicators = require("ha.indicators")
 local MODE = require("ha.setup-page").MODE
 local codec = require("ha.codec")
+local commandResult = require("ha.command-result")
 local ids = require("ha.identities")
 local metrics = require("ha.performance").shared
-local values = require("lib.values")
 local M = {}
 
 local roles = { top = "Top", bottom = "Bottom", toggle = "Toggle" }
@@ -184,11 +184,7 @@ local function sendChange(owner, lease, plan, active)
       if err then
         accepted = false
         if owner:indicatorLease() == lease and owner.consumer:_current() then
-          values:update(
-            "Last Command Result",
-            owner.explain(err.kind == "rejected" and "indicator_rejected" or err.kind),
-            "STRING"
-          )
+          commandResult.set(owner.explain(err.kind == "rejected" and "indicator_rejected" or err.kind))
         end
       end
     end
@@ -591,11 +587,7 @@ function M.install(family, current)
       local owner = current()
       local ok = feedback(owner)
       if owner and not ok then
-        values:update(
-          "Last Command Result",
-          "In Device Setup, choose Follow the linked light and select the paddle connected to it.",
-          "STRING"
-        )
+        commandResult.set("In Device Setup, choose Follow the linked light and select the paddle connected to it.")
       end
       return ok
     end

@@ -610,9 +610,8 @@ do
   local root = (arg[0]:match("^(.*[/])") or "") .. "../"
   local folders = { binary_sensor = "binary-sensor", alarm_control_panel = "alarm", media_player = "media-player" }
   local function ports(family)
-    local xml = assert(io.open(root .. "drivers/" .. (folders[family] or family) .. "/driver.xml"))
-    local body = xml:read("*a")
-    xml:close()
+    -- driver.xml with its #embed lines expanded, as the build does.
+    local body = require("lock_drivers").xml(root, folders[family] or family)
     local result = {}
     for connection in body:gmatch("<connection>(.-)</connection>") do
       local classes = {}

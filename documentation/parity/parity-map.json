@@ -250,8 +250,8 @@
         "Lock.xml"
       ],
       "equivalents": {
-        "property:Current Battery Level": "property:Battery level",
-        "property:Current Lock State": "property:Lock state",
+        "property:Current Battery Level": "property:Battery",
+        "property:Current Lock State": "property:Lock State",
         "command:Set Lock State": "The Lock proxy's Lock, Unlock and Toggle; migration moves the steps",
         "action:Lock": "The Lock proxy's Lock",
         "action:Unlock": "The Lock proxy's Unlock",

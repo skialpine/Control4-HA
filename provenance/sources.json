@@ -179,7 +179,7 @@
     {
       "id": "finitelabs/template",
       "repository": "https://github.com/finitelabs/control4-driver-template",
-      "revision": "32dc30e361657b08c4da09d36cd68bbfb91210bd",
+      "revision": "59374f3d3b98dd4fe5f1184b9d7e620502bf1180",
       "credit": "Finite Labs / Derek Miller and template contributors",
       "terms": "AGPL-3.0",
       "permission": "established",
@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "f26127426a9acb9c19786e01f0302077ec3e931b58cd1ac315f904f5a49aaf61",
+          "sha256": "eb777586cd2afe2193231217d4e8859cf4583c3d494e8b06b5c99bca8d1c295b",
           "changes": "Unmodified copy"
         },
         {
@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "e8fe5ba9cf5f7c8dfa7b42ce7773d5d6078b8793cea1c7d4e29b1c39c80ea1d2",
+          "sha256": "b78c6d622cd7798c1af8cc0c00e5b2c06d6c746e318edecfa4f751c0643be040",
           "changes": "Unmodified copy"
         },
         {
@@ -1134,6 +1134,132 @@
           "path": "test/test_blind_proxy.lua",
           "source_path": "template/test/test_blind_proxy.lua",
           "sha256": "ab121f304dd20338b35b1f22aed522d980ea03783bde2f87f13740372667fadc",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock.lua",
+          "source_path": "template/src/lib/lock.lua",
+          "sha256": "7b7ce71b44a8f6b1d559a82d9d8d9adae3672e476a7e42cdf675d4f519e386f5",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/battery.lua",
+          "source_path": "template/src/lib/lock/battery.lua",
+          "sha256": "7489ec14f0fc12fc082894a0b3c3bcc6d085499fa8381b7c48b2b9474adaaf6b",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/handlers.lua",
+          "source_path": "template/src/lib/lock/handlers.lua",
+          "sha256": "83cecfb937475793aa5d75c888907bccef62e4adff763708350a6f91e2df58aa",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/ledger.lua",
+          "source_path": "template/src/lib/lock/ledger.lua",
+          "sha256": "260e7e17ab55ed835dfe8a5f9f42593afac7088fd13f95954329c7f28ec13d2a",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/manage.lua",
+          "source_path": "template/src/lib/lock/manage.lua",
+          "sha256": "ebdb8fb961f88fe73fc100e7aa154b7c4f558e415f5fd478421d2f1ff3342829",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/programming.lua",
+          "source_path": "template/src/lib/lock/programming.lua",
+          "sha256": "ac84054a29a1dc189dd4fc6b90fea5615c22bbfb52d3c9f6d44dade3e308cb47",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/proxy.lua",
+          "source_path": "template/src/lib/lock/proxy.lua",
+          "sha256": "833835e89f7142e368c7d67dda3570c398e8b45dcea78b4d081ccff1e25b5002",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/sources.lua",
+          "source_path": "template/src/lib/lock/sources.lua",
+          "sha256": "3a13cd922364ca9a4ae7d74b1f4b279d40708498ef2f103ed55ec2a95f0e68c5",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/surface.lua",
+          "source_path": "template/src/lib/lock/surface.lua",
+          "sha256": "f2114b1a22e4aae7352a4de0df3f31eae4e68465ce57d08062e9cc1b3295e517",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/types.lua",
+          "source_path": "template/src/lib/lock/types.lua",
+          "sha256": "6e660d9656a4e2db21be75d7ac8e086cc6f48f7702336edb842018798c35b5ae",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/capabilities.xml",
+          "source_path": "template/src/lib/lock/xml/capabilities.xml",
+          "sha256": "8c5784e2e46cfa0b32d05b79dc66551ef412cc6ed950e8eefb9eefdd808bab6a",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/connection.xml",
+          "source_path": "template/src/lib/lock/xml/connection.xml",
+          "sha256": "4d7f2aaa862e31f8d11e3e1400ad3ef0eb2653f234c76fb2a87afc4acf974e5f",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/lock-code.xml",
+          "source_path": "template/src/lib/lock/xml/lock-code.xml",
+          "sha256": "308f49982d6397f3209a0082816b2fc739fa70969333f55ebb2835f0dcfeb03c",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/manage.xml",
+          "source_path": "template/src/lib/lock/xml/manage.xml",
+          "sha256": "ff6d8027023074978b9681378b677f663382e8b93bc1c4e2b5f8df7189dd00ee",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/properties.xml",
+          "source_path": "template/src/lib/lock/xml/properties.xml",
+          "sha256": "0948abcabfdc506e65504156fb5c0318d862477a47bd11a4782c2326e91243d4",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "src/lib/lock/xml/relay.xml",
+          "source_path": "template/src/lib/lock/xml/relay.xml",
+          "sha256": "95015f776f30351957d5f709afe2a838981fb80f6a89faef8ae19e3f024191b5",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/lock_conformance.lua",
+          "source_path": "template/test/lock_conformance.lua",
+          "sha256": "6469b1af91c0b4c29b4c7dee385e86f5f939450ed782790fac50a18e0d6a95e7",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/lock_drivers.lua",
+          "source_path": "template/test/lock_drivers.lua",
+          "sha256": "36c0ec303e8943e7ce30c16c5257166768b006fc18c35d0fdf1c767f1502f814",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/lock_proxy_fake.lua",
+          "source_path": "template/test/lock_proxy_fake.lua",
+          "sha256": "3ee9c36468048157fafeaf0d50c8c3bc2375c316a0decd2bc94455b64fdc26dc",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/lock_rig.lua",
+          "source_path": "template/test/lock_rig.lua",
+          "sha256": "81bc4a7a8689f4d11d7454377dbdb7f6584f49e5653f7a346f9e5dab7de6a462",
+          "changes": "Unmodified copy"
+        },
+        {
+          "path": "test/test_lock_conformance.lua",
+          "source_path": "template/test/test_lock_conformance.lua",
+          "sha256": "8067a877f8593c5f7f1bbf64284d805a5d4222d4f984ec2e2c656fc9e51b77b3",
           "changes": "Unmodified copy"
         }
       ]

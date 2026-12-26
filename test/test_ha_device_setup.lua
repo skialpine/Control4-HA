@@ -2927,6 +2927,9 @@ do
       binding = 5001,
       command = "LOCK",
       action = "lock",
+      -- The lock library answers Control4 by notification, not by the handler's return; what reaches the
+      -- Coordinator shows whether a command went.
+      answers = false,
     },
     {
       folder = "alarm",
@@ -2961,7 +2964,23 @@ do
     local function command()
       return ReceivedFromProxy(endpoint.binding, endpoint.command, endpoint.params)
     end
-    T.eq(endpoint.folder .. " control waits for a configured device", command(), false)
+    -- Whether a command went: the handler's return, or for a family that answers by notification, whether the
+    -- Coordinator was asked for the action.
+    local function went()
+      if endpoint.answers ~= false then
+        return command()
+      end
+      local before = #c.sent
+      command()
+      for i = before + 1, #c.sent do
+        local message = c.sent[i]
+        if message.type == "call_service" and message.service == endpoint.action then
+          return true
+        end
+      end
+      return false
+    end
+    T.eq(endpoint.folder .. " control waits for a configured device", went(), false)
     setProperty("Manual entity ID", endpoint.entity)
     c:completeRead(endpoint.entity, endpoint.before, attrs)
     local subscription = c:snapshot(endpoint.entity, endpoint.before, attrs)
@@ -2983,7 +3002,7 @@ do
       { endpoint.entity }
     )
     local previous = Variables.State
-    T.eq(endpoint.folder .. " native driver sends a command", command(), true)
+    T.eq(endpoint.folder .. " native driver sends a command", went(), true)
     T.eq(
       endpoint.folder .. " Coordinator accepts the exact endpoint",
       c:reply(endpoint.action).target.entity_id,
@@ -3007,7 +3026,7 @@ do
     restart()
     T.eq(endpoint.folder .. " reload keeps the same route", selected[#selected], { endpoint.entity })
     T.eq(endpoint.folder .. " reload clears feedback until resync", Variables.State, "Unavailable")
-    T.eq(endpoint.folder .. " reload suppresses control without fresh feedback", command(), false)
+    T.eq(endpoint.folder .. " reload suppresses control without fresh feedback", went(), false)
     for _, message in ipairs(c.sent) do
       T.check(
         endpoint.folder .. " reload leaves only subscription maintenance",

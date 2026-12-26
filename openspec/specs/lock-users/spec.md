@@ -11,7 +11,7 @@ The Lock SHALL control the lock, list History and name the system History source
 
 #### Scenario: Lock Code Manager not installed
 - **WHEN** Home Assistant has no Lock Code Manager entry that lists the lock
-- **THEN** lock, unlock and History work as before, Users answers empty, and **User codes** in Properties says users are not managed
+- **THEN** lock, unlock and History work as before, Users answers empty, and **User Codes** in Properties says users are not managed
 
 #### Scenario: Lock Code Manager removed later
 - **WHEN** Lock Code Manager stops managing a lock that it managed before
@@ -80,6 +80,21 @@ When Lock Code Manager manages the lock, Control4 SHALL add a user (name, PIN, a
 #### Scenario: Action refused
 - **WHEN** Home Assistant refuses a user change
 - **THEN** Users shows the list as Home Assistant reports it and Last Command Result says what failed, without the PIN
+
+### Requirement: Users changed elsewhere are left alone
+Before an edit or delete, the Lock SHALL read the user again and refuse the change when the slot's name or on/off setting is no longer what Users showed, or the user is gone. After another lock is chosen, the Lock SHALL read and change no users until that lock first reports.
+
+#### Scenario: Slot given to someone else
+- **WHEN** Users shows Alice in slot 1, Home Assistant gives slot 1 to Dana, and the installer deletes Alice
+- **THEN** nothing is deleted and Last Command Result asks to open Users again
+
+#### Scenario: PIN changed elsewhere
+- **WHEN** a user's PIN changes in Home Assistant while Users is open and the installer renames that user, leaving the PIN shown
+- **THEN** the user is renamed and keeps the new PIN
+
+#### Scenario: Users open while another lock is chosen
+- **WHEN** Users still shows the last lock's users and the installer adds one before the new lock reports
+- **THEN** nothing is sent to Home Assistant
 
 ### Requirement: User changes reported only once read back
 The Lock SHALL report a change done (USER_ADDED, USER_CHANGED or USER_DELETED) only once a fresh read shows it; when the read does not answer or does not show it, History and Last Command Result SHALL say Home Assistant did not confirm the change. Of two Users reads under way, only the newer one's answer SHALL count. A Users reply without a list of slots SHALL fail the read, distinct from a managed lock with no users and from a lock Lock Code Manager does not manage.

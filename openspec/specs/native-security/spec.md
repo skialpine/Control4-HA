@@ -7,16 +7,18 @@ Give Control4 users full control of a Home Assistant lock: every action the lock
 ## Requirements
 
 ### Requirement: Lock control in every state
-Lock SHALL keep showing the last settled locked or unlocked state while Home Assistant reports the lock locking, unlocking or opening, and SHALL name the movement in the last action. Toggle SHALL act in every state Home Assistant reports:
-- a lock that is locking is unlocked;
-- a lock that is unlocking or opening is locked;
-- a jammed lock gets a new lock request.
-
-A lock Home Assistant reports as unknown takes no commands, like every device in the suite, and Last Command Result says why.
+Lock SHALL keep showing the last settled locked or unlocked state while Home Assistant reports the lock locking, unlocking or opening, and SHALL name the movement in **Lock State** in Properties. A lock Home Assistant reports as unknown takes no commands, like every device in the suite, and Last Command Result says why.
 
 #### Scenario: A lock is mid-movement
 - **WHEN** Home Assistant reports the lock as locking after it was unlocked
-- **THEN** Control4 still shows it unlocked, the last action says it is locking, and Control4 shows locked once Home Assistant reports locked
+- **THEN** Control4 still shows it unlocked, **Lock State** says it is locking, and Control4 shows locked once Home Assistant reports locked
+
+### Requirement: Toggle follows what Control4 shows
+Toggle SHALL act on the state Control4 shows: it unlocks a lock shown locked, and locks one shown unlocked or jammed.
+
+#### Scenario: Toggle twice
+- **WHEN** a user toggles a lock again while it is still moving
+- **THEN** Lock repeats the first request
 
 #### Scenario: Toggle on a jammed lock
 - **WHEN** a user toggles a lock that Home Assistant reports jammed

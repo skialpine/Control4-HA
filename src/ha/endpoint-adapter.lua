@@ -1,5 +1,6 @@
 -- Shared feedback and handler lifecycle for native Home Assistant endpoints.
 local codec = require("ha.codec")
+local commandResult = require("ha.command-result")
 local contract = require("ha.contract")
 local events = require("lib.events")
 local loadCommand = require("ha.load-command")
@@ -144,7 +145,7 @@ function Adapter:refuse(why)
     -- on Home Assistant must not overwrite it.
     self.commandSequence = (self.commandSequence or 0) + 1
   end
-  values:update("Last Command Result", why, "STRING")
+  commandResult.set(why)
   return false
 end
 
@@ -202,6 +203,9 @@ function Adapter:bind(consumer, entity, onResult, _, feedbackChanged)
   self.feedbackUnavailable = nil
   self.entity = self.definition.supports(entity) and entity or nil
   self:_resetHelpers()
+  if self.definition.bound then
+    self.definition.bound(self)
+  end
 end
 
 -- Helpers are separately chosen entities with one declared role each, such as a

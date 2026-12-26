@@ -5,6 +5,7 @@ local Selection = require("ha.selection")
 local Prototype = require("ha.prototype-selection")
 local EventSelection = require("ha.event-selection")
 local codec = require("ha.codec")
+local commandResult = require("ha.command-result")
 local contract = require("ha.contract")
 local loadCommand = require("ha.load-command")
 local ids = require("ha.identities")
@@ -408,11 +409,7 @@ function Setup:activate()
       self.consumer,
       entity,
       function(status)
-        values:update(
-          "Last Command Result",
-          status == "accepted" and "Accepted by Home Assistant" or setupPage.explainCommand(status),
-          "STRING"
-        )
+        commandResult.set(status == "accepted" and "Accepted by Home Assistant" or setupPage.explainCommand(status))
       end,
       self:mode() == LOCAL,
       function()

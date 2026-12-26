@@ -31,7 +31,8 @@ local identities = {
     { name = "Selected Endpoint", kind = "STRING", initial = "" },
     { name = "State", kind = "STRING", initial = "Unknown" },
     { name = "Available", kind = "BOOL", initial = false },
-    { name = "Last Command Result", kind = "STRING", initial = "" },
+    -- Never a property: see ha.command-result.
+    { name = "Last Command Result", kind = "STRING", initial = "", options = { property = false } },
     { name = "Latency Report", kind = "STRING", initial = "" },
   },
 }
