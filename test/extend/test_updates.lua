@@ -7,7 +7,8 @@ Properties["Automatic Updates"], Properties["Update Channel"] = "On", "Productio
 local calls, answer = {}, { "Example.c4z" }
 local updater = {
   updateAll = function(_, repo, files, prerelease, force)
-    assert(files == require("lib.driver-filenames"))
+    -- Only the driver itself: a release need not list the ones it carries.
+    assert(#files == 1 and files[1] == "Example.c4z")
     calls[#calls + 1] = table.concat({ repo, tostring(prerelease), tostring(force) }, " ")
     return type(answer) == "table" and deferred.new():resolve(answer) or deferred.new():reject(answer)
   end,

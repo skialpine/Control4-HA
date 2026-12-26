@@ -55,3 +55,17 @@ RFP[202](202, "MATCH_LED_STATE", { STATE = false })
 expect("202 00ff11 111111 false", "202REQUEST_BUTTON_COLORS")
 
 assert(Lights.color("0,128,255") == "0080ff" and Lights.color("") == nil and Lights.color("300,0,0") == nil)
+
+-- Without any settings, only the linked device's state is passed on.
+local plain, values = nil, {}
+plain = Lights.new(function(_, light)
+  values[#values + 1] = light or false
+end)
+plain:add(210, {})
+OBC[210](210, "BUTTON_LINK", true)
+RFP[210](210, "BUTTON_COLORS", { ON_COLOR = "ff0000", OFF_COLOR = "220000" })
+RFP[210](210, "MATCH_LED_STATE", { STATE = true })
+RFP[210](210, "MATCH_LED_STATE", { STATE = "1" })
+RFP[210](210, "MATCH_LED_STATE", { STATE = "0" })
+assert(#values == 2 and values[1].lit == true and values[2].lit == false)
+assert(values[1].on == nil and values[1].off == nil)

@@ -15,7 +15,11 @@ local trust = require("ha.trust-certificate")
 local commissionPage = require("ha.commission-page")
 local notifications = require("ha.notifications")
 local settings = require("ha.coordinator-settings")
-local updates = require("ha.coordinator-updates")
+local updateSettings = require("lib.update-settings")
+local updates = require("extend.updates").new(DRIVER_GITHUB_REPO, {
+  file = require("ha.identities").packages.coordinator.file,
+  updater = require("ha.rename-updater"),
+})
 
 -- The live state the commands share: `ready` once started, then the connection,
 -- Hub and older-driver gateway, and any port search under way.
@@ -305,7 +309,7 @@ local function lateInit()
   if foundation.lateInit() then
     stop()
     S.ready = true
-    updates.installCarried()
+    require("lib.embedded"):install()
     UpdateProperty("Last action", "")
     SetPropertyVisible("Last action", false)
     notifications.install()
@@ -378,7 +382,7 @@ local function lateInit()
     )
     S.hub:announce()
     S.apply()
-    updates.schedule()
+    updates.start()
   end
 end
 
@@ -399,6 +403,20 @@ function OnDriverDestroyed()
 end
 
 require("ha.coordinator-commands").install(S)
-updates.install(function()
-  return S.ready
-end)
+
+-- Every Coordinator keeps the same update settings.
+function OPC.Automatic_Updates(value)
+  if S.ready then
+    updateSettings:share("Automatic Updates", value)
+  end
+end
+
+function OPC.Update_Channel(value)
+  if S.ready then
+    updateSettings:share("Update Channel", value)
+  end
+end
+
+function EC.SET_UPDATE_SETTING(params)
+  updateSettings:take(params)
+end

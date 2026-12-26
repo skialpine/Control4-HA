@@ -15,7 +15,7 @@ The installer SHALL load one driver, HA Extend Connector, in Composer's Add or U
 - **AND** later releases on the selected channel install without further Composer action while Automatic Updates is on
 
 ### Requirement: Template updater as delivered
-The HA Coordinator SHALL update the suite through the template's `lib.github-updater` and `lib.update-settings` as delivered, asking it for the Coordinator's own file only. The other drivers follow from the copies the Coordinator carries. The suite MUST NOT add its own release selection, verification, staging, journal or ownership logic around the template updater.
+The HA Coordinator SHALL update the suite through the Extend template's `extend.updates` and the base template's `lib.github-updater` and `lib.update-settings` as delivered, asking it for the Coordinator's own file only. The other drivers follow from the copies the Coordinator carries. The suite MUST NOT add its own release selection, verification, staging, journal or ownership logic around the template updater.
 
 #### Scenario: The template changes its updater
 - **WHEN** a template update changes `lib.github-updater`

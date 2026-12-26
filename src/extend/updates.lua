@@ -1,7 +1,7 @@
--- Updates every driver of the repo from its GitHub releases, for OSS builds. Adapted from Control4-HA.
--- Only the driver that carries the others needs it: extend.foundation's `updates`.
+-- Updates the driver that carries the repo's others from its GitHub releases, for OSS builds. It asks a release for its
+-- own file only: when the new version starts, it updates the others from the copies it carries (lib.embedded). Pass it as
+-- extend.foundation's `updates`. Adapted from Control4-HA.
 local log = require("lib.logging")
-local driverFilenames = require("lib.driver-filenames")
 require("lib.utils")
 
 local Updates = {}
@@ -12,8 +12,12 @@ function Updates.new(repo, options)
   local updater = options.updater or require("lib.github-updater")
   local updates = {}
 
+  local function own()
+    return C4.GetDriverFileName and C4:GetDriverFileName() or options.file
+  end
+
   function updates.run(force)
-    updater:updateAll(repo, driverFilenames, Properties["Update Channel"] == "Prerelease", force):next(function(updated)
+    updater:updateAll(repo, { own() }, Properties["Update Channel"] == "Prerelease", force):next(function(updated)
       if IsEmpty(updated) then
         log:info("No driver updates available")
       else
@@ -26,8 +30,7 @@ function Updates.new(repo, options)
 
   -- Only the item with the lowest ID checks, worked out each time in case that item was removed.
   local function check()
-    local own = C4.GetDriverFileName and C4:GetDriverFileName() or options.file
-    for id in pairs(C4:GetDevicesByC4iName(own) or {}) do
+    for id in pairs(C4:GetDevicesByC4iName(own()) or {}) do
       if tointeger(id) < C4:GetDeviceID() then
         return
       end

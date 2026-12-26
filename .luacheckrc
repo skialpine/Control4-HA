@@ -72,13 +72,13 @@ read_globals = {
 
 -- Names the suite assigns by design: Director's callbacks, the handler tables
 -- drivers fill (EC, OPC, RFP and the like), persisted data and debug switches,
--- and the template updater's DRIVER_GITHUB_REPO and UpdateDrivers.
+-- and the DRIVER_GITHUB_REPO that the template updater is given.
 globals = {
   "BrowseHALightDevices", "DEBUG_RFN", "DEBUG_WEBSOCKET", "DRIVER_GITHUB_REPO", "EC", "ExecuteCommand", "GCPL", "OBC",
   "OCS", "OPC", "OSE", "OWVC", "OnBindingChanged", "OnConnectionStatusChanged", "OnDeviceEvent",
   "OnDriverDestroyed", "OnDriverInit", "OnDriverLateInit", "OnPropertyChanged", "OnSystemEvent",
   "OnVariableChanged", "OnWatchedVariableChanged", "PersistData", "RFN", "RFP", "ReceivedAsync",
-  "ReceivedFromNetwork", "ReceivedFromProxy", "TestCondition", "UIR", "UIRequest", "UpdateDrivers",
+  "ReceivedFromNetwork", "ReceivedFromProxy", "TestCondition", "UIR", "UIRequest",
 }
 
 -- Extend template files, delivered by Copier. A build leaves out one of foundation's two

@@ -895,6 +895,9 @@ T.excludes("no old token in diagnostic output", text, "private-bp-saved-token")
 T.excludes("no private URL in diagnostic output", text, "private-url-token")
 T.section("Update Drivers asks the template updater for the Coordinator's own file only")
 do
+  -- Without GetDriverFileName, the updater uses the name the Coordinator gives it.
+  local getDriverFileName = C4.GetDriverFileName
+  C4.GetDriverFileName = nil
   local githubUpdater = require("lib.github-updater")
   local updateAll, calls = githubUpdater.updateAll, {}
   githubUpdater.updateAll = function(_, repo, filenames, includePrereleases, forceUpdate)
@@ -908,6 +911,7 @@ do
   ExecuteCommand("Update_Drivers", {})
   Properties["Update Channel"] = channel
   githubUpdater.updateAll = updateAll
+  C4.GetDriverFileName = getDriverFileName
   T.eq("each run forces the update, with prereleases only on Prerelease", calls, {
     { "skialpine/Control4-Extend-HA", { "HA.Coordinator.c4z" }, false, true },
     { "skialpine/Control4-Extend-HA", { "HA.Coordinator.c4z" }, true, true },
