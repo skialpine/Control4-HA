@@ -20,6 +20,16 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+## v2026122502 - 2026-12-25
+
+### Changed
+
+- **This breaks compatibility:** Changed the release from pre-release to stable.
+  If you update from v2026121501, some button Programming on HA Light stops
+  until you move it, and **Light became unavailable** is removed. Read the
+  entries for v2026122401 and v2026122402 below. The drivers have not changed
+  since v2026122501.
+
 ## v2026122501 - 2026-12-25
 
 ### Changed
@@ -82,6 +92,9 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   when Control4 moves it, the position it is going to. It showed only fully open
   or fully closed until the blind stopped. An unavailable blind now keeps its
   last position in Control4, and a blind controlled by tilt shows as a louver.
+  For a blind that only opens and closes, Control4's own level now reads 2 when
+  fully open and 1 partway, not a percentage. In Programming, use the driver's
+  **Position** variable, which still reads 100 when open.
 - Changed HA Thermostat to report small changes from a remote temperature sensor
   at most every 5 minutes. A change of 0.25 °C or more still shows at once.
 
