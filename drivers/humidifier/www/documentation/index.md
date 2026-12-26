@@ -1,11 +1,13 @@
-# Home Assistant Humidifier
+# <span style="color:#109EFF">Home Assistant Humidifier</span>
 
-Use Quick Setup on the Home Assistant Coordinator to add a humidifier or
-dehumidifier to a Control4 room. To choose a different entity later, open
-**Device Setup** on the driver. For a humidifier that a thermostat runs, such as
-an ecobee's, enter it in the HA Thermostat's **Humidifier Entity ID** instead,
-on that driver's **Advanced Properties** tab in Composer, so its controls appear
-on that thermostat.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+Use Quick Setup on HA Extend Connector to add a humidifier or dehumidifier to a
+Control4 room. To choose a different entity later, open **Device Setup** on the
+driver. For a humidifier that a thermostat runs, such as an ecobee's, enter it
+in the HA Thermostat's **Humidifier Entity ID** instead, on that driver's
+**Advanced Properties** tab in Composer, so its controls appear on that
+thermostat.
 
 The driver uses the Control4 thermostat controls for humidity only. The room's
 thermostat view shows the current humidity, the humidity mode and whether the
@@ -21,6 +23,6 @@ dial value through its temperature variables.
 
 A humidifier offers a humidify target and a dehumidifier a dehumidify target,
 each limited to the range and step Home Assistant reports. A target outside the
-range sends nothing and shows the accepted range in **Last Command Result**.
-Programming uses the thermostat's humidity commands and conditions, and **Device
-became unavailable** runs when the entity stops reporting.
+range sends nothing and shows the accepted range in the **Last Command Result**
+variable. Programming uses the thermostat's humidity commands and conditions,
+and **Device became unavailable** runs when the entity stops reporting.

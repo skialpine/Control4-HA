@@ -1,4 +1,6 @@
-# Home Assistant Lock
+# <span style="color:#109EFF">Home Assistant Lock</span>
+
+<!-- #embed ../../../../documentation/from-connector.md -->
 
 Choose a lock in Device Setup. Use the lock controls in Control4 to lock or
 unlock it. The current state comes from Home Assistant. While the lock is
@@ -13,11 +15,10 @@ If your lock needs a code, enter it in **Lock Code** in Properties. The code is
 sent only with this lock's requests and is never shown or logged. You can
 instead leave **Lock Code** empty and set a **Default code** on the lock entity
 in Home Assistant, when that option is available. If Home Assistant rejects the
-code, **Last Command Result** says which setting to check.
+code, the **Last Command Result** variable says which setting to check.
 
-Use **Quick Setup** on the HA Extend Connector to add the driver in a room. To
+Use **Quick Setup** on HA Extend Connector to add the driver in a room. To
 reconnect an existing driver, choose the lock in **Device Setup**.
-[Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
 
 **Lock State** in Composer Connections is a relay output for Control4 relay
 drivers: closing the relay locks, opening it unlocks, and a toggle or pulse
@@ -63,9 +64,9 @@ made.
 When Home Assistant or this driver refuses a change, such as a PIN another user
 already has, the app only says it failed. The reason appears at the top of this
 lock's **History** in Manage Lock, from **Control4 app**, for example "Adding
-Sam failed: Sam has a PIN another user already has", and in **Last Command
-Result**. The driver keeps the last 10 for a day; a driver restart clears them.
-Control4's own history, from a tap on the lock, does not show them.
+Sam failed: Sam has a PIN another user already has", and in the **Last Command
+Result** variable. The driver keeps the last 10 for a day; a driver restart
+clears them. Control4's own history, from a tap on the lock, does not show them.
 
 When Lock Code Manager sets up several locks together, they share their users: a
 change made on one lock applies to all of them. **User codes** in Properties
@@ -105,7 +106,7 @@ code use is not named there.
 ## Updating a BP Lock
 
 This driver keeps the BP Lock file name, model, connections and setting names.
-Importing it updates an existing BP Lock 102 in place. The room, connections and
-Programming are kept, and the saved entity remains selected. The saved **Lock
-Code** stays in place. After the update, open **Device Setup** to confirm the
-selected device and its current state.
+Installing HA Extend Connector updates an existing BP Lock 102 in place. The
+room, connections and Programming are kept, and the saved entity remains
+selected. The saved **Lock Code** stays in place. After the update, open
+**Device Setup** to confirm the selected device and its current state.

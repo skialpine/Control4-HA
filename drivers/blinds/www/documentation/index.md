@@ -1,8 +1,10 @@
-# Home Assistant Blinds
+# <span style="color:#109EFF">Home Assistant Blinds</span>
 
-In the Home Assistant Coordinator, open **Quick Setup** and choose **Blinds**.
-Select the cover, review its destination room, and confirm the new driver. To
-switch covers later, open **Device Setup** on the driver.
+<!-- #embed ../../../../documentation/from-connector.md -->
+
+In HA Extend Connector, open **Quick Setup** and choose **Blinds**. Select the
+cover, review its destination room, and confirm the new driver. To switch covers
+later, open **Device Setup** on the driver.
 
 Open and close the cover from the blind editor. Stop and position controls use
 the features reported by the selected cover. In Composer **Programming**, use
@@ -41,10 +43,10 @@ stops reporting the selected cover. Recovery does not fire it again.
 ## Updating a BP Blinds
 
 This driver keeps the BP Blinds file name, model, connections and setting names.
-Importing it updates an existing BP Blinds 102 in place. The room, keypad links,
-Programming and scenes are kept, and the saved cover remains selected. After the
-update, open **Device Setup** to confirm the selected cover and its current
-state.
+Installing HA Extend Connector updates an existing BP Blinds 102 in place. The
+room, keypad links, Programming and scenes are kept, and the saved cover remains
+selected. After the update, open **Device Setup** to confirm the selected cover
+and its current state.
 
 BP Blinds 102 sends every command to the slats when a cover reports any tilt
 feature, so it cannot set the lift position of a cover that has both lift and

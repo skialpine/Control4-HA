@@ -33,12 +33,12 @@ suggesting changes.
 
 ## Apply the matching setup or recovery procedure
 
-Use the installation, connection and Device Setup manuals for the exact
-properties and actions. Give the installer the package revision, confirmed
-Home Assistant target, Control4 room, driver type and expected result. When
-Composer is required, hand off those steps and ask for the resulting selection
-and control check. A connector that can inspect Home Assistant can establish
-only the Home Assistant side.
+Use the README and the driver's guide for the exact properties and actions.
+Give the installer the package revision, confirmed Home Assistant target,
+Control4 room, driver type and expected result. When Composer is required, hand
+off those steps and ask for the resulting selection and control check. A
+connector that can inspect Home Assistant can establish only the Home Assistant
+side.
 
 Preserve current selections and bindings until the replacement succeeds.
 Explain any persistent HA change and apply it only within the user's

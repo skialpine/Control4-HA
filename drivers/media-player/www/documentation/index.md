@@ -1,4 +1,6 @@
-# Home Assistant Media Player
+# <span style="color:#109EFF">Home Assistant Media Player</span>
+
+<!-- #embed ../../../../documentation/from-connector.md -->
 
 Choose a player in Device Setup. In Composer, connect the player's **Room
 Audio** to the room's **Audio End-Point** so the room can listen to it. Connect
@@ -18,11 +20,11 @@ They stop at the start or end of what is playing. When a room action fails, such
 as on a player that has gone offline, the touch screen shows why.
 
 Now Playing shows the cover or picture Home Assistant has for what is playing.
-The Coordinator reads it from Home Assistant and the controller serves it, so it
-appears on every touch screen and app, at home or away. The picture is deleted
-once playback stops. When Home Assistant has no picture, such as for a radio
-station without a logo, Now Playing shows the station's logo if the browse list
-had one, and otherwise the Media Player's icon.
+HA Extend Connector reads it from Home Assistant and the controller serves it,
+so it appears on every touch screen and app, at home or away. The picture is
+deleted once playback stops. When Home Assistant has no picture, such as for a
+radio station without a logo, Now Playing shows the station's logo if the browse
+list had one, and otherwise the Media Player's icon.
 
 ## Browse, search and the queue
 
@@ -130,7 +132,7 @@ that cannot turn off just stops the player, or turns it off if it cannot stop.
 
 The **Media source**, **Sound mode** and **Media group** variables show the
 current source, sound mode and grouped players. An action the player cannot take
-sends nothing and says why in **Last Command Result**.
+sends nothing and says why in the **Last Command Result** variable.
 
 ## Automatic room on and off
 
@@ -139,9 +141,8 @@ as from its own remote, those rooms that are off start watching it. With **Delay
 For Auto Off** set, once the player has been off for that long, those rooms
 still watching the player or one of its apps turn off.
 
-Use **Quick Setup** on the HA Extend Connector to add the driver in a room.
-Check the room's media controls after assigning the audio connections.
-[Installation and troubleshooting](https://github.com/skialpine/Control4-HA/blob/main/documentation/installation.md)
+Use **Quick Setup** on HA Extend Connector to add the driver in a room. Check
+the room's media controls after assigning the audio connections.
 
 ## Known limits
 
@@ -154,11 +155,11 @@ Check the room's media controls after assigning the audio connections.
 ## Updating a BP Media Player
 
 This driver keeps the BP Media Player file name, model, connections and setting
-names. Importing it updates an existing BP Media Player 102 in place. The room,
-connections and Programming are kept, and the saved entity remains selected. The
-audio and video connections and the now-playing variables are kept. After the
-update, open **Device Setup** to confirm the selected device and its current
-state.
+names. Installing HA Extend Connector updates an existing BP Media Player 102 in
+place. The room, connections and Programming are kept, and the saved entity
+remains selected. The audio and video connections and the now-playing variables
+are kept. After the update, open **Device Setup** to confirm the selected device
+and its current state.
 
 An updated player shows its newer connection types (analog video, multi-channel
 audio, and room volume on **Room Audio**) and the **Video output** name after

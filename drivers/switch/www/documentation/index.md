@@ -1,21 +1,33 @@
-# Home Assistant Switch
+# <span style="color:#109EFF">Home Assistant Switch</span>
 
-Choose this driver for equipment with on/off control. Use the Navigator button,
-a connected relay control, or the driver's Turn on, Turn off and Toggle
-programming commands. The icon and relay feedback follow the state reported by
-Home Assistant.
+<!-- #embed ../../../../documentation/from-connector.md -->
 
-In **Buttons only** mode the icon shows two buttons while button presses are
-available for programming. App control is off in this mode.
+A Home Assistant switch, outlet or other on/off equipment, as an on/off button
+in the Control4 app and a relay for other drivers. The icon shows the state Home
+Assistant reports.
 
-If the switch controls a lamp you want to present as lighting in Control4,
-choose **Home Assistant Light** instead.
+For a lamp you want in Lighting, use **Home Assistant Light**. For a relay with
+no button in the app, use **HA Relay**.
+
+## Choose a Device
 
 <!-- #embed ../../../../documentation/device-setup.md -->
 
-## Legacy button programming
+## Program It
 
-Keypad buttons programmed for the original switch keep working: the relay and
-Button Links accept their clicks. A click on button 0 turns the load on, button
-1 turns it off, and any other button toggles it. Presses and releases are
-ignored.
+In Composer **Programming**, use **Turn On**, **Turn Off** and **Toggle**. For a
+device with buttons, choose the button and number of taps, such as **Top - 1
+tap**. Hold and release have their own events. If a new device's events do not
+appear, refresh Composer.
+
+**Button behavior** in Device Setup chooses whether the app control, the button
+events or both are on. With **Button presses only**, the app controls nothing.
+
+<!-- #embed ../../../../documentation/device-indicators.md -->
+
+## Keypads From a Legacy Switch
+
+Keypad buttons programmed for the original switch keep working. Button 0 turns
+the switch on, button 1 turns it off, and any other button toggles it.
+
+<!-- #embed ../../../../documentation/device-status.md -->

@@ -1008,6 +1008,11 @@ update needs no change in suite code.
 A physical keypad LED and a preset after an update still need checking on a
 controller.
 
+The project's own manual builder is gone. The Quick Start is one of the
+template's `EXTRA_DOCS`, every other document is a driver's guide, and text that
+guides share is an `#embed`. The README is HA Extend Connector's guide followed
+by the changelog, which the template's DriverCentral build also reads.
+
 ## Blind library
 
 The Copier answers add `blind`, so HA Blinds uses the template's `lib.blind` for

@@ -1,4 +1,4 @@
-.PHONY: check-provenance check-luacheck check-manuals fmt-manuals manuals test-project test-manuals
+.PHONY: check-provenance check-luacheck test-project
 check-provenance:
 	python3 tools/check_provenance.py
 
@@ -17,46 +17,21 @@ check-luacheck:
 	luacheck --no-color -q src drivers
 check: check-luacheck
 
-test: test-project test-manuals
+test: test-project
 test-project:
 	python3 -m unittest discover -s test -p 'test_*.py'
 
-# The manual tests need the docs libraries, which only the venv has.
-test-manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/manuals_test.py
-
-# The two installer manuals, always rebuilt, from the open-source text.
-MANUAL_DOCS := dist/oss/docs
-manuals: $(VENV_STAMP)
-	$(WEASYPRINT_ENV) $(VENV_PY) tools/manuals.py build-all $(MANUAL_DOCS) $(if $(DRIVER_VERSION),"$(DRIVER_VERSION)")
-
-# The root fmt and check cover documentation/*.md only, not the manual sources.
-MANUAL_SOURCES := $(wildcard documentation/manuals/*.md)
-fmt-manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/docs.py fmt --wrap 80 $(MANUAL_SOURCES)
-fmt: fmt-manuals
-
-# The manual sources are formatted, every packaged driver has a section, and
-# every link and image resolves.
-check-manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/docs.py fmt --check --wrap 80 $(MANUAL_SOURCES)
-	$(VENV_PY) tools/manuals.py check
-check: check-manuals
-
-# The manuals go in docs/ beside each driver's PDF, so the template's zip and
-# release carry them too.
-docs: manuals
+EXTRA_DOCS := quick-start
+EXTRA_DOC_TITLE_quick-start := HA Extend Quick Start
 
 include resources/extend/notices.mk
 
 # The built packages boot, carry the expected identities and notices, and the
 # Coordinator carries exact copies of the rest.
-.PHONY: verify-packages verify-manuals
-verify: verify-packages verify-manuals
+.PHONY: verify-packages
+verify: verify-packages
 verify-packages:
 	python3 tools/check_packages.py
-verify-manuals: $(VENV_STAMP)
-	$(VENV_PY) tools/manuals.py check-pdfs dist/oss/docs
 
 # Composer shows each guide's HTML. Its Markdown source would ship in all of the packages the
 # Coordinator carries, which must stay under the installed updater's 4 MiB limit.
