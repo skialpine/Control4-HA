@@ -24,11 +24,17 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ### Changed
 
-- **This breaks compatibility:** Changed the release from pre-release to stable.
-  If you update from v2026121501, some button Programming on HA Light stops
-  until you move it, and **Light became unavailable** is removed. Read the
-  entries for v2026122401 and v2026122402 below. The drivers have not changed
+- Changed the release from pre-release to stable. The drivers have not changed
   since v2026122501.
+- **This breaks compatibility** if you update from v2026121501. Before updating,
+  write down the actions on these, then change them afterwards:
+  - **Released** on an HA Light: a single tap no longer runs it. Move those
+    actions to **Single Tap**. Device Setup does not list them.
+  - Events such as **Top - 1 tap** on an HA Light no longer run. Move their
+    actions to the matching button event. See v2026122401.
+  - **Light became unavailable** is removed. See v2026122402.
+  - Control4's own level for a blind that only opens and closes reads 2 when
+    open, not 100. Use the driver's **Position** variable. See v2026122401.
 
 ## v2026122501 - 2026-12-25
 
@@ -38,8 +44,8 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   Extend Quick Start** PDF now fits on two pages.
 - Changed updates to need one file, HA Extend Connector's. It then updates the
   other drivers from the copies it carries. A later release will list only HA
-  Extend Connector. A project that skips this release must load that one by hand
-  once.
+  Extend Connector. A project on a release before this one must then load that
+  one by hand once.
 
 ### Removed
 
@@ -92,9 +98,10 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
   when Control4 moves it, the position it is going to. It showed only fully open
   or fully closed until the blind stopped. An unavailable blind now keeps its
   last position in Control4, and a blind controlled by tilt shows as a louver.
-  For a blind that only opens and closes, Control4's own level now reads 2 when
-  fully open and 1 partway, not a percentage. In Programming, use the driver's
-  **Position** variable, which still reads 100 when open.
+  **This breaks compatibility:** for a blind that only opens and closes,
+  Control4's own level now reads 2 when fully open and 1 partway, not a
+  percentage. In Programming, use the driver's **Position** variable, which
+  still reads 100 when open.
 - Changed HA Thermostat to report small changes from a remote temperature sensor
   at most every 5 minutes. A change of 0.25 °C or more still shows at once.
 
