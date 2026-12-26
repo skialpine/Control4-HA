@@ -1,4 +1,4 @@
-# Contributing to Control4-HA
+# Contributing to Control4-Extend-HA
 
 ## Project Structure
 
@@ -750,7 +750,7 @@ directives with no comment prefix.
 
 ```lua
 --#ifdef OSS
-DRIVER_GITHUB_REPO = "skialpine/Control4-HA"
+DRIVER_GITHUB_REPO = "skialpine/Control4-Extend-HA"
 --#endif
 ```
 

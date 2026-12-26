@@ -26,8 +26,8 @@ keys or support secrets.
   identities, notices and the copies the Coordinator carries.
 
 The build writes every `.c4z` to `dist/oss/c4z`, the PDFs to `dist/oss/docs`,
-and `dist/oss/Control4-HA.zip` with both. The Coordinator package carries the
-other packages under `c4z/`.
+and `dist/oss/Control4-Extend-HA.zip` with both. The Coordinator package carries
+the other packages under `c4z/`.
 
 ## Versions and releases
 

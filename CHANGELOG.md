@@ -20,6 +20,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 
 ## Unreleased
 
+### Changed
+
+- Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
+  links and automatic updates keep working, and the drivers keep their names.
+  The ZIP on a release is now `Control4-Extend-HA.zip`.
+
 ## v2026122502 - 2026-12-25
 
 ### Changed

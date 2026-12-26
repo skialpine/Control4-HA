@@ -18,7 +18,6 @@ local settings = require("ha.coordinator-settings")
 local updateSettings = require("lib.update-settings")
 local updates = require("extend.updates").new(DRIVER_GITHUB_REPO, {
   file = require("ha.identities").packages.coordinator.file,
-  updater = require("ha.rename-updater"),
 })
 
 -- The live state the commands share: `ready` once started, then the connection,

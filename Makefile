@@ -1,7 +1,7 @@
 # Control4 Driver Build System
 # Run `make help` for available targets.
 
-PROJECT_NAME  := Control4-HA
+PROJECT_NAME  := Control4-Extend-HA
 DISTRIBUTIONS := oss
 README_DRIVER := root
 # A new repo has no driver until its first lands, and builds and verifies nothing.

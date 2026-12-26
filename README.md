@@ -96,8 +96,8 @@ If the project already has Home Assistant drivers, read
 
 1. In Composer Pro, save a backup of the project.
 1. Download `HA.Coordinator.c4z` from the latest
-   [release](https://github.com/skialpine/Control4-HA/releases/latest). Ignore
-   any other driver file there.
+   [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
+   Ignore any other driver file there.
 1. [Install](https://docs.control4.com/help/c4/software/cpro/dealer-composer-help/content/composerpro_userguide/adding_drivers_manually.htm)
    the file and add **HA Extend Connector** to the project.
 
@@ -272,8 +272,8 @@ Each driver has its own guide, on its **Documentation** tab in Composer and as a
 PDF with each release.
 
 Download the PDFs from the
-[release](https://github.com/skialpine/Control4-HA/releases/latest). The
-[changelog](https://github.com/skialpine/Control4-HA/blob/main/CHANGELOG.md)
+[release](https://github.com/skialpine/Control4-Extend-HA/releases/latest). The
+[changelog](https://github.com/skialpine/Control4-Extend-HA/blob/main/CHANGELOG.md)
 lists what changed.
 
 # <span style="color:#109EFF">Support</span>
@@ -282,7 +282,7 @@ If you have a question or a problem, file an issue on GitHub. Include the
 release, your Home Assistant version, the driver and the exact status it showed.
 Leave out tokens, certificate keys and private names.
 
-https://github.com/skialpine/Control4-HA/issues/new
+https://github.com/skialpine/Control4-Extend-HA/issues/new
 
 If these drivers help you, you can support the project:
 
@@ -312,6 +312,12 @@ Template for a new release entry (copy below the heading, fill in, uncomment):
 -->
 
 ## Unreleased
+
+### Changed
+
+- Renamed the project on GitHub from Control4-HA to Control4-Extend-HA. Old
+  links and automatic updates keep working, and the drivers keep their names.
+  The ZIP on a release is now `Control4-Extend-HA.zip`.
 
 ## v2026122502 - 2026-12-25
 

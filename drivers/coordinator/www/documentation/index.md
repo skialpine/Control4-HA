@@ -104,8 +104,8 @@ If the project already has Home Assistant drivers, read
 <!-- #else -->
 
 1. Download `HA.Coordinator.c4z` from the latest
-   [release](https://github.com/skialpine/Control4-HA/releases/latest). Ignore
-   any other driver file there.
+   [release](https://github.com/skialpine/Control4-Extend-HA/releases/latest).
+   Ignore any other driver file there.
 
 <!-- #endif -->
 
@@ -293,8 +293,8 @@ PDF with each release.
 <!-- #ifndef DRIVERCENTRAL -->
 
 Download the PDFs from the
-[release](https://github.com/skialpine/Control4-HA/releases/latest). The
-[changelog](https://github.com/skialpine/Control4-HA/blob/main/CHANGELOG.md)
+[release](https://github.com/skialpine/Control4-Extend-HA/releases/latest). The
+[changelog](https://github.com/skialpine/Control4-Extend-HA/blob/main/CHANGELOG.md)
 lists what changed.
 
 <!-- #endif -->
@@ -305,4 +305,4 @@ If you have a question or a problem, file an issue on GitHub. Include the
 release, your Home Assistant version, the driver and the exact status it showed.
 Leave out tokens, certificate keys and private names.
 
-https://github.com/skialpine/Control4-HA/issues/new
+https://github.com/skialpine/Control4-Extend-HA/issues/new

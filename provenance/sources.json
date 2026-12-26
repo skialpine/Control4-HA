@@ -197,7 +197,7 @@
         {
           "path": ".copier-answers.yml",
           "source_path": "template/{{ _copier_conf.answers_file }}.jinja",
-          "sha256": "bb0c80d76dbdb31dea84d2198ecf3f3758a443aa8914fbba0fa809da06d559d3",
+          "sha256": "f26127426a9acb9c19786e01f0302077ec3e931b58cd1ac315f904f5a49aaf61",
           "changes": "Unmodified copy"
         },
         {
@@ -215,7 +215,7 @@
         {
           "path": "CONTRIBUTING.md",
           "source_path": "template/CONTRIBUTING.md.jinja",
-          "sha256": "af051477a74cea95ac1bdecdc7beb0ed73b73f00c50ecc2f4d8ee8c90ee50055",
+          "sha256": "e8fe5ba9cf5f7c8dfa7b42ce7773d5d6078b8793cea1c7d4e29b1c39c80ea1d2",
           "changes": "Unmodified copy"
         },
         {
@@ -227,7 +227,7 @@
         {
           "path": "Makefile",
           "source_path": "template/Makefile.jinja",
-          "sha256": "f885f1565ab759056b2420646886cf079d830a3f343b8aaf1cc48c83af3efae1",
+          "sha256": "24961b23967d56e131d01da27edff6a04656e403b3c9db8629c7588a54cbb022",
           "changes": "Unmodified copy"
         },
         {
@@ -317,7 +317,7 @@
         {
           "path": "tools/github-setup",
           "source_path": "template/tools/github-setup.jinja",
-          "sha256": "212ef06f635eb7b617521cb7ba2f077db02fef5a288feb07fb6d8747d9b13583",
+          "sha256": "19bf62d66eb5280ea55d82c3baa3942b87474ae272c203b945c087cfc01d185a",
           "changes": "Unmodified copy"
         },
         {

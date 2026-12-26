@@ -140,15 +140,9 @@ did.
 
 The lowest-numbered Coordinator checks for updates every 30 minutes when
 **Automatic Updates** is on. **Update Drivers** starts the same check at once.
-During the repository rename, `ha.rename-updater` asks the template for the
-latest eligible release at both names. The newer version wins, with ties going
-to Control4-Extend-HA. The template handles downloads and installation once.
-Keep the old repository name reserved.
-
-After one or two transition releases, delete the `updater` option in
-`src/ha/coordinator.lua`, `src/ha/rename-updater.lua` and
-`test/test_ha_rename_updater.lua`. The Coordinator already names
-Control4-Extend-HA as its permanent destination.
+Releases up to v2026121501 ask for updates at Control4-HA, the repository's
+earlier name, and follow GitHub's redirect. Never create a repository with that
+name: it would end the redirect.
 
 Use the template test shim, virtual clocks, Light conformance kit and existing
 library tests. Translate prototype behavioral tests into adapter/contract tests
@@ -1064,8 +1058,7 @@ app's controls, so this project doesn't use the module.
 
 ## Extend Template v0.0.20
 
-The Coordinator uses `extend.updates` instead of its own copy. It passes
-`ha.rename-updater` as the updater while both repository names are checked. The
-release also adds `resources/extend/connector-only.mk`, which this project will
-include once a stable release updates from one file. This project doesn't use
+The Coordinator uses `extend.updates` instead of its own copy. The release also
+adds `resources/extend/connector-only.mk`, which this project will include once
+a stable release updates from one file. This project doesn't use
 `extend.keypad_lights`, which can now show a state on an older dimmer's buttons.
