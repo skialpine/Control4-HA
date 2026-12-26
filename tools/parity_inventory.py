@@ -106,6 +106,9 @@ def package_items(directory, files):
     for name in files:
         path = Path(directory) / name
         if not path.exists():
+            # Zipping moves the drivers the Coordinator carries here.
+            path = Path(directory).parent / "carried" / name
+        if not path.exists():
             raise SystemExit(f"Missing package {path}")
         packages.append(declared(driver_xml(path)))
     return packages

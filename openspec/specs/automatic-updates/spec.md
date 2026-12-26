@@ -33,7 +33,7 @@ The HA Coordinator SHALL offer **Automatic Updates** (On by default), **Update C
 - **THEN** only the Coordinator calls the updater, which updates the Coordinator, and the new Coordinator updates every installed suite driver when it loads
 
 ### Requirement: Release assets for the template updater
-Each release SHALL be published by the template's release workflow as delivered, with `HA.Coordinator.c4z` attached under that name. An update MUST NOT need any other driver file from the release, and MUST NOT add devices of uninstalled families to the project.
+Each release SHALL be published by the template's release workflow as delivered, with `HA.Coordinator.c4z` attached under that name as its only driver file. An update MUST NOT need any other driver file from the release, and MUST NOT add devices of uninstalled families to the project.
 
 #### Scenario: The release lists only HA Extend Connector
 - **WHEN** a newer release lists no other driver file
